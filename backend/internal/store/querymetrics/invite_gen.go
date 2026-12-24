@@ -26,13 +26,6 @@ func NewInviteRepository(next store.InviteRepository, reg prometheus.Registerer)
 	return &InviteRepository{next: next, c: collectorsFor(reg)}
 }
 
-func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, proof []byte) error {
-	start := time.Now()
-	err := r.next.Claim(ctx, id, proof)
-	r.c.observe("invite", "Claim", start, err)
-	return err
-}
-
 func (r *InviteRepository) Create(ctx context.Context, n store.NewInvite) (store.Invite, error) {
 	start := time.Now()
 	r0, err := r.next.Create(ctx, n)
@@ -93,5 +86,12 @@ func (r *InviteRepository) Propose(ctx context.Context, id uuid.UUID, tokenHash 
 	start := time.Now()
 	r0, err := r.next.Propose(ctx, id, tokenHash, at, expiresAt)
 	r.c.observe("invite", "Propose", start, err)
+	return r0, err
+}
+
+func (r *InviteRepository) Use(ctx context.Context, id uuid.UUID, tokenHash []byte) (time.Time, error) {
+	start := time.Now()
+	r0, err := r.next.Use(ctx, id, tokenHash)
+	r.c.observe("invite", "Use", start, err)
 	return r0, err
 }

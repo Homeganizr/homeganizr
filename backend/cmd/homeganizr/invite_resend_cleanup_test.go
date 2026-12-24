@@ -46,7 +46,7 @@ func (f *failingPromote) Promote(ctx context.Context, id uuid.UUID, tokenHash []
 func (s appStack) pendingLinks(t *testing.T) int {
 	t.Helper()
 	var n int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM invites WHERE next_token_hash IS NOT NULL`).Scan(&n))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM invites WHERE next_token_hash IS NOT NULL`).Scan(&n))
 	return n
 }
 
@@ -186,7 +186,6 @@ func TestAResendLooksTheSameToTheOwnerWhetherOrNotTheAddressHasAnAccount(t *test
 	sender := newResendSender()
 	cfg := liveConfig()
 	s := serveLive(t, newAppStackSending(t, cfg, cheapHashing, sender.mailbox, sender), cfg.HTTP)
-	s.alignInviteClock(t)
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := membersAPI{s.appStack, adaCookie}
 	free := ada.invite(t, "Kim", "free@example.com")

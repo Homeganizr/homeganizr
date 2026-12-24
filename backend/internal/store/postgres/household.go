@@ -2,205 +2,125 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 )
 
-// householdsOnlyOneKey is the unique constraint that holds the server to one
-// household.
-const householdsOnlyOneKey = "households_only_one_key"
+// householdKey is the primary key that holds the server to one household.
+const householdKey = "household_pkey"
 
-// HouseholdRepository stores households. It takes its queries from the
-// household transaction in the context (Transactor.Do).
+// HouseholdRepository stores the household and its settings.
 type HouseholdRepository struct{}
 
 func NewHouseholdRepository() *HouseholdRepository { return &HouseholdRepository{} }
 
 func (r *HouseholdRepository) Exists(ctx context.Context) (bool, error) {
-	q, err := identityQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return false, err
 	}
 	return q.HouseholdExists(ctx)
 }
 
-func (r *HouseholdRepository) Create(ctx context.Context, timeZone string, createdAt time.Time) (store.Household, error) {
-	q, id, err := householdQueries(ctx)
+func (r *HouseholdRepository) Create(ctx context.Context, h store.Household) error {
+	q, err := queries(ctx)
 	if err != nil {
-		return store.Household{}, err
+		return err
 	}
-	if err := q.CreateHousehold(ctx, gen.CreateHouseholdParams{ID: id, TimeZone: timeZone, CreatedAt: createdAt}); err != nil {
-		if uniqueViolation(err, householdsOnlyOneKey) {
-			return store.Household{}, store.ErrHouseholdExists
-		}
-		return store.Household{}, err
+	err = q.CreateHousehold(ctx, gen.CreateHouseholdParams(h))
+	if uniqueViolation(err, householdKey) {
+		return store.ErrHouseholdExists
 	}
-	return store.Household{ID: id, TimeZone: timeZone, CreatedAt: createdAt}, nil
+	return err
 }
 
 func (r *HouseholdRepository) Get(ctx context.Context) (store.Household, error) {
-	q, id, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return store.Household{}, err
 	}
-	h, err := q.GetHousehold(ctx, id)
-	if err != nil {
-		return store.Household{}, notFound(err)
-	}
-	return store.Household{ID: h.ID, TimeZone: h.TimeZone, CreatedAt: h.CreatedAt}, nil
+	h, err := q.GetHousehold(ctx)
+	return store.Household(h), notFound(err)
 }
 
 func (r *HouseholdRepository) HoldShared(ctx context.Context) error {
-	q, id, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = q.HoldHousehold(ctx, id)
+	_, err = q.HoldHousehold(ctx)
 	return notFound(err)
 }
 
-func (r *HouseholdRepository) DeferRollForwardAt(ctx context.Context, at time.Time) error {
-	q, id, err := householdQueries(ctx)
+func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string, at time.Time) error {
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	return q.DeferRollForwardAt(ctx, gen.DeferRollForwardAtParams{ID: id, At: at})
+	return q.SetHouseholdTimeZone(ctx, gen.SetHouseholdTimeZoneParams{TimeZone: timeZone, Now: at})
+}
+
+func (r *HouseholdRepository) RollForwardIsDue(ctx context.Context, now time.Time) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	return q.IsRollForwardDue(ctx, now)
 }
 
 func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error) {
-	q, id, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return false, err
 	}
-	n, err := q.SetRollForwardAt(ctx, gen.SetRollForwardAtParams{ID: id, At: at, TimeZone: timeZone})
+	n, err := q.SetRollForwardAt(ctx, gen.SetRollForwardAtParams{At: at, TimeZone: timeZone})
 	return n > 0, err
 }
 
-func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string) error {
-	q, id, err := householdQueries(ctx)
+func (r *HouseholdRepository) PutOffRollForward(ctx context.Context, at time.Time) error {
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	return q.SetHouseholdTimeZone(ctx, gen.SetHouseholdTimeZoneParams{ID: id, TimeZone: timeZone})
+	return q.PutOffRollForward(ctx, at)
 }
 
-func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error) {
-	q, id, err := householdQueries(ctx)
+func (r *HouseholdRepository) GetAgentSettings(ctx context.Context) (store.AgentSettings, error) {
+	q, err := queries(ctx)
 	if err != nil {
-		return false, err
+		return store.AgentSettings{}, err
 	}
-	n, err := q.MoveRollForwardAt(ctx, gen.MoveRollForwardAtParams{ID: id, At: at, TimeZone: timeZone})
-	return n > 0, err
+	row, err := q.GetAgentSettings(ctx)
+	return agentSettingsFromRow(row), notFound(err)
 }
 
-// RollForwardRepository finds the households whose tasks are due to be
-// brought up to date. It takes its queries from the identity transaction in
-// the context (IdentityTransactor.Do): it names no household, and asks the
-// owner's function, which answers with ids only.
-type RollForwardRepository struct{}
-
-func NewRollForwardRepository() *RollForwardRepository { return &RollForwardRepository{} }
-
-func (r *RollForwardRepository) Due(ctx context.Context) ([]uuid.UUID, error) {
-	q, err := identityQueries(ctx)
+func (r *HouseholdRepository) UpdateAgentSettings(ctx context.Context, change store.AgentSettingsChange) (store.AgentSettings, bool, error) {
+	q, err := queries(ctx)
 	if err != nil {
-		return nil, err
+		return store.AgentSettings{}, false, err
 	}
-	return q.HouseholdsToRollForward(ctx)
-}
-
-// MemberRepository stores the members of the transaction's household.
-type MemberRepository struct{}
-
-func NewMemberRepository() *MemberRepository { return &MemberRepository{} }
-
-func (r *MemberRepository) Create(ctx context.Context, m store.NewMember) (store.Member, error) {
-	q, household, err := householdQueries(ctx)
-	if err != nil {
-		return store.Member{}, err
-	}
-	err = q.CreateMember(ctx, gen.CreateMemberParams{
-		ID: m.ID, HouseholdID: household, Name: m.Name, Colour: m.Colour,
-		Language: m.Language, Owner: m.Owner, CreatedAt: m.CreatedAt,
+	// Never nil: a NULL list would switch every tool back on (t <> ALL
+	// (NULL) is never true).
+	row, err := q.UpdateAgentSettings(ctx, gen.UpdateAgentSettingsParams{
+		Enabled: change.Enabled, SwitchOff: append([]string{}, change.SwitchOff...), SwitchOn: append([]string{}, change.SwitchOn...),
 	})
-	if err != nil {
-		return store.Member{}, err
+	if errors.Is(err, pgx.ErrNoRows) {
+		// No row written: the change would leave everything as it is (or
+		// there is no household, which the read below reports).
+		st, err := r.GetAgentSettings(ctx)
+		return st, false, err
 	}
-	return store.Member{
-		ID: m.ID, HouseholdID: household, Name: m.Name, Colour: m.Colour, Language: m.Language,
-		Owner: m.Owner, CreatedAt: m.CreatedAt, UpdatedAt: m.CreatedAt, Version: 1,
-	}, nil
+	if err != nil {
+		return store.AgentSettings{}, false, err
+	}
+	return agentSettingsFromRow(gen.GetAgentSettingsRow(row)), true, nil
 }
 
-func (r *MemberRepository) Get(ctx context.Context, id uuid.UUID) (store.Member, error) {
-	q, household, err := householdQueries(ctx)
-	if err != nil {
-		return store.Member{}, err
-	}
-	m, err := q.GetMember(ctx, gen.GetMemberParams{HouseholdID: household, ID: id})
-	if err != nil {
-		return store.Member{}, notFound(err)
-	}
-	return memberFromRow(gen.GetMemberRow(m)), nil
-}
-
-func (r *MemberRepository) GetWithHousehold(ctx context.Context, id uuid.UUID) (store.Member, store.Household, error) {
-	q, household, err := householdQueries(ctx)
-	if err != nil {
-		return store.Member{}, store.Household{}, err
-	}
-	row, err := q.GetMemberWithHousehold(ctx, gen.GetMemberWithHouseholdParams{HouseholdID: household, ID: id})
-	if err != nil {
-		return store.Member{}, store.Household{}, notFound(err)
-	}
-	m := memberFromRow(gen.GetMemberRow{
-		ID: row.ID, HouseholdID: row.HouseholdID, Name: row.Name, Colour: row.Colour, Language: row.Language,
-		Owner: row.Owner, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, TimeFormat: row.TimeFormat, Version: row.Version,
-	})
-	return m, store.Household{ID: row.HouseholdID, TimeZone: row.TimeZone, CreatedAt: row.HouseholdCreatedAt}, nil
-}
-
-func (r *MemberRepository) List(ctx context.Context) ([]store.Member, error) {
-	q, household, err := householdQueries(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := q.ListMembers(ctx, household)
-	if err != nil {
-		return nil, err
-	}
-	members := make([]store.Member, len(rows))
-	for i, m := range rows {
-		members[i] = memberFromRow(gen.GetMemberRow(m))
-	}
-	return members, nil
-}
-
-func (r *MemberRepository) UpdatePreferences(ctx context.Context, id uuid.UUID, p store.MemberPreferences, at time.Time) (store.Member, error) {
-	q, household, err := householdQueries(ctx)
-	if err != nil {
-		return store.Member{}, err
-	}
-	m, err := q.UpdateMemberPreferences(ctx, gen.UpdateMemberPreferencesParams{
-		HouseholdID: household, ID: id, Language: optionalText(p.Language), TimeFormat: optionalText(p.TimeFormat), UpdatedAt: at,
-	})
-	if err != nil {
-		return store.Member{}, notFound(err)
-	}
-	return memberFromRow(gen.GetMemberRow(m)), nil
-}
-
-func memberFromRow(m gen.GetMemberRow) store.Member {
-	out := store.Member{
-		ID: m.ID, HouseholdID: m.HouseholdID, Name: m.Name, Colour: m.Colour, Language: m.Language,
-		Owner: m.Owner, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt, Version: m.Version,
-	}
-	if m.TimeFormat != nil {
-		out.TimeFormat = *m.TimeFormat
-	}
-	return out
+func agentSettingsFromRow(row gen.GetAgentSettingsRow) store.AgentSettings {
+	return store.AgentSettings{Enabled: row.AgentAccessEnabled, DisabledTools: row.AgentDisabledTools, Version: row.AgentSettingsVersion}
 }

@@ -189,7 +189,7 @@ func TestPlacesFromAddingToRemoving(t *testing.T) {
 	replacement := api.create(t, "Kitchen")
 	assert.NotEqual(t, kitchen.Id, replacement.Id)
 	var marked bool
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT deleted_at IS NOT NULL AND deleted_by IS NOT NULL
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT deleted_at IS NOT NULL AND deleted_by IS NOT NULL
 		FROM places WHERE id = $1`, kitchen.Id).Scan(&marked))
 	assert.True(t, marked)
 	assert.Equal(t, []string{"Garage", "Entrance", "Kitchen"}, placeNames(api.rooms(t)))
@@ -200,7 +200,6 @@ func TestPlacesFromAddingToRemoving(t *testing.T) {
 	assert.Len(t, s.logs.Find("places reordered"), 1)
 	assert.Len(t, s.logs.Find("place deleted"), 1)
 	assert.Equal(t, kitchen.Id.String(), s.logs.Find("place deleted")[0].Str(observability.KeyPlaceID))
-	assert.NotEmpty(t, s.logs.Find("place deleted")[0].Str(observability.KeyHouseholdID))
 	for _, name := range []string{"Kitchen", "Garage", "Entrance"} {
 		assert.NotContains(t, s.logs.Text(), name)
 	}
@@ -355,8 +354,8 @@ func TestThePlaceLimitHoldsUnderConcurrentAdds(t *testing.T) {
 	s := newAppStack(t, cfg)
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
-	_, err := s.superuser.Exec(t.Context(), `INSERT INTO places (id, household_id, parent_id, name, name_key, position)
-		SELECT gen_random_uuid(), $1, $2, 'Room ' || n, 'room ' || n, n FROM generate_series(0, 1993) AS n`, s.householdID(t), home)
+	_, err := s.owner.Exec(t.Context(), `INSERT INTO places (id, parent_id, name, name_key, position, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, 'Room ' || n, 'room ' || n, n, $2, $2 FROM generate_series(0, 1993) AS n`, home, s.clock.Now())
 	require.NoError(t, err)
 
 	const tries = 24
@@ -390,7 +389,7 @@ func TestThePlaceLimitHoldsUnderConcurrentAdds(t *testing.T) {
 	assert.Equal(t, tries-5, refused, "the others were refused for the limit")
 	assert.Len(t, api.tree(t), 2000, "Home counts")
 	assert.Equal(t, 2000, s.rows(t, "places"))
-	requireDistinctPlaces(t, s, s.householdID(t))
+	requireDistinctPlaces(t, s)
 }
 
 // Adds, removals, reorders and renames at once: no lost room, no two rooms
@@ -492,7 +491,7 @@ func TestPlaceOrderHoldsUnderConcurrentChanges(t *testing.T) {
 	for _, n := range added {
 		assert.Contains(t, names, n, "no added room was lost")
 	}
-	requireDistinctPlaces(t, s, s.householdID(t))
+	requireDistinctPlaces(t, s)
 
 	// The stored order is the order read, and a reorder of exactly that list
 	// still works.
@@ -514,9 +513,9 @@ func (p placesAPI) doInTurn(t *testing.T, method, target, body string) *httptest
 	return p.do(t, method, target, body)
 }
 
-func requireDistinctPlaces(t *testing.T, s appStack, household uuid.UUID) {
+func requireDistinctPlaces(t *testing.T, s appStack) {
 	t.Helper()
-	rows, err := s.superuser.Query(t.Context(), `SELECT position FROM places WHERE household_id = $1 AND parent_id IS NOT NULL AND deleted_at IS NULL ORDER BY position`, household)
+	rows, err := s.owner.Query(t.Context(), `SELECT position FROM places WHERE parent_id IS NOT NULL AND deleted_at IS NULL ORDER BY position`)
 	require.NoError(t, err)
 	positions, err := pgx.CollectRows(rows, pgx.RowTo[int])
 	require.NoError(t, err)
@@ -648,7 +647,7 @@ func TestPlaceWritesAreLimitedPerMember(t *testing.T) {
 	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Places = config.PlacesConfig{WriteRatePerMinute: 60, WriteBurst: 2}
-	s := newInviteAppStack(t, cfg)
+	s := newAppStack(t, cfg)
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
 	kitchen := api.create(t, "Kitchen")
@@ -893,7 +892,7 @@ func TestATaskIsNeverLeftAtADeletedPlace(t *testing.T) {
 		wg.Wait()
 	}
 	var dangling int
-	require.NoError(t, s.superuser.QueryRow(t.Context(),
+	require.NoError(t, s.owner.QueryRow(t.Context(),
 		`SELECT count(*) FROM tasks t JOIN places p ON p.id = t.place_id WHERE p.deleted_at IS NOT NULL`).Scan(&dangling))
 	assert.Zero(t, dangling)
 }

@@ -61,8 +61,8 @@ const (
 	pictureCleanUp = 10 * time.Second
 )
 
-// PictureService gives the places and the items of the signed-in member's
-// household their pictures. Any member may do any of it.
+// PictureService gives the household's places and items their pictures. Any
+// member may do any of it.
 type PictureService struct {
 	Pictures store.PictureRepository
 	Erasures store.PictureErasureRepository
@@ -71,11 +71,8 @@ type PictureService struct {
 	Members  MemberHold
 	// Files holds the two copies of each picture.
 	Files blob.Store
-	// Tx scopes the work to the context's tenant (the household transactor).
-	Tx Transactor
-	// IdentityTx runs what the list of files to erase needs.
-	IdentityTx Transactor
-	Now        func() time.Time
+	Tx    Transactor
+	Now   func() time.Time
 	// Events tells the household's open screens that the places or the items
 	// changed. Nil publishes nothing.
 	Events events.Publisher
@@ -187,7 +184,7 @@ func (s *PictureService) set(ctx context.Context, of store.PictureOf, file io.Re
 		return store.Picture{}, fmt.Errorf("picture id: %w", err)
 	}
 	p := store.Picture{ID: pictureID, Of: of, StorageKey: newStorageKey(), Width: copies.Width, Height: copies.Height}
-	err = s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		return s.Erasures.Plan(ctx, p.StorageKey, s.Now().Add(pictureFilesKept))
 	})
 	if err != nil {
@@ -197,7 +194,7 @@ func (s *PictureService) set(ctx context.Context, of store.PictureOf, file io.Re
 		s.abandon(ctx, p.StorageKey)
 		return store.Picture{}, err
 	}
-	s.publish(ctx, id, of)
+	s.publish(ctx, of)
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "picture set", thingAttr(of), slog.Int(observability.KeyBytes, len(copies.Large)+len(copies.Small)))
 	return p, nil
 }
@@ -255,7 +252,7 @@ func (s *PictureService) keep(ctx context.Context, p store.Picture, copies pictu
 	})
 }
 
-// change runs fn in one transaction under the household's lock on its places:
+// change runs fn in one transaction under the lock on the places:
 // no place, item or picture changes between what fn reads and what it writes.
 func (s *PictureService) change(ctx context.Context, fn func(ctx context.Context) error) error {
 	return s.Tx.Do(ctx, func(ctx context.Context) error {
@@ -298,13 +295,13 @@ func (s *PictureService) room(ctx context.Context) error {
 }
 
 // abandon makes the files of a picture that was not added due to be erased
-// after pictureFilesSettle, even when the request is over. When it cannot, they
+// after pictureFilesSettle, even when the request or its session is over. When it cannot, they
 // stay planned and go after pictureFilesKept. The database ignores it for files
 // that a picture did take, which is what an unknown commit can leave.
 func (s *PictureService) abandon(ctx context.Context, key string) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureCleanUp)
+	ctx, cancel := context.WithTimeout(auth.WithoutSessionGuard(context.WithoutCancel(ctx)), pictureCleanUp)
 	defer cancel()
-	err := s.IdentityTx.Do(ctx, func(ctx context.Context) error { return s.Erasures.Abandon(ctx, key, s.Now().Add(pictureFilesSettle)) })
+	err := s.Tx.Do(ctx, func(ctx context.Context) error { return s.Erasures.Abandon(ctx, key, s.Now().Add(pictureFilesSettle)) })
 	if err != nil {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "the files of a picture that was not added will be erased later", observability.Err(err))
 	}
@@ -347,12 +344,12 @@ func (s *PictureService) remove(ctx context.Context, of store.PictureOf, find fu
 	if err != nil || !had {
 		return err
 	}
-	s.publish(ctx, id, of)
+	s.publish(ctx, of)
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "picture removed", thingAttr(of))
 	return nil
 }
 
-func (s *PictureService) publish(ctx context.Context, id auth.Identity, of store.PictureOf) {
+func (s *PictureService) publish(ctx context.Context, of store.PictureOf) {
 	if s.Events == nil {
 		return
 	}
@@ -360,7 +357,7 @@ func (s *PictureService) publish(ctx context.Context, id auth.Identity, of store
 	if of.ItemID != uuid.Nil {
 		message.Type = events.TypeItemsChanged
 	}
-	s.Events.Publish(ctx, events.ToHousehold(id.HouseholdID), message)
+	s.Events.Publish(ctx, events.ToHousehold(), message)
 }
 
 // Get returns a picture of the household, ErrPictureNotFound for any other.
@@ -404,7 +401,7 @@ func thingAttr(of store.PictureOf) slog.Attr {
 }
 
 // newStorageKey is 128 random bits: nothing of a request, and nothing that
-// tells whose picture it is.
+// tells what the picture is of.
 func newStorageKey() string {
 	key := make([]byte, 16)
 	_, _ = rand.Read(key) // never fails
@@ -422,7 +419,6 @@ const PictureErasureInterval = time.Minute
 // again until the storage has done it.
 type PictureEraser struct {
 	Erasures store.PictureErasureRepository
-	// Tx is the identity transactor: files to erase belong to no household.
 	Tx       Transactor
 	Files    blob.Store
 	Now      func() time.Time

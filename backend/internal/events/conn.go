@@ -195,7 +195,7 @@ func (c *conn) queue(out outgoing) (tooSlow bool) {
 		return false
 	default:
 	}
-	if c.hub.pauses[ToMember(c.id.HouseholdID, c.id.MemberID)] != nil {
+	if c.hub.pauses[c.id.MemberID] != nil {
 		c.overflowed = true
 		return false
 	}

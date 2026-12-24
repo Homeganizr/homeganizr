@@ -12,38 +12,44 @@ import (
 
 var _ store.PasswordResetRepository = (*PasswordResetRepository)(nil)
 
+// Create passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r2 *PasswordResetRepository) Create(ctx context.Context, r store.PasswordReset, tokenHash []byte, at time.Time) error {
+	return r2.next.Create(ctx, r, tokenHash, at)
+}
+
+// Delete passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *PasswordResetRepository) Delete(ctx context.Context, tokenHash []byte) error {
+	return r.next.Delete(ctx, tokenHash)
+}
+
+// DeleteAllOf passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *PasswordResetRepository) DeleteAllOf(ctx context.Context, memberID uuid.UUID) error {
+	return r.next.DeleteAllOf(ctx, memberID)
+}
+
+// DeleteEarlier passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *PasswordResetRepository) DeleteEarlier(ctx context.Context, tokenHash []byte) error {
+	return r.next.DeleteEarlier(ctx, tokenHash)
+}
+
 // DeleteExpired passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *PasswordResetRepository) DeleteExpired(ctx context.Context) (int64, error) {
-	return r.next.DeleteExpired(ctx)
+func (r *PasswordResetRepository) DeleteExpired(ctx context.Context, now time.Time, limit int) (int64, error) {
+	return r.next.DeleteExpired(ctx, now, limit)
 }
 
-// Discard passes the call to the next layer. Write it by hand in a sibling
+// Get passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *PasswordResetRepository) Discard(ctx context.Context, tokenHash []byte) error {
-	return r.next.Discard(ctx, tokenHash)
+func (r *PasswordResetRepository) Get(ctx context.Context, tokenHash []byte) (store.PasswordReset, error) {
+	return r.next.Get(ctx, tokenHash)
 }
 
-// Find passes the call to the next layer. Write it by hand in a sibling
+// Use passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *PasswordResetRepository) Find(ctx context.Context, tokenHash []byte) (store.PasswordReset, error) {
-	return r.next.Find(ctx, tokenHash)
-}
-
-// Issue passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *PasswordResetRepository) Issue(ctx context.Context, memberID uuid.UUID, tokenHash []byte, lifetime time.Duration) (store.PasswordReset, error) {
-	return r.next.Issue(ctx, memberID, tokenHash, lifetime)
-}
-
-// Redeem passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *PasswordResetRepository) Redeem(ctx context.Context, memberID uuid.UUID, tokenHash []byte, passwordHash string) error {
-	return r.next.Redeem(ctx, memberID, tokenHash, passwordHash)
-}
-
-// Supersede passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *PasswordResetRepository) Supersede(ctx context.Context, tokenHash []byte) (int64, error) {
-	return r.next.Supersede(ctx, tokenHash)
+func (r *PasswordResetRepository) Use(ctx context.Context, memberID uuid.UUID, tokenHash []byte) (time.Time, error) {
+	return r.next.Use(ctx, memberID, tokenHash)
 }

@@ -65,9 +65,9 @@ var pictureRefusals = []struct {
 	{service.ErrPictureFiles, refusal{status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorPicturesBusy}},
 }
 
-// stoppedByServer reports whether the server gave the file up, for its time or
-// its place, and the client is there to be told. The end of a read cancels the
-// request's context whoever caused it.
+// stoppedByServer reports whether the server gave the picture up, because no
+// place came free or the file took too long, so that the client is there to be
+// told. A read that fails cancels the request's context whoever caused it.
 func stoppedByServer(ctx context.Context, err error) bool {
 	if errors.Is(err, service.ErrPicturesBusy) {
 		return true

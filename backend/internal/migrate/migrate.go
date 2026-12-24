@@ -65,6 +65,10 @@ const AppRoleSetting = "homeganizr.app_role"
 // application role does not exist.
 var ErrAppRoleMissing = errors.New("the application role named by migrate.app-role does not exist: create it before migrating (see docs/deployment.md)")
 
+// ErrNotUTF8 is returned before any migration runs on a database in another
+// encoding: the checks on emails need UTF-8.
+var ErrNotUTF8 = errors.New("the database is not in the UTF8 server encoding: create it with ENCODING 'UTF8' (see docs/deployment.md), then migrate again")
+
 // OpenDB opens the database for migrations with lock_timeout set on every
 // connection.
 func OpenDB(databaseURL string, lockTimeout time.Duration) (*sql.DB, error) {
@@ -111,8 +115,9 @@ const (
 // A failure is returned, not logged: the command logs it once.
 //
 // Every action first refuses a PostgreSQL older than 15
-// (pgversion.ErrTooOld). Up then checks that the application role exists, and stops with
-// ErrAppRoleMissing when it does not, before taking the lock.
+// (pgversion.ErrTooOld). Before it takes the lock, Up refuses a database that
+// is not in UTF-8 (ErrNotUTF8) and an application role that does not exist
+// (ErrAppRoleMissing).
 func Run(ctx context.Context, cfg Config, action Action, out io.Writer) error {
 	log := observability.FromContext(ctx)
 	migrations, err := fs.Sub(db.Migrations, "migrations")
@@ -139,23 +144,22 @@ func Run(ctx context.Context, cfg Config, action Action, out io.Writer) error {
 		return err
 	}
 	if action == Up {
+		if err := checkEncoding(ctx, sqlDB); err != nil {
+			return err
+		}
 		if err := checkAppRole(ctx, sqlDB, cfg.AppRole); err != nil {
 			return err
 		}
 	}
 
-	// A PostgreSQL advisory lock serialises concurrent runs (several replicas,
-	// or a deploy next to a manual run), so no migration is applied twice.
+	// A PostgreSQL advisory lock serialises concurrent runs (a deploy
+	// next to a manual run), so no migration is applied twice.
 	locker, err := lock.NewPostgresSessionLocker()
 	if err != nil {
 		return err
 	}
 	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations,
 		goose.WithSessionLocker(loggingLocker{SessionLocker: locker, warnAfter: LockWaitWarning}),
-		// The migrations written in Go (goMigrations) are listed here, never
-		// taken from goose's global registry.
-		goose.WithDisableGlobalRegistry(true),
-		goose.WithGoMigrations(goMigrations()...),
 		// goose writes nothing unless verbose (tests only: this package
 		// logs each migration itself); anything it does write goes through
 		// slog, never to the standard library's log.
@@ -316,9 +320,20 @@ func (l loggingLocker) SessionLock(ctx context.Context, conn *sql.Conn) error {
 	return nil
 }
 
+func checkEncoding(ctx context.Context, db *sql.DB) error {
+	var encoding string
+	if err := db.QueryRowContext(ctx, "SELECT current_setting('server_encoding')").Scan(&encoding); err != nil {
+		return fmt.Errorf("read the server encoding: %w", err)
+	}
+	if encoding != "UTF8" {
+		return ErrNotUTF8
+	}
+	return nil
+}
+
 // checkAppRole stops a run whose application role does not exist. The
-// migrations check it again themselves, but their error would reach the log
-// as a bare PostgreSQL code; this one says what to do.
+// migrations would fail on it too, but their error would reach the log as a
+// bare PostgreSQL code; this one says what to do.
 func checkAppRole(ctx context.Context, db *sql.DB, role string) error {
 	if role == "" {
 		return ErrAppRoleMissing

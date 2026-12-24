@@ -15,7 +15,6 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
 // Tasks brought up to date as days turn ("rolled forward"), through the app
@@ -32,62 +31,19 @@ func (c *clock) set(t time.Time) {
 // rollForward runs the roll-forward job once, as its ticker does.
 func (s appStack) rollForward(t *testing.T) {
 	t.Helper()
-	s.markDue(t)
 	s.rollForwarder.RunOnce(observability.WithLogger(t.Context(), s.logger))
-}
-
-// markDue makes the households whose time has come by the app's clock due
-// by the database's too.
-//
-// The job finds the households to visit by the database's clock, which the
-// tests cannot move; the app's clock, which they do move, decides what the
-// visit changes. A household the app's clock has reached but the database's
-// has not is made due a moment ago, as it would be if both clocks agreed.
-// (When the app's clock is behind the database's, every visited household
-// is due by the database's clock already: the job then visits them all.)
-func (s appStack) markDue(t *testing.T) {
-	t.Helper()
-	_, err := s.superuser.Exec(t.Context(), `UPDATE households SET roll_forward_at = now() - interval '1 millisecond' WHERE roll_forward_at <= $1 AND roll_forward_at > now()`, s.clock.Now())
-	require.NoError(t, err)
-}
-
-// databaseNow is the database's clock.
-func (s appStack) databaseNow(t *testing.T) time.Time {
-	t.Helper()
-	var now time.Time
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT now()`).Scan(&now))
-	return now
 }
 
 // holdTask takes the task's row as another transaction would, until the
 // returned release.
 func (s appStack) holdTask(t *testing.T, task string) (release func()) {
 	t.Helper()
-	tx, err := s.superuser.Begin(t.Context())
+	tx, err := s.owner.Begin(t.Context())
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 	_, err = tx.Exec(t.Context(), `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, task)
 	require.NoError(t, err)
 	return func() { require.NoError(t, tx.Commit(t.Context())) }
-}
-
-// waitForLockWaiters waits until n sessions wait for a lock, well within
-// the two seconds anything waits for one before giving up.
-func (s appStack) waitForLockWaiters(t *testing.T, n int) {
-	t.Helper()
-	deadline := time.Now().Add(1500 * time.Millisecond)
-	for {
-		var waiting int
-		require.NoError(t, s.superuser.QueryRow(t.Context(),
-			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting))
-		if waiting >= n {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%d sessions wait for a lock, want %d", waiting, n)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
 }
 
 // waitForLog waits until the log holds n lines with the message.
@@ -171,7 +127,7 @@ type occRow struct {
 // read as the database's owner.
 func (s appStack) occurrenceRows(t *testing.T, task string) []occRow {
 	t.Helper()
-	rows, err := s.superuser.Query(t.Context(), `
+	rows, err := s.owner.Query(t.Context(), `
 		SELECT id::text, state, COALESCE(due::text, ''), COALESCE(acted_on::text, ''), acted_by IS NOT NULL
 		FROM occurrences WHERE task_id = $1 ORDER BY created_at, id`, task)
 	require.NoError(t, err)
@@ -206,17 +162,11 @@ func countState(rows []occRow, state string) int {
 	return n
 }
 
-// householdID is the household of the API's member.
-func (a tasksAPI) householdID(t *testing.T) string {
-	t.Helper()
-	return a.s.householdID(t).String()
-}
-
 // rollForwardAt is when the household is next to be brought up to date.
-func (s appStack) rollForwardAt(t *testing.T, household string) time.Time {
+func (s appStack) rollForwardAt(t *testing.T) time.Time {
 	t.Helper()
 	var at time.Time
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT roll_forward_at FROM households WHERE id = $1`, household).Scan(&at))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT roll_forward_at FROM household`).Scan(&at))
 	return at
 }
 
@@ -250,11 +200,10 @@ func firstMomentOf(t *testing.T, d string, loc *time.Location) time.Time {
 // dailyHousehold is a household with one task that repeats every day on the
 // calendar and auto-discards (its kind's default), created on day0.
 type dailyHousehold struct {
-	api       tasksAPI
-	loc       *time.Location
-	household string
-	task      string
-	day0      string
+	api  tasksAPI
+	loc  *time.Location
+	task string
+	day0 string
 }
 
 func (s appStack) dailyHousehold(t *testing.T, email, zone string) dailyHousehold {
@@ -264,7 +213,7 @@ func (s appStack) dailyHousehold(t *testing.T, email, zone string) dailyHousehol
 	api := s.householdIn(t, email, zone)
 	day0 := localDate(s.clock.Now(), loc)
 	task := api.create(t, calendarBody(t, "Feed the cat", "2026-01-01", nil, "", ""))
-	return dailyHousehold{api: api, loc: loc, household: api.householdID(t), task: task.ID, day0: day0}
+	return dailyHousehold{api: api, loc: loc, task: task.ID, day0: day0}
 }
 
 // check asserts the household is exactly up to date at the clock: its open
@@ -284,7 +233,7 @@ func (h dailyHousehold) check(t *testing.T, s appStack, msg string) {
 		}
 	}
 	next := firstMomentOf(t, time.Date(now.In(h.loc).Year(), now.In(h.loc).Month(), now.In(h.loc).Day()+1, 12, 0, 0, 0, time.UTC).Format(time.DateOnly), h.loc)
-	assert.True(t, next.Equal(s.rollForwardAt(t, h.household)), "%s: %s next visit %s, want %s", msg, h.loc, s.rollForwardAt(t, h.household), next)
+	assert.True(t, next.Equal(s.rollForwardAt(t)), "%s: %s next visit %s, want %s", msg, h.loc, s.rollForwardAt(t), next)
 }
 
 // The day turns at the household's own midnight, wherever it is: just before
@@ -296,18 +245,9 @@ func TestTheDayTurnsAtTheHouseholdsMidnight(t *testing.T) {
 		t.Run(zone, func(t *testing.T) {
 			t.Parallel()
 			s := newAppStack(t, appConfig(testHTTPConfig()))
-			// The clock: 09:00 UTC on the first day it is still ahead of the
-			// database's clock, so that the household is due only once its day
-			// has turned by the app's clock.
-			db := s.databaseNow(t).UTC()
-			start := time.Date(db.Year(), db.Month(), db.Day(), 9, 0, 0, 0, time.UTC)
-			if !start.After(db) {
-				start = start.AddDate(0, 0, 1)
-			}
-			s.clock.set(start)
 			h := s.dailyHousehold(t, "ada@example.com", zone)
 			s.rollForward(t)
-			assert.InDelta(t, 1, s.lastRun(t).Attrs["households"], 0, "a new household is visited once")
+			assert.Len(t, s.logs.Find("tasks rolled forward"), 1, "a new household is visited once")
 			h.check(t, s, "at creation")
 
 			d, err := time.Parse(time.DateOnly, h.day0)
@@ -315,22 +255,21 @@ func TestTheDayTurnsAtTheHouseholdsMidnight(t *testing.T) {
 			for n := 1; n <= 2; n++ {
 				midnight := time.Date(d.Year(), d.Month(), d.Day()+n, 0, 0, 0, 0, h.loc)
 				for _, at := range []struct {
-					when    time.Time
-					visited int
-				}{{midnight.Add(-time.Second), 0}, {midnight, 1}, {midnight.Add(time.Hour), 0}} {
+					when time.Time
+					runs int // that found the tasks due, so far
+				}{{midnight.Add(-time.Second), n}, {midnight, n + 1}, {midnight.Add(time.Hour), n + 1}} {
 					s.clock.set(at.when)
 					s.rollForward(t)
 					h.check(t, s, "after the job")
-					assert.InDelta(t, at.visited, s.lastRun(t).Attrs["households"], 0, "at %s", at.when)
+					assert.Len(t, s.logs.Find("tasks rolled forward"), at.runs, "at %s", at.when)
 				}
 			}
 
 			assert.NotContains(t, s.logs.Text(), "Feed the cat", "no title in the log")
 			last := s.lastRun(t)
 			assert.Contains(t, last.Attrs, "duration_ms")
-			assert.Contains(t, last.Attrs, "households")
 			assert.Contains(t, last.Attrs, "tasks")
-			assert.Empty(t, s.logs.Find("bringing a household's tasks up to date failed"))
+			assert.Empty(t, s.logs.Find("rolling tasks forward failed"))
 		})
 	}
 }
@@ -552,14 +491,14 @@ func TestAOneOffTaskThatAutoDiscardsExpiresAtTheEndOfItsDay(t *testing.T) {
 	assert.Equal(t, []string{"Whenever"}, titles(s.signIn(t, "ada@example.com").now(t).AnyTime))
 }
 
-// Several instances running the job at once, and the job racing a
+// The job and Now walking at once, and the job racing a
 // completion, an undo and an edit, each held up on the same task's row
 // until all of them wait for it: each change happens once, and the task
 // ends with one open occurrence.
 //
 // Not parallel: both sides of each race must be waiting for a lock within
-// 1.5 s (waitForLockWaiters), which a machine busy with other tests misses.
-func TestTheJobRacingItselfAndMembers(t *testing.T) {
+// two seconds, which a machine busy with other tests misses.
+func TestTheJobRacingNowAndMembers(t *testing.T) {
 	httpCfg := testHTTPConfig()
 	httpCfg.RequestTimeout = 10 * time.Second // as in production, longer than the two seconds Now waits
 	s := newAppStack(t, appConfig(httpCfg))
@@ -568,40 +507,30 @@ func TestTheJobRacingItselfAndMembers(t *testing.T) {
 	for i := range 12 {
 		tasks = append(tasks, api.create(t, calendarBody(t, fmt.Sprintf("Task %d", i), "2026-12-01", nil, "", "")))
 	}
-	run := func(job service.RollForwarder) { job.RunOnce(observability.WithLogger(t.Context(), s.logger)) }
 
-	// Four days later: each task has three missed days and today's. One
-	// instance walks the household and is held up on a task's row, holding
-	// the household. Three more instances find it due meanwhile, and Now is
-	// read on another instance than the walker's: each waits its two
-	// seconds, then the job passes the household over and Now answers that
-	// the tasks are busy. The row is let go only once all have given up, so
-	// nothing here depends on how long anything takes.
+	// Four days later: each task has three missed days and today's. A walk is
+	// held up on a task's row. The job and Now find the tasks due meanwhile:
+	// each waits its two seconds, then the job leaves the tasks to the walk and
+	// Now answers that they are busy. The row is let go only once both have
+	// given up, so nothing here depends on how long anything takes.
 	s.clock.set(time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC))
-	s.markDue(t)
 	release := s.holdTask(t, tasks[0].ID)
 	var wg sync.WaitGroup
-	walker := s.otherInstance(t)
-	wg.Go(func() { run(walker) })
-	s.waitForLockWaiters(t, 1)
-	wg.Go(func() { run(s.rollForwarder) })
-	for range 2 {
-		other := s.otherInstance(t)
-		wg.Go(func() { run(other) })
-	}
+	wg.Go(func() { s.rollForward(t) })
+	s.waitForALockWait(t, 1)
+	wg.Go(func() { s.rollForward(t) })
 	busy := requireRefusal(t, api.do(t, http.MethodGet, "/api/v1/now", ""), http.StatusServiceUnavailable, "unavailable")
 	assert.Equal(t, "The list is being brought up to date. Try again in a moment.", busy.Message, "a read's own message: nothing was being saved")
-	s.waitForLog(t, "household passed over: another is bringing it up to date", 3)
+	s.waitForLog(t, "tasks not rolled forward: another caller is doing it", 1)
 	release()
 	wg.Wait()
 	for _, task := range tasks {
 		rows := s.occurrenceRows(t, task.ID)
-		assert.Equal(t, 4, countState(rows, "expired"), "recorded once, however many ran")
+		assert.Equal(t, 4, countState(rows, "expired"), "recorded once")
 		assert.Equal(t, "2026-12-09", openRow(rows).Due)
 		assert.Len(t, rows, 5)
 	}
-	assert.Empty(t, s.logs.Find("bringing a household's tasks up to date failed"))
-	assert.Len(t, s.logs.Find("household passed over: another is bringing it up to date"), 3, "passed over, not failed")
+	assert.Empty(t, s.logs.Find("rolling tasks forward failed"))
 	assert.Len(t, api.now(t).DueToday, 12, "once free, Now answers")
 
 	// race runs the job and a member's request together, each held up on a
@@ -612,16 +541,15 @@ func TestTheJobRacingItselfAndMembers(t *testing.T) {
 	// the request's status.
 	race := func(method, target, body string, rows ...string) int {
 		t.Helper()
-		s.markDue(t)
 		var releases []func()
 		for _, row := range rows {
 			releases = append(releases, s.holdTask(t, row))
 		}
 		var code int
 		answered := make(chan struct{})
-		wg.Go(func() { run(s.rollForwarder) })
+		wg.Go(func() { s.rollForward(t) })
 		wg.Go(func() { defer close(answered); code = api.do(t, method, target, body).Code })
-		s.waitForLockWaiters(t, 2)
+		s.waitForALockWait(t, 2)
 		releases[0]()
 		<-answered
 		for _, release := range releases[1:] {
@@ -665,7 +593,7 @@ func TestTheJobRacingItselfAndMembers(t *testing.T) {
 	assert.Equal(t, occRow{ID: occ, State: "expired", Due: "2026-12-11", ActedOn: "2026-12-11"}, rows[slices.IndexFunc(rows, func(r occRow) bool { return r.ID == occ })],
 		"brought back after its day had ended, it expired as it would have")
 	assert.Empty(t, s.logs.Find("handler failed"), "no request failed")
-	assert.Empty(t, s.logs.Find("bringing a household's tasks up to date failed"))
+	assert.Empty(t, s.logs.Find("rolling tasks forward failed"))
 }
 
 // The ceiling of 1000 tasks with something to do stays right as the job
@@ -675,11 +603,11 @@ func TestTheCeilingStaysRightThroughTheJob(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	_, err := s.superuser.Exec(t.Context(), `WITH t AS (
-			INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode)
-			SELECT gen_random_uuid(), $1, 'Task ' || n, 'one_off', 'no_date' FROM generate_series(1, 998) AS n
-			RETURNING id, household_id)
-		INSERT INTO occurrences (id, household_id, task_id, state) SELECT gen_random_uuid(), household_id, id, 'open' FROM t`, api.householdID(t))
+	_, err := s.owner.Exec(t.Context(), `WITH t AS (
+			INSERT INTO tasks (id, title, schedule_kind, one_off_mode, created_at, updated_at)
+			SELECT gen_random_uuid(), 'Task ' || n, 'one_off', 'no_date', $1, $1 FROM generate_series(1, 998) AS n
+			RETURNING id)
+		INSERT INTO occurrences (id, task_id, state, created_at) SELECT gen_random_uuid(), id, 'open', $1 FROM t`, s.clock.Now())
 	require.NoError(t, err)
 	api.create(t, calendarBody(t, "Daily", "2026-12-01", nil, "", ""))
 	api.create(t, taskBody(t, "Today only", "scheduledDay", "2026-12-05", map[string]any{"miss_policy": "autoDiscard"}))
@@ -688,7 +616,7 @@ func TestTheCeilingStaysRightThroughTheJob(t *testing.T) {
 	s.clock.set(time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC))
 	s.rollForward(t)
 	var open int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE state = 'open'`).Scan(&open))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE state = 'open'`).Scan(&open))
 	assert.Equal(t, 999, open, "the calendar task still has one, the one-off has none")
 	api.create(t, taskBody(t, "Its place", "noDate", "", nil))
 	requireRefusal(t, api.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "One more", "noDate", "", nil)), http.StatusConflict, "too_many_tasks")
@@ -741,7 +669,7 @@ func TestCalendarTasksFromCreationToUndo(t *testing.T) {
 	assert.Empty(t, now.DueToday)
 }
 
-// However small the pool, walks of the household's tasks started at once all
+// However small the pool, walks of the tasks started at once all
 // finish: a walk holds one connection at a time, so none waits on another for
 // a second one. Members open Now together just after their day turned, while
 // the job runs.
@@ -756,13 +684,12 @@ func TestWalksAtOnceFinishWhateverThePoolSize(t *testing.T) {
 			s := newAppStack(t, cfg)
 			h := s.dailyHousehold(t, "ada@example.com", "Europe/Paris")
 			s.clock.set(s.clock.Now().Add(24 * time.Hour))
-			s.markDue(t)
 			codes := make([]int, 12)
 			var wg sync.WaitGroup
 			for i := range codes {
 				wg.Go(func() { codes[i] = h.api.do(t, http.MethodGet, "/api/v1/now", "").Code })
 			}
-			wg.Go(func() { s.rollForwarder.RunOnce(observability.WithLogger(t.Context(), s.logger)) })
+			wg.Go(func() { s.rollForward(t) })
 			done := make(chan struct{})
 			go func() { wg.Wait(); close(done) }()
 			select {
@@ -770,15 +697,15 @@ func TestWalksAtOnceFinishWhateverThePoolSize(t *testing.T) {
 			case <-time.After(30 * time.Second):
 				t.Fatal("the walks did not finish")
 			}
-			// Had the job found the household being walked by Now, it passed
-			// it over: the next run moves it to its next day.
+			// Had the job found Now walking the tasks for too long, it left them
+			// to it: the next run records the next day.
 			s.rollForward(t)
 			for i, code := range codes {
 				assert.Equal(t, http.StatusOK, code, "request %d", i)
 			}
 			h.check(t, s, "after Now and the job")
 			assert.Empty(t, s.logs.Find("handler failed"))
-			assert.Empty(t, s.logs.Find("bringing a household's tasks up to date failed"))
+			assert.Empty(t, s.logs.Find("rolling tasks forward failed"))
 		})
 	}
 }

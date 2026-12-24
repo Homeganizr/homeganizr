@@ -12,120 +12,118 @@ import (
 	"github.com/google/uuid"
 )
 
-const deleteExpiredPasswordResets = `-- name: DeleteExpiredPasswordResets :one
-SELECT public.sweep_expired_password_resets()::bigint AS swept
+const createPasswordReset = `-- name: CreatePasswordReset :exec
+
+INSERT INTO password_resets (token_hash, member_id, created_at, expires_at) VALUES ($1, $2, $3, $4)
 `
 
-func (q *Queries) DeleteExpiredPasswordResets(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, deleteExpiredPasswordResets)
-	var swept int64
-	err := row.Scan(&swept)
-	return swept, err
+type CreatePasswordResetParams struct {
+	TokenHash []byte
+	MemberID  uuid.UUID
+	CreatedAt time.Time
+	ExpiresAt time.Time
 }
 
-const discardPasswordReset = `-- name: DiscardPasswordReset :execrows
-DELETE FROM password_resets WHERE token_hash = $1
+// Password reset links. They are deleted when used, replaced or run out, and
+// with the member they belong to.
+func (q *Queries) CreatePasswordReset(ctx context.Context, arg CreatePasswordResetParams) error {
+	_, err := q.db.Exec(ctx, createPasswordReset,
+		arg.TokenHash,
+		arg.MemberID,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const deleteEarlierPasswordResets = `-- name: DeleteEarlierPasswordResets :exec
+DELETE FROM password_resets AS r USING password_resets AS k
+WHERE k.token_hash = $1 AND r.member_id = k.member_id
+    AND (r.created_at, r.token_hash) < (k.created_at, k.token_hash)
 `
 
-func (q *Queries) DiscardPasswordReset(ctx context.Context, tokenHash []byte) (int64, error) {
-	result, err := q.db.Exec(ctx, discardPasswordReset, tokenHash)
+// The links of the same member that are older than the one with this hash.
+// None when that one is gone.
+func (q *Queries) DeleteEarlierPasswordResets(ctx context.Context, tokenHash []byte) error {
+	_, err := q.db.Exec(ctx, deleteEarlierPasswordResets, tokenHash)
+	return err
+}
+
+const deleteExpiredPasswordResets = `-- name: DeleteExpiredPasswordResets :execrows
+WITH due AS (
+    SELECT p.token_hash FROM password_resets p
+    WHERE p.expires_at <= $1
+    ORDER BY p.expires_at
+    LIMIT $2::integer
+    FOR UPDATE SKIP LOCKED
+)
+DELETE FROM password_resets USING due WHERE password_resets.token_hash = due.token_hash
+`
+
+type DeleteExpiredPasswordResetsParams struct {
+	Now  time.Time
+	Most int32
+}
+
+// At most @most links that have run out. It passes over those another
+// transaction holds, so it never waits.
+func (q *Queries) DeleteExpiredPasswordResets(ctx context.Context, arg DeleteExpiredPasswordResetsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredPasswordResets, arg.Now, arg.Most)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
 }
 
-const findPasswordReset = `-- name: FindPasswordReset :one
-SELECT member_id, household_id, expires_at
-FROM password_resets
-WHERE token_hash = $1 AND expires_at > statement_timestamp()
+const deletePasswordReset = `-- name: DeletePasswordReset :exec
+DELETE FROM password_resets WHERE token_hash = $1
 `
 
-type FindPasswordResetRow struct {
-	MemberID    uuid.UUID
-	HouseholdID uuid.UUID
-	ExpiresAt   time.Time
+func (q *Queries) DeletePasswordReset(ctx context.Context, tokenHash []byte) error {
+	_, err := q.db.Exec(ctx, deletePasswordReset, tokenHash)
+	return err
 }
 
-// A link that has not run out by the database's clock.
-func (q *Queries) FindPasswordReset(ctx context.Context, tokenHash []byte) (FindPasswordResetRow, error) {
-	row := q.db.QueryRow(ctx, findPasswordReset, tokenHash)
-	var i FindPasswordResetRow
-	err := row.Scan(&i.MemberID, &i.HouseholdID, &i.ExpiresAt)
+const deletePasswordResetsOfMember = `-- name: DeletePasswordResetsOfMember :exec
+DELETE FROM password_resets WHERE member_id = $1
+`
+
+func (q *Queries) DeletePasswordResetsOfMember(ctx context.Context, memberID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deletePasswordResetsOfMember, memberID)
+	return err
+}
+
+const getPasswordReset = `-- name: GetPasswordReset :one
+SELECT member_id, expires_at FROM password_resets WHERE token_hash = $1
+`
+
+type GetPasswordResetRow struct {
+	MemberID  uuid.UUID
+	ExpiresAt time.Time
+}
+
+func (q *Queries) GetPasswordReset(ctx context.Context, tokenHash []byte) (GetPasswordResetRow, error) {
+	row := q.db.QueryRow(ctx, getPasswordReset, tokenHash)
+	var i GetPasswordResetRow
+	err := row.Scan(&i.MemberID, &i.ExpiresAt)
 	return i, err
 }
 
-const issuePasswordReset = `-- name: IssuePasswordReset :one
-
-SELECT issued.expires_at::timestamptz AS expires_at
-FROM public.issue_password_reset($1::uuid, $2::uuid, $3::bytea, $4::bigint) AS issued(expires_at)
-WHERE issued.expires_at IS NOT NULL
+const usePasswordReset = `-- name: UsePasswordReset :one
+DELETE FROM password_resets WHERE member_id = $1 AND token_hash = $2
+RETURNING expires_at
 `
 
-type IssuePasswordResetParams struct {
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	TokenHash   []byte
-	LifetimeUs  int64
+type UsePasswordResetParams struct {
+	MemberID  uuid.UUID
+	TokenHash []byte
 }
 
-// Password reset links (00016_password_resets.sql). Find and Discard run in
-// an identity transaction presenting the link's hash
-// (app.password_reset_token_hash); the policies show that one row and
-// nothing else. Issue, Supersede and Redeem run in a household transaction,
-// through the owner's functions, which name the household themselves.
-// The link of the member, if they are current and have a live credential:
-// otherwise no row, and nothing stored. The database's clock sets when it
-// stops working.
-func (q *Queries) IssuePasswordReset(ctx context.Context, arg IssuePasswordResetParams) (time.Time, error) {
-	row := q.db.QueryRow(ctx, issuePasswordReset,
-		arg.HouseholdID,
-		arg.MemberID,
-		arg.TokenHash,
-		arg.LifetimeUs,
-	)
+// Deletes the member's link and gives its end. Of two uses of one link, the
+// second waits for the first and then finds nothing.
+func (q *Queries) UsePasswordReset(ctx context.Context, arg UsePasswordResetParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, usePasswordReset, arg.MemberID, arg.TokenHash)
 	var expires_at time.Time
 	err := row.Scan(&expires_at)
 	return expires_at, err
-}
-
-const resetMemberPassword = `-- name: ResetMemberPassword :one
-SELECT public.reset_member_password($1::uuid, $2::uuid, $3::bytea, $4::text)::boolean AS reset
-`
-
-type ResetMemberPasswordParams struct {
-	HouseholdID  uuid.UUID
-	MemberID     uuid.UUID
-	TokenHash    []byte
-	PasswordHash string
-}
-
-// The database checks expiry with its own clock after holding the member's
-// row and deleting the link. The caller rolls back on a false result.
-func (q *Queries) ResetMemberPassword(ctx context.Context, arg ResetMemberPasswordParams) (bool, error) {
-	row := q.db.QueryRow(ctx, resetMemberPassword,
-		arg.HouseholdID,
-		arg.MemberID,
-		arg.TokenHash,
-		arg.PasswordHash,
-	)
-	var reset bool
-	err := row.Scan(&reset)
-	return reset, err
-}
-
-const supersedePasswordResets = `-- name: SupersedePasswordResets :one
-SELECT public.supersede_password_resets($1::uuid, $2::bytea)::bigint AS retired
-`
-
-type SupersedePasswordResetsParams struct {
-	HouseholdID uuid.UUID
-	TokenHash   []byte
-}
-
-func (q *Queries) SupersedePasswordResets(ctx context.Context, arg SupersedePasswordResetsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, supersedePasswordResets, arg.HouseholdID, arg.TokenHash)
-	var retired int64
-	err := row.Scan(&retired)
-	return retired, err
 }

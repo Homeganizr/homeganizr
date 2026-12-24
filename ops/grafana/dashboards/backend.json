@@ -47,12 +47,12 @@
       ]
     },
     {
-      "id": 6, "type": "timeseries", "title": "Roll-forward household outcomes (last 5m)",
+      "id": 6, "type": "timeseries", "title": "Roll-forward run outcomes (last 5m)",
       "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
       "targets": [
-        { "refId": "A", "expr": "sum by (outcome) (increase(homeganizr_roll_forward_households_total[5m]))", "legendFormat": "{{outcome}}" }
+        { "refId": "A", "expr": "sum by (outcome) (increase(homeganizr_roll_forward_runs_total[5m]))", "legendFormat": "{{outcome}}" }
       ]
     },
     {

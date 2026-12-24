@@ -343,7 +343,7 @@ func TestTheDeviceCountIsExactUnderConcurrency(t *testing.T) {
 	}
 	assert.Equal(t, 5, codes[http.StatusUnauthorized], "exactly five tries were checked")
 	var failures int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT failures FROM devices WHERE marker_hash IS NOT NULL`).Scan(&failures))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT failures FROM devices WHERE marker_hash IS NOT NULL`).Scan(&failures))
 	assert.Equal(t, 5, failures)
 }
 
@@ -407,7 +407,7 @@ func TestAMarkerThatDoesNotMatchTheEmailChangesNothing(t *testing.T) {
 		for _, kind := range []string{"a member", "no account"} {
 			t.Run(sc.name+" for "+kind, func(t *testing.T) {
 				t.Parallel()
-				s := newInviteAppStack(t, proxiedConfig())
+				s := newAppStack(t, proxiedConfig())
 				ada := s.newMember(t, "ada@example.com")
 				bea := s.invitedMember(t, ada, "Bea", "bea@example.com")
 				email := "ada@example.com"
@@ -458,7 +458,7 @@ func TestAMarkerOfAGoneDeviceDoesNotGetPastAPause(t *testing.T) {
 			t.Parallel()
 			cfg := proxiedConfig()
 			cfg.SignIn.EmailLimit = 8
-			s := newInviteAppStack(t, cfg)
+			s := newAppStack(t, cfg)
 			ada := s.newMember(t, "ada@example.com")
 			owner := membersAPI{s, ada.session()}
 			owner.invite(t, "Sam", "sam@example.com")
@@ -471,7 +471,7 @@ func TestAMarkerOfAGoneDeviceDoesNotGetPastAPause(t *testing.T) {
 
 			old := act(t, s, ada, joined, samID, ada)
 			var marked bool
-			require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT bool_or(removed_at IS NOT NULL AND marker_hash IS NULL) FROM devices WHERE member_id = $1`, samID).Scan(&marked))
+			require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT bool_or(removed_at IS NOT NULL AND marker_hash IS NULL) FROM devices WHERE member_id = $1`, samID).Scan(&marked))
 			assert.True(t, marked, "the member's devices were marked and their hashes erased")
 			s.exhaustEmail(t, "sam@example.com", 8)
 			requireRefusal(t, s.signInAs(t, old, home, "sam@example.com", testPassword), http.StatusTooManyRequests, "too_many_attempts")
@@ -524,7 +524,6 @@ func TestEverySessionBelongsToOneDeviceThatSignOutKeeps(t *testing.T) {
 func TestACookieHoldsAtMostFiveMarkers(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
-	s.alignInviteClock(t)
 	owner := s.newMember(t, "ada@example.com")
 	b := newBrowser()
 	for i := range 7 {
@@ -567,7 +566,7 @@ func TestAMemberHasAtMostTenDevices(t *testing.T) {
 func TestRemovingDevices(t *testing.T) {
 	t.Parallel()
 	cfg := proxiedConfig()
-	s := newInviteAppStack(t, cfg)
+	s := newAppStack(t, cfg)
 	ada := s.newMember(t, "ada@example.com")
 	sam := s.invitedMember(t, ada, "Sam", "sam@example.com")
 
@@ -597,7 +596,7 @@ func TestRemovingDevices(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, s.asBrowser(t, phone, http.MethodGet, "/api/v1/me", "").Code, "the removed device's session ended")
 	assert.Len(t, s.listDevices(t, ada), 1, "and it is not listed any more")
 	var erased bool
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT removed_at IS NOT NULL AND marker_hash IS NULL AND removed_by IS NOT NULL FROM devices WHERE id = $1`, phoneID).Scan(&erased))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT removed_at IS NOT NULL AND marker_hash IS NULL AND removed_by IS NOT NULL FROM devices WHERE id = $1`, phoneID).Scan(&erased))
 	assert.True(t, erased, "the row is kept, marked, its marker's hash erased")
 	requireRefusal(t, s.asBrowser(t, ada, http.MethodDelete, "/api/v1/devices/"+phoneID.String(), ""), http.StatusNotFound, "device_not_found")
 
@@ -631,12 +630,9 @@ func TestTheSweepDeletesDevicesUnusedForNinetyDays(t *testing.T) {
 	}
 	require.Equal(t, http.StatusNoContent, s.asBrowser(t, phone, http.MethodDelete, "/api/v1/devices/"+adaID.String(), "").Code)
 
-	// The database's clock decides: age one device (and the removed one) by hand,
-	// inside its household as the trigger insists.
-	_, err := s.superuser.Exec(t.Context(), `WITH h AS (SELECT set_config('app.household_id', household_id::text, false) FROM devices LIMIT 1)
-		UPDATE devices SET last_used_at = now() - interval '91 days' FROM h WHERE id = $1 OR removed_at IS NOT NULL`, oldID)
-	require.NoError(t, err)
-	_, err = s.superuser.Exec(t.Context(), `RESET app.household_id`)
+	// Age one device, and the removed one, by hand.
+	longAgo := s.clock.Now().AddDate(0, 0, -91)
+	_, err := s.owner.Exec(t.Context(), `UPDATE devices SET created_at = $2, last_used_at = $2 WHERE id = $1 OR removed_at IS NOT NULL`, oldID, longAgo)
 	require.NoError(t, err)
 
 	swept, err := s.sweeper.Accounts.Sweep(t.Context())

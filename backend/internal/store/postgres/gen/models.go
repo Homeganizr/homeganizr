@@ -12,29 +12,21 @@ import (
 )
 
 type AgentToken struct {
-	ID           uuid.UUID
-	HouseholdID  uuid.UUID
-	MemberID     uuid.UUID
-	TokenHash    []byte
-	Name         string
-	Access       string
-	Tools        []string
-	CreatedAt    time.Time
-	ExpiresAt    time.Time
-	LastUsedAt   *time.Time
-	RevokedAt    *time.Time
-	RevokedBy    *uuid.UUID
-	OwnerRemoved bool
-}
-
-type AppMeta struct {
-	Key   string
-	Value string
+	ID         uuid.UUID
+	MemberID   uuid.UUID
+	TokenHash  []byte
+	Name       string
+	Access     string
+	Tools      []string
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+	RevokedBy  *uuid.UUID
 }
 
 type Credential struct {
 	MemberID     uuid.UUID
-	HouseholdID  uuid.UUID
 	Email        string
 	PasswordHash *string
 	CreatedAt    time.Time
@@ -44,7 +36,6 @@ type Credential struct {
 
 type Device struct {
 	ID            uuid.UUID
-	HouseholdID   uuid.UUID
 	MemberID      uuid.UUID
 	MarkerHash    []byte
 	Browser       string
@@ -61,7 +52,7 @@ type Device struct {
 }
 
 type Household struct {
-	ID                   uuid.UUID
+	OnlyOne              bool
 	TimeZone             string
 	CreatedAt            time.Time
 	RollForwardAt        time.Time
@@ -72,82 +63,76 @@ type Household struct {
 
 type Invite struct {
 	ID             uuid.UUID
-	HouseholdID    uuid.UUID
 	TokenHash      []byte
 	Email          string
 	Name           string
 	CreatedAt      time.Time
 	SentAt         time.Time
 	ExpiresAt      time.Time
-	DeletedAt      *time.Time
-	DeletedBy      *uuid.UUID
 	NextTokenHash  []byte
 	NextSentAt     *time.Time
 	NextExpiresAt  *time.Time
 	DeliveryFailed bool
+	DeletedAt      *time.Time
+	DeletedBy      *uuid.UUID
 }
 
 type Item struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	PlaceID     uuid.UUID
-	Name        string
-	NameKey     string
-	Notes       string
-	Quantity    *int32
-	Minimum     *int32
-	ExpiresOn   pgtype.Date
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	DeletedAt   *time.Time
-	DeletedBy   *uuid.UUID
+	ID        uuid.UUID
+	PlaceID   uuid.UUID
+	Name      string
+	NameKey   string
+	Notes     string
+	Quantity  *int32
+	Minimum   *int32
+	ExpiresOn pgtype.Date
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
+	DeletedBy *uuid.UUID
 }
 
 type Member struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Name        string
-	Colour      string
-	Language    string
-	Owner       bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	TimeFormat  *string
-	DeletedAt   *time.Time
-	DeletedBy   *uuid.UUID
-	Version     int64
+	ID         uuid.UUID
+	Name       string
+	Colour     string
+	Language   string
+	TimeFormat *string
+	Owner      bool
+	Version    int64
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	DeletedAt  *time.Time
+	DeletedBy  *uuid.UUID
 }
 
 type Occurrence struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	TaskID      uuid.UUID
-	State       string
-	Due         pgtype.Date
-	ActedOn     pgtype.Date
-	ActedBy     *uuid.UUID
-	ActedAt     *time.Time
-	CreatedAt   time.Time
-	FollowsID   *uuid.UUID
+	ID        uuid.UUID
+	TaskID    uuid.UUID
+	State     string
+	Due       pgtype.Date
+	ActedOn   pgtype.Date
+	ActedBy   *uuid.UUID
+	ActedAt   *time.Time
+	FollowsID *uuid.UUID
+	CreatedAt time.Time
 }
 
 type PasswordReset struct {
-	TokenHash   []byte
-	MemberID    uuid.UUID
-	HouseholdID uuid.UUID
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
+	TokenHash []byte
+	MemberID  uuid.UUID
+	CreatedAt time.Time
+	ExpiresAt time.Time
 }
 
 type Picture struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	PlaceID     *uuid.UUID
-	ItemID      *uuid.UUID
-	StorageKey  string
-	Width       int32
-	Height      int32
-	CreatedAt   time.Time
+	ID         uuid.UUID
+	PlaceID    *uuid.UUID
+	ItemID     *uuid.UUID
+	StorageKey string
+	Width      int32
+	Height     int32
+	CreatedAt  time.Time
 }
 
 type PictureErasure struct {
@@ -159,44 +144,38 @@ type PictureErasure struct {
 
 type Place struct {
 	ID           uuid.UUID
-	HouseholdID  uuid.UUID
+	ParentID     *uuid.UUID
 	Name         string
 	NameKey      string
 	Position     int32
+	LivePosition *int32
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	DeletedAt    *time.Time
 	DeletedBy    *uuid.UUID
-	LivePosition *int32
-	ParentID     *uuid.UUID
 }
 
 type Session struct {
-	TokenHash   []byte
-	MemberID    uuid.UUID
-	HouseholdID uuid.UUID
-	CreatedAt   time.Time
-	LastUsedAt  time.Time
-	ExpiresAt   time.Time
-	DeviceID    *uuid.UUID
+	TokenHash  []byte
+	MemberID   uuid.UUID
+	DeviceID   uuid.UUID
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+	ExpiresAt  time.Time
 }
 
 type Task struct {
 	ID                      uuid.UUID
-	HouseholdID             uuid.UUID
 	Title                   string
 	Notes                   *string
+	AssigneeID              *uuid.UUID
+	PlaceID                 *uuid.UUID
 	ScheduleKind            string
 	OneOffMode              *string
 	OneOffDate              pgtype.Date
-	AssigneeID              *uuid.UUID
-	PlaceID                 *uuid.UUID
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
 	AfterCompletionEvery    *int32
 	AfterCompletionUnit     *string
 	AfterCompletionFirstDue pgtype.Date
-	ScheduleEnd             pgtype.Date
 	CalendarPattern         *string
 	CalendarEvery           *int32
 	CalendarUnit            *string
@@ -205,8 +184,11 @@ type Task struct {
 	CalendarOrdinal         *int16
 	CalendarWeekday         *string
 	CalendarFrom            pgtype.Date
+	ScheduleEnd             pgtype.Date
 	MissPolicy              string
 	TimeOfDay               pgtype.Time
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
 	PausedAt                *time.Time
 	DeletedAt               *time.Time
 	DeletedBy               *uuid.UUID

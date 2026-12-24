@@ -204,7 +204,7 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 	// What the database keeps: the discarded occurrence and the superseded
 	// one, never shown.
 	var states []string
-	rows, err := s.superuser.Query(t.Context(), `SELECT state FROM occurrences WHERE task_id = $1 ORDER BY created_at, state`, bins.ID)
+	rows, err := s.owner.Query(t.Context(), `SELECT state FROM occurrences WHERE task_id = $1 ORDER BY created_at, state`, bins.ID)
 	require.NoError(t, err)
 	for rows.Next() {
 		var st string
@@ -305,7 +305,7 @@ func TestRacingCompletes(t *testing.T) {
 	}
 	assert.Equal(t, 1, won, "%v", codes)
 	var closed int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE state <> 'open'`).Scan(&closed))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE state <> 'open'`).Scan(&closed))
 	assert.Equal(t, 1, closed)
 }
 
@@ -314,11 +314,11 @@ func TestTaskCeilingHoldsUnderConcurrentAdds(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	_, err := s.superuser.Exec(t.Context(), `WITH t AS (
-			INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode)
-			SELECT gen_random_uuid(), $1, 'Task ' || n, 'one_off', 'no_date' FROM generate_series(1, 998) AS n
-			RETURNING id, household_id)
-		INSERT INTO occurrences (id, household_id, task_id, state) SELECT gen_random_uuid(), household_id, id, 'open' FROM t`, s.householdID(t))
+	_, err := s.owner.Exec(t.Context(), `WITH t AS (
+			INSERT INTO tasks (id, title, schedule_kind, one_off_mode, created_at, updated_at)
+			SELECT gen_random_uuid(), 'Task ' || n, 'one_off', 'no_date', $1, $1 FROM generate_series(1, 998) AS n
+			RETURNING id)
+		INSERT INTO occurrences (id, task_id, state, created_at) SELECT gen_random_uuid(), id, 'open', $1 FROM t`, s.clock.Now())
 	require.NoError(t, err)
 
 	const tries = 12
@@ -341,7 +341,7 @@ func TestTaskCeilingHoldsUnderConcurrentAdds(t *testing.T) {
 	assert.Equal(t, 2, created, "%v", codes)
 	requireRefusal(t, api.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "One more", "noDate", "", nil)), http.StatusConflict, "too_many_tasks")
 	var open int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE state = 'open'`).Scan(&open))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE state = 'open'`).Scan(&open))
 	assert.Equal(t, 1000, open)
 	refused := s.logs.Find("request refused")
 	require.NotEmpty(t, refused)
@@ -420,7 +420,7 @@ func race(t *testing.T, first, second func() int) (int, int) {
 // occurrenceStates is every occurrence of the task, oldest first, as stored.
 func (s appStack) occurrenceStates(t *testing.T, task string) []string {
 	t.Helper()
-	rows, err := s.superuser.Query(t.Context(), `SELECT state FROM occurrences WHERE task_id = $1 ORDER BY created_at, id`, task)
+	rows, err := s.owner.Query(t.Context(), `SELECT state FROM occurrences WHERE task_id = $1 ORDER BY created_at, id`, task)
 	require.NoError(t, err)
 	defer rows.Close()
 	var states []string
@@ -444,7 +444,7 @@ func TestRacingChangesToOneTask(t *testing.T) {
 	openOf := func(task string) string {
 		t.Helper()
 		var id string
-		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT id FROM occurrences WHERE task_id = $1 AND state = 'open'`, task).Scan(&id))
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT id FROM occurrences WHERE task_id = $1 AND state = 'open'`, task).Scan(&id))
 		return id
 	}
 	post := func(occ, action string) func() int {
@@ -525,11 +525,11 @@ func TestUndoKeepsTheCeilingOnNow(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	_, err := s.superuser.Exec(t.Context(), `WITH t AS (
-			INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode)
-			SELECT gen_random_uuid(), $1, 'Task ' || n, 'one_off', 'no_date' FROM generate_series(1, 995) AS n
-			RETURNING id, household_id)
-		INSERT INTO occurrences (id, household_id, task_id, state) SELECT gen_random_uuid(), household_id, id, 'open' FROM t`, s.householdID(t))
+	_, err := s.owner.Exec(t.Context(), `WITH t AS (
+			INSERT INTO tasks (id, title, schedule_kind, one_off_mode, created_at, updated_at)
+			SELECT gen_random_uuid(), 'Task ' || n, 'one_off', 'no_date', $1, $1 FROM generate_series(1, 995) AS n
+			RETURNING id)
+		INSERT INTO occurrences (id, task_id, state, created_at) SELECT gen_random_uuid(), id, 'open', $1 FROM t`, s.clock.Now())
 	require.NoError(t, err)
 	for i := range 5 {
 		api.create(t, taskBody(t, fmt.Sprintf("Mine %d", i), "noDate", "", nil))

@@ -1,9 +1,9 @@
 // Package auth is what identifying a request produces, and nothing about how
 // the proof arrived. One step, the authenticator, turns the proof a carrier
 // read (the session cookie for the web app, a personal access token for an
-// agent at the MCP endpoint) into an Identity, "this member of this household", and places it in the
-// context with the tenant. Nothing below that step knows or asks which
-// carrier brought the proof.
+// agent at the MCP endpoint) into an Identity, "this member", and places it in
+// the context. Nothing below that step knows or asks which carrier brought
+// the proof.
 package auth
 
 import (
@@ -13,8 +13,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // SessionMaxLife is how long a session lasts at most, counted from the
@@ -47,8 +45,7 @@ var ErrNotSignedIn = errors.New("not signed in")
 
 // Identity is the member a request acts as.
 type Identity struct {
-	MemberID    uuid.UUID
-	HouseholdID uuid.UUID
+	MemberID uuid.UUID
 	// Language is the member's saved language, which wins over the request's
 	// Accept-Language.
 	Language string
@@ -88,17 +85,15 @@ func (g *AgentGrant) Has(tool string) bool {
 
 type identityKey struct{}
 
-// With returns ctx acting as id: the identity, and the tenant context of its
-// household.
+// With returns ctx acting as id.
 func With(ctx context.Context, id Identity) context.Context {
-	return context.WithValue(tenant.With(ctx, id.HouseholdID), identityKey{}, id)
+	return context.WithValue(ctx, identityKey{}, id)
 }
 
-// Without returns ctx acting as nobody and for no household: an identity
-// and a tenant set further out (by the agent endpoint's gate, say) are
-// hidden from everything below.
+// Without returns ctx acting as nobody: an identity set further out (by the
+// agent endpoint's gate, say) is hidden from everything below.
 func Without(ctx context.Context) context.Context {
-	return context.WithValue(tenant.With(ctx, uuid.Nil), identityKey{}, nil)
+	return context.WithValue(ctx, identityKey{}, nil)
 }
 
 // From returns the identity ctx carries, and false when the request is not
@@ -112,11 +107,10 @@ type noGuardKey struct{}
 
 // WithoutSessionGuard returns ctx for work that is itself about the session
 // the request was identified with: identifying it, ending it, replacing it.
-// A household transaction run for a session checks, as its last statement,
+// A transaction run for a session checks, as its last statement,
 // that the session is still on (postgres.Transactor); work that ends or
 // replaces that session cannot pass that check, and so asks not to be given
-// it. Every other household transaction of a session-identified request is
-// checked.
+// it. Every other transaction of a session-identified request is checked.
 func WithoutSessionGuard(ctx context.Context) context.Context {
 	return context.WithValue(ctx, noGuardKey{}, true)
 }

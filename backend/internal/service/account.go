@@ -21,10 +21,12 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
-// Transactor runs fn in one database transaction: the household transactor
-// (scoped to the context's tenant) or the identity transactor.
+// Transactor runs fn in one database transaction.
 type Transactor interface {
 	Do(ctx context.Context, fn func(ctx context.Context) error) error
+	// DoSnapshot runs fn in a read-only transaction in which every read sees
+	// the same moment. A write in it fails.
+	DoSnapshot(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
 // Why a request about an account is refused. The handler turns each into
@@ -131,17 +133,13 @@ type AccountDeps struct {
 	Sessions    store.SessionRepository
 	// Places gives a new household its Home.
 	Places store.PlaceRepository
-	// PasswordResets is swept with the rest; nil sweeps none.
+	// PasswordResets is swept with the rest.
 	PasswordResets store.PasswordResetRepository
-	// Devices remembers the browsers that signed in (devices.go); nil
-	// remembers none, and a session then belongs to no device.
-	Devices store.DeviceRepository
-	// HouseholdTx scopes household work to the context's tenant; IdentityTx
-	// runs the lookups made before a household is known.
-	HouseholdTx Transactor
-	IdentityTx  Transactor
-	Passwords   *Passwords
-	Now         func() time.Time
+	// Devices remembers the browsers that signed in (devices.go).
+	Devices   store.DeviceRepository
+	Tx        Transactor
+	Passwords *Passwords
+	Now       func() time.Time
 	// Events delivers what changed to the open screens. Nil publishes
 	// nothing.
 	Events events.Publisher
@@ -179,7 +177,7 @@ type Client struct {
 	Network string
 }
 
-// Me is a member, their sign-in email and their household.
+// Me is a member, their sign-in email and the household.
 type Me struct {
 	Member    store.Member
 	Email     string
@@ -239,14 +237,14 @@ func (s *AccountService) publish(ctx context.Context, to events.Audience, msg ev
 // without one: the request pipeline should have refused it.
 var errNotSignedIn = errors.New("no signed-in member in the context")
 
-// Me returns the signed-in member, their email and their household.
+// Me returns the signed-in member, their email and the household.
 func (s *AccountService) Me(ctx context.Context) (Me, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
 		return Me{}, errNotSignedIn
 	}
 	var me Me
-	err := s.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+	err := s.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
 		me, err = s.load(ctx, id.MemberID)
 		return err
@@ -285,7 +283,7 @@ func (s *AccountService) UpdatePreferences(ctx context.Context, lang, timeFormat
 	}
 	now := s.now()
 	var me Me
-	err := s.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+	err := s.Tx.Do(ctx, func(ctx context.Context) error {
 		_, err := s.Members.UpdatePreferences(ctx, id.MemberID, store.MemberPreferences{Language: lang, TimeFormat: timeFormat}, now)
 		if err != nil {
 			return err
@@ -314,13 +312,13 @@ func (s *AccountService) UpdatePreferences(ctx context.Context, lang, timeFormat
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member preferences changed", attrs...)
 	// Every open screen of the member follows, this one included.
-	s.publish(ctx, events.ToMember(id.HouseholdID, id.MemberID), events.Message{Type: events.TypeMeUpdated, Payload: me})
+	s.publish(ctx, events.ToMember(id.MemberID), events.Message{Type: events.TypeMeUpdated, Payload: me})
 	return me, nil
 }
 
-// load reads a member, their email and their household, inside a household
-// transaction. The member and the household come from one statement: the
-// member's version counts what changes in either.
+// load reads a member, their email and the household, inside a transaction. The
+// member and the household come from one statement: the member's version counts
+// what changes in either.
 func (s *AccountService) load(ctx context.Context, memberID uuid.UUID) (Me, error) {
 	m, h, err := s.Members.GetWithHousehold(ctx, memberID)
 	if err != nil {

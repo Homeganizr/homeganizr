@@ -19,18 +19,15 @@ type signInMember struct {
 	// members, when set, is the emails that have an account; any other is
 	// unknown. Unset, every email is the member's.
 	members map[string]bool
-	// Each step of the household transaction, in order; nil succeeds.
+	// Each step of the transaction that signs in, in order; nil succeeds.
 	hold, holdVerifier, createSession, load func(ctx context.Context) error
 	sessions                                int
 }
 
-var (
-	signInHousehold = uuid.MustParse("01930000-0000-7000-8000-000000000011")
-	signInMemberID  = uuid.MustParse("01930000-0000-7000-8000-000000000012")
-)
+var signInMemberID = uuid.MustParse("01930000-0000-7000-8000-000000000012")
 
 func (f *signInMember) credential() store.Credential {
-	return store.Credential{MemberID: signInMemberID, HouseholdID: signInHousehold, Email: "ada@example.com", PasswordHash: f.hash}
+	return store.Credential{MemberID: signInMemberID, Email: "ada@example.com", PasswordHash: f.hash}
 }
 
 func step(ctx context.Context, fn func(context.Context) error) error {
@@ -65,19 +62,25 @@ type signInMembers struct {
 	f *signInMember
 }
 
-func (m signInMembers) Hold(ctx context.Context, _ uuid.UUID) error { return step(ctx, m.f.hold) }
+func (m signInMembers) HoldExclusive(ctx context.Context, _ uuid.UUID) error {
+	return step(ctx, m.f.hold)
+}
 
 func (m signInMembers) Get(ctx context.Context, _ uuid.UUID) (store.Member, error) {
 	return store.Member{ID: signInMemberID}, step(ctx, m.f.load)
 }
 
 func (m signInMembers) GetWithHousehold(ctx context.Context, _ uuid.UUID) (store.Member, store.Household, error) {
-	return store.Member{ID: signInMemberID}, store.Household{ID: signInHousehold}, step(ctx, m.f.load)
+	return store.Member{ID: signInMemberID}, store.Household{}, step(ctx, m.f.load)
 }
 
 type signInSessions struct {
 	store.SessionRepository
 	f *signInMember
+}
+
+func (s signInSessions) Get(context.Context, []byte) (store.Session, error) {
+	return store.Session{MemberID: signInMemberID}, nil
 }
 
 func (s signInSessions) Create(ctx context.Context, _ store.Session) error {
@@ -91,7 +94,7 @@ func (s signInSessions) Create(ctx context.Context, _ store.Session) error {
 type signInHouseholds struct{ store.HouseholdRepository }
 
 func (signInHouseholds) Get(context.Context) (store.Household, error) {
-	return store.Household{ID: signInHousehold}, nil
+	return store.Household{}, nil
 }
 
 // A try is given back whenever the sign-in did not fail on the password: a
@@ -146,7 +149,7 @@ func TestASignInWithTheRightPasswordIsCountedOnlyWhenRefused(t *testing.T) {
 			c.set(f, cancel)
 			s := NewAccountService(AccountDeps{
 				Households: signInHouseholds{}, Members: signInMembers{f: f}, Credentials: signInCredentials{f: f}, Sessions: signInSessions{f: f},
-				IdentityTx: direct{}, HouseholdTx: direct{}, Passwords: passwords, Now: time.Now,
+				Devices: &memDevices{}, Tx: direct{}, Passwords: passwords, Now: time.Now,
 			}, AccountConfig{EmailLimit: 10, EmailWindow: time.Hour})
 
 			got, err := s.SignIn(ctx, "ada@example.com", "correct horse", Client{Address: "192.0.2.1"})
@@ -178,7 +181,7 @@ func TestASignInWithTheRightPasswordIsCountedOnlyWhenRefused(t *testing.T) {
 func TestASignInThatCannotLookTheEmailUpCountsNothing(t *testing.T) {
 	down := errors.New("database down")
 	s := NewAccountService(AccountDeps{
-		IdentityTx: txFunc(func(context.Context, func(context.Context) error) error { return down }), Now: time.Now,
+		Tx: txFunc(func(context.Context, func(context.Context) error) error { return down }), Now: time.Now,
 	}, AccountConfig{EmailLimit: 10, EmailWindow: time.Hour})
 	_, err := s.SignIn(t.Context(), "ada@example.com", "correct horse", Client{Address: "192.0.2.1"})
 	require.ErrorIs(t, err, down)
@@ -189,3 +192,7 @@ func TestASignInThatCannotLookTheEmailUpCountsNothing(t *testing.T) {
 type txFunc func(context.Context, func(context.Context) error) error
 
 func (f txFunc) Do(ctx context.Context, fn func(context.Context) error) error { return f(ctx, fn) }
+
+func (f txFunc) DoSnapshot(ctx context.Context, fn func(context.Context) error) error {
+	return f(ctx, fn)
+}

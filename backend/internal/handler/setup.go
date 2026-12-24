@@ -7,7 +7,6 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
-	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
@@ -58,7 +57,6 @@ func (h *Handler) SetUpHousehold(ctx context.Context, req gen.SetUpHouseholdRequ
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
-		observability.WithHouseholdID(ctx, signedIn.Me.Household.ID.String())
 		cookie := h.cookies.Issue(signedIn.Token)
 		return gen.SetUpHousehold201JSONResponse{Body: meToAPI(signedIn.Me), Headers: gen.SetUpHousehold201ResponseHeaders{SetCookie: &cookie}}, nil
 	case errors.Is(err, service.ErrSetupDone):

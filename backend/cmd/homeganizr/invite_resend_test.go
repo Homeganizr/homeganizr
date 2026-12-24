@@ -78,7 +78,6 @@ func newResendStack(t *testing.T, opts ...stackOption) (appStack, *resendSender)
 	t.Helper()
 	sender := newResendSender()
 	s := newAppStackSending(t, appConfig(testHTTPConfig()), cheapHashing, sender.mailbox, sender, opts...)
-	s.alignInviteClock(t)
 	return s, sender
 }
 
@@ -91,7 +90,7 @@ func (s appStack) linkRows(t *testing.T, token string) int {
 	require.NoError(t, err)
 	digest := sha256.Sum256(raw)
 	var n int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM invites WHERE token_hash = $1`, digest[:]).Scan(&n))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM invites WHERE token_hash = $1`, digest[:]).Scan(&n))
 	return n
 }
 

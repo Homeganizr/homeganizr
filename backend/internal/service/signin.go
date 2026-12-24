@@ -6,11 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/device"
-	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
@@ -26,6 +23,8 @@ import (
 // which no account can have, counts as a wrong try from the network address
 // and gets ErrInvalidEmail.
 func (s *AccountService) SignIn(ctx context.Context, email, password string, client Client) (SignedIn, error) {
+	// It acts for nobody yet, whatever session the browser still holds.
+	ctx = auth.Without(ctx)
 	now := s.now()
 	email, err := StoredEmail(email)
 	if err != nil {
@@ -76,7 +75,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 // findCredential looks up how the member with email signs in; known is false
 // when no member has it.
 func (s *AccountService) findCredential(ctx context.Context, email string) (cred store.Credential, known bool, err error) {
-	err = s.IdentityTx.Do(lookup.WithEmail(ctx, email), func(ctx context.Context) error {
+	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
 		cred, err = s.Credentials.FindByEmail(ctx, email)
 		return err
@@ -112,18 +111,18 @@ func (s *AccountService) openSession(ctx context.Context, cred store.Credential,
 	if err != nil {
 		return SignedIn{}, err
 	}
-	ctx = auth.With(ctx, auth.Identity{MemberID: cred.MemberID, HouseholdID: cred.HouseholdID, SessionKey: tokenHash})
+	ctx = auth.With(ctx, auth.Identity{MemberID: cred.MemberID, SessionKey: tokenHash})
 	var (
 		me    Me
 		grant deviceGrant
 	)
-	err = s.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		// The member's row is held to take turns with the member's other
 		// sign-ins, which count their devices (startSession), and before the
 		// credential, as a reset takes them. Holding the credential until
 		// commit makes a reset that starts now wait, and then end this session
 		// with the others.
-		if err := s.holdForSession(ctx, cred.MemberID); err != nil {
+		if err := s.Members.HoldExclusive(ctx, cred.MemberID); err != nil {
 			return err
 		}
 		if err := s.Credentials.HoldVerifier(ctx, cred.MemberID, cred.PasswordHash); err != nil {
@@ -142,23 +141,13 @@ func (s *AccountService) openSession(ctx context.Context, cred store.Credential,
 	if err != nil {
 		return SignedIn{}, err
 	}
-	s.sessionStarted(ctx, cred.HouseholdID, cred.MemberID, grant)
-	attrs := []slog.Attr{slog.String(observability.KeyHouseholdID, cred.HouseholdID.String()), slog.String(observability.KeyMemberID, cred.MemberID.String())}
+	s.sessionStarted(ctx, cred.MemberID, grant)
+	attrs := []slog.Attr{slog.String(observability.KeyMemberID, cred.MemberID.String())}
 	if known != nil {
 		attrs = append(attrs, slog.String(observability.KeyDeviceID, grant.deviceID.String()))
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member signed in", attrs...)
 	return SignedIn{Me: me, Token: token}, nil
-}
-
-// holdForSession holds the row of a member who is about to get a session: in
-// the exclusive way when devices are remembered, so that the count of their
-// devices is exact, the plain one otherwise.
-func (s *AccountService) holdForSession(ctx context.Context, memberID uuid.UUID) error {
-	if s.Devices == nil {
-		return s.Members.Hold(ctx, memberID)
-	}
-	return s.Members.HoldExclusive(ctx, memberID)
 }
 
 // Which bound of the hashing queue refused a request (log only).

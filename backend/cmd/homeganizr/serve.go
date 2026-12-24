@@ -80,10 +80,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	if err := postgres.CheckServerVersion(ctx, pool); err != nil {
 		return err
 	}
-	// Row-level security is what keeps households apart in the database: it
-	// does nothing for a superuser or a role that bypasses it, and a role
-	// that owns or can create objects can take it apart. serve refuses to run
-	// as any of them.
+	// serve refuses to run with a role that can change the schema.
 	if err := postgres.CheckApplicationRole(ctx, pool); err != nil {
 		return err
 	}
@@ -406,16 +403,6 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		func(r store.OccurrenceRepository) store.OccurrenceRepository {
 			return cache.NewOccurrenceRepository(r)
 		})
-	rollForward := wire(c, store.RollForwardRepository(postgres.NewRollForwardRepository()),
-		func(r store.RollForwardRepository, l querylog.QueryLog) store.RollForwardRepository {
-			return querylog.NewRollForwardRepository(r, l)
-		},
-		func(r store.RollForwardRepository, g prometheus.Registerer) store.RollForwardRepository {
-			return querymetrics.NewRollForwardRepository(r, g)
-		},
-		func(r store.RollForwardRepository) store.RollForwardRepository {
-			return cache.NewRollForwardRepository(r)
-		})
 	credentials := wire(c, store.CredentialRepository(postgres.NewCredentialRepository()),
 		func(r store.CredentialRepository, l querylog.QueryLog) store.CredentialRepository {
 			return querylog.NewCredentialRepository(r, l)
@@ -482,7 +469,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		})
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "repository chain wired", slog.Any(keyLayers, c.layers()))
 
-	householdTx := postgres.NewTransactor(pool, postgres.WithClock(now))
+	tx := postgres.NewTransactor(pool, postgres.WithClock(now))
 	// The hub checks sessions through the account service, which publishes
 	// to the hub: the checker reaches the service once both exist.
 	var accounts *service.AccountService
@@ -501,8 +488,8 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	}
 	accounts = service.NewAccountService(service.AccountDeps{
 		Households: households, Members: members, Credentials: credentials,
-		Sessions:    sessions,
-		HouseholdTx: householdTx, IdentityTx: postgres.NewIdentityTransactor(pool),
+		Sessions:  sessions,
+		Tx:        tx,
 		Passwords: passwords, Now: now, Events: hub,
 		PasswordResets: passwordResets, Devices: devices, Places: places,
 	}, service.AccountConfig{
@@ -510,43 +497,40 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		EmailWindow:  cfg.SignIn.EmailWindow,
 		NetworkLimit: cfg.SignIn.NetworkLimit,
 	})
-	schedules := service.NewScheduleService(now, households, householdTx,
+	schedules := service.NewScheduleService(now, households, tx,
 		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now)).WithTasks(tasks, occurrences)
 	placeService := &service.PlaceService{
-		Places: places, Pictures: pictures, Tasks: tasks, Members: members, Tx: householdTx, Now: now, Events: hub,
+		Places: places, Pictures: pictures, Tasks: tasks, Members: members, Tx: tx, Now: now, Events: hub,
 		Limiter: service.NewMemberLimiter(cfg.Places.WriteRatePerMinute, cfg.Places.WriteBurst, now),
 	}
 	itemService := &service.ItemService{
-		Items: items, Places: places, Pictures: pictures, Members: members, Households: households, Tx: householdTx, Now: now, Events: hub,
+		Items: items, Places: places, Pictures: pictures, Members: members, Households: households, Tx: tx, Now: now, Events: hub,
 		Limiter:       placeService.Limiter,
 		SearchLimiter: service.NewMemberLimiter(service.SearchRatePerMinute, service.SearchBurst, now),
 		SearchGate:    service.NewSearchGate(),
 	}
-	identityTx := postgres.NewIdentityTransactor(pool)
 	pictureService := &service.PictureService{
 		Pictures: pictures, Erasures: pictureErasures, Places: places, Items: items, Members: members, Files: w.pictures,
-		Tx: householdTx, IdentityTx: identityTx, Now: now, Events: hub,
+		Tx: tx, Now: now, Events: hub,
 		Limiter:       placeService.Limiter,
 		UploadLimiter: service.NewMemberLimiter(cfg.Pictures.UploadRatePerMinute, cfg.Pictures.UploadBurst, now),
 		Gate:          service.NewUploadGate(),
 		Max:           cfg.Pictures.MaxPerHousehold,
 	}
 	taskService := &service.TaskService{
-		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Places: places, Tx: householdTx, Now: now, Events: hub,
-		RollForwardLock: postgres.NewRollForwardLock(pool),
-		Limiter:         service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
-		UndoWindow:      cfg.Tasks.UndoWindow,
-		IdentityTx:      postgres.NewIdentityTransactor(pool), RollForward: rollForward,
+		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Places: places, Tx: tx, Now: now, Events: hub,
+		Limiter:    service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
+		UndoWindow: cfg.Tasks.UndoWindow,
 	}
 	householdService := &service.HouseholdService{Tasks: taskService, Members: members}
-	memberService := &service.MemberService{Members: members, Tx: householdTx}
+	memberService := &service.MemberService{Members: members, Tx: tx}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
 	resetMail, inviteMail := service.NewMailQueue(ctx, w.mailSender), service.NewMailQueue(ctx, w.mailSender)
-	membership := service.NewMembershipService(accounts, inviteMail, w.publicOrigin, invites, tasks, householdTx, hub, service.MembershipConfig{
+	membership := service.NewMembershipService(accounts, inviteMail, w.publicOrigin, invites, tasks, hub, service.MembershipConfig{
 		InviteLifetime: cfg.Invites.Lifetime, HouseholdMailLimit: cfg.Invites.HouseholdMailLimit,
 		HouseholdDailyMailLimit: cfg.Invites.HouseholdDailyMailLimit,
 	})
-	resets := service.NewPasswordResetService(accounts, resetMail, w.publicOrigin, passwordResets, householdTx, service.PasswordResetConfig{
+	resets := service.NewPasswordResetService(accounts, resetMail, w.publicOrigin, passwordResets, service.PasswordResetConfig{
 		Lifetime: cfg.PasswordResets.Lifetime, RequestLimit: cfg.PasswordResets.RequestLimit,
 		RequestNetworkLimit: cfg.PasswordResets.RequestNetworkLimit, RecipientLimit: cfg.PasswordResets.RecipientLimit,
 	})
@@ -583,7 +567,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			Tasks: taskService, Interval: cfg.Tasks.RollForwardInterval, Metrics: observability.NewRollForwardMetrics(w.reg),
 		},
 		pictureEraser: service.PictureEraser{
-			Erasures: pictureErasures, Tx: identityTx, Files: w.pictures, Now: now,
+			Erasures: pictureErasures, Tx: tx, Files: w.pictures, Now: now,
 			Interval: service.PictureErasureInterval, Metrics: observability.NewPictureErasureMetrics(w.reg),
 		},
 		passwords: passwords,

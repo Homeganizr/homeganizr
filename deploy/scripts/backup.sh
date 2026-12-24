@@ -5,12 +5,11 @@
 #                        (HH:MM, UTC), back up, and do it again every day
 #   backup.sh now        back up once, print the result, exit 0 or 1
 #
-# It connects as the bootstrap superuser over the internal network. The
-# migration role cannot do this job: forced row-level security applies to the
-# owner of a table, and pg_dump refuses a table it cannot read in full.
+# It connects as the bootstrap superuser over the internal network, so that it
+# reads every table, whoever owns it.
 #
 # A dump is written to a hidden temporary name and renamed when it is complete
-# and checked (it must hold household rows), so a failed run leaves no file
+# and checked (it must hold the household), so a failed run leaves no file
 # that counts as a backup. Only after a good dump are the older ones removed,
 # down to the seven newest of the names written here (homeganizr-<stamp>.dump;
 # any other file in the folder is left alone), so a failing backup never costs
@@ -125,29 +124,28 @@ run_backup() {
     return 1
   fi
 
-  # The dump must be a readable archive that has the households table's data.
+  # The dump must be a readable archive that has the household table's data.
   # (Into a variable first: grep -q ending early would make pg_restore fail on a closed pipe.)
   if ! contents=$(pg_restore --list "$tmp"); then
     error "the dump cannot be read back"
     rm -f "$tmp"
     return 1
   fi
-  if ! grep -q ' TABLE DATA public households ' <<<"$contents"; then
-    error "the dump does not hold the data of the households table (is the database migrated?)"
+  if ! grep -q ' TABLE DATA public household ' <<<"$contents"; then
+    error "the dump does not hold the data of the household table (is the database migrated?)"
     rm -f "$tmp"
     return 1
   fi
-  # A dump with no household rows is a failed backup, whatever the live table holds: it is what a role under
-  # row-level security produces, and what a database that lost its households produces. Accepting it would let
-  # seven such nights rotate away every dump that still has them. (On a stack with no household yet this fails
-  # too, and the container stays unhealthy until the first household exists.)
-  if ! in_dump=$(rows_in_dump "$tmp" households); then
+  # A dump without the household is a failed backup: accepting those of a database that lost it would let seven
+  # such nights rotate away every dump that still has it. (On a stack before its first run this fails too, and
+  # the container stays unhealthy until the household exists.)
+  if ! in_dump=$(rows_in_dump "$tmp" household); then
     error "could not read the dump back"
     rm -f "$tmp"
     return 1
   fi
   if [ "$in_dump" -eq 0 ]; then
-    error "the dump has no household rows: it is not a backup, and no older dump was removed"
+    error "the dump has no household: it is not a backup, and no older dump was removed"
     rm -f "$tmp"
     return 1
   fi
@@ -178,7 +176,7 @@ run_backup() {
     return 1
   fi
 
-  log "backup done: $(basename "$final") ($in_dump households, $(stat -c %s "$final") bytes), $(find "$backup_dir" -maxdepth 1 -name "$stamped" | wc -l) kept"
+  log "backup done: $(basename "$final") ($(stat -c %s "$final") bytes), $(find "$backup_dir" -maxdepth 1 -name "$stamped" | wc -l) kept"
 }
 
 run_and_record() {

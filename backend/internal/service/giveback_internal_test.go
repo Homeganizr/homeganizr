@@ -106,25 +106,22 @@ func TestAGivenBackPasswordAskedAgainDoesNotLowerTheNewCountOfTheDevice(t *testi
 }
 
 func signedInAs(ctx context.Context) context.Context {
-	return auth.With(ctx, auth.Identity{MemberID: signInMemberID, HouseholdID: signInHousehold, SessionKey: []byte("session")})
+	return auth.With(ctx, auth.Identity{MemberID: signInMemberID, SessionKey: []byte("session")})
 }
 
 // A give-back that fails on a remembered device or on a password asked again
 // is logged once at Warn, with ids and no email; the answer is still the
 // check's own error.
 func TestAFailedGiveBackOnADeviceIsLoggedAtWarn(t *testing.T) {
-	cases := map[string]struct {
-		message string
-		run     func(u *uncheckedStack, ctx context.Context) error
-	}{
-		"a remembered device": {"sign-in try not given back", func(u *uncheckedStack, ctx context.Context) error {
+	cases := map[string]func(u *uncheckedStack, ctx context.Context) error{
+		"a remembered device": func(u *uncheckedStack, ctx context.Context) error {
 			return u.signIn(u.remembered(t, ctx))
-		}},
-		"a password asked again": {"password try not given back", func(u *uncheckedStack, ctx context.Context) error {
+		},
+		"a password asked again": func(u *uncheckedStack, ctx context.Context) error {
 			return u.s.ConfirmPassword(signedInAs(ctx), "correct horse")
-		}},
+		},
 	}
-	for name, c := range cases {
+	for name, run := range cases {
 		t.Run(name, func(t *testing.T) {
 			u := newUncheckedStack(t, nil)
 			u.hold(t)
@@ -136,10 +133,10 @@ func TestAFailedGiveBackOnADeviceIsLoggedAtWarn(t *testing.T) {
 				cancel()
 			}
 
-			err := c.run(u, ctx)
+			err := run(u, ctx)
 
 			require.ErrorIs(t, err, context.Canceled, "the answer is the check's own error")
-			warn := logs.One(c.message)
+			warn := logs.One("password try not given back")
 			assert.Equal(t, "WARN", warn.Level)
 			assert.NotContains(t, logs.Text(), uncheckedEmail)
 			assert.Equal(t, 1, u.devices.tries().Failures, "the try stays counted")

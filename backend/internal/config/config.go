@@ -32,8 +32,8 @@ const envPrefix = "HOMEGANIZR"
 type Config struct {
 	Addr string `mapstructure:"addr"`
 	// DatabaseURL is the connection `serve` uses: the application role, which
-	// is not a superuser, owns no table and cannot bypass row-level security
-	// (serve checks it at start-up).
+	// is not a superuser, owns nothing and cannot change the schema (serve
+	// checks it at start-up).
 	DatabaseURL DSN `mapstructure:"database-url"`
 	// Migrate is what `migrate` uses.
 	Migrate MigrateConfig `mapstructure:"migrate"`
@@ -73,7 +73,7 @@ type LiveConfig struct {
 	// MaxConnectionsPerMember is how many connections one member may hold
 	// at once; one more is refused with 429.
 	MaxConnectionsPerMember int `mapstructure:"max-connections-per-member"`
-	// MaxConnections is how many connections the instance holds at once;
+	// MaxConnections is how many connections the server holds at once;
 	// one more is refused with 503.
 	MaxConnections int `mapstructure:"max-connections"`
 }
@@ -138,9 +138,9 @@ type TasksConfig struct {
 	// UndoWindow is how long after an occurrence was completed or discarded
 	// it can be brought back.
 	UndoWindow time.Duration `mapstructure:"undo-window"`
-	// RollForwardInterval is how often each instance looks for households
-	// whose day has turned and brings their tasks up to date (it also does
-	// at start-up).
+	// RollForwardInterval is how often the server looks whether the
+	// household's day has turned, and then brings the tasks up to date (it
+	// also does at start-up).
 	RollForwardInterval time.Duration `mapstructure:"roll-forward-interval"`
 }
 
@@ -530,7 +530,7 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Int("tasks.write-rate-per-minute", 60, "changes to tasks (create, edit, complete, discard, undo) a member may make per minute, after a burst")
 	fs.Int("tasks.write-burst", 20, "changes to tasks a member may make at once")
 	fs.Duration("tasks.undo-window", 10*time.Second, "how long after a task was marked done or discarded it can be brought back with Undo")
-	fs.Duration("tasks.roll-forward-interval", time.Minute, "how often to bring up to date the tasks of households whose day has turned (also done at start-up)")
+	fs.Duration("tasks.roll-forward-interval", time.Minute, "how often to look whether the household's day has turned, and then bring the tasks up to date (also done at start-up)")
 	fs.Duration("invites.lifetime", 7*24*time.Hour, "how long an invite link works after it was sent or sent again")
 	fs.Int("invites.household-mail-limit", 20, "invite emails (new invites and sending again) the household may send per hour")
 	fs.Int("invites.household-daily-mail-limit", 30, "invite emails (new invites and sending again) the household may send in the 24 hours that start at its first message")
@@ -553,7 +553,7 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Duration("live.ping-interval", 30*time.Second, "how often the server pings each live connection; one that does not answer within it is dropped")
 	fs.Duration("live.session-check-interval", time.Minute, "how often each live connection checks that its session is still on, and renews it as a request does")
 	fs.Int("live.max-connections-per-member", 10, "live connections one member may hold at once; one more is refused with 429")
-	fs.Int("live.max-connections", 10000, "live connections this instance holds at once; one more is refused with 503")
+	fs.Int("live.max-connections", 10000, "live connections the server holds at once; one more is refused with 503")
 	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")
 	fs.Bool("repository.metrics.enabled", true, "record repository call metrics")
 }

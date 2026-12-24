@@ -25,44 +25,51 @@ func NewPasswordResetRepository(next store.PasswordResetRepository, log QueryLog
 	return &PasswordResetRepository{next: next, log: log}
 }
 
-func (r *PasswordResetRepository) DeleteExpired(ctx context.Context) (int64, error) {
+func (r2 *PasswordResetRepository) Create(ctx context.Context, r store.PasswordReset, tokenHash []byte, at time.Time) error {
 	start := time.Now()
-	r0, err := r.next.DeleteExpired(ctx)
+	err := r2.next.Create(ctx, r, tokenHash, at)
+	r2.log.Observe(ctx, "password_reset", "Create", start, err)
+	return err
+}
+
+func (r *PasswordResetRepository) Delete(ctx context.Context, tokenHash []byte) error {
+	start := time.Now()
+	err := r.next.Delete(ctx, tokenHash)
+	r.log.Observe(ctx, "password_reset", "Delete", start, err)
+	return err
+}
+
+func (r *PasswordResetRepository) DeleteAllOf(ctx context.Context, memberID uuid.UUID) error {
+	start := time.Now()
+	err := r.next.DeleteAllOf(ctx, memberID)
+	r.log.Observe(ctx, "password_reset", "DeleteAllOf", start, err)
+	return err
+}
+
+func (r *PasswordResetRepository) DeleteEarlier(ctx context.Context, tokenHash []byte) error {
+	start := time.Now()
+	err := r.next.DeleteEarlier(ctx, tokenHash)
+	r.log.Observe(ctx, "password_reset", "DeleteEarlier", start, err)
+	return err
+}
+
+func (r *PasswordResetRepository) DeleteExpired(ctx context.Context, now time.Time, limit int) (int64, error) {
+	start := time.Now()
+	r0, err := r.next.DeleteExpired(ctx, now, limit)
 	r.log.Observe(ctx, "password_reset", "DeleteExpired", start, err)
 	return r0, err
 }
 
-func (r *PasswordResetRepository) Discard(ctx context.Context, tokenHash []byte) error {
+func (r *PasswordResetRepository) Get(ctx context.Context, tokenHash []byte) (store.PasswordReset, error) {
 	start := time.Now()
-	err := r.next.Discard(ctx, tokenHash)
-	r.log.Observe(ctx, "password_reset", "Discard", start, err)
-	return err
-}
-
-func (r *PasswordResetRepository) Find(ctx context.Context, tokenHash []byte) (store.PasswordReset, error) {
-	start := time.Now()
-	r0, err := r.next.Find(ctx, tokenHash)
-	r.log.Observe(ctx, "password_reset", "Find", start, err)
+	r0, err := r.next.Get(ctx, tokenHash)
+	r.log.Observe(ctx, "password_reset", "Get", start, err)
 	return r0, err
 }
 
-func (r *PasswordResetRepository) Issue(ctx context.Context, memberID uuid.UUID, tokenHash []byte, lifetime time.Duration) (store.PasswordReset, error) {
+func (r *PasswordResetRepository) Use(ctx context.Context, memberID uuid.UUID, tokenHash []byte) (time.Time, error) {
 	start := time.Now()
-	r0, err := r.next.Issue(ctx, memberID, tokenHash, lifetime)
-	r.log.Observe(ctx, "password_reset", "Issue", start, err)
-	return r0, err
-}
-
-func (r *PasswordResetRepository) Redeem(ctx context.Context, memberID uuid.UUID, tokenHash []byte, passwordHash string) error {
-	start := time.Now()
-	err := r.next.Redeem(ctx, memberID, tokenHash, passwordHash)
-	r.log.Observe(ctx, "password_reset", "Redeem", start, err)
-	return err
-}
-
-func (r *PasswordResetRepository) Supersede(ctx context.Context, tokenHash []byte) (int64, error) {
-	start := time.Now()
-	r0, err := r.next.Supersede(ctx, tokenHash)
-	r.log.Observe(ctx, "password_reset", "Supersede", start, err)
+	r0, err := r.next.Use(ctx, memberID, tokenHash)
+	r.log.Observe(ctx, "password_reset", "Use", start, err)
 	return r0, err
 }

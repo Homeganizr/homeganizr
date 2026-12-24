@@ -141,7 +141,7 @@ func TestMembershipAnswers(t *testing.T) {
 
 		var lang string
 		me := service.Me{Member: store.Member{ID: uuid.New(), Name: "Kim", Colour: "yellow", Language: "fr"}, Email: "kim@example.com",
-			Household: store.Household{ID: uuid.New(), TimeZone: "Europe/Paris"}}
+			Household: store.Household{TimeZone: "Europe/Paris"}}
 		a = calls["accept"](t, stubMembership{signedIn: service.SignedIn{Me: me, Token: "secret"}, language: &lang})
 		assert.Equal(t, http.StatusCreated, a.status)
 		assert.Equal(t, "s=secret", a.header.Get("Set-Cookie"))

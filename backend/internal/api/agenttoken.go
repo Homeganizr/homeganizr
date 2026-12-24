@@ -94,7 +94,6 @@ func AgentTokenGate(a TokenAuthenticator) func(http.Handler) http.Handler {
 				return
 			}
 			ctx = auth.With(ctx, id)
-			ctx = observability.WithHouseholdID(ctx, id.HouseholdID.String())
 			if tag, err := language.Parse(id.Language); err == nil {
 				ctx = i18n.WithLanguage(ctx, tag)
 			}

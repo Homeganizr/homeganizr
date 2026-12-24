@@ -183,8 +183,8 @@ func TestItemsAreListedInPages(t *testing.T) {
 	assert.Equal(t, "CREME", page("").Items[2].Name)
 
 	// 200 when nothing is asked for, and never more.
-	_, err := s.superuser.Exec(t.Context(), `INSERT INTO items (id, household_id, place_id, name, name_key, created_at, updated_at)
-		SELECT gen_random_uuid(), p.household_id, p.id, 'Item ' || n, 'item ' || n, now(), now() FROM places p, generate_series(1, 400) AS n`)
+	_, err := s.owner.Exec(t.Context(), `INSERT INTO items (id, place_id, name, name_key, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, 'Item ' || n, 'item ' || n, now(), now() FROM places p, generate_series(1, 400) AS n`)
 	require.NoError(t, err)
 	all := page("")
 	assert.Len(t, all.Items, 200)
@@ -340,8 +340,8 @@ func TestTheItemLimitHoldsUnderConcurrentAdds(t *testing.T) {
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
 	first := api.addItem(t, home, "First", "")
-	_, err := s.superuser.Exec(t.Context(), `INSERT INTO items (id, household_id, place_id, name, name_key, created_at, updated_at)
-		SELECT gen_random_uuid(), p.household_id, p.id, 'Item ' || n, 'item ' || n, now(), now() FROM places p, generate_series(1, 19996) AS n`)
+	_, err := s.owner.Exec(t.Context(), `INSERT INTO items (id, place_id, name, name_key, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, 'Item ' || n, 'item ' || n, now(), now() FROM places p, generate_series(1, 19996) AS n`)
 	require.NoError(t, err)
 	const tries = 12
 	recs := make([]*httptest.ResponseRecorder, tries)
@@ -421,7 +421,7 @@ func TestItemsHoldWhilePlacesAreDeleted(t *testing.T) {
 	assert.Equal(t, accepted["count"], *decodeAs[gen.Item](t, api.do(t, http.MethodGet, itemPath(eggs.Id), ""), http.StatusOK).Quantity, "every press accepted counts")
 	assert.Len(t, api.itemsIn(t, home), 1+len(places)+accepted["add"], "everything ended in Home")
 	var lost int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM items i JOIN places p ON p.id = i.place_id WHERE p.deleted_at IS NOT NULL`).Scan(&lost))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM items i JOIN places p ON p.id = i.place_id WHERE p.deleted_at IS NOT NULL`).Scan(&lost))
 	assert.Zero(t, lost)
 }
 

@@ -42,6 +42,10 @@ func (t *serialTx) Do(ctx context.Context, fn func(context.Context) error) error
 	return fn(ctx)
 }
 
+func (t *serialTx) DoSnapshot(ctx context.Context, fn func(context.Context) error) error {
+	return t.Do(ctx, fn)
+}
+
 // memDevices is one remembered device of the member, with its own count of
 // tries. Every call that reads or writes it fails in a context that is done,
 // as the database's would.
@@ -73,21 +77,13 @@ func (m *memDevices) tries() store.Tries {
 	return m.dev.Tries
 }
 
-func (m *memDevices) FindForSignIn(context.Context, string, time.Time) (store.Device, error) {
+func (m *memDevices) FindForSignIn(context.Context, string, [][]byte, time.Time) (store.Device, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.dev, nil
 }
 
-func (m *memDevices) LockPresented(ctx context.Context, _ uuid.UUID) (store.Device, error) {
-	return m.lock(ctx)
-}
-
-func (m *memDevices) LockOwn(ctx context.Context, _, _ uuid.UUID) (store.Device, error) {
-	return m.lock(ctx)
-}
-
-func (m *memDevices) lock(ctx context.Context) (store.Device, error) {
+func (m *memDevices) GetForUpdate(ctx context.Context, _, _ uuid.UUID) (store.Device, error) {
 	if err := ctx.Err(); err != nil {
 		return store.Device{}, err
 	}
@@ -97,14 +93,6 @@ func (m *memDevices) lock(ctx context.Context) (store.Device, error) {
 }
 
 func (m *memDevices) SaveTries(ctx context.Context, _ uuid.UUID, t store.Tries) error {
-	return m.save(ctx, t)
-}
-
-func (m *memDevices) SaveOwnTries(ctx context.Context, _, _ uuid.UUID, t store.Tries) error {
-	return m.save(ctx, t)
-}
-
-func (m *memDevices) save(ctx context.Context, t store.Tries) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -121,7 +109,11 @@ func (m *memDevices) save(ctx context.Context, t store.Tries) error {
 	return nil
 }
 
-func (m *memDevices) OfSession(context.Context, []byte) (uuid.UUID, error) { return m.dev.ID, nil }
+func (m *memDevices) Current(context.Context, uuid.UUID, time.Time) ([]store.DeviceRef, error) {
+	return nil, nil
+}
+
+func (m *memDevices) Create(context.Context, store.NewDevice) error { return nil }
 
 // uncheckedStack is a sign-in service whose only hashing slot is taken: any
 // password check waits, and ends in an error when its context ends.
@@ -155,12 +147,12 @@ func newUncheckedStack(t *testing.T, members map[string]bool) *uncheckedStack {
 	hash, err := passwords.Hash(t.Context(), "correct horse")
 	require.NoError(t, err)
 	f := &signInMember{hash: hash, members: members}
-	devices := &memDevices{dev: store.Device{ID: uuid.New(), HouseholdID: signInHousehold, MemberID: signInMemberID}}
+	devices := &memDevices{dev: store.Device{ID: uuid.New(), MemberID: signInMemberID}}
 	tx := &serialTx{}
 	u := &uncheckedStack{devices: devices, passwords: passwords, now: time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)}
 	u.s = NewAccountService(AccountDeps{
 		Households: signInHouseholds{}, Members: signInMembers{f: f}, Credentials: signInCredentials{f: f}, Sessions: signInSessions{f: f},
-		Devices: devices, IdentityTx: tx, HouseholdTx: tx, Passwords: passwords, Now: u.clock,
+		Devices: devices, Tx: tx, Passwords: passwords, Now: u.clock,
 	}, AccountConfig{EmailLimit: 10, EmailWindow: time.Hour, NetworkLimit: 100})
 	return u
 }
@@ -250,7 +242,6 @@ func TestTriesThatTimedOutWaitingToHashDoNotPauseTheMember(t *testing.T) {
 	for i := range PairThreshold + 3 {
 		u.signInThatTimesOut(t, i+1)
 	}
-	u.s.Devices = nil // this sign-in starts a session, which the fakes do for a service without devices
 	free()
 
 	got, err := u.s.SignIn(t.Context(), uncheckedEmail, "correct horse", Client{Address: uncheckedAddress, Network: uncheckedNetwork})
@@ -326,7 +317,7 @@ func TestAPasswordAskedAgainWhoseHashWaitEndsGivesTheTryBack(t *testing.T) {
 	var saved atomic.Int32
 	u.devices.onSave = endAfter(1, &saved, cancel)
 
-	err := u.s.ConfirmPassword(auth.With(ctx, auth.Identity{MemberID: signInMemberID, HouseholdID: signInHousehold, SessionKey: []byte("session")}), "correct horse")
+	err := u.s.ConfirmPassword(auth.With(ctx, auth.Identity{MemberID: signInMemberID, SessionKey: []byte("session")}), "correct horse")
 
 	require.ErrorIs(t, err, context.Canceled)
 	require.Error(t, ctx.Err())

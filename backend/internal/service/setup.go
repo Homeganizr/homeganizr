@@ -14,7 +14,6 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // Why the first run is refused. The handler turns each into its answer.
@@ -81,7 +80,7 @@ func (s *Setup) Announce(ctx context.Context) error {
 // once it has one.
 func (s *Setup) Waiting(ctx context.Context) error {
 	var exists bool
-	err := s.accounts.IdentityTx.Do(ctx, func(ctx context.Context) error {
+	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
 		exists, err = s.accounts.Households.Exists(ctx)
 		return err
@@ -185,10 +184,6 @@ func (s *AccountService) createHousehold(ctx context.Context, owner newOwner) (S
 	if err != nil {
 		return SignedIn{}, err
 	}
-	householdID, err := uuid.NewV7()
-	if err != nil {
-		return SignedIn{}, fmt.Errorf("household id: %w", err)
-	}
 	memberID, err := uuid.NewV7()
 	if err != nil {
 		return SignedIn{}, fmt.Errorf("member id: %w", err)
@@ -205,9 +200,9 @@ func (s *AccountService) createHousehold(ctx context.Context, owner newOwner) (S
 		me    Me
 		grant deviceGrant
 	)
-	err = s.HouseholdTx.Do(tenant.With(ctx, householdID), func(ctx context.Context) error {
-		h, err := s.Households.Create(ctx, owner.timeZone, now)
-		if err != nil {
+	err = s.Tx.Do(ctx, func(ctx context.Context) error {
+		h := store.Household{TimeZone: owner.timeZone, CreatedAt: now}
+		if err := s.Households.Create(ctx, h); err != nil {
 			return err
 		}
 		m, err := s.Members.Create(ctx, store.NewMember{
@@ -232,8 +227,7 @@ func (s *AccountService) createHousehold(ctx context.Context, owner newOwner) (S
 	if err != nil {
 		return SignedIn{}, err
 	}
-	s.sessionStarted(ctx, householdID, memberID, grant)
-	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "household created",
-		slog.String(observability.KeyHouseholdID, householdID.String()), slog.String(observability.KeyMemberID, memberID.String()))
+	s.sessionStarted(ctx, memberID, grant)
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "household created", slog.String(observability.KeyMemberID, memberID.String()))
 	return SignedIn{Me: me, Token: token}, nil
 }

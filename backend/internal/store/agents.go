@@ -8,7 +8,7 @@ import (
 )
 
 // Agent access: the household's limits and the members' personal access
-// tokens (00012).
+// tokens.
 
 // The access a token gives (the contract's AgentAccess).
 const (
@@ -51,8 +51,7 @@ type AgentToken struct {
 	RevokedAt  *time.Time
 }
 
-// NewAgentToken is a token to create for a member of the transaction's
-// household.
+// NewAgentToken is a token to create for a member.
 type NewAgentToken struct {
 	ID        uuid.UUID
 	MemberID  uuid.UUID
@@ -68,48 +67,40 @@ type NewAgentToken struct {
 // whose it is and what it may do. Whether it still works is the caller's to
 // decide (RevokedAt, ExpiresAt).
 type AgentTokenGrant struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	Access      string
-	Tools       []string
-	ExpiresAt   time.Time
-	LastUsedAt  *time.Time
-	RevokedAt   *time.Time
+	ID         uuid.UUID
+	MemberID   uuid.UUID
+	Access     string
+	Tools      []string
+	ExpiresAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
 }
 
-// AgentTokenRepository stores access tokens. Each method says which
-// transaction it works in, and fails in any other.
+// AgentTokenRepository stores access tokens. The tokens of a removed member
+// are never returned.
 type AgentTokenRepository interface {
-	// LockOwner holds the member's row until the transaction ends, before
-	// their active tokens are counted, so that two creations for one member
-	// take turns (household transaction). A removal under way is waited for;
-	// once it has happened, or for a member of another household, it returns
-	// ErrNotFound.
-	LockOwner(ctx context.Context, memberID uuid.UUID) error
 	// CountActive counts the member's tokens that are neither revoked nor
-	// expired at now (household transaction).
+	// expired at now. A creation holds the member's row first
+	// (MemberRepository.HoldExclusive), so that two for one member take turns.
 	CountActive(ctx context.Context, memberID uuid.UUID, now time.Time) (int, error)
 	// CountCreatedSince counts the tokens the member created at or after
-	// since, revoked or expired ones included (household transaction).
+	// since, revoked or expired ones included.
 	CountCreatedSince(ctx context.Context, memberID uuid.UUID, since time.Time) (int, error)
-	// Create stores a token (household transaction).
 	Create(ctx context.Context, t NewAgentToken) error
 	// List returns at most limit of the member's tokens: those that work at
 	// now, the newest first, then those that stopped working at or after
-	// listedSince, the most recently ended first (household transaction).
+	// listedSince, the most recently ended first.
 	List(ctx context.Context, memberID uuid.UUID, now, listedSince time.Time, limit int) ([]AgentToken, error)
 	// Get returns one token of the member, locked until the transaction ends,
-	// or ErrNotFound, also for a token of another member or household
-	// (household transaction).
+	// or ErrNotFound, also for a token of another member.
 	Get(ctx context.Context, memberID, id uuid.UUID) (AgentToken, error)
 	// Revoke marks the member's token revoked at at, by them, and reports
-	// whether it was not revoked before (household transaction).
+	// whether it was not revoked before.
 	Revoke(ctx context.Context, memberID, id uuid.UUID, at time.Time) (bool, error)
 	// Touch records that the token was used at at, unless a use at or after
-	// usedBefore is recorded already (household transaction).
+	// usedBefore is recorded already.
 	Touch(ctx context.Context, id uuid.UUID, at, usedBefore time.Time) error
-	// GetByHash returns the token whose secret hashes to tokenHash (identity
-	// transaction presenting it, lookup.WithAgentToken), or ErrNotFound.
+	// GetByHash returns the token whose secret hashes to tokenHash, or
+	// ErrNotFound.
 	GetByHash(ctx context.Context, tokenHash []byte) (AgentTokenGrant, error)
 }

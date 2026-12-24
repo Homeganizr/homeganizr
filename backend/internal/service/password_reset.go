@@ -11,11 +11,9 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
-	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/mail"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // Why a request about a forgotten password is refused. The handler turns
@@ -65,12 +63,6 @@ type PasswordResetConfig struct {
 	RecipientLimit int
 }
 
-// PasswordResetTransactor scopes a redemption, the new password and the new
-// session to one household transaction.
-type PasswordResetTransactor interface {
-	DoPasswordReset(ctx context.Context, fn func(ctx context.Context) error) error
-}
-
 // PasswordResetService lets a member who no longer knows their password get
 // back in by email (docs/product.md, "Forgotten password"). Its emails have
 // a delivery queue of their own.
@@ -79,7 +71,6 @@ type PasswordResetService struct {
 	mail     *MailQueue
 	origin   string
 	resets   store.PasswordResetRepository
-	resetTx  PasswordResetTransactor
 	cfg      PasswordResetConfig
 	// requests counts the links asked for and the tries at using one.
 	requests *requestCounter
@@ -88,8 +79,8 @@ type PasswordResetService struct {
 // NewPasswordResetService returns the service. mail is the reset
 // emails' own delivery queue, and origin the public web address their links
 // open.
-func NewPasswordResetService(accounts *AccountService, mail *MailQueue, origin string, resets store.PasswordResetRepository, resetTx PasswordResetTransactor, cfg PasswordResetConfig) *PasswordResetService {
-	return &PasswordResetService{accounts: accounts, mail: mail, origin: origin, resets: resets, resetTx: resetTx, cfg: cfg, requests: newRequestCounter(maxCounters)}
+func NewPasswordResetService(accounts *AccountService, mail *MailQueue, origin string, resets store.PasswordResetRepository, cfg PasswordResetConfig) *PasswordResetService {
+	return &PasswordResetService{accounts: accounts, mail: mail, origin: origin, resets: resets, cfg: cfg, requests: newRequestCounter(maxCounters)}
 }
 
 // passwordResetDelivery is one reset email to send: the address in its
@@ -181,15 +172,12 @@ func resetAttrs(reset store.PasswordReset) []slog.Attr {
 	if reset.MemberID == uuid.Nil {
 		return nil
 	}
-	return []slog.Attr{
-		slog.String(observability.KeyHouseholdID, reset.HouseholdID.String()),
-		slog.String(observability.KeyMemberID, reset.MemberID.String()),
-	}
+	return []slog.Attr{slog.String(observability.KeyMemberID, reset.MemberID.String())}
 }
 
 // issue finds the member whose live credential has the delivery's address,
-// then stores the link for them and reads their language, in one household
-// transaction that holds the member's row: a removal under way is waited
+// then stores the link for them and reads their language, in one transaction
+// that holds the member's row: a removal under way is waited
 // for, and then no link is stored. store.ErrNotFound when no current member
 // has the address. It has its own bounded budget, so the send that follows
 // has the whole of its own.
@@ -197,22 +185,21 @@ func (s *PasswordResetService) issue(ctx context.Context, job passwordResetDeliv
 	ctx, cancel := context.WithTimeout(ctx, mailLookupTimeout)
 	defer cancel()
 	a := s.accounts
-	var cred store.Credential
-	err := a.IdentityTx.Do(lookup.WithEmail(ctx, job.email), func(ctx context.Context) error {
-		var err error
-		cred, err = a.Credentials.FindByEmail(ctx, job.email)
-		return err
-	})
-	if err != nil {
-		return store.PasswordReset{}, "", err
-	}
 	var (
 		reset store.PasswordReset
 		lang  string
 	)
-	err = a.HouseholdTx.Do(tenant.With(ctx, cred.HouseholdID), func(ctx context.Context) error {
-		var err error
-		if reset, err = s.resets.Issue(ctx, cred.MemberID, job.hash, s.cfg.Lifetime); err != nil {
+	err := a.Tx.Do(ctx, func(ctx context.Context) error {
+		cred, err := a.Credentials.FindByEmail(ctx, job.email)
+		if err != nil {
+			return err
+		}
+		if err := a.Members.Hold(ctx, cred.MemberID); err != nil {
+			return err
+		}
+		now := a.now()
+		reset = store.PasswordReset{MemberID: cred.MemberID, ExpiresAt: now.Add(s.cfg.Lifetime)}
+		if err := s.resets.Create(ctx, reset, job.hash, now); err != nil {
 			return err
 		}
 		m, err := a.Members.Get(ctx, cred.MemberID)
@@ -231,9 +218,7 @@ func (s *PasswordResetService) issue(ctx context.Context, job passwordResetDeliv
 func (s *PasswordResetService) discard(ctx context.Context, reset store.PasswordReset, hash []byte) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), passwordResetCleanupTimeout)
 	defer cancel()
-	err := s.accounts.IdentityTx.Do(lookup.WithPasswordReset(ctx, hash), func(ctx context.Context) error {
-		return s.resets.Discard(ctx, hash)
-	})
+	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error { return s.resets.Delete(ctx, hash) })
 	if err != nil {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "unsent password reset link not deleted",
 			append(resetAttrs(reset), observability.Err(err))...)
@@ -246,11 +231,14 @@ func (s *PasswordResetService) discard(ctx context.Context, reset store.Password
 func (s *PasswordResetService) supersede(ctx context.Context, reset store.PasswordReset, hash []byte) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), passwordResetCleanupTimeout)
 	defer cancel()
-	err := s.accounts.HouseholdTx.Do(tenant.With(ctx, reset.HouseholdID), func(ctx context.Context) error {
-		_, err := s.resets.Supersede(ctx, hash)
-		return err
+	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
+		// As a use of a link does, so that the two take turns.
+		if err := s.accounts.Members.HoldExclusive(ctx, reset.MemberID); err != nil {
+			return err
+		}
+		return s.resets.DeleteEarlier(ctx, hash)
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "earlier password reset links not retired",
 			append(resetAttrs(reset), observability.Err(err))...)
 	}
@@ -300,12 +288,12 @@ func (s *PasswordResetService) Reset(ctx context.Context, token, password string
 		return SignedIn{}, ErrPasswordResetLink
 	}
 	var reset store.PasswordReset
-	err := a.IdentityTx.Do(lookup.WithPasswordReset(ctx, hash), func(ctx context.Context) error {
+	err := a.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		reset, err = s.resets.Find(ctx, hash)
+		reset, err = s.resets.Get(ctx, hash)
 		return err
 	})
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && !a.now().Before(reset.ExpiresAt)) {
 		return SignedIn{}, ErrPasswordResetLink
 	}
 	if err != nil {
@@ -337,32 +325,51 @@ func (s *PasswordResetService) Reset(ctx context.Context, token, password string
 		me    Me
 		grant deviceGrant
 	)
-	err = s.resetTx.DoPasswordReset(tenant.With(ctx, reset.HouseholdID), func(ctx context.Context) error {
-		// Holds the member's row before the link's, then ends every
-		// session; a removal racing this waits, or makes it refuse here.
-		if err := s.resets.Redeem(ctx, reset.MemberID, hash, passwordHash); errors.Is(err, store.ErrNotFound) {
+	err = a.Tx.Do(ctx, func(ctx context.Context) error {
+		// The member's row first: a removal, a sign-in and another use of one
+		// of the member's links take turns with this.
+		if err := a.Members.HoldExclusive(ctx, reset.MemberID); err != nil {
+			return err
+		}
+		expires, err := s.resets.Use(ctx, reset.MemberID, hash)
+		if err != nil {
+			return err
+		}
+		// Judged now: the wait for the member's row can be long.
+		if !a.now().Before(expires) {
 			return ErrPasswordResetLink
-		} else if err != nil {
+		}
+		if err := a.Credentials.SetPassword(ctx, reset.MemberID, passwordHash, now); err != nil {
+			return err
+		}
+		if err := s.resets.DeleteAllOf(ctx, reset.MemberID); err != nil {
+			return err
+		}
+		if err := a.Devices.RemoveAllBut(ctx, reset.MemberID, uuid.Nil, now); err != nil {
+			return err
+		}
+		if _, err := a.Sessions.DeleteAllOf(ctx, reset.MemberID); err != nil {
 			return err
 		}
 		// Every device of the member was forgotten with their sessions: the
 		// browser that used the link is remembered afresh.
-		var err error
 		if grant, err = a.startSession(ctx, reset.MemberID, sessionHash, now, nil); err != nil {
 			return err
 		}
 		me, err = a.load(ctx, reset.MemberID)
 		return err
 	})
+	if errors.Is(err, store.ErrNotFound) {
+		return SignedIn{}, ErrPasswordResetLink
+	}
 	if err != nil {
 		return SignedIn{}, err
 	}
-	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "password reset",
-		slog.String(observability.KeyHouseholdID, reset.HouseholdID.String()), slog.String(observability.KeyMemberID, reset.MemberID.String()))
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "password reset", resetAttrs(reset)...)
 	// Every session of the member is gone: their other windows drop to
 	// sign-in now rather than at their next check. The new session has no
 	// connection yet: this browser has not had its answer.
-	a.publish(ctx, events.ToMember(reset.HouseholdID, reset.MemberID), events.Message{Type: events.TypeSessionEnded})
-	a.sessionStarted(ctx, reset.HouseholdID, reset.MemberID, grant)
+	a.publish(ctx, events.ToMember(reset.MemberID), events.Message{Type: events.TypeSessionEnded})
+	a.sessionStarted(ctx, reset.MemberID, grant)
 	return SignedIn{Me: me, Token: sessionToken}, nil
 }

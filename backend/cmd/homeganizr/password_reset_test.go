@@ -102,7 +102,7 @@ func TestForgottenPasswordFromTheEmailToSigningIn(t *testing.T) {
 	assert.Equal(t, "Choisis un nouveau mot de passe", m.LinkText)
 	link := resetToken(t, m)
 	var stored []byte
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT token_hash FROM password_resets`).Scan(&stored))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT token_hash FROM password_resets`).Scan(&stored))
 	assert.Equal(t, tokenHash(t, link), stored, "only the hash is stored")
 	s.waitForLog(t, "password reset email sent", 1)
 	sent := s.logs.One("password reset email sent")
@@ -152,7 +152,7 @@ func TestForgottenPasswordFromTheEmailToSigningIn(t *testing.T) {
 // stored.
 func TestAskingForAResetLooksTheSameWhateverTheEmail(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	require.Equal(t, http.StatusNoContent, owner.do(t, http.MethodDelete, "/api/v1/members/"+kim.Member.Id.String(), "").Code)
@@ -183,7 +183,7 @@ func TestAskingForAResetLooksTheSameWhateverTheEmail(t *testing.T) {
 	s.noMail(t)
 	assert.Equal(t, 1, s.rows(t, "password_resets"))
 	var member string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT member_id::text FROM password_resets`).Scan(&member))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT member_id::text FROM password_resets`).Scan(&member))
 	assert.NotEqual(t, kim.Member.Id.String(), member)
 	assert.Len(t, s.logs.Find("password reset email sent"), 1)
 	assert.Empty(t, s.logs.Find("password reset delivery failed"))
@@ -318,7 +318,7 @@ func TestANewerLinkReplacesTheEarlierOnlyOnceSent(t *testing.T) {
 // creation.
 func (s appStack) resetLinks(t *testing.T) [][]byte {
 	t.Helper()
-	rows, err := s.superuser.Query(t.Context(), `SELECT token_hash FROM password_resets ORDER BY created_at, token_hash`)
+	rows, err := s.owner.Query(t.Context(), `SELECT token_hash FROM password_resets ORDER BY created_at, token_hash`)
 	require.NoError(t, err)
 	links, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
 	require.NoError(t, err)
@@ -337,22 +337,21 @@ func TestUsingOneLinkUsesUpTheOthers(t *testing.T) {
 	// once the mail is accepted) before the second is stored.
 	s.waitForLog(t, "password reset email sent", 1)
 	// The second's worker has not retired the first yet: both are stored.
-	_, err := s.superuser.Exec(t.Context(), `INSERT INTO password_resets (token_hash, member_id, household_id, expires_at)
-		SELECT sha256('second'::bytea), member_id, household_id, expires_at FROM password_resets`)
+	_, err := s.owner.Exec(t.Context(), `INSERT INTO password_resets (token_hash, member_id, created_at, expires_at)
+		SELECT sha256('second'::bytea), member_id, created_at, expires_at FROM password_resets`)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusCreated, s.resetPassword(t, first, newPassword).Code)
 	assert.Zero(t, s.rows(t, "password_resets"))
 }
 
-// A link runs out by the database's clock, and the sweep removes it.
+// A link runs out, and the sweep removes it.
 func TestAResetLinkRunsOut(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, "ada@example.com", "en")
 	s.askedReset(t, "ada@example.com")
 	link := resetToken(t, s.mailbox.receive(t))
-	_, err := s.superuser.Exec(t.Context(), `UPDATE password_resets SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 second'`)
-	require.NoError(t, err)
+	s.clock.Advance(service.DefaultPasswordResetLifetime)
 	requireRefusal(t, s.resetPassword(t, link, newPassword), http.StatusGone, "password_reset_link_unusable")
 	r, err := s.sweeper.Accounts.Sweep(t.Context())
 	require.NoError(t, err)
@@ -396,11 +395,10 @@ func TestResettingWhileSignedInChangesNothing(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 }
 
-// A removed member's link is refused: the removal deletes it, and a link
-// that outlived it would still be refused.
+// A removed member's link is refused: the removal deletes it.
 func TestARemovedMembersLinkIsRefused(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	s.askedReset(t, "kim@example.com")
@@ -410,10 +408,6 @@ func TestARemovedMembersLinkIsRefused(t *testing.T) {
 	assert.Zero(t, s.rows(t, "password_resets"), "the removal deletes the member's links")
 	requireRefusal(t, s.resetPassword(t, link, newPassword), http.StatusGone, "password_reset_link_unusable")
 
-	_, err := s.superuser.Exec(t.Context(), `INSERT INTO password_resets (token_hash, member_id, household_id, expires_at)
-		VALUES ($1, $2, $3, now() + interval '1 hour')`, tokenHash(t, link), kim.Member.Id, s.householdID(t))
-	require.NoError(t, err)
-	requireRefusal(t, s.resetPassword(t, link, newPassword), http.StatusGone, "password_reset_link_unusable")
 	assert.Zero(t, s.rows(t, "sessions WHERE member_id = '"+kim.Member.Id.String()+"'"))
 }
 
@@ -421,14 +415,14 @@ func TestARemovedMembersLinkIsRefused(t *testing.T) {
 // refused like any unusable link: never a server failure.
 func TestAResetRacingTheRemovalOfItsMember(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	s.askedReset(t, "kim@example.com")
 	link := resetToken(t, s.mailbox.receive(t))
 	s.waitForLog(t, "password reset email sent", 1)
 
-	rec := s.removeDuring(t, s.householdID(t).String(), kim.Member.Id.String(), func() *httptest.ResponseRecorder {
+	rec := s.removeDuring(t, kim.Member.Id, func() *httptest.ResponseRecorder {
 		return s.resetPassword(t, link, newPassword)
 	})
 	requireRefusal(t, rec, http.StatusGone, "password_reset_link_unusable")
@@ -594,7 +588,7 @@ func TestAskingForAResetIsSameOriginAndIgnoresTheSession(t *testing.T) {
 
 	session := func() string {
 		var row string
-		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT last_used_at::text || ' ' || expires_at::text FROM sessions`).Scan(&row))
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT last_used_at::text || ' ' || expires_at::text FROM sessions`).Scan(&row))
 		return row
 	}
 	before := session()

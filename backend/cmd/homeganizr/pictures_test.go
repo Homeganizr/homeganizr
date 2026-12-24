@@ -370,7 +370,7 @@ func TestUploadsAreLimitedPerMember(t *testing.T) {
 	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Pictures.UploadRatePerMinute, cfg.Pictures.UploadBurst = 6, 3
-	s := newInviteAppStack(t, cfg)
+	s := newAppStack(t, cfg)
 	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	beaCookie, _ := s.inviteMember(t, membersAPI{s, ada.cookie}, "Bea", "bea@example.com")
 	bea := placesAPI{s, beaCookie}
@@ -494,7 +494,7 @@ func TestFilesOfAnUploadThatNeverEndedAreErased(t *testing.T) {
 	files := blobtest.Disk(t)
 	s := newAppStack(t, appConfig(testHTTPConfig()), picturesIn(files))
 	const key = "aaaa0000bbbb1111aaaa0000bbbb1111"
-	_, err := s.pool.Exec(t.Context(), `SELECT plan_picture($1, $2)`, key, s.clock.Now().Add(time.Hour))
+	_, err := s.owner.Exec(t.Context(), `INSERT INTO picture_erasures (storage_key, due_at) VALUES ($1, $2)`, key, s.clock.Now().Add(time.Hour))
 	require.NoError(t, err)
 	require.NoError(t, files.Put(t.Context(), blob.Name(key, blob.Large), []byte("x")))
 	s.erase(t)

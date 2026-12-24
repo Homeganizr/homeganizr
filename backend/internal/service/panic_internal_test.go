@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,13 +19,6 @@ import (
 // line and later turns run. Without the recovery the test process ends.
 
 const jobPanicMarker = "SECRET-HOUSEHOLD-TITLE"
-
-type passTx struct{}
-
-func (passTx) Do(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
-func (passTx) DoSnapshot(ctx context.Context, fn func(context.Context) error) error {
-	return fn(ctx)
-}
 
 // firstPanics panics the first time it is asked and fails afterwards.
 type firstPanics struct{ calls atomic.Int32 }
@@ -43,11 +35,18 @@ type panickingSessions struct {
 	firstPanics
 }
 
-func (p *panickingSessions) DeleteExpired(context.Context) (int64, error) { return 0, p.call() }
+func (p *panickingSessions) DeleteExpired(context.Context, time.Time, int) (int64, error) {
+	return 0, p.call()
+}
 
-type panickingDue struct{ firstPanics }
+type panickingDue struct {
+	store.HouseholdRepository
+	firstPanics
+}
 
-func (p *panickingDue) Due(context.Context) ([]uuid.UUID, error) { return nil, p.call() }
+func (p *panickingDue) RollForwardIsDue(context.Context, time.Time) (bool, error) {
+	return false, p.call()
+}
 
 // runJob runs a job until calls reaches two, and returns the log.
 func runJob(t *testing.T, run func(context.Context), calls *atomic.Int32) *logtest.Recorder {
@@ -69,54 +68,45 @@ func runJob(t *testing.T, run func(context.Context), calls *atomic.Int32) *logte
 
 func TestAPanicInASweepLeavesLaterSweepsRunning(t *testing.T) {
 	sessions := &panickingSessions{}
-	accounts := NewAccountService(AccountDeps{Sessions: sessions, IdentityTx: passTx{}, Now: time.Now}, AccountConfig{})
+	accounts := NewAccountService(AccountDeps{Sessions: sessions, Tx: direct{}, Now: time.Now}, AccountConfig{})
 	runJob(t, Sweeper{Accounts: accounts, Interval: time.Millisecond}.Run, &sessions.calls)
 }
 
 func TestAPanicInARollForwardRunLeavesLaterRunsRunning(t *testing.T) {
 	due := &panickingDue{}
-	tasks := &TaskService{IdentityTx: passTx{}, RollForward: due}
+	tasks := &TaskService{Tx: direct{}, Households: due, Now: time.Now}
 	runJob(t, RollForwarder{Tasks: tasks, Interval: time.Millisecond}.Run, &due.calls)
 }
 
-type twoDue struct{}
-
-func (twoDue) Due(context.Context) ([]uuid.UUID, error) {
-	return []uuid.UUID{uuid.New(), uuid.New()}, nil
-}
-
-// panickingLock panics for the first household and finds the next one busy.
-type panickingLock struct{ calls atomic.Int32 }
-
-func (l *panickingLock) Hold(context.Context, func(context.Context) error) error {
-	if l.calls.Add(1) == 1 {
-		panic(jobPanicMarker)
-	}
-	return store.ErrTasksBusy
-}
-
-type deferring struct {
+// panickingWalk is due, panics when the walk reads the household, and records
+// when it was put off to.
+type panickingWalk struct {
 	store.HouseholdRepository
-	deferred atomic.Int32
+	putOff time.Time
 }
 
-func (d *deferring) DeferRollForwardAt(context.Context, time.Time) error {
-	d.deferred.Add(1)
+func (*panickingWalk) RollForwardIsDue(context.Context, time.Time) (bool, error) { return true, nil }
+
+func (*panickingWalk) Get(context.Context) (store.Household, error) { panic(jobPanicMarker) }
+
+func (p *panickingWalk) PutOffRollForward(_ context.Context, at time.Time) error {
+	p.putOff = at
 	return nil
 }
 
-func TestAPanicForOneHouseholdLeavesTheOthersVisited(t *testing.T) {
-	households := &deferring{}
-	tasks := &TaskService{
-		IdentityTx: passTx{}, RollForward: twoDue{}, RollForwardLock: &panickingLock{},
-		Tx: passTx{}, Households: households, Now: time.Now,
-	}
+func TestAPanicInAWalkPutsTheTasksOff(t *testing.T) {
+	household := &panickingWalk{}
+	now := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	tasks := &TaskService{Tx: direct{}, Households: household, Now: func() time.Time { return now }}
 	ctx, logs := logtest.Context(t, t.Context())
-	sum, err := tasks.RollForwardDue(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, RollForwardSummary{Failed: 1, Busy: 1}, sum)
-	assert.Equal(t, int32(1), households.deferred.Load(), "the one that panicked is put off")
+	due, _, err := tasks.RollForwardDue(ctx)
+	require.ErrorIs(t, err, errRollPanicked)
+	assert.True(t, due)
+	assert.Equal(t, now.Add(rollForwardBackoff), household.putOff)
 	assert.NotContains(t, logs.Text(), jobPanicMarker)
+	release, err := tasks.walks.acquire(ctx, time.Second)
+	require.NoError(t, err, "its turn ended with it")
+	release()
 }
 
 func TestAPanicInADeliveryJobLeavesTheQueueRunning(t *testing.T) {

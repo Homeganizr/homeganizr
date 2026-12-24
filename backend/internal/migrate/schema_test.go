@@ -1,0 +1,119 @@
+package migrate_test
+
+import (
+	"database/sql"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/migrate"
+	"github.com/homeganizr/homeganizr/backend/internal/testdb"
+)
+
+func open(t *testing.T, url string) *sql.DB {
+	t.Helper()
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func exec(t *testing.T, db *sql.DB, statements ...string) {
+	t.Helper()
+	for _, statement := range statements {
+		_, err := db.ExecContext(t.Context(), statement)
+		require.NoError(t, err, statement)
+	}
+}
+
+// refused runs a statement that must fail with the SQLSTATE, on the
+// constraint when one is named.
+func refused(t *testing.T, db *sql.DB, code, constraint, statement string) {
+	t.Helper()
+	_, err := db.ExecContext(t.Context(), statement)
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr, statement)
+	assert.Equal(t, code, pgErr.Code, statement)
+	assert.Equal(t, constraint, pgErr.ConstraintName, statement)
+}
+
+const (
+	insufficientPrivilege = "42501"
+	checkViolation        = "23514"
+	uniqueViolation       = "23505"
+
+	owner  = "0193a000-0000-7000-8000-000000000001"
+	bins   = "0193a000-0000-7000-8000-000000000002"
+	plants = "0193a000-0000-7000-8000-000000000003"
+
+	insertHousehold = `INSERT INTO household (time_zone, created_at, roll_forward_at) VALUES ('Europe/Paris', now(), now())`
+)
+
+func migrated(t *testing.T) (ownerDB, appDB *sql.DB) {
+	t.Helper()
+	ownerURL, appURL := testdb.Migrated(t)
+	ownerDB, appDB = open(t, ownerURL), open(t, appURL)
+	exec(t, ownerDB, insertHousehold,
+		`INSERT INTO members (id, name, colour, language, owner, created_at, updated_at) VALUES ('`+owner+`', 'Sam', 'magenta', 'en', true, now(), now())`,
+		`INSERT INTO tasks (id, title, schedule_kind, one_off_mode, one_off_date, created_at, updated_at)
+		 VALUES ('`+bins+`', 'Bins', 'one_off', 'scheduled_day', '2026-12-09', now(), now())`,
+		`INSERT INTO tasks (id, title, schedule_kind, after_completion_every, after_completion_unit, after_completion_first_due, created_at, updated_at)
+		 VALUES ('`+plants+`', 'Water the plants', 'after_completion', 1, 'weeks', '2026-12-06', now(), now())`)
+	return ownerDB, appDB
+}
+
+// What a member deletes is only marked: the application role cannot delete the
+// rows, nor change the schema that holds them to that.
+func TestTheApplicationRoleCannotDeleteWhatIsKeptNorChangeTheSchema(t *testing.T) {
+	_, app := migrated(t)
+	for _, table := range []string{"household", "members", "credentials", "agent_tokens", "places", "items", "tasks"} {
+		refused(t, app, insufficientPrivilege, "", "DELETE FROM "+table)
+	}
+	for _, table := range []string{"devices", "sessions", "password_resets", "invites", "occurrences", "pictures", "picture_erasures"} {
+		exec(t, app, "DELETE FROM "+table)
+	}
+	for _, statement := range []string{
+		"TRUNCATE tasks CASCADE",
+		"CREATE TABLE planted (id int)",
+		"CREATE SCHEMA planted",
+		"CREATE FUNCTION planted() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+		"CREATE TRIGGER planted BEFORE UPDATE ON tasks FOR EACH ROW EXECUTE FUNCTION members_add_version()",
+		"ALTER TABLE tasks ADD COLUMN planted text",
+		"ALTER TABLE tasks DISABLE TRIGGER ALL",
+		"ALTER FUNCTION require_live_member() RENAME TO planted",
+		"DROP TABLE tasks CASCADE",
+		"SELECT * FROM goose_db_version",
+	} {
+		refused(t, app, insufficientPrivilege, "", statement)
+	}
+}
+
+func TestTheDatabaseHoldsOneHousehold(t *testing.T) {
+	db, _ := migrated(t)
+	refused(t, db, uniqueViolation, "household_pkey", insertHousehold)
+	refused(t, db, checkViolation, "household_only_one_check", `UPDATE household SET only_one = false`)
+}
+
+func TestATaskIsHeldToItsForm(t *testing.T) {
+	db, _ := migrated(t)
+	for _, c := range []struct{ constraint, statement string }{
+		{"tasks_time_of_day_minute", `UPDATE tasks SET time_of_day = '08:30:15' WHERE id = '` + bins + `'`},
+		{"tasks_time_of_day_minute", `UPDATE tasks SET time_of_day = '08:30:00.5' WHERE id = '` + bins + `'`},
+		{"tasks_time_of_day_minute", `UPDATE tasks SET time_of_day = '24:00' WHERE id = '` + bins + `'`},
+		{"tasks_undated_one_off", `UPDATE tasks SET time_of_day = '08:30', one_off_mode = 'no_date', one_off_date = NULL WHERE id = '` + bins + `'`},
+		{"tasks_paused_repeating", `UPDATE tasks SET paused_at = now() WHERE id = '` + bins + `'`},
+		{"tasks_paused_at_check", `UPDATE tasks SET paused_at = 'infinity' WHERE id = '` + plants + `'`},
+		{"tasks_deleted_by_shape", `UPDATE tasks SET deleted_by = '` + owner + `' WHERE id = '` + bins + `'`},
+	} {
+		refused(t, db, checkViolation, c.constraint, c.statement)
+	}
+	exec(t, db,
+		`UPDATE tasks SET time_of_day = '23:59' WHERE id = '`+bins+`'`,
+		`UPDATE tasks SET time_of_day = '00:00' WHERE id = '`+bins+`'`,
+		`UPDATE tasks SET time_of_day = NULL, one_off_mode = 'no_date', one_off_date = NULL WHERE id = '`+bins+`'`,
+		`UPDATE tasks SET paused_at = now() WHERE id = '`+plants+`'`,
+		`UPDATE tasks SET deleted_at = now(), deleted_by = '`+owner+`' WHERE id = '`+bins+`'`,
+	)
+}

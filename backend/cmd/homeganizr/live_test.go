@@ -243,13 +243,13 @@ func (s liveStack) signIn(t *testing.T, email string) *http.Cookie {
 func (s liveStack) lastUsed(t *testing.T, member string) time.Time {
 	t.Helper()
 	var at time.Time
-	require.NoError(t, s.superuser.QueryRow(t.Context(), "SELECT last_used_at FROM sessions WHERE member_id = $1", member).Scan(&at))
+	require.NoError(t, s.owner.QueryRow(t.Context(), "SELECT last_used_at FROM sessions WHERE member_id = $1", member).Scan(&at))
 	return at.UTC()
 }
 
 // A member's change reaches every connection of theirs, the second one and
 // the one on another session included, carrying the Me resource as the API
-// returns it; another household receives nothing of it.
+// returns it.
 func TestLiveMeUpdatedCarriesChosenTimeFormat(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
@@ -270,7 +270,6 @@ func TestLiveMeUpdatedCarriesChosenTimeFormat(t *testing.T) {
 func TestLiveMeUpdatedReachesTheMemberOnly(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
-	s.alignInviteClock(t)
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaPhone := s.signIn(t, "ada@example.com")
 	bea, _ := s.inviteMember(t, membersAPI{s.appStack, ada}, "Bea", "bea@example.com")
@@ -308,7 +307,6 @@ func TestLiveMeUpdatedReachesTheMemberOnly(t *testing.T) {
 	for _, l := range opened {
 		assert.Equal(t, "INFO", l.Level)
 		assert.NotEmpty(t, l.Str(observability.KeyRequestID))
-		assert.NotEmpty(t, l.Str(observability.KeyHouseholdID))
 		assert.NotEmpty(t, l.Str(observability.KeyMemberID))
 	}
 	// The sign-ins before it each published that devices changed, to nobody
@@ -377,7 +375,6 @@ func TestLiveSignOutEndsOnlyThatSession(t *testing.T) {
 func TestLiveNoticesASessionThatEndedElsewhere(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
-	s.alignInviteClock(t)
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	bea, _ := s.inviteMember(t, membersAPI{s.appStack, ada}, "Bea", "bea@example.com")
 	expiring := s.open(t, ada)
@@ -385,8 +382,8 @@ func TestLiveNoticesASessionThatEndedElsewhere(t *testing.T) {
 	s.liveChecks.Wait(t, 2)
 	beaID := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(bea))).Member.Id
 
-	// Another instance signed bea out: her session row is gone.
-	_, err := s.superuser.Exec(t.Context(), "DELETE FROM sessions WHERE member_id = $1", beaID)
+	// Bea's session row is gone, and nothing was published.
+	_, err := s.owner.Exec(t.Context(), "DELETE FROM sessions WHERE member_id = $1", beaID)
 	require.NoError(t, err)
 	s.liveChecks.Tick(t)
 	assert.Equal(t, "session.ended", deleted.next(t).typ)
@@ -524,7 +521,6 @@ func TestLiveLimitsConnectionsPerMember(t *testing.T) {
 	cfg := liveConfig()
 	cfg.Live.MaxConnectionsPerMember = 2
 	s := newLiveStack(t, cfg)
-	s.alignInviteClock(t)
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	bea, _ := s.inviteMember(t, membersAPI{s.appStack, ada}, "Bea", "bea@example.com")
 	first := s.open(t, ada)

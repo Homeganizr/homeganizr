@@ -27,9 +27,9 @@
 #           docker compose pull && docker compose up -d
 #           (the migration run goes first; the app starts only when it ends well)
 # Back up now:   docker compose run --rm backup now
-#           (every night at HOMEGANIZR_BACKUP_TIME; the seven newest dumps stay. A dump with no
-#           household row is refused: on a stack with no household yet the backup reports an
-#           error and turns unhealthy, until the first household exists.)
+#           (every night at HOMEGANIZR_BACKUP_TIME; the seven newest dumps stay. A dump without
+#           the household is refused: on a stack before its first run the backup reports an
+#           error and turns unhealthy, until the household exists.)
 #           The backup folder holds the dumps and, in pictures/, the pictures they name. Keep and
 #           copy both: a dump without pictures/ restores everything but the pictures.
 #           Pictures kept in an object store (see .env.example) are NOT in the backup.

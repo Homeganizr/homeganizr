@@ -16,7 +16,7 @@ import (
 
 // maxParallelTests bounds the tests that run at once, whatever -parallel and
 // the number of processors say. An app stack may hold 12 database connections
-// (8 of the application, 4 of the superuser) and the test server accepts 100.
+// (8 of the application, 4 of the owner) and the test server accepts 100.
 const maxParallelTests = 8
 
 func TestMain(m *testing.M) {

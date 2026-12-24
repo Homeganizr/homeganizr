@@ -141,15 +141,17 @@ type direct struct{}
 
 func (direct) Do(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
+func (direct) DoSnapshot(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+
 func policyWith(h *settingsHouseholds) AgentPolicy {
-	accounts := NewAccountService(AccountDeps{Households: h, HouseholdTx: direct{}}, AccountConfig{})
+	accounts := NewAccountService(AccountDeps{Households: h, Tx: direct{}}, AccountConfig{})
 	return AgentPolicy{Agents: NewAgentService(accounts, nil, nil, AgentConfig{})}
 }
 
 func agentContext(readOnly bool, tools ...string) context.Context {
 	return auth.With(context.Background(), auth.Identity{
-		MemberID: uuid.New(), HouseholdID: uuid.New(),
-		Agent: &auth.AgentGrant{TokenID: uuid.New(), ReadOnly: readOnly, Tools: tools},
+		MemberID: uuid.New(),
+		Agent:    &auth.AgentGrant{TokenID: uuid.New(), ReadOnly: readOnly, Tools: tools},
 	})
 }
 
@@ -172,7 +174,7 @@ func TestAgentPolicyMatrix(t *testing.T) {
 		{"allowed change", on, full, "create_task", "", ""},
 		{"public tool, nobody", off, context.Background(), "get_health", "", ""},
 		{"nobody", on, context.Background(), "get_now", RefusalNotSignedIn, i18n.ErrorNotSignedIn},
-		{"a session, not a token", on, auth.With(context.Background(), auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()}), "get_now", RefusalNotSignedIn, i18n.ErrorNotSignedIn},
+		{"a session, not a token", on, auth.With(context.Background(), auth.Identity{MemberID: uuid.New()}), "get_now", RefusalNotSignedIn, i18n.ErrorNotSignedIn},
 		{"household off", off, full, "get_now", RefusalAgentAccessOff, i18n.ErrorAgentAccessOff},
 		{"tool switched off", on, full, "delete_task", RefusalToolDisabled, i18n.ErrorToolDisabled},
 		{"token lacks the tool", on, full, "get_me", RefusalToolNotOnToken, i18n.ErrorToolNotOnToken},
@@ -250,7 +252,7 @@ func TestAgentTokenView(t *testing.T) {
 func TestAgentRequestsAreCheckedFirst(t *testing.T) {
 	// The households repository is nil inside: any read or write panics.
 	s := policyWith(&settingsHouseholds{}).Agents
-	ctx := auth.With(context.Background(), auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()})
+	ctx := auth.With(context.Background(), auth.Identity{MemberID: uuid.New()})
 	_, err := s.UpdateSettings(ctx, store.AgentSettingsChange{SwitchOff: []string{"get_now"}, SwitchOn: []string{"no_such_tool"}})
 	require.ErrorIs(t, err, ErrUnknownTool)
 	_, err = s.UpdateSettings(ctx, store.AgentSettingsChange{SwitchOff: []string{"get_now", "get_me"}, SwitchOn: []string{"get_me"}})

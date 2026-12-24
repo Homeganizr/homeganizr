@@ -5,8 +5,8 @@
 # docs/deployment.md:
 #
 #   homeganizr_owner  the migration role. Owns the database. Not a superuser,
-#                     no BYPASSRLS, cannot create roles or databases, cannot
-#                     replicate. `homeganizr migrate` connects as it.
+#                     cannot create roles or databases, cannot replicate.
+#                     `homeganizr migrate` connects as it.
 #   homeganizr_app    the application role. Owns nothing, same limits as above.
 #                     `homeganizr serve` connects as it. Migrations grant it
 #                     its rights on each table.
@@ -58,12 +58,12 @@ SET log_min_error_statement = panic;
 SET search_path = pg_catalog, pg_temp;
 
 SELECT format(
-  'CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L',
+  'CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD %L',
   :'owner_user', :'owner_password')
 \gexec
 
 SELECT format(
-  'CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L',
+  'CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD %L',
   :'app_user', :'app_password')
 \gexec
 
@@ -76,9 +76,8 @@ SELECT format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC', :'database')
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'database', :'app_user')
 \gexec
 
--- Invite redemption sends the decoded link token as a bound parameter: keep bind
--- values out of PostgreSQL's logs for the application role (docs/deployment.md,
--- "PostgreSQL logs").
+-- The bound values of the app's statements hold emails and password hashes: keep
+-- them out of PostgreSQL's logs (docs/deployment.md, "PostgreSQL logs").
 SELECT format('ALTER ROLE %I SET log_parameter_max_length = 0', :'app_user')
 \gexec
 SELECT format('ALTER ROLE %I SET log_parameter_max_length_on_error = 0', :'app_user')

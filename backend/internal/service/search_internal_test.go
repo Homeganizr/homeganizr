@@ -15,7 +15,7 @@ import (
 
 // namesOnly answers the search's two reads and says when they are over.
 type namesOnly struct {
-	SnapshotTransactor
+	Transactor
 	store.ItemRepository
 	names []store.ItemName
 	read  func()
@@ -39,7 +39,7 @@ func (h homeOnly) List(context.Context) ([]store.Place, error) { return []store.
 // turn back.
 func TestAGivenUpSearchStops(t *testing.T) {
 	home := store.Place{ID: uuid.New(), Name: "Home"}
-	ctx, cancel := context.WithCancel(auth.With(t.Context(), auth.Identity{HouseholdID: uuid.New(), MemberID: uuid.New()}))
+	ctx, cancel := context.WithCancel(auth.With(t.Context(), auth.Identity{MemberID: uuid.New()}))
 	defer cancel()
 	storage := namesOnly{names: []store.ItemName{{ID: uuid.New(), PlaceID: home.ID, Name: "Drill"}}, read: func() {}}
 	s := &ItemService{Items: storage, Places: homeOnly{home: home}, Tx: storage, SearchGate: NewSearchGate()}
@@ -51,60 +51,44 @@ func TestAGivenUpSearchStops(t *testing.T) {
 	s.Tx = storage
 	_, _, err = s.Search(ctx, "drill")
 	require.ErrorIs(t, err, context.Canceled)
-	assert.Empty(t, s.SearchGate.households)
-	assert.Empty(t, s.SearchGate.turns)
+	assert.Empty(t, s.SearchGate.places)
+	assert.Empty(t, s.SearchGate.turn)
 }
 
-// One household never holds more than one of the process's turns, a wait has
-// an end, and nothing is left behind.
+// One search is made at a time, few wait, a wait has an end, and nothing is
+// left behind.
 func TestSearchGate(t *testing.T) {
 	g := NewSearchGate()
 	g.wait = 50 * time.Millisecond
 	ctx := t.Context()
-	busy := uuid.New()
-	leave, err := g.enter(ctx, busy)
+	leave, err := g.enter(ctx)
 	require.NoError(t, err)
-	_, err = g.enter(ctx, busy)
-	require.ErrorIs(t, err, ErrSearchBusy, "one search at a time in a household")
-
-	leaves := []func(){leave}
-	for range searchesAtOnce - 1 {
-		leave, err := g.enter(ctx, uuid.New())
-		require.NoError(t, err, "another household is not held up")
-		leaves = append(leaves, leave)
-	}
-	_, err = g.enter(ctx, uuid.New())
-	require.ErrorIs(t, err, ErrSearchBusy, "the process's turns are taken")
+	_, err = g.enter(ctx)
+	require.ErrorIs(t, err, ErrSearchBusy, "one at a time")
 	given, cancel := context.WithCancel(ctx)
 	cancel()
-	_, err = g.enter(given, uuid.New())
+	_, err = g.enter(given)
 	require.ErrorIs(t, err, context.Canceled)
 
-	// Beyond the queue of a household, no wait at all.
+	// Beyond those that may wait, no wait at all.
 	g.wait = time.Minute
 	waited := make(chan func(), searchesWaiting)
 	for range searchesWaiting {
 		go func() {
-			leave, err := g.enter(ctx, busy)
+			leave, err := g.enter(ctx)
 			if assert.NoError(t, err) {
 				waited <- leave
 			}
 		}()
 	}
-	require.Eventually(t, func() bool {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		return g.households[busy].users == 1+searchesWaiting
-	}, 10*time.Second, time.Millisecond)
-	_, err = g.enter(ctx, busy)
+	require.Eventually(t, func() bool { return len(g.places) == 1+searchesWaiting }, 10*time.Second, time.Millisecond)
+	_, err = g.enter(ctx)
 	require.ErrorIs(t, err, ErrSearchBusy)
 
-	for _, leave := range leaves {
-		leave()
-	}
+	leave()
 	for range searchesWaiting {
 		(<-waited)()
 	}
-	assert.Empty(t, g.households)
-	assert.Empty(t, g.turns)
+	assert.Empty(t, g.places)
+	assert.Empty(t, g.turn)
 }

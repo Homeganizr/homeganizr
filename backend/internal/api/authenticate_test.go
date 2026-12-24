@@ -19,7 +19,6 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 const securedSpec = `openapi: 3.0.3
@@ -126,7 +125,7 @@ func withSession(t *testing.T, method, target, value string) *http.Request {
 }
 
 func TestSecuredOperationsNeedAMember(t *testing.T) {
-	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Language: "fr"}
+	id := auth.Identity{MemberID: uuid.New(), Language: "fr"}
 	h, s := authPipeline(t, fakeAuth{id: id}, NewSessionCookie(true, 0))
 
 	// Without a proof, or with a refused one: 401 not_signed_in, before the
@@ -151,8 +150,7 @@ func TestSecuredOperationsNeedAMember(t *testing.T) {
 	_, ok := auth.From(s.ctx)
 	assert.False(t, ok)
 
-	// With a good proof, the handler acts as the member, in their household
-	// and in their language.
+	// With a good proof, the handler acts as the member, in their language.
 	req := withSession(t, http.MethodGet, "/secret", "good")
 	req.Header.Set("Accept-Language", "es")
 	rec = send(t, h, req)
@@ -160,9 +158,6 @@ func TestSecuredOperationsNeedAMember(t *testing.T) {
 	got, ok := auth.From(s.ctx)
 	require.True(t, ok)
 	assert.Equal(t, id.MemberID, got.MemberID)
-	hh, ok := tenant.From(s.ctx)
-	require.True(t, ok)
-	assert.Equal(t, id.HouseholdID, hh)
 	assert.Equal(t, i18n.French, i18n.Language(s.ctx))
 	assert.Empty(t, rec.Header().Values("Set-Cookie"), "not renewed")
 
@@ -173,7 +168,7 @@ func TestSecuredOperationsNeedAMember(t *testing.T) {
 }
 
 func TestARenewedSessionSendsTheCookieAgain(t *testing.T) {
-	h, _ := authPipeline(t, fakeAuth{id: auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), SessionRemaining: 24 * time.Hour}, renew: true}, NewSessionCookie(true, time.Hour))
+	h, _ := authPipeline(t, fakeAuth{id: auth.Identity{MemberID: uuid.New(), SessionRemaining: 24 * time.Hour}, renew: true}, NewSessionCookie(true, time.Hour))
 	rec := send(t, h, withSession(t, http.MethodGet, "/secret", "good"))
 	require.Equal(t, http.StatusNoContent, rec.Code)
 	c := rec.Header().Get("Set-Cookie")
@@ -183,7 +178,7 @@ func TestARenewedSessionSendsTheCookieAgain(t *testing.T) {
 
 // A renewed cookie is never kept past the session's absolute end.
 func TestARenewedSessionsCookieIsNeverKeptPastTheSessionsEnd(t *testing.T) {
-	h, _ := authPipeline(t, fakeAuth{id: auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), SessionRemaining: 90 * time.Second}, renew: true}, NewSessionCookie(true, time.Hour))
+	h, _ := authPipeline(t, fakeAuth{id: auth.Identity{MemberID: uuid.New(), SessionRemaining: 90 * time.Second}, renew: true}, NewSessionCookie(true, time.Hour))
 	rec := send(t, h, withSession(t, http.MethodGet, "/secret", "good"))
 	require.Equal(t, http.StatusNoContent, rec.Code)
 	assert.Contains(t, rec.Header().Get("Set-Cookie"), "Max-Age=90;")

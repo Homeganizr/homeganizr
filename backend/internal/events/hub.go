@@ -82,8 +82,7 @@ type Config struct {
 	Version string
 	// MaxConnectionsPerMember is how many connections one member may hold.
 	MaxConnectionsPerMember int
-	// MaxConnections is how many connections the instance holds, all
-	// households together.
+	// MaxConnections is how many connections the instance holds.
 	MaxConnections int
 	// PingInterval is how often a connection is pinged; one that does not
 	// answer within it is dropped.
@@ -123,8 +122,7 @@ func checkTimeout(interval time.Duration) time.Duration {
 	return min(interval/2, maxCheckTimeout)
 }
 
-// Hub holds the live connections, keyed by household first, and delivers
-// published messages to them.
+// Hub holds the live connections and delivers published messages to them.
 type Hub struct {
 	cfg      Config
 	encode   Encoder
@@ -135,9 +133,14 @@ type Hub struct {
 	now   func() time.Time
 	grace time.Duration
 
-	mu         sync.Mutex
-	households map[uuid.UUID]*householdConns
-	pauses     map[Audience]*deliveryPause
+	mu sync.Mutex
+	// members counts each member's connections, reserved ones included.
+	members map[uuid.UUID]int
+	// Pending reservations can be revoked but cannot receive broadcasts.
+	pending map[*Reservation]struct{}
+	conns   map[*conn]struct{}
+	// pauses are the deliveries held back, by member.
+	pauses map[uuid.UUID]*deliveryPause
 	// Include writes on sockets that have already left the registry.
 	writes map[*conn]chan struct{}
 	// total counts every connection, reserved ones included.
@@ -152,16 +155,7 @@ type Hub struct {
 
 var _ Publisher = (*Hub)(nil)
 
-// householdConns is one household's part of the registry.
-type householdConns struct {
-	// members counts each member's connections, reserved ones included.
-	members map[uuid.UUID]int
-	// Pending reservations can be revoked but cannot receive broadcasts.
-	pending map[*Reservation]struct{}
-	conns   map[*conn]struct{}
-}
-
-// hubMetrics are the hub's collectors. They are never labelled by household.
+// hubMetrics are the hub's collectors.
 type hubMetrics struct {
 	connections prometheus.Gauge
 	delivered   *prometheus.CounterVec
@@ -208,8 +202,9 @@ func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.
 	}
 	return &Hub{
 		cfg: cfg, encode: encode, sessions: sessions, metrics: m,
-		now: cfg.Now, grace: shutdownGrace, households: map[uuid.UUID]*householdConns{},
-		pauses: map[Audience]*deliveryPause{}, writes: map[*conn]chan struct{}{},
+		now: cfg.Now, grace: shutdownGrace,
+		members: map[uuid.UUID]int{}, pending: map[*Reservation]struct{}{}, conns: map[*conn]struct{}{},
+		pauses: map[uuid.UUID]*deliveryPause{}, writes: map[*conn]chan struct{}{},
 	}, nil
 }
 
@@ -238,16 +233,14 @@ func (h *Hub) stopAll() (open []*conn, pending int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.stopped = true
-	for _, hc := range h.households {
-		for res := range hc.pending {
-			if res.cancel != nil {
-				pending++
-			}
-			res.revoke(reasonShutdown)
+	for res := range h.pending {
+		if res.cancel != nil {
+			pending++
 		}
-		for c := range hc.conns {
-			open = append(open, c)
-		}
+		res.revoke(reasonShutdown)
+	}
+	for c := range h.conns {
+		open = append(open, c)
 	}
 	return open, pending
 }
@@ -273,8 +266,7 @@ func (h *Hub) Reserve(ctx context.Context, id auth.Identity) (*Reservation, erro
 		h.mu.Unlock()
 		return nil, ErrStopped
 	}
-	hc := h.households[id.HouseholdID]
-	if hc != nil && hc.members[id.MemberID] >= h.cfg.MaxConnectionsPerMember {
+	if h.members[id.MemberID] >= h.cfg.MaxConnectionsPerMember {
 		h.mu.Unlock()
 		return nil, ErrTooManyConnections
 	}
@@ -291,15 +283,9 @@ func (h *Hub) Reserve(ctx context.Context, id auth.Identity) (*Reservation, erro
 		}
 		return nil, ErrFull
 	}
-	if hc == nil {
-		hc = &householdConns{
-			members: map[uuid.UUID]int{}, pending: map[*Reservation]struct{}{}, conns: map[*conn]struct{}{},
-		}
-		h.households[id.HouseholdID] = hc
-	}
 	res := &Reservation{hub: h, id: id}
-	hc.pending[res] = struct{}{}
-	hc.members[id.MemberID]++
+	h.pending[res] = struct{}{}
+	h.members[id.MemberID]++
 	h.total++
 	h.mu.Unlock()
 	return res, nil
@@ -322,13 +308,9 @@ func (r *Reservation) release() {
 	r.released = true
 	h := r.hub
 	h.total--
-	hc := h.households[r.id.HouseholdID]
-	delete(hc.pending, r)
-	if hc.members[r.id.MemberID]--; hc.members[r.id.MemberID] == 0 {
-		delete(hc.members, r.id.MemberID)
-	}
-	if len(hc.members) == 0 {
-		delete(h.households, r.id.HouseholdID)
+	delete(h.pending, r)
+	if h.members[r.id.MemberID]--; h.members[r.id.MemberID] == 0 {
+		delete(h.members, r.id.MemberID)
 	}
 }
 
@@ -555,12 +537,11 @@ func (h *Hub) tryActivate(c *conn, checkFailed, signedOut bool) (closeReason, *d
 	case checkFailed:
 		return reasonSessionCheckFailed, nil
 	}
-	if pause := h.pauses[ToMember(c.id.HouseholdID, c.id.MemberID)]; pause != nil {
+	if pause := h.pauses[c.id.MemberID]; pause != nil {
 		return "", pause
 	}
-	hc := h.households[c.id.HouseholdID]
-	delete(hc.pending, res)
-	hc.conns[c] = struct{}{}
+	delete(h.pending, res)
+	h.conns[c] = struct{}{}
 	h.metrics.connections.Inc()
 	h.wg.Add(1)
 	return "", nil
@@ -570,14 +551,12 @@ func (h *Hub) tryActivate(c *conn, checkFailed, signedOut bool) (closeReason, *d
 func (h *Hub) remove(c *conn) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	hc := h.households[c.id.HouseholdID]
-	delete(hc.conns, c)
+	delete(h.conns, c)
 	c.res.release()
 	h.metrics.connections.Dec()
 }
 
-// Publish delivers msg to every connection of the audience: the household's
-// connections that match, and no other household's.
+// Publish delivers msg to every connection of the audience.
 func (h *Hub) Publish(ctx context.Context, to Audience, msg Message) {
 	log := observability.FromContext(ctx)
 	final := msg.Type == TypeSessionEnded
@@ -614,19 +593,15 @@ func (h *Hub) matching(to Audience, final bool) []*conn {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	hc := h.households[to.household]
-	if hc == nil {
-		return nil
-	}
 	if final {
-		for res := range hc.pending {
+		for res := range h.pending {
 			if to.matches(res.id) {
 				res.revoke(reasonSessionEnded)
 			}
 		}
 	}
 	var out []*conn
-	for c := range hc.conns {
+	for c := range h.conns {
 		if c.res.revoked == "" && to.matches(c.id) {
 			if final {
 				c.markRevoked()
@@ -635,10 +610,4 @@ func (h *Hub) matching(to Audience, final bool) []*conn {
 		}
 	}
 	return out
-}
-
-func (to Audience) matches(id auth.Identity) bool {
-	return id.HouseholdID == to.household && (to.kind == audienceHousehold ||
-		to.kind == audienceMember && id.MemberID == to.member ||
-		to.kind == audienceSession && id.MemberID == to.member && string(id.SessionKey) == to.session)
 }

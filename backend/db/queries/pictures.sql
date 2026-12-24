@@ -1,40 +1,52 @@
--- Pictures (00030_pictures.sql). The first ones run inside the transactor's
--- household transaction and name the household themselves; row-level security
--- enforces the same rule a second time.
+-- Pictures. The row of a picture goes with its place or item (a trigger), so
+-- none here belongs to a deleted one.
 
 -- name: CountPictures :one
-SELECT count(*) FROM pictures WHERE household_id = $1;
+SELECT count(*) FROM pictures;
 
 -- name: GetPicture :one
-SELECT * FROM pictures WHERE household_id = $1 AND id = $2;
+SELECT * FROM pictures WHERE id = $1;
 
 -- name: ListPlacePictures :many
-SELECT * FROM pictures WHERE household_id = $1 AND place_id IS NOT NULL;
+SELECT * FROM pictures WHERE place_id IS NOT NULL;
 
 -- name: ListItemPictures :many
-SELECT * FROM pictures WHERE household_id = @household_id AND item_id = ANY (@item_ids::uuid[]);
+SELECT * FROM pictures WHERE item_id = ANY (@item_ids::uuid[]);
 
 -- name: CreatePicture :exec
-INSERT INTO pictures (id, household_id, place_id, item_id, storage_key, width, height, created_at)
-VALUES (@id, @household_id, @place_id, @item_id, @storage_key, @width, @height, @created_at);
+INSERT INTO pictures (id, place_id, item_id, storage_key, width, height, created_at)
+VALUES (@id, @place_id, @item_id, @storage_key, @width, @height, @created_at);
 
 -- name: DeletePlacePicture :execrows
-DELETE FROM pictures WHERE household_id = $1 AND place_id = @place_id::uuid;
+DELETE FROM pictures WHERE place_id = @place_id::uuid;
 
 -- name: DeleteItemPicture :execrows
-DELETE FROM pictures WHERE household_id = $1 AND item_id = @item_id::uuid;
+DELETE FROM pictures WHERE item_id = @item_id::uuid;
 
--- The list of files to erase belongs to no household: these run in an identity
--- transaction, and know nothing but the names of files.
+-- The list of files to erase from the picture store.
 
--- name: PlanPicture :exec
-SELECT public.plan_picture(@storage_key::text, @due_at::timestamptz);
+-- name: PlanPicture :execrows
+-- Nothing for the key of a picture that exists: its files must not be erased.
+INSERT INTO picture_erasures (storage_key, due_at)
+SELECT @storage_key, @due_at
+WHERE NOT EXISTS (SELECT 1 FROM pictures WHERE pictures.storage_key = @storage_key);
 
 -- name: AbandonPicture :exec
-SELECT public.abandon_picture(@storage_key::text, @due_at::timestamptz);
+UPDATE picture_erasures SET due_at = @due_at WHERE storage_key = @storage_key AND NOT erasing;
 
 -- name: TakePictureErasures :many
-SELECT public.take_picture_erasures(@at::timestamptz, @most::integer)::text AS storage_key;
+-- The files that are due. They are due again later, further apart each time,
+-- until FinishPictureErasure.
+WITH due AS (
+    SELECT p.storage_key FROM picture_erasures p WHERE p.due_at <= @at::timestamptz
+    ORDER BY p.due_at, p.storage_key
+    LIMIT @most::integer
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE picture_erasures AS e SET erasing = true, attempts = least(e.attempts + 1, 1000),
+    due_at = sqlc.arg(at)::timestamptz + (2 ^ least(e.attempts, 8)) * interval '1 minute'
+FROM due WHERE e.storage_key = due.storage_key
+RETURNING e.storage_key;
 
 -- name: FinishPictureErasure :exec
-SELECT public.picture_erased(@storage_key::text);
+DELETE FROM picture_erasures WHERE storage_key = $1 AND erasing;

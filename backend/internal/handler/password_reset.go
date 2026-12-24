@@ -7,7 +7,6 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
-	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
@@ -83,7 +82,6 @@ func (h *Handler) ResetPassword(ctx context.Context, req gen.ResetPasswordReques
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
-		observability.WithHouseholdID(ctx, signedIn.Me.Household.ID.String())
 		cookie := h.cookies.Issue(signedIn.Token)
 		return gen.ResetPassword201JSONResponse{Body: meToAPI(signedIn.Me), Headers: gen.ResetPassword201ResponseHeaders{SetCookie: &cookie}}, nil
 	case errors.Is(err, service.ErrPasswordResetSignedIn):

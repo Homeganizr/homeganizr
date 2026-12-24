@@ -16,7 +16,6 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
-	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/toolcatalog"
@@ -140,7 +139,7 @@ type AgentService struct {
 }
 
 // NewAgentService returns the service. It uses the account service's
-// repositories, transactors, clock and events.
+// repositories, transactor, clock and events.
 func NewAgentService(accounts *AccountService, tokens store.AgentTokenRepository, limiter *MemberLimiter, cfg AgentConfig) *AgentService {
 	if cfg.CreationLimit <= 0 {
 		cfg.CreationLimit = DefaultAgentTokenCreationLimit
@@ -174,10 +173,10 @@ func (s *AgentService) Settings(ctx context.Context) (store.AgentSettings, error
 	return st, nil
 }
 
-// readSettings reads the context's household's limits.
+// readSettings reads the household's limits.
 func (s *AgentService) readSettings(ctx context.Context) (store.AgentSettings, error) {
 	var st store.AgentSettings
-	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
 		st, err = s.accounts.Households.GetAgentSettings(ctx)
 		return err
@@ -214,7 +213,7 @@ func (s *AgentService) UpdateSettings(ctx context.Context, change store.AgentSet
 	}
 	var st store.AgentSettings
 	var changed bool
-	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
 		m, err := s.accounts.Members.Get(ctx, id.MemberID)
 		if errors.Is(err, store.ErrNotFound) {
 			return auth.ErrNotSignedIn
@@ -238,7 +237,7 @@ func (s *AgentService) UpdateSettings(ctx context.Context, change store.AgentSet
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "agent access limits changed",
 		slog.String(observability.KeyMemberID, id.MemberID.String()),
 		slog.Bool(keyAgentAccessEnabled, st.Enabled), slog.Int(keyDisabledTools, len(st.DisabledTools)))
-	s.accounts.publish(ctx, events.ToHousehold(id.HouseholdID), events.Message{Type: events.TypeAgentSettingsChanged})
+	s.accounts.publish(ctx, events.ToHousehold(), events.Message{Type: events.TypeAgentSettingsChanged})
 	return st, nil
 }
 
@@ -363,7 +362,7 @@ func (s *AgentService) CreateToken(ctx context.Context, in NewAgentToken) (Creat
 		ID: tokenID, MemberID: id.MemberID, TokenHash: hash, Name: name, Access: in.Access,
 		CreatedAt: now, ExpiresAt: now.Add(time.Duration(days) * 24 * time.Hour),
 	}
-	err = s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+	err = s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
 		st, err := s.accounts.Households.GetAgentSettings(ctx)
 		if err != nil {
 			return err
@@ -374,7 +373,7 @@ func (s *AgentService) CreateToken(ctx context.Context, in NewAgentToken) (Creat
 		}
 		// The member's row first: two creations take turns, and a removal
 		// under way is waited for and then seen.
-		if err := s.tokens.LockOwner(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
+		if err := s.accounts.Members.HoldExclusive(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
 			return auth.ErrNotSignedIn
 		} else if err != nil {
 			return err
@@ -401,7 +400,7 @@ func (s *AgentService) CreateToken(ctx context.Context, in NewAgentToken) (Creat
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "agent token created",
 		slog.String(observability.KeyMemberID, id.MemberID.String()),
 		slog.String(observability.KeyTokenID, tokenID.String()), slog.String(keyAccess, in.Access), slog.Int(keyTools, len(token.Tools)))
-	s.accounts.publish(ctx, events.ToMember(id.HouseholdID, id.MemberID), events.Message{Type: events.TypeAgentTokensChanged})
+	s.accounts.publish(ctx, events.ToMember(id.MemberID), events.Message{Type: events.TypeAgentTokensChanged})
 	return CreatedAgentToken{
 		Token: view(store.AgentToken{
 			ID: token.ID, MemberID: token.MemberID, Name: token.Name, Access: token.Access, Tools: token.Tools,
@@ -479,7 +478,7 @@ func (s *AgentService) ListTokens(ctx context.Context) ([]AgentTokenView, error)
 	}
 	now := s.accounts.now()
 	var tokens []store.AgentToken
-	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
 		tokens, err = s.tokens.List(ctx, id.MemberID, now, now.Add(-agentTokenListedFor), MaxListedAgentTokens)
 		return err
@@ -508,11 +507,11 @@ func (s *AgentService) RevokeToken(ctx context.Context, tokenID uuid.UUID) error
 	}
 	now := s.accounts.now()
 	revoked := false
-	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
-		// The member's row first, as every write naming the acting member
-		// (docs/tenancy.md): otherwise the revocation's reference to them
-		// would lock it after the token's row, the other way round from a
-		// removal, which locks the member and then deletes their tokens.
+	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
+		// The member's row first, as every write naming the acting member:
+		// otherwise the revocation's reference to them would lock it after the
+		// token's row, the other way round from a removal, which locks the
+		// member and then revokes their tokens.
 		if err := s.accounts.Members.Hold(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
 			return auth.ErrNotSignedIn
 		} else if err != nil {
@@ -537,7 +536,7 @@ func (s *AgentService) RevokeToken(ctx context.Context, tokenID uuid.UUID) error
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "agent token revoked",
 		slog.String(observability.KeyMemberID, id.MemberID.String()),
 		slog.String(observability.KeyTokenID, tokenID.String()))
-	s.accounts.publish(ctx, events.ToMember(id.HouseholdID, id.MemberID), events.Message{Type: events.TypeAgentTokensChanged})
+	s.accounts.publish(ctx, events.ToMember(id.MemberID), events.Message{Type: events.TypeAgentTokensChanged})
 	return nil
 }
 
@@ -600,28 +599,15 @@ func (s *AgentService) Authenticate(ctx context.Context, proof auth.Proof, renew
 func (s *AgentService) identify(ctx context.Context, tokenHash []byte, renew bool) (auth.Identity, error) {
 	a := s.accounts
 	now := a.now()
-	var g store.AgentTokenGrant
-	err := a.IdentityTx.Do(lookup.WithAgentToken(ctx, tokenHash), func(ctx context.Context) error {
-		var err error
-		g, err = s.tokens.GetByHash(ctx, tokenHash)
-		return err
-	})
-	if errors.Is(err, store.ErrNotFound) {
-		return auth.Identity{}, auth.ErrNotSignedIn
-	}
-	if err != nil {
-		return auth.Identity{}, err
-	}
-	if g.RevokedAt != nil || !now.Before(g.ExpiresAt) {
-		return auth.Identity{}, auth.ErrNotSignedIn
-	}
-	id := auth.Identity{
-		MemberID: g.MemberID, HouseholdID: g.HouseholdID,
-		// Any access but read and write is read-only: an unknown value never
-		// opens the tools that change something.
-		Agent: &auth.AgentGrant{TokenID: g.ID, ReadOnly: g.Access != store.AgentAccessReadWrite, Tools: slices.Clone(g.Tools)},
-	}
-	err = a.HouseholdTx.Do(auth.With(ctx, id), func(ctx context.Context) error {
+	var id auth.Identity
+	err := a.Tx.Do(ctx, func(ctx context.Context) error {
+		g, err := s.tokens.GetByHash(ctx, tokenHash)
+		if err != nil {
+			return err
+		}
+		if g.RevokedAt != nil || !now.Before(g.ExpiresAt) {
+			return auth.ErrNotSignedIn
+		}
 		touch := renew && (g.LastUsedAt == nil || now.Sub(*g.LastUsedAt) >= AgentTokenUseEvery)
 		if touch {
 			if err := a.Members.Hold(ctx, g.MemberID); err != nil {
@@ -632,7 +618,12 @@ func (s *AgentService) identify(ctx context.Context, tokenHash []byte, renew boo
 		if err != nil {
 			return err
 		}
-		id.Language, id.TimeFormat = m.Language, m.TimeFormat
+		id = auth.Identity{
+			MemberID: g.MemberID, Language: m.Language, TimeFormat: m.TimeFormat,
+			// Any access but read and write is read-only: an unknown value never
+			// opens the tools that change something.
+			Agent: &auth.AgentGrant{TokenID: g.ID, ReadOnly: g.Access != store.AgentAccessReadWrite, Tools: slices.Clone(g.Tools)},
+		}
 		if touch {
 			return s.tokens.Touch(ctx, g.ID, now, now.Add(-AgentTokenUseEvery))
 		}

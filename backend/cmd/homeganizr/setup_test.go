@@ -98,7 +98,7 @@ func TestTheFirstRunWithTheCodeInTheLog(t *testing.T) {
 	again.requireNoSetup(t)
 	assert.Empty(t, again.logs.Find(announceMade))
 	assert.Empty(t, again.logs.Find(announceConfigured))
-	assert.Equal(t, 1, s.rows(t, "households"))
+	assert.Equal(t, 1, s.rows(t, "household"))
 }
 
 // Each start makes its own code, and only the running server's works.
@@ -148,7 +148,7 @@ func TestTheSetupCodeIsCheckedFirst(t *testing.T) {
 	}
 	requireRefusal(t, s.call(t, http.MethodPost, setupPath, adasSetup(t, "a wrong code"), "X-Forwarded-For", home), http.StatusUnprocessableEntity, "wrong_setup_code")
 	requireRefusal(t, s.call(t, http.MethodPost, setupPath, adasSetup(t, testSetupCode), "X-Forwarded-For", home), http.StatusTooManyRequests, "too_many_attempts")
-	assert.Zero(t, s.rows(t, "households"))
+	assert.Zero(t, s.rows(t, "household"))
 }
 
 func TestTheFirstRunChecksWhatThePersonTyped(t *testing.T) {
@@ -192,7 +192,7 @@ func TestTheFirstRunChecksWhatThePersonTyped(t *testing.T) {
 		})
 	}
 	assert.Empty(t, s.logs.AtLevel("ERROR"), "a refusal is never a server failure")
-	assert.Zero(t, s.rows(t, "households"))
+	assert.Zero(t, s.rows(t, "household"))
 
 	// Ten characters are enough, counted as characters and not bytes.
 	assert.Equal(t, http.StatusCreated, s.call(t, http.MethodPost, setupPath, body("Bea", email, "éééééééééé", "America/New_York")).Code)
@@ -214,7 +214,7 @@ func TestTheFirstRunAcceptsTheLimitsAndStoresTheTrimmedValues(t *testing.T) {
 			s := newAppStack(t, appConfig(testHTTPConfig()))
 			s.setUp(t, tt.name, tt.email, testPassword, "Europe/Paris", "en")
 			var name, email string
-			require.NoError(t, s.superuser.QueryRow(t.Context(),
+			require.NoError(t, s.owner.QueryRow(t.Context(),
 				`SELECT m.name, c.email FROM members m JOIN credentials c ON c.member_id = m.id`).Scan(&name, &email))
 			assert.Equal(t, strings.TrimSpace(tt.name), name)
 			assert.Equal(t, tt.email, email)
@@ -237,7 +237,7 @@ func TestWrongSetupCodesAreLimited(t *testing.T) {
 	rec := try(home, testSetupCode)
 	requireRefusal(t, rec, http.StatusTooManyRequests, "too_many_attempts")
 	assert.Equal(t, "60", rec.Header().Get("Retry-After"))
-	assert.Zero(t, s.rows(t, "households"))
+	assert.Zero(t, s.rows(t, "household"))
 	requireRefusal(t, try(stranger, "a guess"), http.StatusUnprocessableEntity, "wrong_setup_code")
 
 	s.clock.Advance(time.Minute)
@@ -308,7 +308,7 @@ func TestOneOfSeveralSetupsAtOnceWins(t *testing.T) {
 		assert.Empty(t, rec.Header().Values("Set-Cookie"))
 	}
 	assert.Equal(t, 1, created)
-	for _, table := range []string{"households", "members", "credentials", "places", "sessions", "devices"} {
+	for _, table := range []string{"household", "members", "credentials", "places", "sessions", "devices"} {
 		assert.Equal(t, 1, s.rows(t, table), table)
 	}
 	assert.Empty(t, s.logs.AtLevel("ERROR"))
@@ -322,7 +322,7 @@ func TestTheFirstRunRefusesAnotherOrigin(t *testing.T) {
 	} {
 		requireRefusal(t, s.call(t, http.MethodPost, setupPath, adasSetup(t, testSetupCode), headers...), http.StatusForbidden, "cross_origin")
 	}
-	assert.Zero(t, s.rows(t, "households"))
+	assert.Zero(t, s.rows(t, "household"))
 	assert.Equal(t, http.StatusCreated, s.call(t, http.MethodPost, setupPath, adasSetup(t, testSetupCode), "Sec-Fetch-Site", "same-origin").Code)
 }
 

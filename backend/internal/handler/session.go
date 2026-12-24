@@ -110,7 +110,6 @@ func (h *Handler) SignIn(ctx context.Context, req gen.SignInRequestObject) (gen.
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
-		observability.WithHouseholdID(ctx, signedIn.Me.Household.ID.String())
 		cookie := h.cookies.Issue(signedIn.Token)
 		return gen.SignIn200JSONResponse{Body: meToAPI(signedIn.Me), Headers: gen.SignIn200ResponseHeaders{SetCookie: &cookie}}, nil
 	case errors.Is(err, service.ErrInvalidCredentials):

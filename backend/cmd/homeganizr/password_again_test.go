@@ -37,7 +37,7 @@ func (s appStack) createToken(t *testing.T, b *browser, password string) *httpte
 
 func TestTheRightPasswordCreatesATokenAndAnInvite(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
+	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	rec := s.createToken(t, ada, testPassword)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -49,7 +49,7 @@ func TestTheRightPasswordCreatesATokenAndAnInvite(t *testing.T) {
 
 func TestAWrongPasswordCreatesNothingAndKeepsTheMemberSignedIn(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
+	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	rec := s.createToken(t, ada, "not the password")
 	requireRefusal(t, rec, http.StatusUnprocessableEntity, "wrong_password")
@@ -67,7 +67,7 @@ func TestAWrongPasswordCreatesNothingAndKeepsTheMemberSignedIn(t *testing.T) {
 
 func TestAnotherMembersPasswordIsWrong(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
+	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	owner := membersAPI{s, ada.session()}
 	owner.invite(t, "Sam", "sam@example.com")
@@ -79,7 +79,7 @@ func TestAnotherMembersPasswordIsWrong(t *testing.T) {
 
 func TestAMissingEmptyOrTooLongPasswordIsAContractError(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
+	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	for name, body := range map[string]string{
 		"token missing":  `{"name":"bot","access":"read"}`,
@@ -106,7 +106,7 @@ func TestAMissingEmptyOrTooLongPasswordIsAContractError(t *testing.T) {
 
 func TestResendingAnInviteNeedsNoPassword(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
+	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	owner := membersAPI{s, ada.session()}
 	inv := owner.invite(t, "Kim", "kim@example.com")
@@ -122,7 +122,7 @@ func TestTheLadderIsSharedWithTheDevicesSignIn(t *testing.T) {
 	t.Parallel()
 	t.Run("wrong tries here, then one at sign-in", func(t *testing.T) {
 		t.Parallel()
-		s := newInviteAppStack(t, proxiedConfig())
+		s := newAppStack(t, proxiedConfig())
 		ada := s.newMember(t, "ada@example.com")
 		for range 4 {
 			requireRefusal(t, s.createToken(t, ada, "guess"), http.StatusUnprocessableEntity, "wrong_password")
@@ -142,7 +142,7 @@ func TestTheLadderIsSharedWithTheDevicesSignIn(t *testing.T) {
 	})
 	t.Run("wrong sign-ins, then one here", func(t *testing.T) {
 		t.Parallel()
-		s := newInviteAppStack(t, proxiedConfig())
+		s := newAppStack(t, proxiedConfig())
 		ada := s.newMember(t, "ada@example.com")
 		for range 4 {
 			requireRefusal(t, s.signInAs(t, ada.copyOf(), home, "ada@example.com", "guess"), http.StatusUnauthorized, "invalid_credentials")
@@ -154,7 +154,7 @@ func TestTheLadderIsSharedWithTheDevicesSignIn(t *testing.T) {
 	})
 	t.Run("a right sign-in clears the tries counted here", func(t *testing.T) {
 		t.Parallel()
-		s := newInviteAppStack(t, proxiedConfig())
+		s := newAppStack(t, proxiedConfig())
 		ada := s.newMember(t, "ada@example.com")
 		for range 4 {
 			requireRefusal(t, s.createToken(t, ada, "guess"), http.StatusUnprocessableEntity, "wrong_password")
@@ -164,22 +164,6 @@ func TestTheLadderIsSharedWithTheDevicesSignIn(t *testing.T) {
 		requireRefusal(t, s.createToken(t, ada, "guess"), http.StatusUnprocessableEntity, "wrong_password")
 		assert.Equal(t, 1, s.failuresOfTheMarkedDevice(t))
 	})
-}
-
-// A session that has no device (one an older instance made) is given one, and
-// its wrong tries are counted on it.
-func TestASessionWithoutADeviceIsGivenOne(t *testing.T) {
-	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
-	s.newMember(t, "ada@example.com")
-	now := s.clock.Now()
-	c := s.seedSessionWithoutDevice(t, "ada@example.com", now, now.Add(time.Hour))
-	b := newBrowser()
-	b.cookies[c.Name] = c
-	before := s.rows(t, "devices")
-	requireRefusal(t, s.createToken(t, b, "guess"), http.StatusUnprocessableEntity, "wrong_password")
-	assert.Equal(t, before+1, s.rows(t, "devices"), "the session was given a device")
-	assert.Equal(t, http.StatusCreated, s.createToken(t, b, testPassword).Code)
 }
 
 // The MCP catalogue has no tool that creates a token or an invite: they stay
@@ -196,7 +180,7 @@ func TestNoMCPToolCreatesATokenOrAnInvite(t *testing.T) {
 // many, the level of the pause, and whether a pause is set.
 func (s appStack) triesOfTheMarkedDevice(t *testing.T) (failures, level int, paused bool) {
 	t.Helper()
-	require.NoError(t, s.superuser.QueryRow(t.Context(),
+	require.NoError(t, s.owner.QueryRow(t.Context(),
 		`SELECT failures, level, blocked_until IS NOT NULL FROM devices WHERE marker_hash IS NOT NULL`).Scan(&failures, &level, &paused))
 	return failures, level, paused
 }
@@ -215,7 +199,7 @@ func onlyTheSessionCookie(b *browser) *browser {
 // password without limit by replacing itself between guesses.
 func TestReplacingTheSessionKeepsTheDevicesCountOfWrongTries(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
+	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	thief := onlyTheSessionCookie(ada)
 
@@ -271,39 +255,11 @@ func deviceWait(level int) time.Duration {
 	return min(time.Minute<<(level-1), 15*time.Minute)
 }
 
-// A session that has no device (an older version made it) is given one before
-// its tries are counted, and signing out everywhere else from it hands the new
-// session that same device, count and all: it does not start over with a new
-// row, and the member never has a second device without a password.
-func TestASessionWithoutADeviceKeepsOneCountThroughReplacement(t *testing.T) {
-	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
-	s.newMember(t, "ada@example.com")
-	now := s.clock.Now()
-	c := s.seedSessionWithoutDevice(t, "ada@example.com", now, now.Add(time.Hour))
-	thief := newBrowser()
-	thief.cookies[c.Name] = c
-	devices := s.rows(t, "devices")
-
-	for range 3 {
-		requireRefusal(t, s.createToken(t, thief, "guess"), http.StatusUnprocessableEntity, "wrong_password")
-	}
-	require.Equal(t, devices+1, s.rows(t, "devices"), "given a device once")
-	require.Equal(t, http.StatusNoContent, s.signOutOthers(t, thief).Code)
-	assert.Equal(t, devices+1, s.rows(t, "devices"), "replacing the session adds no device")
-	for range 2 {
-		requireRefusal(t, s.createToken(t, thief, "guess"), http.StatusUnprocessableEntity, "wrong_password")
-	}
-	// The fifth wrong try started the pause: the count went on from three.
-	requireRefusal(t, s.createToken(t, thief, testPassword), http.StatusTooManyRequests, "too_many_attempts")
-	s.requireSessionsBounded(t, "after a replacement from a session with no device")
-}
-
 // Tries sent together cannot exceed the ladder: each is counted before its
 // password is checked, one at a time under the device's row.
 func TestWrongTriesSentTogetherCannotExceedTheLadder(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
+	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	const sent = 16
 	var (
@@ -332,11 +288,11 @@ func TestWrongTriesSentTogetherCannotExceedTheLadder(t *testing.T) {
 	assert.Zero(t, s.rows(t, "agent_tokens"))
 }
 
-// While one try of a device is being checked on this instance, another try of
+// While one try of a device is being checked, another try of
 // the same device is turned away at once and given back.
 func TestATryWhileAnotherIsBeingCheckedIsTurnedAwayAndGivenBack(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
+	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	release, err := s.passwords.AdmitRemembered(s.deviceIDOf(t, ada).String())
 	require.NoError(t, err)
@@ -355,7 +311,7 @@ func TestATryWhileAnotherIsBeingCheckedIsTurnedAwayAndGivenBack(t *testing.T) {
 // nothing and creates nothing, even with the right password.
 func TestASessionEndedMeanwhileCreatesNothingWithTheRightPassword(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
+	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	id := s.deviceIDOf(t, ada)
 	release := s.hold(t, `SELECT 1 FROM devices WHERE id = $1 FOR UPDATE`, id)
@@ -365,7 +321,7 @@ func TestASessionEndedMeanwhileCreatesNothingWithTheRightPassword(t *testing.T) 
 	)
 	wg.Go(func() { made = s.createToken(t, ada.copyOf(), testPassword) })
 	s.waitForALockWait(t, 1)
-	_, err := s.superuser.Exec(t.Context(), `DELETE FROM sessions WHERE device_id = $1`, id)
+	_, err := s.owner.Exec(t.Context(), `DELETE FROM sessions WHERE device_id = $1`, id)
 	require.NoError(t, err)
 	release()
 	wg.Wait()

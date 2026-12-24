@@ -21,10 +21,9 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
-// memTasks is one household's tasks and occurrences, in memory. It is both
+// memTasks is the tasks and occurrences, in memory. It is both
 // repositories, as the database is.
 type memTasks struct {
 	mu          sync.Mutex
@@ -38,7 +37,7 @@ type memTasks struct {
 	lockErr   error
 	locked    int
 	counted   int
-	// waited runs when a lock is granted (the household's or a task's row),
+	// waited runs when a lock is granted (the one on the tasks or a task's row),
 	// as if the request had waited for it.
 	waited func()
 	// deleted counts the occurrences taken back by an undo.
@@ -368,8 +367,8 @@ type tasksFixture struct {
 func newTasksFixture(t *testing.T) (tasksFixture, context.Context) {
 	t.Helper()
 	logger, logs := logtest.New(t)
-	hh, member := uuid.New(), uuid.New()
-	ctx := auth.With(observability.WithLogger(tenant.With(t.Context(), hh), logger), auth.Identity{MemberID: member, HouseholdID: hh})
+	member := uuid.New()
+	ctx := auth.With(observability.WithLogger(t.Context(), logger), auth.Identity{MemberID: member})
 	repo, pub := newMemTasks(), &recorded{}
 	repo.members[member] = true
 	clock := &settableClock{t: fixedClock()}
@@ -378,9 +377,6 @@ func newTasksFixture(t *testing.T) (tasksFixture, context.Context) {
 			Places: repo,
 			Tasks:  repo, Occurrences: memOccurrences{repo}, Households: oneHousehold{timeZone: "Pacific/Auckland"},
 			Members: memMembers{repo}, Tx: lockedTx{&repo.mu}, Now: clock.Now, Events: pub, UndoWindow: service.DefaultUndoWindow,
-			// The roll-forward lock: nothing to hold across instances in one
-			// process.
-			RollForwardLock: inline{},
 		},
 		repo: repo, pub: pub, logs: logs, clock: clock, member: member,
 	}, ctx
@@ -535,7 +531,7 @@ func TestCreatingATask(t *testing.T) {
 
 	require.Len(t, f.pub.msgs, 1)
 	assert.Equal(t, events.TypeTasksChanged, f.pub.msgs[0].Type)
-	assert.Equal(t, events.ToHousehold(mustHousehold(t, ctx)), f.pub.to[0])
+	assert.Equal(t, events.ToHousehold(), f.pub.to[0])
 
 	line := f.logs.One("task created")
 	assert.Equal(t, "INFO", line.Level)
@@ -548,13 +544,6 @@ func TestCreatingATask(t *testing.T) {
 	task, err = f.svc.Create(ctx, service.TaskInput{Title: "x", Notes: " \n  \n", Schedule: noDate()})
 	require.NoError(t, err)
 	assert.Empty(t, task.Notes)
-}
-
-func mustHousehold(t *testing.T, ctx context.Context) uuid.UUID {
-	t.Helper()
-	id, ok := auth.From(ctx)
-	require.True(t, ok)
-	return id.HouseholdID
 }
 
 func TestTaskTextRules(t *testing.T) {
@@ -908,7 +897,7 @@ func TestUndo(t *testing.T) {
 	f, ctx := newTasksFixture(t)
 	other := uuid.New() // another member of the household
 	f.repo.members[other] = true
-	otherCtx := auth.With(ctx, auth.Identity{MemberID: other, HouseholdID: mustHousehold(t, ctx)})
+	otherCtx := auth.With(ctx, auth.Identity{MemberID: other})
 
 	t.Run("within the window, by any member", func(t *testing.T) {
 		task := f.create(t, ctx, "t", noDate())

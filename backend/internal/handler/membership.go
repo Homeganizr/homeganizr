@@ -9,7 +9,6 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
-	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
@@ -188,7 +187,6 @@ func (h *Handler) AcceptInvite(ctx context.Context, req gen.AcceptInviteRequestO
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
-		observability.WithHouseholdID(ctx, signedIn.Me.Household.ID.String())
 		cookie := h.cookies.Issue(signedIn.Token)
 		return gen.AcceptInvite201JSONResponse{Body: meToAPI(signedIn.Me), Headers: gen.AcceptInvite201ResponseHeaders{SetCookie: &cookie}}, nil
 	case errors.Is(err, service.ErrInviteSignedIn):

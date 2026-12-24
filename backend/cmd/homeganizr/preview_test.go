@@ -316,7 +316,7 @@ func TestPreviewIsLimitedPerMember(t *testing.T) {
 	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Preview = config.PreviewConfig{RatePerMinute: 60, Burst: 2}
-	s := newInviteAppStack(t, cfg)
+	s := newAppStack(t, cfg)
 	ps := previewStack{appStack: s, cookie: s.createHousehold(t, "ada@example.com", "en")}
 	bea, _ := s.inviteMember(t, membersAPI{s, ps.cookie}, "Bea", "bea@example.com")
 	s.clock.set(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)) // before the Saturday

@@ -4,33 +4,20 @@ import (
 	"context"
 	"errors"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
-// householdQueries returns the queries of the household transaction ctx
-// carries, and that transaction's household, which every household query
-// names itself (row-level security then checks it again).
-func householdQueries(ctx context.Context) (*gen.Queries, uuid.UUID, error) {
-	tx, err := householdTx(ctx)
-	if err != nil {
-		return nil, uuid.Nil, err
-	}
-	// householdTx has checked that the tenant is the transaction's household.
-	id, _ := tenant.From(ctx)
-	return gen.New(tx), id, nil
-}
-
-// identityQueries returns the queries of the transaction ctx carries.
-func identityQueries(ctx context.Context) (*gen.Queries, error) {
-	tx, err := identityTx(ctx)
-	if err != nil {
-		return nil, err
+// queries returns the queries of the transaction ctx carries. Repositories
+// take them from nothing else: outside a Transactor's transaction they fail
+// with ErrNoTransaction.
+func queries(ctx context.Context) (*gen.Queries, error) {
+	tx, ok := ctx.Value(txKey{}).(pgx.Tx)
+	if !ok {
+		return nil, ErrNoTransaction
 	}
 	return gen.New(tx), nil
 }
@@ -38,6 +25,14 @@ func identityQueries(ctx context.Context) (*gen.Queries, error) {
 // notFound maps "no row" to store.ErrNotFound.
 func notFound(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
+		return store.ErrNotFound
+	}
+	return err
+}
+
+// changedOne is store.ErrNotFound for a change that found no row.
+func changedOne(rows int64, err error) error {
+	if err == nil && rows == 0 {
 		return store.ErrNotFound
 	}
 	return err

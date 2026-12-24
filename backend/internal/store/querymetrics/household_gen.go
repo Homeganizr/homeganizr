@@ -25,17 +25,10 @@ func NewHouseholdRepository(next store.HouseholdRepository, reg prometheus.Regis
 	return &HouseholdRepository{next: next, c: collectorsFor(reg)}
 }
 
-func (r *HouseholdRepository) Create(ctx context.Context, timeZone string, createdAt time.Time) (store.Household, error) {
+func (r *HouseholdRepository) Create(ctx context.Context, h store.Household) error {
 	start := time.Now()
-	r0, err := r.next.Create(ctx, timeZone, createdAt)
+	err := r.next.Create(ctx, h)
 	r.c.observe("household", "Create", start, err)
-	return r0, err
-}
-
-func (r *HouseholdRepository) DeferRollForwardAt(ctx context.Context, at time.Time) error {
-	start := time.Now()
-	err := r.next.DeferRollForwardAt(ctx, at)
-	r.c.observe("household", "DeferRollForwardAt", start, err)
 	return err
 }
 
@@ -67,10 +60,17 @@ func (r *HouseholdRepository) HoldShared(ctx context.Context) error {
 	return err
 }
 
-func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error) {
+func (r *HouseholdRepository) PutOffRollForward(ctx context.Context, at time.Time) error {
 	start := time.Now()
-	r0, err := r.next.MoveRollForwardAt(ctx, at, timeZone)
-	r.c.observe("household", "MoveRollForwardAt", start, err)
+	err := r.next.PutOffRollForward(ctx, at)
+	r.c.observe("household", "PutOffRollForward", start, err)
+	return err
+}
+
+func (r *HouseholdRepository) RollForwardIsDue(ctx context.Context, now time.Time) (bool, error) {
+	start := time.Now()
+	r0, err := r.next.RollForwardIsDue(ctx, now)
+	r.c.observe("household", "RollForwardIsDue", start, err)
 	return r0, err
 }
 
@@ -81,9 +81,9 @@ func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time
 	return r0, err
 }
 
-func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string) error {
+func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string, at time.Time) error {
 	start := time.Now()
-	err := r.next.SetTimeZone(ctx, timeZone)
+	err := r.next.SetTimeZone(ctx, timeZone, at)
 	r.c.observe("household", "SetTimeZone", start, err)
 	return err
 }

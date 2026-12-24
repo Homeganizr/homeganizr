@@ -1,34 +1,20 @@
 // Package testdb gives a test its own, empty PostgreSQL database, and the
-// connections the app uses on it. Three roles take part, as in production
-// plus one:
-//
-//   - the owner (the migration role): owns the database and, through the
-//     migrations, every table and function in it. It is NOT a superuser and
-//     cannot bypass row-level security, so the forced policies bind it as
-//     they bind it in production. New and Migrated return its URL, and the
-//     migrations run as it.
-//   - the application role: what serve connects as.
-//   - the bootstrap superuser (SuperuserURL): used only to create and drop
-//     databases and roles, and by tests that deliberately look past
-//     row-level security (raw seeding and inspection). Never use it for
-//     anything the app does as the owner, such as calling a sweep.
+// connections the app uses on it: the owner role, which runs the migrations
+// and owns the tables, and the application role, which serve connects as.
+// The server's superuser only creates and drops the databases.
 package testdb
 
 import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
-	"fmt"
 	"io"
 	"net/url"
 	"os"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
@@ -64,14 +50,6 @@ const DefaultAppRole = "homeganizr_app"
 // (`mise run db:up`). With CI=true (GitHub Actions sets it) a missing or
 // unreachable server fails the test instead, so CI can never pass by
 // skipping.
-//
-// The owner role is checked before anything is created: the test fails, and no
-// database is made, when the role is a superuser or can bypass row-level
-// security (the point of the owner is that it cannot). The one local skip
-// besides an unreachable server is a server where the owner role does not
-// exist yet (a volume from before the roles were split); it is announced on
-// stderr, since a skip is otherwise easy to miss. Any other failure to create
-// the database fails the test.
 func New(t *testing.T) string {
 	t.Helper()
 	return newDatabase(t, "")
@@ -111,21 +89,12 @@ func newDatabase(t *testing.T, options string) string {
 		}
 	})
 
-	if !requireUnprivilegedRole(t, ctx, super, owner) {
-		missingOwner(t, owner, nil)
-	}
 	var suffix [6]byte
 	_, err = rand.Read(suffix[:])
 	require.NoError(t, err)
 	name := "hz_test_" + hex.EncodeToString(suffix[:])
 	_, err = super.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()+" OWNER "+pgx.Identifier{owner}.Sanitize()+options)
-	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "42704" { // undefined_object: the role is gone
-			missingOwner(t, owner, err)
-		}
-		require.NoError(t, err, "create the test database owned by %q", owner)
-	}
+	require.NoError(t, err, "create the test database owned by %q", owner)
 	t.Cleanup(func() {
 		drop := "DROP DATABASE IF EXISTS " + pgx.Identifier{name}.Sanitize() + " WITH (FORCE)"
 		if _, err := super.Exec(context.WithoutCancel(t.Context()), drop); err != nil {
@@ -144,42 +113,6 @@ func newDatabase(t *testing.T, options string) string {
 	return u.String()
 }
 
-// requireUnprivilegedRole fails the test unless the role is neither a
-// superuser nor able to bypass row-level security. It reports false, without
-// failing, when the role does not exist.
-func requireUnprivilegedRole(t *testing.T, ctx context.Context, super *pgx.Conn, role string) bool {
-	t.Helper()
-	var isSuper, bypass bool
-	err := super.QueryRow(ctx, `SELECT rolsuper, rolbypassrls FROM pg_catalog.pg_roles WHERE rolname = $1`, role).Scan(&isSuper, &bypass)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false
-	}
-	require.NoError(t, err)
-	require.False(t, isSuper, "the owner role %q must not be a superuser, or row-level security would not bind it (%s)", role, EnvOwnerURL)
-	require.False(t, bypass, "the owner role %q must not have BYPASSRLS (%s)", role, EnvOwnerURL)
-	return true
-}
-
-var announceMissingOwner sync.Once
-
-// missingOwner skips the test (fails it in CI) because the owner role does not
-// exist on the server. The skip reason carries the fix; the banner on stderr
-// repeats it once per test process, for a reader of the raw output: under a
-// plain `go test ./...` a passing package prints only "ok" and the banner is
-// not shown, while gotestsum shows it with the skipped tests.
-func missingOwner(t *testing.T, owner string, cause error) {
-	t.Helper()
-	msg := fmt.Sprintf("the migration role %q does not exist on this PostgreSQL (a volume from before the roles were split): run `mise run db:up`", owner)
-	announceMissingOwner.Do(func() {
-		//nolint:forbidigo // a test helper, outside the app: a notice for the terminal
-		fmt.Fprintf(os.Stderr, "\n*** testdb: %s. Every test that needs a database is SKIPPED until you do. ***\n\n", msg)
-	})
-	if cause != nil {
-		msg += ": " + cause.Error()
-	}
-	unavailable(t, "%s", msg)
-}
-
 func userOf(rawURL string) (string, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -189,9 +122,7 @@ func userOf(rawURL string) (string, error) {
 }
 
 // SuperuserURL is the bootstrap superuser's URL for the database of
-// ownerURL. A superuser skips row-level security, forced or not: use it only
-// to seed and inspect rows on purpose, never to do what the app does as the
-// owner.
+// ownerURL.
 func SuperuserURL(t *testing.T, ownerURL string) string {
 	t.Helper()
 	superURL := os.Getenv(EnvSuperuserURL)

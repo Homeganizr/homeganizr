@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -40,7 +38,6 @@ type hookedDevices struct {
 	afterSaveTries func()
 	afterLock      func()
 	afterCurrent   func()
-	afterLockOwn   func()
 	rotateErr      error
 }
 
@@ -76,17 +73,9 @@ func (h *hookedDevices) SaveTries(ctx context.Context, id uuid.UUID, t store.Tri
 	return err
 }
 
-func (h *hookedDevices) LockPresented(ctx context.Context, id uuid.UUID) (store.Device, error) {
-	d, err := h.DeviceRepository.LockPresented(ctx, id)
+func (h *hookedDevices) GetForUpdate(ctx context.Context, memberID, id uuid.UUID) (store.Device, error) {
+	d, err := h.DeviceRepository.GetForUpdate(ctx, memberID, id)
 	if fn := h.take(&h.afterLock); err == nil && fn != nil {
-		fn()
-	}
-	return d, err
-}
-
-func (h *hookedDevices) LockOwn(ctx context.Context, memberID, id uuid.UUID) (store.Device, error) {
-	d, err := h.DeviceRepository.LockOwn(ctx, memberID, id)
-	if fn := h.take(&h.afterLockOwn); err == nil && fn != nil {
 		fn()
 	}
 	return d, err
@@ -125,12 +114,12 @@ func (s appStack) deviceIDOf(t *testing.T, b *browser) uuid.UUID {
 	return uuid.Nil
 }
 
-// failuresOfTheOnlyDevice is the count of wrong tries on the one device that
+// failuresOfTheMarkedDevice is the count of wrong tries on the one device that
 // has a marker.
 func (s appStack) failuresOfTheMarkedDevice(t *testing.T) int {
 	t.Helper()
 	var n int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT failures FROM devices WHERE marker_hash IS NOT NULL`).Scan(&n))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT failures FROM devices WHERE marker_hash IS NOT NULL`).Scan(&n))
 	return n
 }
 
@@ -186,7 +175,7 @@ func TestAMemberWhoStaysSignedInNeverLosesTheirDevicesMarker(t *testing.T) {
 	require.True(t, reSignedIn, "the session's 90 days ended inside the loop, which is what it tests")
 	require.Equal(t, current, ada.markers(t), "the browser still holds the marker on day 100")
 	var lastUsed time.Time
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT last_used_at FROM devices`).Scan(&lastUsed))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT last_used_at FROM devices`).Scan(&lastUsed))
 	assert.WithinDuration(t, s.clock.Now(), lastUsed.UTC(), 24*time.Hour, "each renewal pushes the device's last use back")
 
 	// Somebody pauses the email from elsewhere; the member signs out and in
@@ -308,90 +297,13 @@ func TestARemovalDuringTheEleventhSignInWaitsAndDisplacesNoOtherDevice(t *testin
 	}
 }
 
-// A session an older version made after the upgrade has no device; the next
-// time it is renewed it is given one, so that it is listed, removable and
-// counted.
-func TestASessionWithoutADeviceIsGivenOneWhenItIsRenewed(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, proxiedConfig())
-	ada := s.newMember(t, "ada@example.com")
-
-	raw := make([]byte, 32)
-	_, err := rand.Read(raw)
-	require.NoError(t, err)
-	token := base64.RawURLEncoding.EncodeToString(raw)
-	sum := sha256.Sum256(raw)
-	now := s.clock.Now()
-	_, err = s.superuser.Exec(t.Context(), `INSERT INTO sessions (token_hash, member_id, household_id, created_at, last_used_at, expires_at)
-		SELECT $1, member_id, household_id, $2, $2, $3 FROM credentials WHERE email = 'ada@example.com'`, sum[:], now, now.Add(service30Days))
-	require.NoError(t, err)
-	old := &http.Cookie{Name: s.cookieName, Value: token}
-	require.Len(t, s.listDevices(t, ada), 1, "an old session is not listed: it has no device")
-
-	s.clock.Advance(2 * time.Hour)
-	require.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(old)).Code)
-	list := s.listDevices(t, ada)
-	require.Len(t, list, 2, "listed now")
-	var adopted gen.Device
-	for _, d := range list {
-		if !d.Current {
-			adopted = d
-		}
-	}
-	assert.True(t, adopted.SignedIn)
-	assert.Equal(t, gen.BrowserFamilyOther, adopted.Browser)
-	assert.Equal(t, gen.SystemFamilyOther, adopted.System)
-	var remembered bool
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT marker_hash IS NOT NULL FROM devices WHERE id = $1`, adopted.Id).Scan(&remembered))
-	assert.False(t, remembered, "it has no marker: a sign-in on it is an ordinary one")
-
-	// It does not get a second device at the next renewal.
-	s.clock.Advance(2 * time.Hour)
-	require.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(old)).Code)
-	assert.Len(t, s.listDevices(t, ada), 2)
-	assert.Equal(t, 2, s.rows(t, "devices"))
-
-	// Removable: its session ends.
-	require.Equal(t, http.StatusNoContent, s.asBrowser(t, ada, http.MethodDelete, "/api/v1/devices/"+adopted.Id.String(), "").Code)
-	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(old)).Code)
-}
-
-// service30Days is the session lifetime, as the tests seed a session by hand.
-const service30Days = 30 * 24 * time.Hour
-
-// A device taken in by a session an older version made counts toward the
-// limit: the eleventh evicts the least recently used.
-func TestAnAdoptedDeviceCountsTowardTheLimit(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, proxiedConfig())
-	ada := s.newMember(t, "ada@example.com")
-	for i := range 8 {
-		s.clock.Advance(time.Minute)
-		require.Equal(t, http.StatusOK, s.signInAs(t, newBrowser(), fmt.Sprintf("198.51.100.%d", 30+i), "ada@example.com", testPassword).Code)
-	}
-	raw := make([]byte, 32)
-	_, err := rand.Read(raw)
-	require.NoError(t, err)
-	sum := sha256.Sum256(raw)
-	now := s.clock.Now()
-	_, err = s.superuser.Exec(t.Context(), `INSERT INTO sessions (token_hash, member_id, household_id, created_at, last_used_at, expires_at)
-		SELECT $1, member_id, household_id, $2, $2, $3 FROM credentials WHERE email = 'ada@example.com'`, sum[:], now, now.Add(service30Days))
-	require.NoError(t, err)
-	s.clock.Advance(2 * time.Hour)
-	require.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", s.cookieName+"="+base64.RawURLEncoding.EncodeToString(raw)).Code)
-	require.Len(t, s.listDevices(t, ada), 10, "nine of the member's own and the adopted one")
-	last := newBrowser()
-	require.Equal(t, http.StatusOK, s.signInAs(t, last, "198.51.100.90", "ada@example.com", testPassword).Code)
-	assert.Len(t, s.listDevices(t, last), 10, "the eleventh took the place of the one used longest ago")
-}
-
 // seedDevices gives the member of the email n more current devices, without
 // sessions, the first used d ago and each of the others a minute later.
 func (s appStack) seedDevices(t *testing.T, email string, n int, ago time.Duration) {
 	t.Helper()
 	at := s.clock.Now().Add(-ago)
-	_, err := s.superuser.Exec(t.Context(), `INSERT INTO devices (id, household_id, member_id, browser, system, created_at, last_used_at)
-		SELECT gen_random_uuid(), c.household_id, c.member_id, 'other', 'other', $2::timestamptz + g * interval '1 minute', $2::timestamptz + g * interval '1 minute'
+	_, err := s.owner.Exec(t.Context(), `INSERT INTO devices (id, member_id, marker_hash, browser, system, created_at, last_used_at)
+		SELECT gen_random_uuid(), c.member_id, sha256(gen_random_uuid()::text::bytea), 'other', 'other', $2::timestamptz + g * interval '1 minute', $2::timestamptz + g * interval '1 minute'
 		FROM credentials c, generate_series(1, $3) AS g WHERE c.email = $1`, email, at, n)
 	require.NoError(t, err)
 }
@@ -424,7 +336,7 @@ func TestAMemberOverTheLimitSeesEveryDeviceAndEndsAtTenAtTheNextSignIn(t *testin
 		// longest ago were the first four seeded.
 		assert.Equal(t, http.StatusOK, s.asBrowser(t, ada, http.MethodGet, "/api/v1/me", "").Code)
 		var oldestLeft time.Time
-		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT min(last_used_at) FROM devices`).Scan(&oldestLeft))
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT min(last_used_at) FROM devices`).Scan(&oldestLeft))
 		assert.Equal(t, s.clock.Now().Add(-10*time.Minute+5*time.Minute).Unix(), oldestLeft.Unix(), "the fifth seeded is the oldest left")
 	})
 	t.Run("a device that is itself the least recently used", func(t *testing.T) {
@@ -438,7 +350,7 @@ func TestAMemberOverTheLimitSeesEveryDeviceAndEndsAtTenAtTheNextSignIn(t *testin
 		require.Equal(t, http.StatusOK, s.signInAs(t, ada, home, "ada@example.com", testPassword).Code)
 		assert.Equal(t, 10, s.currentDevices(t))
 		var present bool
-		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM devices WHERE id = $1 AND removed_at IS NULL)`, mine).Scan(&present))
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM devices WHERE id = $1 AND removed_at IS NULL)`, mine).Scan(&present))
 		assert.True(t, present, "the device signing in is never evicted")
 		assert.Equal(t, http.StatusOK, s.asBrowser(t, ada, http.MethodGet, "/api/v1/me", "").Code)
 	})
@@ -449,7 +361,7 @@ func TestAMemberOverTheLimitSeesEveryDeviceAndEndsAtTenAtTheNextSignIn(t *testin
 // household before the oldest.
 func TestADeadMarkerDoesNotPushOutALiveOne(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
+	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	owner := membersAPI{s, ada.session()}
 	owner.invite(t, "Sam", "sam@example.com")
@@ -485,7 +397,7 @@ func TestADeadMarkerDoesNotPushOutALiveOne(t *testing.T) {
 }
 
 // A try at a device's password is turned away, and given back, while another
-// try of the same device is being checked on this instance.
+// try of the same device is being checked.
 func TestATryTurnedAwayWhileAnotherIsBeingCheckedIsGivenBack(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
@@ -555,7 +467,7 @@ func TestARightPasswordThatDoesNotSignInIsSettled(t *testing.T) {
 		s, hooks := hooked(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 		ada := s.newMember(t, "ada@example.com")
 		hooks.afterSaveTries = func() {
-			_, err := s.superuser.Exec(context.WithoutCancel(t.Context()), `UPDATE credentials SET password_hash = password_hash || 'x' WHERE email = 'ada@example.com'`)
+			_, err := s.owner.Exec(context.WithoutCancel(t.Context()), `UPDATE credentials SET password_hash = password_hash || 'x' WHERE email = 'ada@example.com'`)
 			assert.NoError(t, err)
 		}
 		rec := s.signInAs(t, ada.copyOf(), home, "ada@example.com", testPassword)
@@ -566,7 +478,7 @@ func TestARightPasswordThatDoesNotSignInIsSettled(t *testing.T) {
 	})
 	t.Run("a member removed since it was checked", func(t *testing.T) {
 		t.Parallel()
-		s, hooks := hooked(t, func(o ...stackOption) appStack { return newInviteAppStack(t, proxiedConfig(), o...) })
+		s, hooks := hooked(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 		ada := s.newMember(t, "ada@example.com")
 		membersAPI{s, ada.session()}.invite(t, "Sam", "sam@example.com")
 		sam := newBrowser()
@@ -574,7 +486,7 @@ func TestARightPasswordThatDoesNotSignInIsSettled(t *testing.T) {
 		require.Equal(t, http.StatusCreated, rec.Code)
 		sam.learn(rec)
 		hooks.afterSaveTries = func() {
-			_, err := s.superuser.Exec(context.WithoutCancel(t.Context()),
+			_, err := s.owner.Exec(context.WithoutCancel(t.Context()),
 				`UPDATE members SET deleted_at = now(), deleted_by = (SELECT id FROM members WHERE owner) WHERE NOT owner`)
 			assert.NoError(t, err)
 		}
@@ -582,7 +494,7 @@ func TestARightPasswordThatDoesNotSignInIsSettled(t *testing.T) {
 		requireRefusal(t, rec, http.StatusUnauthorized, "invalid_credentials")
 		assert.Nil(t, sessionCookie(rec))
 		var failures int
-		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT d.failures FROM devices d JOIN credentials c ON c.member_id = d.member_id WHERE c.email = 'sam@example.com'`).Scan(&failures))
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT d.failures FROM devices d JOIN credentials c ON c.member_id = d.member_id WHERE c.email = 'sam@example.com'`).Scan(&failures))
 		assert.Equal(t, 1, failures, "refused as for a wrong password: the try stays counted")
 	})
 }

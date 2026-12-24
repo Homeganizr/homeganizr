@@ -135,7 +135,7 @@ func TestAControlCharacterAtAnEdgeIsRefusedOverHTTPAndMCP(t *testing.T) {
 // invite; spaces of any width at the ends are still dropped.
 func TestAPersonsNameWithAControlCharacterAtAnEdgeIsRefused(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	fresh := newAppStack(t, appConfig(testHTTPConfig()))
 

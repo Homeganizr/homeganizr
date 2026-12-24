@@ -40,31 +40,17 @@ func (r *SessionRepository) Delete(ctx context.Context, tokenHash []byte) (bool,
 	return r0, err
 }
 
-func (r *SessionRepository) DeleteExpired(ctx context.Context) (int64, error) {
+func (r *SessionRepository) DeleteAllOf(ctx context.Context, memberID uuid.UUID) ([]store.EndedSession, error) {
 	start := time.Now()
-	r0, err := r.next.DeleteExpired(ctx)
+	r0, err := r.next.DeleteAllOf(ctx, memberID)
+	r.c.observe("session", "DeleteAllOf", start, err)
+	return r0, err
+}
+
+func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time, limit int) (int64, error) {
+	start := time.Now()
+	r0, err := r.next.DeleteExpired(ctx, now, limit)
 	r.c.observe("session", "DeleteExpired", start, err)
-	return r0, err
-}
-
-func (r *SessionRepository) End(ctx context.Context, tokenHash []byte) (bool, error) {
-	start := time.Now()
-	r0, err := r.next.End(ctx, tokenHash)
-	r.c.observe("session", "End", start, err)
-	return r0, err
-}
-
-func (r *SessionRepository) EndAllOf(ctx context.Context, memberID uuid.UUID) ([]store.EndedSession, error) {
-	start := time.Now()
-	r0, err := r.next.EndAllOf(ctx, memberID)
-	r.c.observe("session", "EndAllOf", start, err)
-	return r0, err
-}
-
-func (r *SessionRepository) Find(ctx context.Context, tokenHash []byte) (store.Session, error) {
-	start := time.Now()
-	r0, err := r.next.Find(ctx, tokenHash)
-	r.c.observe("session", "Find", start, err)
 	return r0, err
 }
 

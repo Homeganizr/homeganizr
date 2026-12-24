@@ -229,7 +229,7 @@ func (s *TaskService) Pause(ctx context.Context, taskID uuid.UUID) (SavedTask, e
 	}
 	if changed {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "task paused", changeAttrs(taskID, closed)...)
-		s.publish(ctx, id)
+		s.publish(ctx)
 	}
 	return task, nil
 }
@@ -309,7 +309,7 @@ func (s *TaskService) Resume(ctx context.Context, taskID uuid.UUID) (SavedTask, 
 	}
 	if changed {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "task resumed", changeAttrs(taskID, occurrenceID)...)
-		s.publish(ctx, id)
+		s.publish(ctx)
 	}
 	return task, nil
 }
@@ -357,7 +357,7 @@ func (s *TaskService) Delete(ctx context.Context, taskID uuid.UUID) error {
 		return err
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "task deleted", changeAttrs(taskID, closed)...)
-	s.publish(ctx, id)
+	s.publish(ctx)
 	return nil
 }
 

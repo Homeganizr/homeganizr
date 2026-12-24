@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,10 +15,10 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
-func (d tenancyDB) addItem(t *testing.T, hh, place uuid.UUID, name string) store.Item {
+func (d testDB) addItem(t *testing.T, place uuid.UUID, name string) store.Item {
 	t.Helper()
 	var item store.Item
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		var err error
 		item, err = NewItemRepository().Create(ctx, store.Item{ID: newID(), PlaceID: place, Name: name}, at)
 		return err
@@ -30,16 +29,16 @@ func (d tenancyDB) addItem(t *testing.T, hh, place uuid.UUID, name string) store
 func number(n int) *int { return &n }
 
 func TestItemRepository(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, actor := d.household(t, "a@example.com")
-	kitchen, hall := d.addRoom(t, hh, "Kitchen"), d.addRoom(t, hh, "Hall")
+	d := newTestDB(t)
+	actor := d.household(t, "a@example.com")
+	kitchen, hall := d.addRoom(t, "Kitchen"), d.addRoom(t, "Hall")
 	items := NewItemRepository()
 
 	flour := store.Item{
 		ID: newID(), PlaceID: kitchen.ID, Name: "Flour", NameKey: "flour", Notes: "White\nsieved", Quantity: number(0), Minimum: number(2),
 		ExpiresOn: schedule.Date{Year: 2027, Month: 3, Day: 2},
 	}
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		created, err := items.Create(ctx, flour, at)
 		require.NoError(t, err)
 		assert.Equal(t, flour, created)
@@ -79,21 +78,10 @@ func TestItemRepository(t *testing.T) {
 		assert.ErrorIs(t, items.Delete(ctx, flour.ID, actor, at), store.ErrNotFound)
 		return nil
 	}))
-	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM items WHERE deleted_at = $1 AND deleted_by = $2`, at, actor), "the row is kept, marked")
+	assert.Equal(t, 1, count(t, t.Context(), d.owner, `SELECT count(*) FROM items WHERE deleted_at = $1 AND deleted_by = $2`, at, actor), "the row is kept, marked")
 
 	_, err := items.Count(t.Context())
 	assert.ErrorIs(t, err, ErrNoTransaction)
-}
-
-// asHousehold runs fn in a transaction of the application role that names
-// the household, and rolls it back.
-func (d tenancyDB) asHousehold(t *testing.T, hh uuid.UUID, fn func(ctx context.Context, tx pgx.Tx)) {
-	t.Helper()
-	d.asApp(t, t.Context(), func(tx pgx.Tx) {
-		_, err := tx.Exec(t.Context(), setHousehold, hh.String())
-		require.NoError(t, err)
-		fn(t.Context(), tx)
-	})
 }
 
 // incompressible is a text of n characters of four bytes each.
@@ -109,11 +97,11 @@ func incompressible(n int) string {
 // The pages of a place hold each current item once, by key and then id, and
 // an item added, removed or renamed between two pages moves no other.
 func TestItemPages(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, actor := d.household(t, "a@example.com")
-	kitchen, hall := d.addRoom(t, hh, "Kitchen"), d.addRoom(t, hh, "Hall")
+	d := newTestDB(t)
+	actor := d.household(t, "a@example.com")
+	kitchen, hall := d.addRoom(t, "Kitchen"), d.addRoom(t, "Hall")
 	items := NewItemRepository()
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		add := func(place uuid.UUID, key string) store.Item {
 			item, err := items.Create(ctx, store.Item{ID: newID(), PlaceID: place, Name: "x", NameKey: key}, at)
 			require.NoError(t, err)
@@ -153,12 +141,12 @@ func TestItemPages(t *testing.T) {
 }
 
 func TestItemTableRules(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, actor := d.household(t, "a@example.com")
-	kitchen := d.addRoom(t, hh, "Kitchen")
+	d := newTestDB(t)
+	actor := d.household(t, "a@example.com")
+	kitchen := d.addRoom(t, "Kitchen")
 	items := NewItemRepository()
 	create := func(item store.Item) error {
-		return d.inHousehold(t, hh, func(ctx context.Context) error {
+		return d.in(t, func(ctx context.Context) error {
 			item.ID = newID()
 			if item.PlaceID == uuid.Nil {
 				item.PlaceID = kitchen.ID
@@ -177,12 +165,12 @@ func TestItemTableRules(t *testing.T) {
 	assert.Equal(t, checkViolation, pgCode(create(store.Item{Name: "x", Minimum: number(10000)})))
 	assert.Equal(t, checkViolation, pgCode(create(store.Item{Name: "x", ExpiresOn: schedule.Date{Year: 1899, Month: 12, Day: 31}})))
 	assert.ErrorIs(t, create(store.Item{Name: "x", PlaceID: newID()}), store.ErrItemPlaceNotFound)
-	require.NoError(t, create(store.Item{Name: "x", PlaceID: d.home(t, hh)}), "Home is a place for an item")
+	require.NoError(t, create(store.Item{Name: "x", PlaceID: d.home(t)}), "Home is a place for an item")
 
 	// A deleted place takes no item, whatever writes it.
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return NewPlaceRepository().Delete(ctx, kitchen.ID, actor, at) }))
+	require.NoError(t, d.in(t, func(ctx context.Context) error { return NewPlaceRepository().Delete(ctx, kitchen.ID, actor, at) }))
 	assert.ErrorIs(t, create(store.Item{Name: "x"}), store.ErrItemPlaceNotFound)
-	_, err := d.superuser.Exec(t.Context(), `INSERT INTO items (id, household_id, place_id, name, name_key, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'x', 'x', now(), now())`, hh, kitchen.ID)
+	_, err := d.owner.Exec(t.Context(), `INSERT INTO items (id, place_id, name, name_key, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'x', 'x', now(), now())`, kitchen.ID)
 	assert.Equal(t, "23503", pgCode(err))
 }
 
@@ -190,24 +178,24 @@ func TestItemTableRules(t *testing.T) {
 // What is elsewhere stays, and so does a deleted item: nothing shows it, and
 // there is no limit to how many there are.
 func TestDeletingAPlaceMovesItsItemsUp(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, actor := d.household(t, "a@example.com")
-	home := d.home(t, hh)
-	garage := d.addRoom(t, hh, "Garage")
-	shelf := d.addPlace(t, hh, garage.ID, "Shelf")
-	box := d.addPlace(t, hh, shelf.ID, "Box")
-	drill, old, bits := d.addItem(t, hh, shelf.ID, "Drill"), d.addItem(t, hh, shelf.ID, "Old drill"), d.addItem(t, hh, box.ID, "Bits")
+	d := newTestDB(t)
+	actor := d.household(t, "a@example.com")
+	home := d.home(t)
+	garage := d.addRoom(t, "Garage")
+	shelf := d.addPlace(t, garage.ID, "Shelf")
+	box := d.addPlace(t, shelf.ID, "Box")
+	drill, old, bits := d.addItem(t, shelf.ID, "Drill"), d.addItem(t, shelf.ID, "Old drill"), d.addItem(t, box.ID, "Bits")
 	remove := func(place uuid.UUID) {
 		t.Helper()
-		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return NewPlaceRepository().Delete(ctx, place, actor, at) }))
+		require.NoError(t, d.in(t, func(ctx context.Context) error { return NewPlaceRepository().Delete(ctx, place, actor, at) }))
 	}
 	placeOf := func(id uuid.UUID) uuid.UUID {
 		t.Helper()
 		var place uuid.UUID
-		require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT place_id FROM items WHERE id = $1`, id).Scan(&place))
+		require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT place_id FROM items WHERE id = $1`, id).Scan(&place))
 		return place
 	}
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return NewItemRepository().Delete(ctx, old.ID, actor, at) }))
+	require.NoError(t, d.in(t, func(ctx context.Context) error { return NewItemRepository().Delete(ctx, old.ID, actor, at) }))
 
 	remove(shelf.ID)
 	assert.Equal(t, garage.ID, placeOf(drill.ID))
@@ -218,12 +206,12 @@ func TestDeletingAPlaceMovesItsItemsUp(t *testing.T) {
 }
 
 // An item put in a place while the place is being deleted, by writers that
-// skip the household's lock: the database alone keeps it out of a deleted
+// skip the places lock: the database alone keeps it out of a deleted
 // place, whichever comes first.
 func TestAnItemNeverEndsInAPlaceBeingDeleted(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, actor := d.household(t, "a@example.com")
-	home := d.home(t, hh)
+	d := newTestDB(t)
+	actor := d.household(t, "a@example.com")
+	home := d.home(t)
 	insert := func(ctx context.Context, place uuid.UUID) error {
 		_, err := NewItemRepository().Create(ctx, store.Item{ID: newID(), PlaceID: place, Name: "Drill"}, at)
 		return err
@@ -234,12 +222,12 @@ func TestAnItemNeverEndsInAPlaceBeingDeleted(t *testing.T) {
 	race := func(place uuid.UUID, first, second func(context.Context, uuid.UUID) error) error {
 		t.Helper()
 		done := make(chan error, 1)
-		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		require.NoError(t, d.in(t, func(ctx context.Context) error {
 			if err := first(ctx, place); err != nil {
 				return err
 			}
 			go func() { //nolint:contextcheck // another session, as another request's
-				done <- d.inHousehold(t, hh, func(ctx context.Context) error { return second(ctx, place) })
+				done <- d.in(t, func(ctx context.Context) error { return second(ctx, place) })
 			}()
 			select {
 			case err := <-done:
@@ -252,22 +240,22 @@ func TestAnItemNeverEndsInAPlaceBeingDeleted(t *testing.T) {
 		return <-done
 	}
 
-	require.NoError(t, race(d.addRoom(t, hh, "Attic").ID, insert, remove))
-	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM items WHERE place_id = $1`, home), "the item was there first: it moved up")
-	assert.ErrorIs(t, race(d.addRoom(t, hh, "Cellar").ID, remove, insert), store.ErrItemPlaceNotFound)
-	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM items`))
+	require.NoError(t, race(d.addRoom(t, "Attic").ID, insert, remove))
+	assert.Equal(t, 1, count(t, t.Context(), d.owner, `SELECT count(*) FROM items WHERE place_id = $1`, home), "the item was there first: it moved up")
+	assert.ErrorIs(t, race(d.addRoom(t, "Cellar").ID, remove, insert), store.ErrItemPlaceNotFound)
+	assert.Equal(t, 1, count(t, t.Context(), d.owner, `SELECT count(*) FROM items`))
 }
 
 // Two changes of one quantity at once both count, in the statement alone:
-// neither holds the household's lock here. A sum out of range changes
+// neither holds the places lock here. A sum out of range changes
 // nothing.
 func TestQuantityChangesAtOnceBothCount(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
+	d := newTestDB(t)
+	d.household(t, "a@example.com")
 	items := NewItemRepository()
-	item := d.addItem(t, hh, d.home(t, hh), "Eggs")
+	item := d.addItem(t, d.home(t), "Eggs")
 	item.Quantity = number(5)
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		_, err := items.Update(ctx, item, at)
 		return err
 	}))
@@ -276,14 +264,14 @@ func TestQuantityChangesAtOnceBothCount(t *testing.T) {
 		return err
 	}
 	stored := func() int {
-		return count(t, t.Context(), d.superuser, `SELECT quantity FROM items WHERE id = $1`, item.ID)
+		return count(t, t.Context(), d.owner, `SELECT quantity FROM items WHERE id = $1`, item.ID)
 	}
 	done := make(chan error, 1)
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		if err := add(ctx, 1); err != nil {
 			return err
 		}
-		go func() { done <- d.inHousehold(t, hh, func(ctx context.Context) error { return add(ctx, 1) }) }() //nolint:contextcheck // another session, as another request's
+		go func() { done <- d.in(t, func(ctx context.Context) error { return add(ctx, 1) }) }() //nolint:contextcheck // another session, as another request's
 		// The second is waiting for the row.
 		time.Sleep(200 * time.Millisecond)
 		return nil
@@ -292,22 +280,22 @@ func TestQuantityChangesAtOnceBothCount(t *testing.T) {
 	assert.Equal(t, 7, stored())
 
 	for _, delta := range []int{-8, 9993, 1 << 40, -(1 << 40)} {
-		assert.ErrorIs(t, d.inHousehold(t, hh, func(ctx context.Context) error { return add(ctx, delta) }), store.ErrQuantityOutOfRange)
+		assert.ErrorIs(t, d.in(t, func(ctx context.Context) error { return add(ctx, delta) }), store.ErrQuantityOutOfRange)
 	}
 	assert.Equal(t, 7, stored())
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return add(ctx, 9992) }))
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return add(ctx, -9999) }))
+	require.NoError(t, d.in(t, func(ctx context.Context) error { return add(ctx, 9992) }))
+	require.NoError(t, d.in(t, func(ctx context.Context) error { return add(ctx, -9999) }))
 	assert.Zero(t, stored())
 }
 
-// The lists of the whole household's items hold nothing deleted.
+// The lists of all the items hold nothing deleted.
 func TestTheItemListsHoldNothingDeleted(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, actor := d.household(t, "a@example.com")
+	d := newTestDB(t)
+	actor := d.household(t, "a@example.com")
 	items := NewItemRepository()
 	day := schedule.Date{Year: 2026, Month: 12, Day: 5}
-	home := d.home(t, hh)
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	home := d.home(t)
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		for _, name := range []string{"kept", "gone"} {
 			item, err := items.Create(ctx, store.Item{ID: newID(), PlaceID: home, Name: name, NameKey: name, Quantity: number(0), Minimum: number(1), ExpiresOn: day}, at)
 			require.NoError(t, err)
@@ -317,7 +305,7 @@ func TestTheItemListsHoldNothingDeleted(t *testing.T) {
 		}
 		return nil
 	}))
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		expiring, err := items.ListExpiring(ctx, day, 10)
 		require.NoError(t, err)
 		low, err := items.ListLow(ctx, 10)
@@ -331,9 +319,4 @@ func TestTheItemListsHoldNothingDeleted(t *testing.T) {
 		assert.Empty(t, before)
 		return nil
 	}))
-	// Without a word about deletion in the statements, the policies alone.
-	d.asHousehold(t, hh, func(ctx context.Context, tx pgx.Tx) {
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM items WHERE expires_on <= '2026-12-12'`))
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM items WHERE quantity < minimum`))
-	})
 }

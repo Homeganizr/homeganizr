@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
@@ -85,13 +84,11 @@ type appStack struct {
 	stack
 	clock   *clock
 	mailbox capturedMail
-	// superuser is a pool of the bootstrap superuser, which skips row-level
-	// security and so sees every row, for seeding and checking what the app
-	// wrote. It is not the migration role: that one is a plain owner, bound
-	// by the policies (testdb).
-	superuser *pgxpool.Pool
-	pool      *pgxpool.Pool
-	hub       *events.Hub
+	// owner is a pool of the migration role, which owns the tables, for
+	// seeding and checking what the app wrote.
+	owner *pgxpool.Pool
+	pool  *pgxpool.Pool
+	hub   *events.Hub
 	// sweeper is the sweep serve runs on a ticker; tests call it directly.
 	sweeper service.Sweeper
 	// rollForwarder is the roll-forward job serve runs on a ticker; tests
@@ -124,10 +121,6 @@ type appStack struct {
 	// livePings pings the live connections: when a test ticks them, not on
 	// real time.
 	livePings *eventstest.Ticks
-	// otherInstance wires another instance of the app over the same
-	// database and clock, and returns its roll-forward job: what a second
-	// server would run.
-	otherInstance func(t *testing.T) service.RollForwarder
 }
 
 // cheapHashing hashes passwords with tiny argon2id parameters, so that the
@@ -180,11 +173,11 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 	t.Cleanup(pool.Close)
 	require.NoError(t, postgres.CheckApplicationRole(ctx, pool), "the stack runs as the application role")
 	// Four connections: a test may hold two rows and still look around.
-	superuser, err := postgres.NewPool(ctx, testdb.SuperuserURL(t, ownerURL), postgres.PoolConfig{
+	owner, err := postgres.NewPool(ctx, ownerURL, postgres.PoolConfig{
 		MaxConns: 4, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
 	})
 	require.NoError(t, err)
-	t.Cleanup(superuser.Close)
+	t.Cleanup(owner.Close)
 
 	c := &clock{t: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)}
 	m := observability.NewMetrics()
@@ -237,7 +230,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 	return appStack{
 		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients, nil), metrics: m, pinger: p, logs: rec},
 		clock:         c,
-		superuser:     superuser,
+		owner:         owner,
 		pool:          pool,
 		hub:           a.hub,
 		sweeper:       a.sweeper,
@@ -262,16 +255,6 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		liveChecks: checks,
 		livePings:  pings,
 		mailbox:    mailbox,
-		otherInstance: func(t *testing.T) service.RollForwarder {
-			t.Helper()
-			other, err := wireApp(ctx, wiring{
-				pool: pool, health: &pinger{}, cfg: cfg, reg: observability.NewMetrics().Registerer(), version: "t", now: c.Now, hashing: hashing,
-				liveChecks: eventstest.NewTicks().Ticker, livePings: eventstest.NewTicks().Ticker,
-				mailSender: sender, publicOrigin: "https://web.example.test",
-			})
-			require.NoError(t, err)
-			return other.rollForwarder
-		},
 	}
 }
 
@@ -319,21 +302,18 @@ func deviceCookie(rec *httptest.ResponseRecorder) *http.Cookie {
 	return nil
 }
 
-// rows counts the rows of a table, as the migration role, which sees them
-// all.
+// rows counts the rows of a table.
 func (s appStack) rows(t *testing.T, table string) int {
 	t.Helper()
 	var n int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), "SELECT count(*) FROM "+table).Scan(&n))
+	require.NoError(t, s.owner.QueryRow(t.Context(), "SELECT count(*) FROM "+table).Scan(&n))
 	return n
 }
 
-// householdID is the server's household.
-func (s appStack) householdID(t *testing.T) uuid.UUID {
+// inTransaction runs fn in a transaction of its own, beside the app's.
+func (s appStack) inTransaction(t *testing.T, fn func(ctx context.Context) error) {
 	t.Helper()
-	var id uuid.UUID
-	require.NoError(t, s.superuser.QueryRow(t.Context(), "SELECT id FROM households").Scan(&id))
-	return id
+	require.NoError(t, postgres.NewTransactor(s.owner).Do(t.Context(), fn))
 }
 
 // cookieHeader is the Cookie header that sends c back.

@@ -13,14 +13,8 @@ var _ store.HouseholdRepository = (*HouseholdRepository)(nil)
 
 // Create passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *HouseholdRepository) Create(ctx context.Context, timeZone string, createdAt time.Time) (store.Household, error) {
-	return r.next.Create(ctx, timeZone, createdAt)
-}
-
-// DeferRollForwardAt passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *HouseholdRepository) DeferRollForwardAt(ctx context.Context, at time.Time) error {
-	return r.next.DeferRollForwardAt(ctx, at)
+func (r *HouseholdRepository) Create(ctx context.Context, h store.Household) error {
+	return r.next.Create(ctx, h)
 }
 
 // Exists passes the call to the next layer. Write it by hand in a sibling
@@ -47,10 +41,16 @@ func (r *HouseholdRepository) HoldShared(ctx context.Context) error {
 	return r.next.HoldShared(ctx)
 }
 
-// MoveRollForwardAt passes the call to the next layer. Write it by hand in a sibling
+// PutOffRollForward passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error) {
-	return r.next.MoveRollForwardAt(ctx, at, timeZone)
+func (r *HouseholdRepository) PutOffRollForward(ctx context.Context, at time.Time) error {
+	return r.next.PutOffRollForward(ctx, at)
+}
+
+// RollForwardIsDue passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *HouseholdRepository) RollForwardIsDue(ctx context.Context, now time.Time) (bool, error) {
+	return r.next.RollForwardIsDue(ctx, now)
 }
 
 // SetRollForwardAt passes the call to the next layer. Write it by hand in a sibling
@@ -61,8 +61,8 @@ func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time
 
 // SetTimeZone passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string) error {
-	return r.next.SetTimeZone(ctx, timeZone)
+func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string, at time.Time) error {
+	return r.next.SetTimeZone(ctx, timeZone, at)
 }
 
 // UpdateAgentSettings passes the call to the next layer. Write it by hand in a sibling

@@ -1,60 +1,37 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 )
 
-// resetDuring sets verifier as member's password with a link, as the reset
-// does (reset_member_password), in a transaction of its own. While that reset
-// holds its locks, uncommitted, write runs; once write waits for a lock, or
-// has answered, the reset commits, and write's answer is returned.
-func (s appStack) resetDuring(t *testing.T, household, member, verifier string, write func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+// resetDuring sets verifier as member's password and forgets their devices and
+// sessions, as the reset does, in a transaction of its own. While that reset
+// holds its locks, uncommitted, write runs; once write waits for a lock, the
+// reset commits, and write's answer is returned.
+func (s appStack) resetDuring(t *testing.T, member uuid.UUID, verifier string, write func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 	t.Helper()
-	ctx := t.Context()
-	tx, err := s.superuser.Begin(ctx)
-	require.NoError(t, err)
-	defer func() { _ = tx.Rollback(ctx) }()
-	_, err = tx.Exec(ctx, `SELECT set_config('app.household_id', $1, true)`, household)
-	require.NoError(t, err)
-	_, err = tx.Exec(ctx, `INSERT INTO password_resets (token_hash, member_id, household_id, expires_at)
-		VALUES (sha256('racing link'::bytea), $2, $1, now() + interval '1 hour')`, household, member)
-	require.NoError(t, err)
-	var reset bool
-	require.NoError(t, tx.QueryRow(ctx, `SELECT reset_member_password($1, $2, sha256('racing link'::bytea), $3)`,
-		household, member, verifier).Scan(&reset))
-	require.True(t, reset)
-
-	answer := make(chan *httptest.ResponseRecorder, 1)
-	go func() { answer <- write() }()
-	var early *httptest.ResponseRecorder
-	require.Eventually(t, func() bool {
-		select {
-		case early = <-answer:
-			return true
-		default:
+	return s.during(t, func(ctx context.Context) error {
+		if err := postgres.NewMemberRepository().HoldExclusive(ctx, member); err != nil {
+			return err
 		}
-		var waiting int
-		err := s.superuser.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`).Scan(&waiting)
-		return err == nil && waiting > 0
-	}, 5*time.Second, 5*time.Millisecond, "the write waits for the reset, or answers")
-	require.NoError(t, tx.Commit(ctx))
-	if early != nil {
-		return early
-	}
-	select {
-	case rec := <-answer:
-		return rec
-	case <-time.After(10 * time.Second):
-		t.Fatal("the write did not finish after the reset")
-		return nil
-	}
+		if err := postgres.NewCredentialRepository().SetPassword(ctx, member, verifier, s.clock.Now()); err != nil {
+			return err
+		}
+		if err := postgres.NewDeviceRepository().RemoveAllBut(ctx, member, uuid.Nil, s.clock.Now()); err != nil {
+			return err
+		}
+		_, err := postgres.NewSessionRepository().DeleteAllOf(ctx, member)
+		return err
+	}, write)
 }
 
 // A sign-in with the old password that is checked while a reset is under
@@ -68,7 +45,7 @@ func TestASignInWithTheOldPasswordRacingAReset(t *testing.T) {
 	verifier, err := s.passwords.Hash(t.Context(), newPassword)
 	require.NoError(t, err)
 
-	rec := s.resetDuring(t, s.householdID(t).String(), me.Member.Id.String(), verifier, func() *httptest.ResponseRecorder {
+	rec := s.resetDuring(t, me.Member.Id, verifier, func() *httptest.ResponseRecorder {
 		return s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", testPassword), "X-Forwarded-For", home)
 	})
 	requireRefusal(t, rec, http.StatusUnauthorized, "invalid_credentials")
@@ -90,13 +67,13 @@ func TestASignInWithTheOldPasswordRacingAReset(t *testing.T) {
 // address gets its link.
 func TestARemovalRacingTheResetEmailDeliveryIsSilent(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
 
 	// The removal holds the member's row until the worker, which has found
 	// the address, waits for it to store the link; then it commits.
-	rec := s.removeDuring(t, s.householdID(t).String(), kim.Member.Id.String(), func() *httptest.ResponseRecorder {
+	rec := s.removeDuring(t, kim.Member.Id, func() *httptest.ResponseRecorder {
 		return s.askReset(t, "kim@example.com")
 	})
 	requireAccepted(t, rec)

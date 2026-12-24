@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,12 +27,9 @@ const (
 	// does not meet it.
 	SearchRatePerMinute = 120
 	SearchBurst         = 30
-	// searchesAtOnce is how many searches one process makes at the same time,
-	// for all households. Each uses up to one processor and some tens of megabytes,
-	// and for part of it one of the pool's connections.
-	searchesAtOnce = 3
-	// searchesWaiting is how many searches of one household wait for their
-	// turn; one more is refused at once.
+	// searchesWaiting is how many searches wait for their turn; one more is
+	// refused at once. One is made at a time: it uses up to one processor and
+	// some tens of megabytes, and for part of it one of the pool's connections.
 	searchesWaiting = 10
 	// searchWait is how long a search waits for its turn.
 	searchWait = 2 * time.Second
@@ -65,76 +61,39 @@ type Found struct {
 	Picture *store.Picture
 }
 
-// SearchGate bounds the searches made at once: one for each household, so
-// that a household with many members and access tokens cannot take every
-// turn, and searchesAtOnce for the process.
+// SearchGate lets one search be made at a time, and a few wait for their turn.
 type SearchGate struct {
-	turns      chan struct{}
-	wait       time.Duration
-	mu         sync.Mutex
-	households map[uuid.UUID]*householdGate
-}
-
-// householdGate is one household's turn, kept while a search holds it or
-// waits for it.
-type householdGate struct {
-	turn  chan struct{}
-	users int
+	turn chan struct{}
+	// places holds a value for each search made or waiting.
+	places chan struct{}
+	wait   time.Duration
 }
 
 func NewSearchGate() *SearchGate {
-	return &SearchGate{turns: make(chan struct{}, searchesAtOnce), wait: searchWait, households: map[uuid.UUID]*householdGate{}}
+	return &SearchGate{turn: make(chan struct{}, 1), places: make(chan struct{}, 1+searchesWaiting), wait: searchWait}
 }
 
-// enter waits for the household's turn, then for one of the process's. The
-// caller calls leave when its search is over. It returns ErrSearchBusy when
-// the wait is too long, or ctx's error.
-func (g *SearchGate) enter(ctx context.Context, household uuid.UUID) (leave func(), err error) {
-	g.mu.Lock()
-	h, ok := g.households[household]
-	if !ok {
-		h = &householdGate{turn: make(chan struct{}, 1)}
-		g.households[household] = h
-	}
-	if h.users > searchesWaiting {
-		g.mu.Unlock()
+// enter waits for the turn. The caller calls leave when its search is over.
+// It returns ErrSearchBusy when too many wait already or the wait is too long,
+// or ctx's error.
+func (g *SearchGate) enter(ctx context.Context) (leave func(), err error) {
+	select {
+	case g.places <- struct{}{}:
+	default:
 		return nil, ErrSearchBusy
-	}
-	h.users++
-	g.mu.Unlock()
-	forget := func() {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		if h.users--; h.users == 0 {
-			delete(g.households, household)
-		}
 	}
 	timer := time.NewTimer(g.wait)
 	defer timer.Stop()
-	take := func(turn chan struct{}) error {
-		select {
-		case turn <- struct{}{}:
-			return nil
-		case <-timer.C:
-			return ErrSearchBusy
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+	select {
+	case g.turn <- struct{}{}:
+		return func() { <-g.turn; <-g.places }, nil
+	case <-timer.C:
+		err = ErrSearchBusy
+	case <-ctx.Done():
+		err = ctx.Err()
 	}
-	if err := take(h.turn); err != nil {
-		forget()
-		return nil, err
-	}
-	if err := take(g.turns); err != nil {
-		<-h.turn
-		forget()
-		return nil, err
-	}
-	return func() {
-		<-g.turns
-		<-h.turn
-		forget()
-	}, nil
+	<-g.places
+	return nil, err
 }
 
 // Search returns the household's items and places whose name holds every word
@@ -149,7 +108,7 @@ func (s *ItemService) Search(ctx context.Context, text string) (found []Found, m
 	if err := allowed(s.SearchLimiter, id.MemberID, LimitSearch); err != nil {
 		return nil, false, err
 	}
-	leave, err := s.SearchGate.enter(ctx, id.HouseholdID)
+	leave, err := s.SearchGate.enter(ctx)
 	if err != nil {
 		return nil, false, err
 	}

@@ -59,7 +59,7 @@ func TestTheProductionHashingParameters(t *testing.T) {
 	s := newAppStackHashing(t, appConfig(httpCfg), service.DefaultPasswordConfig)
 	s.createHousehold(t, "ada@example.com", "en")
 	var hash string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), "SELECT password_hash FROM credentials").Scan(&hash))
+	require.NoError(t, s.owner.QueryRow(t.Context(), "SELECT password_hash FROM credentials").Scan(&hash))
 	assert.True(t, strings.HasPrefix(hash, "$argon2id$v=19$m=19456,t=2,p=1$"), "stored with the production parameters")
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", testPassword)).Code)
 	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", "wrong password")).Code)
@@ -131,12 +131,12 @@ func TestCreateAHouseholdThenSignOutAndBackIn(t *testing.T) {
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(second)).Code)
 
 	// Logging: the outcomes at Info, refused tries at Warn, ids only.
-	householdID := s.householdID(t).String()
+	memberID := created.Member.Id.String()
 	for _, msg := range []string{"household created", "member signed in", "member signed out"} {
 		line := s.logs.One(msg)
 		assert.Equal(t, "INFO", line.Level, msg)
 		if msg != "member signed out" {
-			assert.Equal(t, householdID, line.Str(observability.KeyHouseholdID), msg)
+			assert.Equal(t, memberID, line.Str(observability.KeyMemberID), msg)
 		}
 	}
 	var refusedTries int
@@ -147,13 +147,6 @@ func TestCreateAHouseholdThenSignOutAndBackIn(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 2, refusedTries)
-	var identified int
-	for _, line := range s.logs.Find("request") {
-		if line.Str(observability.KeyHouseholdID) == householdID {
-			identified++
-		}
-	}
-	assert.GreaterOrEqual(t, identified, 4, "request lines of identified requests carry the household id")
 
 	// Nothing secret or personal is ever logged.
 	text := s.logs.Text()
@@ -220,7 +213,7 @@ func TestSignInSlowsDownPerAddress(t *testing.T) {
 // take one: the first run and an invite.
 func TestPersonNameRefusalsTellTheReason(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	fresh := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "owner@example.com", "en")}
 
@@ -253,7 +246,7 @@ func TestPersonNameRefusalsTellTheReason(t *testing.T) {
 
 func TestTheFirstRunAndInvitesRequireAVisibleNameBase(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	fresh := newAppStack(t, appConfig(testHTTPConfig()))
 	const ownerName = "Jose\u0301"
 	created := s.setUp(t, ownerName, "owner@example.com", testPassword, "Europe/Paris", "es")
@@ -354,7 +347,7 @@ func TestCrossOriginWritesAreNotSignedIn(t *testing.T) {
 // The member's saved language wins over the request's.
 func TestTheMembersLanguageWinsOverAcceptLanguage(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	c := s.createHousehold(t, "ada@example.com", "en")
 	french, _ := s.inviteMember(t, membersAPI{s, c}, "Bea", "bea@example.com")
 	require.Equal(t, http.StatusOK, s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"es"}`, "Cookie", cookieHeader(c)).Code)

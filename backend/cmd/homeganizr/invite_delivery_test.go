@@ -73,7 +73,6 @@ func newDeliveryStack(t *testing.T) (liveStack, *answeredSender, membersAPI) {
 	sender := &answeredSender{resendSender: newResendSender(), asked: make(chan heldMail, 16)}
 	cfg := liveConfig()
 	s := serveLive(t, newAppStackSending(t, cfg, cheapHashing, sender.mailbox, sender), cfg.HTTP)
-	s.alignInviteClock(t)
 	return s, sender, membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
 }
 
@@ -263,7 +262,7 @@ func TestAResendNotHandedOverMarksTheInvite(t *testing.T) {
 		ada.resend(t, kim) // waits in the queue
 		lee := ada.invite(t, "Lee", "lee@example.com")
 		rename := func(from, to string) {
-			_, err := s.superuser.Exec(t.Context(), `ALTER TABLE `+from+` RENAME TO `+to)
+			_, err := s.owner.Exec(t.Context(), `ALTER TABLE `+from+` RENAME TO `+to)
 			require.NoError(t, err)
 		}
 		rename("credentials", "credentials_away")

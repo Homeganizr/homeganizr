@@ -12,15 +12,14 @@ import (
 
 // What the database refuses about an item.
 var (
-	// ErrItemPlaceNotFound: the place is not a current place of the household
-	// (another household's looks the same).
-	ErrItemPlaceNotFound = errors.New("no such place for the item in the household")
+	// ErrItemPlaceNotFound: the place is not a current place.
+	ErrItemPlaceNotFound = errors.New("no such place for the item")
 	// ErrQuantityOutOfRange: a quantity would be below 0 or above MaxQuantity.
 	ErrQuantityOutOfRange = errors.New("the quantity would be out of range")
 )
 
 // MaxQuantity is the highest quantity and minimum of an item; the database
-// holds it too (00028_items.sql).
+// holds it too.
 const MaxQuantity = 9999
 
 // Item is a thing the household owns, kept in one place.
@@ -58,12 +57,11 @@ type ItemPosition struct {
 	ID      uuid.UUID
 }
 
-// ItemRepository stores the items of the transaction's household. Every
-// change is made under the household's lock on its places
-// (PlaceRepository.Lock): the place of an item cannot be deleted, nor the
+// ItemRepository stores the items. Every change is made under the lock on the
+// places (PlaceRepository.Lock): the place of an item cannot be deleted, nor the
 // items counted differently, before the transaction ends.
 type ItemRepository interface {
-	// Count returns how many current items the household has.
+	// Count returns how many current items there are.
 	Count(ctx context.Context) (int, error)
 	// ListIn returns at most limit of the items directly in the place, those
 	// after the position, by name key and then id, without their notes.
@@ -77,8 +75,7 @@ type ItemRepository interface {
 	// ListLow returns at most limit of the items with a quantity below their
 	// minimum, by name key and then id, without their notes and name keys.
 	ListLow(ctx context.Context, limit int) ([]Item, error)
-	// Get returns ErrNotFound for a deleted item and for one of another
-	// household; so does every method below.
+	// Get returns ErrNotFound for a deleted item; so does every method below.
 	Get(ctx context.Context, id uuid.UUID) (Item, error)
 	// Create adds the item, with the id it has. It returns
 	// ErrItemPlaceNotFound.

@@ -13,54 +13,51 @@ import (
 )
 
 const abandonPicture = `-- name: AbandonPicture :exec
-SELECT public.abandon_picture($1::text, $2::timestamptz)
+UPDATE picture_erasures SET due_at = $1 WHERE storage_key = $2 AND NOT erasing
 `
 
 type AbandonPictureParams struct {
-	StorageKey string
 	DueAt      time.Time
+	StorageKey string
 }
 
 func (q *Queries) AbandonPicture(ctx context.Context, arg AbandonPictureParams) error {
-	_, err := q.db.Exec(ctx, abandonPicture, arg.StorageKey, arg.DueAt)
+	_, err := q.db.Exec(ctx, abandonPicture, arg.DueAt, arg.StorageKey)
 	return err
 }
 
 const countPictures = `-- name: CountPictures :one
 
-SELECT count(*) FROM pictures WHERE household_id = $1
+SELECT count(*) FROM pictures
 `
 
-// Pictures (00030_pictures.sql). The first ones run inside the transactor's
-// household transaction and name the household themselves; row-level security
-// enforces the same rule a second time.
-func (q *Queries) CountPictures(ctx context.Context, householdID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countPictures, householdID)
+// Pictures. The row of a picture goes with its place or item (a trigger), so
+// none here belongs to a deleted one.
+func (q *Queries) CountPictures(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countPictures)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const createPicture = `-- name: CreatePicture :exec
-INSERT INTO pictures (id, household_id, place_id, item_id, storage_key, width, height, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO pictures (id, place_id, item_id, storage_key, width, height, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type CreatePictureParams struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	PlaceID     *uuid.UUID
-	ItemID      *uuid.UUID
-	StorageKey  string
-	Width       int32
-	Height      int32
-	CreatedAt   time.Time
+	ID         uuid.UUID
+	PlaceID    *uuid.UUID
+	ItemID     *uuid.UUID
+	StorageKey string
+	Width      int32
+	Height     int32
+	CreatedAt  time.Time
 }
 
 func (q *Queries) CreatePicture(ctx context.Context, arg CreatePictureParams) error {
 	_, err := q.db.Exec(ctx, createPicture,
 		arg.ID,
-		arg.HouseholdID,
 		arg.PlaceID,
 		arg.ItemID,
 		arg.StorageKey,
@@ -72,16 +69,11 @@ func (q *Queries) CreatePicture(ctx context.Context, arg CreatePictureParams) er
 }
 
 const deleteItemPicture = `-- name: DeleteItemPicture :execrows
-DELETE FROM pictures WHERE household_id = $1 AND item_id = $2::uuid
+DELETE FROM pictures WHERE item_id = $1::uuid
 `
 
-type DeleteItemPictureParams struct {
-	HouseholdID uuid.UUID
-	ItemID      uuid.UUID
-}
-
-func (q *Queries) DeleteItemPicture(ctx context.Context, arg DeleteItemPictureParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteItemPicture, arg.HouseholdID, arg.ItemID)
+func (q *Queries) DeleteItemPicture(ctx context.Context, itemID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteItemPicture, itemID)
 	if err != nil {
 		return 0, err
 	}
@@ -89,16 +81,11 @@ func (q *Queries) DeleteItemPicture(ctx context.Context, arg DeleteItemPicturePa
 }
 
 const deletePlacePicture = `-- name: DeletePlacePicture :execrows
-DELETE FROM pictures WHERE household_id = $1 AND place_id = $2::uuid
+DELETE FROM pictures WHERE place_id = $1::uuid
 `
 
-type DeletePlacePictureParams struct {
-	HouseholdID uuid.UUID
-	PlaceID     uuid.UUID
-}
-
-func (q *Queries) DeletePlacePicture(ctx context.Context, arg DeletePlacePictureParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deletePlacePicture, arg.HouseholdID, arg.PlaceID)
+func (q *Queries) DeletePlacePicture(ctx context.Context, placeID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePlacePicture, placeID)
 	if err != nil {
 		return 0, err
 	}
@@ -106,7 +93,7 @@ func (q *Queries) DeletePlacePicture(ctx context.Context, arg DeletePlacePicture
 }
 
 const finishPictureErasure = `-- name: FinishPictureErasure :exec
-SELECT public.picture_erased($1::text)
+DELETE FROM picture_erasures WHERE storage_key = $1 AND erasing
 `
 
 func (q *Queries) FinishPictureErasure(ctx context.Context, storageKey string) error {
@@ -115,20 +102,14 @@ func (q *Queries) FinishPictureErasure(ctx context.Context, storageKey string) e
 }
 
 const getPicture = `-- name: GetPicture :one
-SELECT id, household_id, place_id, item_id, storage_key, width, height, created_at FROM pictures WHERE household_id = $1 AND id = $2
+SELECT id, place_id, item_id, storage_key, width, height, created_at FROM pictures WHERE id = $1
 `
 
-type GetPictureParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-}
-
-func (q *Queries) GetPicture(ctx context.Context, arg GetPictureParams) (Picture, error) {
-	row := q.db.QueryRow(ctx, getPicture, arg.HouseholdID, arg.ID)
+func (q *Queries) GetPicture(ctx context.Context, id uuid.UUID) (Picture, error) {
+	row := q.db.QueryRow(ctx, getPicture, id)
 	var i Picture
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.PlaceID,
 		&i.ItemID,
 		&i.StorageKey,
@@ -140,16 +121,11 @@ func (q *Queries) GetPicture(ctx context.Context, arg GetPictureParams) (Picture
 }
 
 const listItemPictures = `-- name: ListItemPictures :many
-SELECT id, household_id, place_id, item_id, storage_key, width, height, created_at FROM pictures WHERE household_id = $1 AND item_id = ANY ($2::uuid[])
+SELECT id, place_id, item_id, storage_key, width, height, created_at FROM pictures WHERE item_id = ANY ($1::uuid[])
 `
 
-type ListItemPicturesParams struct {
-	HouseholdID uuid.UUID
-	ItemIds     []uuid.UUID
-}
-
-func (q *Queries) ListItemPictures(ctx context.Context, arg ListItemPicturesParams) ([]Picture, error) {
-	rows, err := q.db.Query(ctx, listItemPictures, arg.HouseholdID, arg.ItemIds)
+func (q *Queries) ListItemPictures(ctx context.Context, itemIds []uuid.UUID) ([]Picture, error) {
+	rows, err := q.db.Query(ctx, listItemPictures, itemIds)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +135,6 @@ func (q *Queries) ListItemPictures(ctx context.Context, arg ListItemPicturesPara
 		var i Picture
 		if err := rows.Scan(
 			&i.ID,
-			&i.HouseholdID,
 			&i.PlaceID,
 			&i.ItemID,
 			&i.StorageKey,
@@ -178,11 +153,11 @@ func (q *Queries) ListItemPictures(ctx context.Context, arg ListItemPicturesPara
 }
 
 const listPlacePictures = `-- name: ListPlacePictures :many
-SELECT id, household_id, place_id, item_id, storage_key, width, height, created_at FROM pictures WHERE household_id = $1 AND place_id IS NOT NULL
+SELECT id, place_id, item_id, storage_key, width, height, created_at FROM pictures WHERE place_id IS NOT NULL
 `
 
-func (q *Queries) ListPlacePictures(ctx context.Context, householdID uuid.UUID) ([]Picture, error) {
-	rows, err := q.db.Query(ctx, listPlacePictures, householdID)
+func (q *Queries) ListPlacePictures(ctx context.Context) ([]Picture, error) {
+	rows, err := q.db.Query(ctx, listPlacePictures)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +167,6 @@ func (q *Queries) ListPlacePictures(ctx context.Context, householdID uuid.UUID) 
 		var i Picture
 		if err := rows.Scan(
 			&i.ID,
-			&i.HouseholdID,
 			&i.PlaceID,
 			&i.ItemID,
 			&i.StorageKey,
@@ -210,9 +184,11 @@ func (q *Queries) ListPlacePictures(ctx context.Context, householdID uuid.UUID) 
 	return items, nil
 }
 
-const planPicture = `-- name: PlanPicture :exec
+const planPicture = `-- name: PlanPicture :execrows
 
-SELECT public.plan_picture($1::text, $2::timestamptz)
+INSERT INTO picture_erasures (storage_key, due_at)
+SELECT $1, $2
+WHERE NOT EXISTS (SELECT 1 FROM pictures WHERE pictures.storage_key = $1)
 `
 
 type PlanPictureParams struct {
@@ -220,15 +196,27 @@ type PlanPictureParams struct {
 	DueAt      time.Time
 }
 
-// The list of files to erase belongs to no household: these run in an identity
-// transaction, and know nothing but the names of files.
-func (q *Queries) PlanPicture(ctx context.Context, arg PlanPictureParams) error {
-	_, err := q.db.Exec(ctx, planPicture, arg.StorageKey, arg.DueAt)
-	return err
+// The list of files to erase from the picture store.
+// Nothing for the key of a picture that exists: its files must not be erased.
+func (q *Queries) PlanPicture(ctx context.Context, arg PlanPictureParams) (int64, error) {
+	result, err := q.db.Exec(ctx, planPicture, arg.StorageKey, arg.DueAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const takePictureErasures = `-- name: TakePictureErasures :many
-SELECT public.take_picture_erasures($1::timestamptz, $2::integer)::text AS storage_key
+WITH due AS (
+    SELECT p.storage_key FROM picture_erasures p WHERE p.due_at <= $1::timestamptz
+    ORDER BY p.due_at, p.storage_key
+    LIMIT $2::integer
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE picture_erasures AS e SET erasing = true, attempts = least(e.attempts + 1, 1000),
+    due_at = $1::timestamptz + (2 ^ least(e.attempts, 8)) * interval '1 minute'
+FROM due WHERE e.storage_key = due.storage_key
+RETURNING e.storage_key
 `
 
 type TakePictureErasuresParams struct {
@@ -236,6 +224,8 @@ type TakePictureErasuresParams struct {
 	Most int32
 }
 
+// The files that are due. They are due again later, further apart each time,
+// until FinishPictureErasure.
 func (q *Queries) TakePictureErasures(ctx context.Context, arg TakePictureErasuresParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, takePictureErasures, arg.At, arg.Most)
 	if err != nil {

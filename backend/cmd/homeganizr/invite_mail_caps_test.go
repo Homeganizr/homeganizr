@@ -47,7 +47,7 @@ func capsConfig(daily int) config.Config {
 // refused does not count, and a new day starts from the next message.
 func TestAHouseholdsInviteMailIsLimitedToADay(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, capsConfig(3))
+	s := newAppStack(t, capsConfig(3))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	first := ada.invite(t, "Kim", "kim@example.com")
 	s.mailbox.receive(t)
@@ -99,7 +99,7 @@ func TestARefusedInviteGivesTheCountsBack(t *testing.T) {
 			t.Parallel()
 			cfg := capsConfig(tc.day)
 			cfg.Invites.HouseholdMailLimit = tc.hour
-			s := newInviteAppStack(t, cfg)
+			s := newAppStack(t, cfg)
 			ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 			ada.invite(t, "Kim", "kim@example.com")
 			s.mailbox.receive(t)
@@ -120,7 +120,7 @@ func TestARefusedInviteGivesTheCountsBack(t *testing.T) {
 // invite keeps the address in its stored form, plus tag included.
 func TestPlusTaggedSpellingsShareTheMailboxMinute(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim+1@example.com")
 	assert.Equal(t, "kim+1@example.com", inv.Email, "the stored form, plus tag included")
@@ -139,7 +139,7 @@ func TestPlusTaggedSpellingsShareTheMailboxMinute(t *testing.T) {
 // account.
 func TestInviteMailRefusalsAreTheSameWithOrWithoutAnAccount(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, capsConfig(3))
+	s := newAppStack(t, capsConfig(3))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	s.inviteMember(t, ada, "Bea", "bea@example.com") // an address with an account
 	s.clock.Advance(2 * time.Minute)

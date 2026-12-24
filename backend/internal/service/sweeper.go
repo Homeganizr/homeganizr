@@ -20,45 +20,36 @@ type SweepResult struct {
 	Sessions, PasswordResets, Devices int64
 }
 
-// sweepBatch is how many rows the database deletes at once at most (password
-// reset links and devices): fewer means that none is left.
+// sweepBatch is how many rows are deleted at once at most: fewer means that
+// none is left.
 const sweepBatch = 1000
 
 // Sweep deletes expired sessions and password reset links, and the devices
 // unused for DeviceLifetime. Rows that another transaction holds are passed
 // over, so the sweep never waits; a later run deletes any that are left.
-func (s *AccountService) Sweep(ctx context.Context) (SweepResult, error) {
-	var r SweepResult
-	err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		var err error
-		r.Sessions, err = s.Sessions.DeleteExpired(ctx)
-		return err
-	})
-	if err != nil {
+func (s *AccountService) Sweep(ctx context.Context) (r SweepResult, err error) {
+	now := s.now()
+	if r.Sessions, err = s.sweepInBatches(ctx, now, s.Sessions.DeleteExpired); err != nil {
 		return SweepResult{}, err
 	}
-	if s.PasswordResets != nil {
-		if r.PasswordResets, err = s.sweepInBatches(ctx, s.PasswordResets.DeleteExpired); err != nil {
-			return SweepResult{}, err
-		}
+	if r.PasswordResets, err = s.sweepInBatches(ctx, now, s.PasswordResets.DeleteExpired); err != nil {
+		return SweepResult{}, err
 	}
-	if s.Devices != nil {
-		if r.Devices, err = s.sweepInBatches(ctx, s.Devices.DeleteStale); err != nil {
-			return SweepResult{}, err
-		}
+	if r.Devices, err = s.sweepInBatches(ctx, now.Add(-DeviceLifetime), s.Devices.DeleteStale); err != nil {
+		return SweepResult{}, err
 	}
 	return r, nil
 }
 
 // sweepInBatches runs deleteBatch, each time in its own transaction, until
 // nothing is left to delete, and says how many rows went.
-func (s *AccountService) sweepInBatches(ctx context.Context, deleteBatch func(ctx context.Context) (int64, error)) (int64, error) {
+func (s *AccountService) sweepInBatches(ctx context.Context, before time.Time, deleteBatch func(ctx context.Context, before time.Time, limit int) (int64, error)) (int64, error) {
 	var total int64
 	for {
 		var n int64
-		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+		err := s.Tx.Do(ctx, func(ctx context.Context) error {
 			var err error
-			n, err = deleteBatch(ctx)
+			n, err = deleteBatch(ctx, before, sweepBatch)
 			return err
 		})
 		if err != nil {

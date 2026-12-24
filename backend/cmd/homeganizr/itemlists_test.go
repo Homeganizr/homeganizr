@@ -216,7 +216,7 @@ func TestANewHouseholdsHomeIsNamedInItsLanguage(t *testing.T) {
 		require.Len(t, tree, 1)
 		assert.Equal(t, want.name, tree[0].Name, lang)
 		var key string
-		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT name_key FROM places WHERE id = $1`, tree[0].Id).Scan(&key))
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT name_key FROM places WHERE id = $1`, tree[0].Id).Scan(&key))
 		assert.Equal(t, want.key, key, lang)
 		// And it can still be renamed.
 		assert.Equal(t, http.StatusOK, api.do(t, http.MethodPatch, "/api/v1/places/"+tree[0].Id.String(), `{"name":"Flat"}`).Code)

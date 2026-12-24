@@ -12,7 +12,6 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // errRollback ends a transaction a test only looks inside.
@@ -22,13 +21,13 @@ var weekly = schedule.Schedule{Kind: schedule.AfterCompletionKind, AfterCompleti
 	Interval: schedule.Interval{Every: 1, Unit: schedule.Weeks}, FirstDue: tomorrow,
 }}
 
-// addRepeating creates a repeating task of hh with its open occurrence.
-func (d tenancyDB) addRepeating(t *testing.T, hh uuid.UUID, f store.TaskFields) (store.Task, store.Occurrence) {
+// addRepeating creates a repeating task with its open occurrence.
+func (d testDB) addRepeating(t *testing.T, f store.TaskFields) (store.Task, store.Occurrence) {
 	t.Helper()
 	f.Schedule = weekly
 	var task store.Task
 	var occ store.Occurrence
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		var err error
 		if task, err = NewTaskRepository().Create(ctx, newID(), f, at); err != nil {
 			return err
@@ -40,14 +39,14 @@ func (d tenancyDB) addRepeating(t *testing.T, hh uuid.UUID, f store.TaskFields) 
 }
 
 func TestATaskIsPausedAndResumed(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, member := d.household(t, "a@example.com")
-	room := d.addRoom(t, hh, "Kitchen")
+	d := newTestDB(t)
+	member := d.household(t, "a@example.com")
+	room := d.addRoom(t, "Kitchen")
 	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
-	task, occ := d.addRepeating(t, hh, store.TaskFields{Title: "Plants", Notes: "n", AssigneeID: &member, PlaceID: &room.ID})
-	running, _ := d.addRepeating(t, hh, store.TaskFields{Title: "Bins"})
+	task, occ := d.addRepeating(t, store.TaskFields{Title: "Plants", Notes: "n", AssigneeID: &member, PlaceID: &room.ID})
+	running, _ := d.addRepeating(t, store.TaskFields{Title: "Bins"})
 
-	require.ErrorIs(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.ErrorIs(t, d.in(t, func(ctx context.Context) error {
 		require.NoError(t, occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Discarded, On: tomorrow, By: &member, At: at}))
 		paused, err := tasks.Pause(ctx, task.ID, at)
 		require.NoError(t, err)
@@ -86,7 +85,7 @@ func TestATaskIsPausedAndResumed(t *testing.T) {
 		return errRollback
 	}), errRollback)
 
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		require.NoError(t, occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Discarded, On: tomorrow, By: &member, At: at}))
 		_, err := tasks.Pause(ctx, task.ID, at)
 		require.NoError(t, err)
@@ -101,10 +100,10 @@ func TestATaskIsPausedAndResumed(t *testing.T) {
 }
 
 func TestOnlyARepeatingTaskIsPaused(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
-	task, _ := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: noDate})
-	err := d.inHousehold(t, hh, func(ctx context.Context) error {
+	d := newTestDB(t)
+	d.household(t, "a@example.com")
+	task, _ := d.addTask(t, store.TaskFields{Title: "t", Schedule: noDate})
+	err := d.in(t, func(ctx context.Context) error {
 		_, err := NewTaskRepository().Pause(ctx, task.ID, at)
 		return err
 	})
@@ -112,13 +111,13 @@ func TestOnlyARepeatingTaskIsPaused(t *testing.T) {
 }
 
 func TestADeletedTaskIsKeptButHidden(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, member := d.household(t, "a@example.com")
+	d := newTestDB(t)
+	member := d.household(t, "a@example.com")
 	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
-	task, occ := d.addRepeating(t, hh, store.TaskFields{Title: "Plants"})
-	pausedTask, pausedOcc := d.addRepeating(t, hh, store.TaskFields{Title: "Paused"})
+	task, occ := d.addRepeating(t, store.TaskFields{Title: "Plants"})
+	pausedTask, pausedOcc := d.addRepeating(t, store.TaskFields{Title: "Paused"})
 
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		for _, o := range []store.Occurrence{occ, pausedOcc} {
 			require.NoError(t, occurrences.Close(ctx, o.ID, store.Action{State: schedule.Discarded, On: tomorrow, By: &member, At: at}))
 		}
@@ -130,7 +129,7 @@ func TestADeletedTaskIsKeptButHidden(t *testing.T) {
 		return nil
 	}))
 
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		_, err := tasks.Get(ctx, task.ID)
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		_, err = tasks.GetForUpdate(ctx, task.ID)
@@ -155,31 +154,31 @@ func TestADeletedTaskIsKeptButHidden(t *testing.T) {
 
 	var deletedAt *time.Time
 	var deletedBy *uuid.UUID
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT deleted_at, deleted_by FROM tasks WHERE id = $1`, task.ID).Scan(&deletedAt, &deletedBy))
+	require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT deleted_at, deleted_by FROM tasks WHERE id = $1`, task.ID).Scan(&deletedAt, &deletedBy))
 	require.NotNil(t, deletedAt, "the row is kept")
 	assert.True(t, at.Equal(*deletedAt))
 	assert.Equal(t, &member, deletedBy)
 	var state string
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT state FROM occurrences WHERE id = $1`, occ.ID).Scan(&state))
+	require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT state FROM occurrences WHERE id = $1`, occ.ID).Scan(&state))
 	assert.Equal(t, "discarded", state, "its history is kept")
 }
 
 func TestRemovingAMemberKeepsTheTasksTheyDeleted(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, owner := d.household(t, "a@example.com")
-	kim := d.addMember(t, hh, "Kim", "lime")
-	task, occ := d.addRepeating(t, hh, store.TaskFields{Title: "t"})
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	d := newTestDB(t)
+	owner := d.household(t, "a@example.com")
+	kim := d.addMember(t, "Kim", "lime")
+	task, occ := d.addRepeating(t, store.TaskFields{Title: "t"})
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		require.NoError(t, NewOccurrenceRepository().Close(ctx, occ.ID, store.Action{State: schedule.Discarded, On: tomorrow, By: &kim, At: at}))
 		return NewTaskRepository().Delete(ctx, task.ID, kim, at)
 	}))
 
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		return NewMemberRepository().Delete(ctx, kim, owner, at)
 	}))
 	var deletedAt *time.Time
 	var deletedBy *uuid.UUID
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT deleted_at, deleted_by FROM tasks WHERE id = $1`, task.ID).Scan(&deletedAt, &deletedBy))
+	require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT deleted_at, deleted_by FROM tasks WHERE id = $1`, task.ID).Scan(&deletedAt, &deletedBy))
 	assert.NotNil(t, deletedAt, "the task stays deleted")
 	assert.Nil(t, deletedBy)
 }
@@ -188,12 +187,12 @@ func TestRemovingAMemberKeepsTheTasksTheyDeleted(t *testing.T) {
 // Get, which the service needs to tell a deleted task's occurrence from one
 // that never existed (GetOccurrence's comment).
 func TestTheOccurrencesOfADeletedTaskAreLeftAlone(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, member := d.household(t, "a@example.com")
+	d := newTestDB(t)
+	member := d.household(t, "a@example.com")
 	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
-	task, first := d.addRepeating(t, hh, store.TaskFields{Title: "t"})
+	task, first := d.addRepeating(t, store.TaskFields{Title: "t"})
 	var next store.Occurrence
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		require.NoError(t, occurrences.Close(ctx, first.ID, store.Action{State: schedule.Done, On: tomorrow, By: &member, At: at}))
 		var err error
 		next, err = occurrences.OpenNext(ctx, newID(), task.ID, first.ID, tomorrow.AddDays(7), at.Add(time.Second))
@@ -203,7 +202,7 @@ func TestTheOccurrencesOfADeletedTaskAreLeftAlone(t *testing.T) {
 		return tasks.Delete(ctx, task.ID, member, at)
 	}))
 
-	require.ErrorIs(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.ErrorIs(t, d.in(t, func(ctx context.Context) error {
 		got, err := occurrences.Get(ctx, first.ID)
 		require.NoError(t, err, "Get still reads it, by design")
 		assert.Equal(t, task.ID, got.TaskID)
@@ -222,8 +221,8 @@ func TestTheOccurrencesOfADeletedTaskAreLeftAlone(t *testing.T) {
 	}), errRollback)
 
 	var firstState, nextState string
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT state FROM occurrences WHERE id = $1`, first.ID).Scan(&firstState))
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT state FROM occurrences WHERE id = $1`, next.ID).Scan(&nextState))
+	require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT state FROM occurrences WHERE id = $1`, first.ID).Scan(&firstState))
+	require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT state FROM occurrences WHERE id = $1`, next.ID).Scan(&nextState))
 	assert.Equal(t, "done", firstState)
 	assert.Equal(t, "open", nextState)
 }
@@ -232,13 +231,13 @@ func TestTheOccurrencesOfADeletedTaskAreLeftAlone(t *testing.T) {
 // transaction between two of its statements is seen by neither, where Do's
 // READ COMMITTED transaction sees it from its next statement on.
 func TestASnapshotReadsOneMoment(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, member := d.household(t, "a@example.com")
+	d := newTestDB(t)
+	member := d.household(t, "a@example.com")
 	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
-	ctx := tenant.With(t.Context(), hh)
+	ctx := t.Context()
 
 	pause := func(task store.Task, occ store.Occurrence) {
-		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		require.NoError(t, d.in(t, func(ctx context.Context) error {
 			require.NoError(t, occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Discarded, On: tomorrow, By: &member, At: at}))
 			_, err := tasks.Pause(ctx, task.ID, at)
 			return err
@@ -259,12 +258,12 @@ func TestASnapshotReadsOneMoment(t *testing.T) {
 		return open, paused
 	}
 
-	task, occ := d.addRepeating(t, hh, store.TaskFields{Title: "a"})
+	task, occ := d.addRepeating(t, store.TaskFields{Title: "a"})
 	open, paused := read(NewTransactor(d.app).DoSnapshot, task, occ)
 	assert.Equal(t, 1, open)
 	assert.Zero(t, paused, "the pause committed after the snapshot began is not seen")
 
-	other, otherOcc := d.addRepeating(t, hh, store.TaskFields{Title: "b"})
+	other, otherOcc := d.addRepeating(t, store.TaskFields{Title: "b"})
 	open, paused = read(NewTransactor(d.app).Do, other, otherOcc)
 	assert.Equal(t, 1, open, "b is open")
 	assert.Equal(t, 2, paused, "and paused too: READ COMMITTED sees the pause from the next statement on")
@@ -274,5 +273,4 @@ func TestASnapshotReadsOneMoment(t *testing.T) {
 		return err
 	})
 	require.Error(t, err, "a snapshot is read-only")
-	assert.ErrorIs(t, NewTransactor(d.app).DoSnapshot(t.Context(), func(context.Context) error { return nil }), ErrNoTenant)
 }

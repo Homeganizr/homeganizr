@@ -27,7 +27,7 @@ func TestSignInWithAnotherSpellingOfTheEmail(t *testing.T) {
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, zoeDecomposed, "en")
 	var stored string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT email FROM credentials`).Scan(&stored))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT email FROM credentials`).Scan(&stored))
 	assert.Equal(t, zoeStored, stored)
 
 	for _, spelling := range []string{zoeStored, zoeWide, zoePunycode} {
@@ -77,7 +77,7 @@ func TestARememberedDeviceMatchesAnotherSpellingOfTheEmail(t *testing.T) {
 // invited", and spellings of one mailbox share the mail limits.
 func TestAnInviteToAnotherSpellingIsAlreadyInvited(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Zoé", zoeDecomposed)
 	assert.Equal(t, zoeStored, inv.Email, "the stored form")
@@ -132,7 +132,7 @@ func TestAResetForACompatibilitySpellingFindsNoMember(t *testing.T) {
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, thaiComposed, "en")
 	var stored string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT email FROM credentials`).Scan(&stored))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT email FROM credentials`).Scan(&stored))
 	assert.Equal(t, thaiComposed, stored, "kept as typed")
 
 	s.askedReset(t, thaiDecomposed, "X-Forwarded-For", "198.51.100.9")
@@ -148,7 +148,7 @@ func TestAResetForACompatibilitySpellingFindsNoMember(t *testing.T) {
 // another address, not "Already invited".
 func TestAnInviteToACompatibilitySpellingIsAnotherAddress(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kham", thaiComposed)
 	assert.Equal(t, thaiComposed, inv.Email)

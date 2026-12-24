@@ -51,13 +51,12 @@ type PlaceService struct {
 	// Pictures says which places have a picture. Nil shows none.
 	Pictures store.PictureRepository
 	Members  MemberHold
-	// Tasks is the household's lock on its tasks. Deleting a place moves its
+	// Tasks is the lock on the tasks. Deleting a place moves its
 	// tasks, which writes their rows, so it takes that lock first, in the
 	// order every task change takes it (see TaskService.lock). Nil takes none.
 	Tasks TasksLock
-	// Tx scopes the work to the context's tenant (the household transactor).
-	Tx  Transactor
-	Now func() time.Time
+	Tx    Transactor
+	Now   func() time.Time
 	// Events tells the household's open screens that the places changed. Nil
 	// publishes nothing.
 	Events events.Publisher
@@ -73,7 +72,7 @@ func newHomeName(lang string) (name, key string, err error) {
 	return cleanPlaceName(i18n.Render(language.Make(lang), i18n.PlaceHomeName, nil))
 }
 
-// TasksLock is the household's lock on its tasks (store.TaskRepository's
+// TasksLock is the lock on the tasks (store.TaskRepository's
 // Lock).
 type TasksLock interface {
 	Lock(ctx context.Context) error
@@ -201,7 +200,7 @@ func (s *PlaceService) List(ctx context.Context) ([]store.Place, error) {
 
 // change is what every write has in common: the member, their limit, then one
 // transaction in which fn is given the tree as it stands under the
-// household's lock on its places. No other change to the places happens
+// lock on the places. No other change to the places happens
 // until the transaction ends, so what fn checks is still true when it
 // writes. fn returns whether it changed something; the open screens are told
 // after the commit when it did. An invalid request (nil when it is not) is
@@ -243,13 +242,13 @@ func (s *PlaceService) change(ctx context.Context, tasksToo bool, invalid error,
 		// After the commit, to the screen that made the change too. It
 		// carries nothing: a screen reads the tree again, so what it shows
 		// follows the last commit, whatever order the messages arrive in.
-		s.Events.Publish(ctx, events.ToHousehold(id.HouseholdID), events.Message{Type: events.TypePlacesChanged})
+		s.Events.Publish(ctx, events.ToHousehold(), events.Message{Type: events.TypePlacesChanged})
 	}
 	return changed, nil
 }
 
-// lock takes the household's lock on its places and, when asked, the one on
-// its tasks after it. Waiting too long for either is ErrPlacesBusy.
+// lock takes the lock on the places and, when asked, the one on the tasks
+// after it. Waiting too long for either is ErrPlacesBusy.
 func (s *PlaceService) lock(ctx context.Context, tasksToo bool) error {
 	if err := s.Places.Lock(ctx); errors.Is(err, store.ErrPlacesBusy) {
 		return ErrPlacesBusy

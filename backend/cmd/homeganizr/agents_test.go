@@ -208,7 +208,7 @@ func TestAnAgentActsAsTheMemberWithAToken(t *testing.T) {
 	require.NoError(t, err)
 	sum := sha256.Sum256(raw)
 	var stored []byte
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT token_hash FROM agent_tokens WHERE id = $1`, tok.Id).Scan(&stored))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT token_hash FROM agent_tokens WHERE id = $1`, tok.Id).Scan(&stored))
 	assert.Equal(t, sum[:], stored)
 
 	// The list never shows the secret.
@@ -248,7 +248,7 @@ func TestAnAgentActsAsTheMemberWithAToken(t *testing.T) {
 	require.False(t, isError, text)
 	assert.Equal(t, http.StatusNotFound, tasks.do(t, http.MethodGet, "/api/v1/tasks/"+task.ID, "").Code)
 	var deletedBy string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT deleted_by::text FROM tasks WHERE id = $1 AND deleted_at IS NOT NULL`, task.ID).Scan(&deletedBy))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT deleted_by::text FROM tasks WHERE id = $1 AND deleted_at IS NOT NULL`, task.ID).Scan(&deletedBy))
 	me := decodeMe(t, ada.do(t, http.MethodGet, "/api/v1/me", ""))
 	assert.Equal(t, me.Member.Id.String(), deletedBy, "deleted by the token's member")
 
@@ -279,7 +279,6 @@ func TestAnAgentActsAsTheMemberWithAToken(t *testing.T) {
 	assert.Equal(t, "INFO", line.Level)
 	assert.Equal(t, tok.Id.String(), line.Str(observability.KeyTokenID))
 	assert.Equal(t, me.Member.Id.String(), line.Str(observability.KeyMemberID))
-	assert.NotEmpty(t, line.Str(observability.KeyHouseholdID))
 	revoked := s.logs.One("agent token revoked")
 	assert.Equal(t, tok.Id.String(), revoked.Str(observability.KeyTokenID))
 	assert.NotContains(t, s.logs.Text(), secret)
@@ -327,7 +326,7 @@ func (c cookieTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 // Whatever is wrong with a token, the answer is the same 401.
 func TestEveryBadTokenGetsOneAnswer(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	ada := agentsAPI{s, owner.cookie}
 	revoked := ada.create(t, `{"name":"revoked","access":"read"}`)
@@ -590,35 +589,26 @@ func TestChangesToAgentAccessAreLimitedPerMember(t *testing.T) {
 // gone.
 func TestRevokingRacesTheRemovalOfItsMember(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, kimMe := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	kim := agentsAPI{s, kimCookie}
 	tok := kim.create(t, `{"name":"kim's","access":"read"}`)
 
-	// The removal holds Kim's row, as a removal does before deleting it.
+	answer := make(chan *httptest.ResponseRecorder, 1)
 	ctx := t.Context()
-	tx, err := s.superuser.Begin(ctx)
+	tx, err := s.owner.Begin(ctx)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(ctx) }()
-	_, err = tx.Exec(ctx, `SELECT id FROM members WHERE id = $1 FOR UPDATE`, kimMe.Member.Id)
+	// The removal holds Kim's row before it revokes their tokens.
+	_, err = tx.Exec(ctx, `SELECT 1 FROM members WHERE id = $1 FOR UPDATE`, kimMe.Member.Id)
 	require.NoError(t, err)
-
-	answer := make(chan *httptest.ResponseRecorder, 1)
 	go func() { answer <- kim.revoke(t, tok.Token.Id) }()
-	require.Eventually(t, func() bool {
-		var waiting int
-		err := s.superuser.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`).Scan(&waiting)
-		return err == nil && waiting > 0
-	}, 5*time.Second, 5*time.Millisecond, "the revocation waits for the member's row")
-	household := s.householdID(t)
-	_, err = tx.Exec(ctx, `SELECT set_config('app.household_id', $1, true)`, household.String())
+	s.waitForALockWait(t, 1)
+	_, err = tx.Exec(ctx, `UPDATE agent_tokens SET revoked_at = $1, revoked_by = (SELECT id FROM members WHERE owner) WHERE member_id = $2`, s.clock.Now(), kimMe.Member.Id)
+	require.NoError(t, err, "no deadlock")
+	_, err = tx.Exec(ctx, `UPDATE members SET deleted_at = $1, deleted_by = (SELECT id FROM members WHERE owner) WHERE id = $2`, s.clock.Now(), kimMe.Member.Id)
 	require.NoError(t, err)
-	var removed bool
-	require.NoError(t, tx.QueryRow(ctx, `SELECT remove_member($1, $2,
-		(SELECT id FROM members WHERE household_id = $1 AND owner), now())`, household, kimMe.Member.Id).Scan(&removed), "no deadlock")
-	require.True(t, removed)
 	require.NoError(t, tx.Commit(ctx))
 	select {
 	case rec := <-answer:
@@ -706,7 +696,7 @@ func TestEndedTokensAreListedFor30Days(t *testing.T) {
 // The limits: any member reads them, only the owner changes them.
 func TestOnlyTheOwnerChangesTheLimits(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	ada, kim := agentsAPI{s, owner.cookie}, agentsAPI{s, kimCookie}
@@ -758,13 +748,13 @@ func TestOnlyTheOwnerChangesTheLimits(t *testing.T) {
 	lines := s.logs.Find("agent access limits changed")
 	require.Len(t, lines, 3)
 	assert.Equal(t, "INFO", lines[0].Level)
-	assert.NotEmpty(t, lines[0].Str(observability.KeyHouseholdID))
+	assert.NotEmpty(t, lines[0].Str(observability.KeyMemberID))
 }
 
 // Tokens stay with their member.
 func TestTokensStayWithTheirMember(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	ada, kim := agentsAPI{s, owner.cookie}, agentsAPI{s, kimCookie}
@@ -779,7 +769,6 @@ func TestTokensStayWithTheirMember(t *testing.T) {
 func TestAgentAccessChangesAreLive(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
-	s.alignInviteClock(t)
 	owner := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	ada, kim := agentsAPI{s.appStack, owner.cookie}, agentsAPI{s.appStack, kimCookie}
@@ -810,7 +799,7 @@ func TestAgentAccessChangesAreLive(t *testing.T) {
 
 func TestSurvivingAgentListsReplacementPlacesAndMembers(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	ada := decodeMe(t, owner.do(t, http.MethodGet, "/api/v1/me", ""))
 	access := agentsAPI{s, owner.cookie}.create(t, `{"name":"survivor","access":"read"}`)

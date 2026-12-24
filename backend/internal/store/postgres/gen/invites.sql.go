@@ -12,36 +12,12 @@ import (
 	"github.com/google/uuid"
 )
 
-const claimInvite = `-- name: ClaimInvite :one
-SELECT public.claim_invite($1::uuid, $2::uuid, $3::bytea)::boolean AS claimed
-`
-
-type ClaimInviteParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-	Proof       []byte
-}
-
-// The database hashes the presented proof and checks expiry after locking
-// the live invite. Two joins with one link cannot both delete it.
-func (q *Queries) ClaimInvite(ctx context.Context, arg ClaimInviteParams) (bool, error) {
-	row := q.db.QueryRow(ctx, claimInvite, arg.HouseholdID, arg.ID, arg.Proof)
-	var claimed bool
-	err := row.Scan(&claimed)
-	return claimed, err
-}
-
 const countHouseholdPeople = `-- name: CountHouseholdPeople :one
 SELECT
-    (SELECT count(*) FROM members WHERE members.household_id = $1 AND members.deleted_at IS NULL)
-    + (SELECT count(*) FROM invites WHERE invites.household_id = $1 AND invites.deleted_at IS NULL) AS people,
-    EXISTS (SELECT 1 FROM invites WHERE invites.household_id = $1 AND invites.email = $2 AND invites.deleted_at IS NULL) AS invited
+    (SELECT count(*) FROM members WHERE members.deleted_at IS NULL)
+    + (SELECT count(*) FROM invites WHERE invites.deleted_at IS NULL) AS people,
+    EXISTS (SELECT 1 FROM invites WHERE invites.email = $1 AND invites.deleted_at IS NULL) AS invited
 `
-
-type CountHouseholdPeopleParams struct {
-	HouseholdID uuid.UUID
-	Email       string
-}
 
 type CountHouseholdPeopleRow struct {
 	People  int32
@@ -52,8 +28,8 @@ type CountHouseholdPeopleRow struct {
 // ones included), and whether @email has an invite. One statement, so one
 // snapshot: a join committing meanwhile (an invite becoming a member) is
 // counted whole or not at all, never as one person fewer.
-func (q *Queries) CountHouseholdPeople(ctx context.Context, arg CountHouseholdPeopleParams) (CountHouseholdPeopleRow, error) {
-	row := q.db.QueryRow(ctx, countHouseholdPeople, arg.HouseholdID, arg.Email)
+func (q *Queries) CountHouseholdPeople(ctx context.Context, email string) (CountHouseholdPeopleRow, error) {
+	row := q.db.QueryRow(ctx, countHouseholdPeople, email)
 	var i CountHouseholdPeopleRow
 	err := row.Scan(&i.People, &i.Invited)
 	return i, err
@@ -61,24 +37,22 @@ func (q *Queries) CountHouseholdPeople(ctx context.Context, arg CountHouseholdPe
 
 const createInvite = `-- name: CreateInvite :one
 
-INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
-RETURNING id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed
+INSERT INTO invites (id, token_hash, email, name, created_at, sent_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $5, $6)
+RETURNING id, email, name, created_at, sent_at, expires_at, delivery_failed
 `
 
 type CreateInviteParams struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	TokenHash   []byte
-	Email       string
-	Name        string
-	At          time.Time
-	ExpiresAt   time.Time
+	ID        uuid.UUID
+	TokenHash []byte
+	Email     string
+	Name      string
+	At        time.Time
+	ExpiresAt time.Time
 }
 
 type CreateInviteRow struct {
 	ID             uuid.UUID
-	HouseholdID    uuid.UUID
 	Email          string
 	Name           string
 	CreatedAt      time.Time
@@ -87,14 +61,11 @@ type CreateInviteRow struct {
 	DeliveryFailed bool
 }
 
-// Invites (00008_invites.sql). All but FindInviteByToken run only inside the
-// transactor's household transaction. Each one names the household itself
-// (the repository passes the transaction's household, never a value from a
-// service), and row-level security enforces the same rule a second time.
+// Invites. A withdrawn invite is kept, marked: every query here leaves it
+// out. A used one is deleted.
 func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (CreateInviteRow, error) {
 	row := q.db.QueryRow(ctx, createInvite,
 		arg.ID,
-		arg.HouseholdID,
 		arg.TokenHash,
 		arg.Email,
 		arg.Name,
@@ -104,7 +75,6 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Cre
 	var i CreateInviteRow
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.Email,
 		&i.Name,
 		&i.CreatedAt,
@@ -115,35 +85,12 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Cre
 	return i, err
 }
 
-const deleteInvite = `-- name: DeleteInvite :one
-SELECT public.withdraw_invite($1::uuid, $2::uuid, $3::uuid, $4::timestamptz)::boolean AS removed
-`
-
-type DeleteInviteParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-	Actor       uuid.UUID
-	At          time.Time
-}
-
-func (q *Queries) DeleteInvite(ctx context.Context, arg DeleteInviteParams) (bool, error) {
-	row := q.db.QueryRow(ctx, deleteInvite,
-		arg.HouseholdID,
-		arg.ID,
-		arg.Actor,
-		arg.At,
-	)
-	var removed bool
-	err := row.Scan(&removed)
-	return removed, err
-}
-
 const failInviteResend = `-- name: FailInviteResend :one
 UPDATE invites AS i
 SET next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL, delivery_failed = true
 FROM (
     SELECT v.id, v.delivery_failed FROM invites AS v
-    WHERE v.household_id = $1 AND v.id = $2 AND v.deleted_at IS NULL AND v.next_token_hash = $3
+    WHERE v.id = $1 AND v.deleted_at IS NULL AND v.next_token_hash = $2
     FOR UPDATE
 ) AS held
 WHERE i.id = held.id
@@ -151,9 +98,8 @@ RETURNING (NOT held.delivery_failed)::boolean AS marked
 `
 
 type FailInviteResendParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-	TokenHash   []byte
+	ID        uuid.UUID
+	TokenHash []byte
 }
 
 // The email of the pending link whose hash is given was not accepted: the
@@ -161,14 +107,14 @@ type FailInviteResendParams struct {
 // marked. It answers whether the mark changed; no row when that link is no
 // longer the pending one, and then nothing changes.
 func (q *Queries) FailInviteResend(ctx context.Context, arg FailInviteResendParams) (bool, error) {
-	row := q.db.QueryRow(ctx, failInviteResend, arg.HouseholdID, arg.ID, arg.TokenHash)
+	row := q.db.QueryRow(ctx, failInviteResend, arg.ID, arg.TokenHash)
 	var marked bool
 	err := row.Scan(&marked)
 	return marked, err
 }
 
 const findInviteByToken = `-- name: FindInviteByToken :one
-SELECT id, household_id, email, name, created_at, sent_at,
+SELECT id, email, name, created_at, sent_at,
        (CASE WHEN token_hash = $1 THEN expires_at ELSE next_expires_at END)::timestamptz AS expires_at,
        delivery_failed
 FROM invites
@@ -177,7 +123,6 @@ WHERE (token_hash = $1 OR next_token_hash = $1) AND deleted_at IS NULL
 
 type FindInviteByTokenRow struct {
 	ID             uuid.UUID
-	HouseholdID    uuid.UUID
 	Email          string
 	Name           string
 	CreatedAt      time.Time
@@ -186,8 +131,6 @@ type FindInviteByTokenRow struct {
 	DeliveryFailed bool
 }
 
-// The join screen's lookup, in an identity transaction presenting the hash
-// (app.invite_token_hash): the policy shows that one row and nothing else.
 // The link presented is the one in use or the pending one; the end is that of
 // the link presented.
 func (q *Queries) FindInviteByToken(ctx context.Context, tokenHash []byte) (FindInviteByTokenRow, error) {
@@ -195,7 +138,6 @@ func (q *Queries) FindInviteByToken(ctx context.Context, tokenHash []byte) (Find
 	var i FindInviteByTokenRow
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.Email,
 		&i.Name,
 		&i.CreatedAt,
@@ -207,19 +149,13 @@ func (q *Queries) FindInviteByToken(ctx context.Context, tokenHash []byte) (Find
 }
 
 const getInvite = `-- name: GetInvite :one
-SELECT id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed
+SELECT id, email, name, created_at, sent_at, expires_at, delivery_failed
 FROM invites
-WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL
+WHERE id = $1 AND deleted_at IS NULL
 `
-
-type GetInviteParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-}
 
 type GetInviteRow struct {
 	ID             uuid.UUID
-	HouseholdID    uuid.UUID
 	Email          string
 	Name           string
 	CreatedAt      time.Time
@@ -228,12 +164,11 @@ type GetInviteRow struct {
 	DeliveryFailed bool
 }
 
-func (q *Queries) GetInvite(ctx context.Context, arg GetInviteParams) (GetInviteRow, error) {
-	row := q.db.QueryRow(ctx, getInvite, arg.HouseholdID, arg.ID)
+func (q *Queries) GetInvite(ctx context.Context, id uuid.UUID) (GetInviteRow, error) {
+	row := q.db.QueryRow(ctx, getInvite, id)
 	var i GetInviteRow
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.Email,
 		&i.Name,
 		&i.CreatedAt,
@@ -245,15 +180,14 @@ func (q *Queries) GetInvite(ctx context.Context, arg GetInviteParams) (GetInvite
 }
 
 const listInvites = `-- name: ListInvites :many
-SELECT id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed
+SELECT id, email, name, created_at, sent_at, expires_at, delivery_failed
 FROM invites
-WHERE household_id = $1 AND deleted_at IS NULL
+WHERE deleted_at IS NULL
 ORDER BY created_at, id
 `
 
 type ListInvitesRow struct {
 	ID             uuid.UUID
-	HouseholdID    uuid.UUID
 	Email          string
 	Name           string
 	CreatedAt      time.Time
@@ -263,8 +197,8 @@ type ListInvitesRow struct {
 }
 
 // The oldest first.
-func (q *Queries) ListInvites(ctx context.Context, householdID uuid.UUID) ([]ListInvitesRow, error) {
-	rows, err := q.db.Query(ctx, listInvites, householdID)
+func (q *Queries) ListInvites(ctx context.Context) ([]ListInvitesRow, error) {
+	rows, err := q.db.Query(ctx, listInvites)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +208,6 @@ func (q *Queries) ListInvites(ctx context.Context, householdID uuid.UUID) ([]Lis
 		var i ListInvitesRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.HouseholdID,
 			&i.Email,
 			&i.Name,
 			&i.CreatedAt,
@@ -292,51 +225,45 @@ func (q *Queries) ListInvites(ctx context.Context, householdID uuid.UUID) ([]Lis
 	return items, nil
 }
 
-const promoteInvitePending = `-- name: PromoteInvitePending :one
-WITH promoted AS (
-    UPDATE invites
-    SET token_hash = next_token_hash, sent_at = next_sent_at, expires_at = next_expires_at,
-        next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL, delivery_failed = false
-    WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL AND next_token_hash = $3
-    RETURNING 1
-)
-SELECT EXISTS (SELECT 1 FROM promoted) AS promoted
+const promoteInvitePending = `-- name: PromoteInvitePending :execrows
+UPDATE invites
+SET token_hash = next_token_hash, sent_at = next_sent_at, expires_at = next_expires_at,
+    next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL, delivery_failed = false
+WHERE id = $1 AND deleted_at IS NULL AND next_token_hash = $2
 `
 
 type PromoteInvitePendingParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-	TokenHash   []byte
+	ID        uuid.UUID
+	TokenHash []byte
 }
 
 // The mail server accepted the email of the pending link whose hash is given:
 // it takes the place of the link in use, which stops working. Nothing
 // changes when that link is no longer the pending one (a later send again
 // replaced it, or the invite was used up or withdrawn).
-func (q *Queries) PromoteInvitePending(ctx context.Context, arg PromoteInvitePendingParams) (bool, error) {
-	row := q.db.QueryRow(ctx, promoteInvitePending, arg.HouseholdID, arg.ID, arg.TokenHash)
-	var promoted bool
-	err := row.Scan(&promoted)
-	return promoted, err
+func (q *Queries) PromoteInvitePending(ctx context.Context, arg PromoteInvitePendingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, promoteInvitePending, arg.ID, arg.TokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const proposeInvitePending = `-- name: ProposeInvitePending :one
 UPDATE invites SET next_token_hash = $1, next_sent_at = $2, next_expires_at = $3
-WHERE household_id = $4 AND id = $5 AND deleted_at IS NULL
-RETURNING id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed
+WHERE id = $4 AND deleted_at IS NULL
+RETURNING id, email, name, created_at, sent_at, expires_at, delivery_failed
 `
 
 type ProposeInvitePendingParams struct {
-	TokenHash   []byte
-	At          *time.Time
-	ExpiresAt   *time.Time
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
+	TokenHash []byte
+	At        *time.Time
+	ExpiresAt *time.Time
+	ID        uuid.UUID
 }
 
 type ProposeInvitePendingRow struct {
 	ID             uuid.UUID
-	HouseholdID    uuid.UUID
 	Email          string
 	Name           string
 	CreatedAt      time.Time
@@ -353,13 +280,11 @@ func (q *Queries) ProposeInvitePending(ctx context.Context, arg ProposeInvitePen
 		arg.TokenHash,
 		arg.At,
 		arg.ExpiresAt,
-		arg.HouseholdID,
 		arg.ID,
 	)
 	var i ProposeInvitePendingRow
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.Email,
 		&i.Name,
 		&i.CreatedAt,
@@ -368,4 +293,44 @@ func (q *Queries) ProposeInvitePending(ctx context.Context, arg ProposeInvitePen
 		&i.DeliveryFailed,
 	)
 	return i, err
+}
+
+const useInvite = `-- name: UseInvite :one
+DELETE FROM invites
+WHERE id = $1 AND deleted_at IS NULL AND (token_hash = $2 OR next_token_hash = $2)
+RETURNING (CASE WHEN token_hash = $2 THEN expires_at ELSE next_expires_at END)::timestamptz AS expires_at
+`
+
+type UseInviteParams struct {
+	ID        uuid.UUID
+	TokenHash []byte
+}
+
+// Deletes the invite the link with this hash belongs to, and gives the end of
+// that link. Of two joins with one link, the second waits for the first and
+// then finds nothing.
+func (q *Queries) UseInvite(ctx context.Context, arg UseInviteParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, useInvite, arg.ID, arg.TokenHash)
+	var expires_at time.Time
+	err := row.Scan(&expires_at)
+	return expires_at, err
+}
+
+const withdrawInvite = `-- name: WithdrawInvite :execrows
+UPDATE invites SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
+WHERE id = $3 AND deleted_at IS NULL
+`
+
+type WithdrawInviteParams struct {
+	At    time.Time
+	Actor uuid.UUID
+	ID    uuid.UUID
+}
+
+func (q *Queries) WithdrawInvite(ctx context.Context, arg WithdrawInviteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, withdrawInvite, arg.At, arg.Actor, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

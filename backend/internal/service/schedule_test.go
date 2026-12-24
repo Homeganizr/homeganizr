@@ -18,7 +18,6 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // fixedClock is Saturday 5 December 2026, late in the evening in UTC: the
@@ -29,19 +28,21 @@ func fixedClock() time.Time { return time.Date(2026, 12, 5, 23, 30, 0, 0, time.U
 // oneHousehold is a household repository holding one household.
 type oneHousehold struct{ timeZone string }
 
-func (h oneHousehold) Create(context.Context, string, time.Time) (store.Household, error) {
-	return store.Household{}, errors.New("not in this test")
+func (h oneHousehold) Create(context.Context, store.Household) error {
+	return errors.New("not in this test")
 }
 
 func (h oneHousehold) Exists(context.Context) (bool, error) { return true, nil }
 
-func (h oneHousehold) Get(ctx context.Context) (store.Household, error) {
-	id, ok := tenant.From(ctx)
-	if !ok {
-		return store.Household{}, errors.New("no tenant")
-	}
-	return store.Household{ID: id, TimeZone: h.timeZone}, nil
+func (h oneHousehold) Get(context.Context) (store.Household, error) {
+	return store.Household{TimeZone: h.timeZone}, nil
 }
+
+func (h oneHousehold) SetTimeZone(context.Context, string, time.Time) error {
+	return errors.New("not in this test")
+}
+
+func (h oneHousehold) RollForwardIsDue(context.Context, time.Time) (bool, error) { return false, nil }
 
 func (h oneHousehold) SetRollForwardAt(context.Context, time.Time, string) (bool, error) {
 	return false, errors.New("not in this test")
@@ -51,7 +52,7 @@ func (h oneHousehold) HoldShared(context.Context) error {
 	return errors.New("not in this test")
 }
 
-func (h oneHousehold) DeferRollForwardAt(context.Context, time.Time) error {
+func (h oneHousehold) PutOffRollForward(context.Context, time.Time) error {
 	return errors.New("not in this test")
 }
 
@@ -68,8 +69,7 @@ type inline struct{}
 
 func (inline) Do(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
-// Hold is the roll-forward lock of one process: nothing to wait for.
-func (inline) Hold(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+func (inline) DoSnapshot(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
 // previewIn is a schedule service for a household in timeZone, and a context
 // signed in to it.
@@ -80,7 +80,7 @@ func previewIn(t *testing.T, timeZone string) (*service.ScheduleService, context
 }
 
 func signedIn(ctx context.Context) context.Context {
-	return auth.With(ctx, auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Language: "en"})
+	return auth.With(ctx, auth.Identity{MemberID: uuid.New(), Language: "en"})
 }
 
 func date(t *testing.T, s string) schedule.Date {
@@ -221,12 +221,4 @@ func TestSchedulePreviewIsLimitedPerMember(t *testing.T) {
 
 	_, err = svc.Preview(signedIn(t.Context()), s, nil)
 	assert.NoError(t, err, "each member has their own allowance")
-}
-
-func (h oneHousehold) SetTimeZone(context.Context, string) error {
-	return errors.New("not in this test")
-}
-
-func (h oneHousehold) MoveRollForwardAt(context.Context, time.Time, string) (bool, error) {
-	return false, errors.New("not in this test")
 }
