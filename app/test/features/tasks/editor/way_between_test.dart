@@ -1,0 +1,120 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../support.dart';
+import '../entries.dart' as sent;
+import 'editor.dart';
+
+const _line = 'Saved. It will show on Now on Saturday 12 December 2026.';
+
+/// A household with one task, Mow, on Now and in All tasks. It is gone from both once it is deleted.
+Future<GoRouter> _open(Core core, String address) async {
+  var isThere = true;
+  final now = {...sent.entry('Mow'), 'task_id': taskId};
+  final listed = {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff, 'next': 'any_time'};
+  core.server.handlers.addAll({
+    readNow: (_) => json(200, sent.now(anyTime: [if (isThere) now])),
+    'GET /api/v1/tasks': (_) => json(200, {
+      'today': today,
+      'running': [if (isThere) listed],
+      'paused': <Object?>[],
+    }),
+    readMembers: (_) => json(200, members),
+    readPlaces: (_) => json(200, places),
+    readTask: (_) => isThere ? json(200, sent.task('Mow', id: taskId)) : refusal(404, 'task_not_found'),
+    previewPlain: (_) => json(200, sent.preview('In plain words.')),
+    postTask: (_) => json(201, saved()),
+    putTask: (_) => json(200, saved()),
+    deleteTask: (_) {
+      isThere = false;
+      return noContent();
+    },
+  });
+  final router = await openApp(core, address, me: member());
+  await core.settle();
+  return router;
+}
+
+void main() {
+  setUpAll(loadFonts);
+
+  for (final (address, link) in [
+    ('/now', 'link.task.o-Mow'),
+    ('/now?who=none', 'link.task.o-Mow'),
+    ('/tasks?q=mow&sort=az&who=none', 'link.task.$taskId'),
+  ]) {
+    group('from $address', () {
+      Future<GoRouter> edit(Core core) async {
+        final router = await _open(core, address);
+        await core.press(link);
+        expect(addressOf(router), '/tasks/$taskId');
+        expect(core.typed('title'), 'Mow');
+        return router;
+      }
+
+      screenTest('a saved task returns there', size: tall, (core) async {
+        final router = await edit(core);
+        await core.type('title', 'Mow the lawn');
+        await core.press('button.save');
+        expect(core.server.count(putTask), 1);
+        expect(addressOf(router), address);
+        expect(byId(link), findsOneWidget);
+      });
+
+      screenTest('Cancel returns there and sends nothing', size: tall, (core) async {
+        final router = await edit(core);
+        await core.type('title', 'Mow the lawn');
+        await core.press('link.cancel');
+        expect(addressOf(router), address);
+        expect(core.server.count(putTask), 0);
+      });
+
+      screenTest('a deleted task returns there, and is off the list', size: tall, (core) async {
+        final router = await edit(core);
+        await core.press('button.delete');
+        await core.press('button.delete.confirm');
+        await core.wait(const Duration(seconds: 1));
+        await core.settle();
+        expect(addressOf(router), address);
+        expect(byId(link), findsNothing);
+      });
+
+      screenTest('"Add task" returns there, saved or cancelled', size: tall, (core) async {
+        final router = await _open(core, address);
+        for (final key in ['button.save', 'link.cancel']) {
+          await core.press('link.add-task');
+          expect(addressOf(router), '/tasks/new');
+          await core.type('title', 'Sweep');
+          await core.press(key);
+          expect(addressOf(router), address);
+        }
+        expect(core.server.count(postTask), 1);
+      });
+    });
+  }
+
+  screenTest('a task saved for a later day is told on Now, once', size: tall, (core) async {
+    final router = await _open(core, '/now?who=none');
+    core.server.handlers[postTask] = (_) => json(201, saved(showsFrom: '2026-12-12'));
+    await core.press('link.add-task');
+    await core.type('title', 'Sweep');
+    await core.press('button.save');
+    expect(addressOf(router), '/now?who=none');
+    expect(find.text(_line), findsOneWidget);
+    await core.press('link.add-task');
+    await core.press('link.cancel');
+    expect(addressOf(router), '/now?who=none');
+    expect(find.text(_line), findsNothing);
+  });
+
+  screenTest('from All tasks it returns there, and Now says nothing later', size: tall, (core) async {
+    final router = await _open(core, '/tasks?sort=az');
+    core.server.handlers[putTask] = (_) => json(200, saved(showsFrom: '2026-12-12'));
+    await core.press('link.task.$taskId');
+    await core.press('button.save');
+    expect(addressOf(router), '/tasks?sort=az');
+    router.go('/now');
+    await core.settle();
+    expect(find.text(_line), findsNothing);
+  });
+}
