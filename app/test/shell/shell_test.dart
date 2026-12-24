@@ -96,17 +96,18 @@ void main() {
     });
 
     screenTest('the filter follows between the lists of tasks, and nowhere else', size: phone, (core) async {
-      final router = await openApp(core, '/tasks?who=me&room=r%201&q=lamp', me: member());
+      const room = '0198b000-0000-7000-8000-000000000001';
+      final router = await openApp(core, '/tasks?who=me&room=$room&q=lamp', me: member());
       Future<void> press(String key) async {
         await core.tester.tap(byId(key));
         await core.wait();
       }
 
       await press('link.nav.upcoming');
-      expect(router.state.uri.queryParameters, {'who': 'me', 'room': 'r 1'});
+      expect(router.state.uri.queryParameters, {'who': 'me', 'room': room});
       expect(router.state.uri.path, '/upcoming');
       await press('link.logo');
-      expect(addressOf(router), '/now?who=me&room=r+1');
+      expect(addressOf(router), '/now?who=me&room=$room');
       await press('link.nav.things');
       expect(addressOf(router), '/things');
       await press('link.nav.now');
