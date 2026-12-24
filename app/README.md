@@ -177,6 +177,7 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `link.<row id>`, `handle.<id>` | The name of another row, and the handle that moves it |
 | `link.nav.now`, `link.nav.add` | A key of the menu |
 | `link.skip`, `link.logo`, `link.add-task`, `button.sign-out` | The other controls of the frame |
+| `dialog.picker`, `field.picker.find`, `button.picker.path.<id>`, `button.picker.place.<id>`, `button.picker.cancel`, `button.picker.confirm`, `note.picker` | The place choice: its search, the keys of its path and of its places, its two keys and its note |
 | `dialog.delete`, `button.delete.keep`, `button.delete.confirm` | A confirmation and its keys |
 | `section.<id>` | A part of a screen, under its own heading |
 | `heading.<id>` (`heading.page` is the title of the screen), `note.<id>`, `loading.<id>` | A heading, the place of a note, a loading line |
@@ -484,7 +485,28 @@ class TaskLists extends _$TaskLists with Query<TaskList> {
 | The places as a tree: rooms, path, room of a place | `householdPlacesProvider`, `PlaceTree` |
 | A day, a time or a list in the member's language and time format | `formatProvider` |
 | Search without accents | `fold` (`core/format/fold.dart`) |
+| Search without accents that forgives one typing mistake | `matches` (`core/format/search.dart`) |
+| A path in one line, two place names compared as the server does, the depth of a place | `pathText`, `sameName`, `cleanPlaceName`, `pathLimit`, `PlaceTree.heightOf` (`core/household/place_tree.dart`) |
+| Choosing a place | `showPlacePicker`, `showPlaceMove` ([The place choice](#the-place-choice)) |
 | One press, one request | `OnceGuard` (`design/once_guard.dart`) |
+
+### The place choice
+
+`features/things/place_picker/place_picker.dart` serves every feature: import it from there. It opens a tall sheet, reads the places by itself, and gives the focus back to the key that opened it. It answers the chosen place, or null when nothing was chosen.
+
+```dart
+final place = await showPlacePicker(
+  context,
+  title: texts.pickerChooseTitle,
+  start: placeId, // null, or a place that has gone: Home
+  confirmLabel: (here) => here.parentId == null ? texts.chipNoPlace : texts.pickerChooseHere,
+);
+if (place == null || !mounted) return;
+setState(() => placeId = place.parentId == null ? null : place.id); // Home means "No place" for a task
+```
+
+- When the choice is itself a change on the server (an item that moves), give it `send`. It answers null when the change is made, or the words of the refusal, which show in the sheet. The keys are busy meanwhile, and one press sends once: add no guard of your own. Give `current` too, so that choosing the place where the thing is already sends nothing.
+- `showPlaceMove` moves a place. It has the rules of a move: into itself, too deep, a name already there.
 
 ## Tests
 

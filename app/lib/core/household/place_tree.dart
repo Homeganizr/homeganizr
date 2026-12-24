@@ -1,4 +1,19 @@
+import 'dart:math' as math;
+
 import '../api/gen/homeganizr_api.dart';
+import '../format/compose.dart';
+
+/// The most places a path may hold, Home included.
+const pathLimit = 10;
+
+/// A place name as the server keeps it: trimmed, and each accent joined to its letter.
+String cleanPlaceName(String typed) => compose(typed.trim());
+
+/// Two places of one parent cannot have the same name, ignoring case.
+bool sameName(String a, String b) => cleanPlaceName(a).toLowerCase() == cleanPlaceName(b).toLowerCase();
+
+/// A path in one line, from Home down: "Home › Garage › Shelf". Give it the names of a path of any kind.
+String pathText(Iterable<String> names) => names.join(' › ');
 
 /// The list of places as the server gives it: Home first, then each place followed by everything inside it.
 class PlaceTree {
@@ -38,4 +53,10 @@ class PlaceTree {
 
   /// The room that holds a place: the place itself for a room, null for Home.
   Place? roomOf(String id) => pathTo(id).elementAtOrNull(1);
+
+  /// How many places the longest path inside a place holds, the place itself included.
+  int heightOf(String id) => _height(id, all.length);
+
+  int _height(String id, int left) =>
+      left <= 0 ? 0 : 1 + childrenOf(id).fold(0, (most, child) => math.max(most, _height(child.id, left - 1)));
 }
