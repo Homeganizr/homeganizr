@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:homeganizr/app.dart';
 import 'package:homeganizr/core/routing/router.dart';
+import 'package:homeganizr/core/server/server_record.dart';
 
 import '../core/support.dart';
 
@@ -25,16 +26,22 @@ void screenTest(
   Future<void> Function(Core core) body, {
   Size size = computer,
   List<Override> overrides = const [],
-}) => coreTest(name, (core) async {
-  core.tester.view
-    ..physicalSize = size
-    ..devicePixelRatio = 1;
-  addTearDown(core.tester.view.reset);
-  await body(core);
-  // The screen lets go of its queries and timers before the test counts what is left.
-  await core.tester.pumpWidget(const SizedBox());
-  await core.wait();
-}, overrides: overrides);
+  ServerRecord Function()? record,
+}) => coreTest(
+  name,
+  (core) async {
+    core.tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(core.tester.view.reset);
+    await body(core);
+    // The screen lets go of its queries and timers before the test counts what is left.
+    await core.tester.pumpWidget(const SizedBox());
+    await core.wait();
+  },
+  overrides: overrides,
+  record: record,
+);
 
 /// Opens the app at [path] with [me] signed in, or with nobody, and the live connection open.
 Future<GoRouter> openApp(Core core, String path, {Map<String, Object?>? me}) async {

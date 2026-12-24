@@ -25,6 +25,9 @@ const _places = [
 class _Printer implements LabelPrinter {
   final printed = <String>[];
   final saved = <String>[];
+  Rect? from;
+  @override
+  bool shares = false;
   bool fails = false;
 
   @override
@@ -34,7 +37,10 @@ class _Printer implements LabelPrinter {
   }
 
   @override
-  void save(Uint8List pdf, {required String fileName}) => saved.add(fileName);
+  Future<void> save(Uint8List pdf, {required String fileName, required Rect from}) async {
+    saved.add(fileName);
+    this.from = from;
+  }
 }
 
 /// Draws the code as a camera would see it, and reads it.
@@ -168,7 +174,10 @@ void main() {
     expect(find.text('Cupboard'), findsNWidgets(2));
     expect(find.text('Home › Garage › Cupboard'), findsOneWidget);
     expect(find.bySemanticsLabel('QR code that opens this place'), findsOneWidget);
-    expect(read(core.tester.widget<LabelCodeView>(find.byType(LabelCodeView)).code), labelAddress('cupboard'));
+    expect(
+      read(core.tester.widget<LabelCodeView>(find.byType(LabelCodeView)).code),
+      labelAddress('cupboard', origin: homeOrigin),
+    );
     expect(byId('link.label.back'), findsOneWidget);
   });
 
@@ -182,6 +191,14 @@ void main() {
     await core.tester.tap(byId('button.label.download'));
     await work(core);
     expect(printer.saved, ['Cupboard.pdf']);
+    // An iPad puts the sheet at the key.
+    expect(printer.from, core.tester.getRect(byId('button.label.download')));
+  });
+
+  labelTest('a phone shares the file, and says so', (core) async {
+    printer.shares = true;
+    await openApp(core, '/things/cupboard/label', me: member());
+    expect(core.tester.getSemantics(byId('button.label.download')).label, 'Share');
   });
 
   labelTest('a label that cannot be made is said, and can be tried again', (core) async {

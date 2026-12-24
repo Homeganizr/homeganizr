@@ -48,4 +48,4 @@ final class QueryHubProvider
   }
 }
 
-String _$queryHubHash() => r'478afc97d386454d95cf41b9e4df11de02be41c8';
+String _$queryHubHash() => r'0e58c23442b88080d78185bf1304431a23c92855';

@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/household/places.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/server/server_origin.dart';
 import '../../../design/design.dart';
 import '../../../shell/shell.dart';
 import '../places/place_gone.dart';
@@ -56,7 +57,8 @@ class _Label extends ConsumerStatefulWidget {
 
 class _LabelState extends ConsumerState<_Label> {
   final _work = OnceGuard();
-  late final _code = LabelCode(labelAddress(widget.place.id));
+  late final _code = LabelCode(labelAddress(widget.place.id, origin: ref.read(serverOriginProvider)!));
+  final _saveKey = GlobalKey();
   bool _failed = false;
 
   @override
@@ -66,6 +68,12 @@ class _LabelState extends ConsumerState<_Label> {
   }
 
   String get _path => pathText(widget.path.map((step) => step.name));
+
+  /// Where the key is on the screen.
+  Rect get _saveRect {
+    final key = _saveKey.currentContext!.findRenderObject()! as RenderBox;
+    return key.localToGlobal(Offset.zero) & key.size;
+  }
 
   /// Makes the file of the label as it is now, and hands it on.
   Future<void> _make(FutureOr<void> Function(Uint8List file, String fileName) then) => _work.run(() async {
@@ -163,11 +171,13 @@ class _LabelState extends ConsumerState<_Label> {
                       unawaited(_make((file, name) => ref.read(labelPrinterProvider).print(file, fileName: name))),
                 ),
                 ArcadeButton(
+                  key: _saveKey,
                   id: 'label.download',
-                  label: texts.labelDownload,
+                  label: ref.watch(labelPrinterProvider).shares ? texts.labelShare : texts.labelDownload,
                   busy: _work.busy,
-                  onPressed: () =>
-                      unawaited(_make((file, name) => ref.read(labelPrinterProvider).save(file, fileName: name))),
+                  onPressed: () => unawaited(
+                    _make((file, name) => ref.read(labelPrinterProvider).save(file, fileName: name, from: _saveRect)),
+                  ),
                 ),
               ],
             ),

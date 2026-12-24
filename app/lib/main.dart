@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 
 import 'app.dart';
+import 'core/device/start.dart';
 import 'core/licences.dart';
 import 'core/report_error.dart';
 import 'features/auth/links/email_links.dart';
+import 'features/things/left_files.dart';
 import 'shell/crash.dart';
 
 void main() {
@@ -17,11 +22,21 @@ void main() {
   binding.ensureSemantics();
   reportUncaughtErrors();
   registerFontLicences();
-  // A query tries again by itself (core/query/query.dart). Without this line, Riverpod would do it too.
-  runApp(
-    ProviderScope(
-      retry: (_, _) => null,
-      child: const CrashBoundary(child: HomeganizrApp()),
-    ),
-  );
+  unawaited(deleteLeftFiles());
+  // In a browser nothing is waited for: the app is drawn in the same moment.
+  final device = readDevice();
+  if (device is Future<List<Override>>) {
+    unawaited(device.then(_run));
+  } else {
+    _run(device);
+  }
 }
+
+// A query tries again by itself (core/query/query.dart). Without `retry`, Riverpod would do it too.
+void _run(List<Override> device) => runApp(
+  ProviderScope(
+    retry: (_, _) => null,
+    overrides: device,
+    child: const CrashBoundary(child: HomeganizrApp()),
+  ),
+);

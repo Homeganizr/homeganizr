@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/l10n/l10n.dart';
+import 'package:homeganizr/core/server/server_origin.dart';
 import 'package:homeganizr/design/design.dart';
 import 'package:homeganizr/features/house/new_token_once.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp, Scaffold;
@@ -30,12 +32,15 @@ void main() {
     addTearDown(secret.dispose);
     addTearDown(heading.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: arcadeTheme(),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: NewTokenOnce(secret: secret, goodUntil: 'Sat 1 Mar', heading: heading, onDone: onDone ?? () {}),
+      ProviderScope(
+        overrides: [serverOriginProvider.overrideWithValue(homeOrigin)],
+        child: MaterialApp(
+          theme: arcadeTheme(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: NewTokenOnce(secret: secret, goodUntil: 'Sat 1 Mar', heading: heading, onDone: onDone ?? () {}),
+            ),
           ),
         ),
       ),
@@ -44,12 +49,13 @@ void main() {
     return secret;
   }
 
-  testWidgets('it shows the token, the address of this app and the last day, and nothing can be typed', (tester) async {
+  testWidgets('it shows the token, the address of the server and the last day, and nothing can be typed', (
+    tester,
+  ) async {
     var done = 0;
     await show(tester, allowed: true, onDone: () => done += 1);
     expect(find.text(_secret), findsOneWidget);
-    // A test has no origin before the path.
-    expect(find.text('/mcp'), findsOneWidget);
+    expect(find.text('$homeOrigin/mcp'), findsOneWidget);
     expect(find.text('Good until Sat 1 Mar.'), findsOneWidget);
     expect(find.textContaining('It will not be shown again.'), findsOneWidget);
     for (final field in ['token.secret', 'token.address']) {

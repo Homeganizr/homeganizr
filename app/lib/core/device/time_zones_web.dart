@@ -35,3 +35,48 @@ List<String>? listedTimeZones() {
     return null;
   }
 }
+
+@JS('Intl.DateTimeFormat')
+extension type _ZoneFormat._(JSObject _) implements JSObject {
+  external _ZoneFormat(String locale, _Options options);
+  external JSArray<_Part> formatToParts(double milliseconds);
+}
+
+extension type _Options._(JSObject _) implements JSObject {
+  external factory _Options({String timeZone, String timeZoneName});
+}
+
+extension type _Part._(JSObject _) implements JSObject {
+  external String get type;
+  external String get value;
+}
+
+final _formats = <String, _ZoneFormat?>{};
+
+/// How far [timeZone] is ahead of UTC at the moment [at]. Null when the browser does not know the zone.
+Duration? zoneOffset(String timeZone, DateTime at) {
+  final format = _formats.putIfAbsent(timeZone, () {
+    try {
+      return _ZoneFormat('en-US', _Options(timeZone: timeZone, timeZoneName: 'longOffset'));
+    } on Object {
+      return null;
+    }
+  });
+  if (format == null) return null;
+  for (final part in format.formatToParts(at.millisecondsSinceEpoch.toDouble()).toDart) {
+    if (part.type == 'timeZoneName') return _offset(part.value);
+  }
+  return null;
+}
+
+/// The offset is "GMT", or "GMT±hh:mm" with seconds for some offsets of the past.
+Duration _offset(String name) {
+  final match = RegExp(r'^GMT([+-])(\d{2}):(\d{2})(?::(\d{2}))?$').firstMatch(name);
+  if (match == null) return Duration.zero;
+  final size = Duration(
+    hours: int.parse(match[2]!),
+    minutes: int.parse(match[3]!),
+    seconds: int.parse(match[4] ?? '0'),
+  );
+  return match[1] == '-' ? -size : size;
+}

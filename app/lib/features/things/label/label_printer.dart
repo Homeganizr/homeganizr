@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -11,7 +12,12 @@ abstract interface class LabelPrinter {
   /// Opens the print dialog. A browser that cannot print a file from inside a page saves it instead.
   Future<void> print(Uint8List pdf, {required String fileName});
 
-  void save(Uint8List pdf, {required String fileName});
+  /// Hands the file on: a browser downloads it, a phone opens its share sheet. [from] is the key that was pressed, where
+  /// an iPad puts the sheet.
+  Future<void> save(Uint8List pdf, {required String fileName, required Rect from});
+
+  /// Whether [save] opens a share sheet.
+  bool get shares;
 }
 
 @Riverpod(keepAlive: true)

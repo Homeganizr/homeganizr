@@ -307,10 +307,32 @@ jobs:
       - run: mise run app:test
       - run: mise run app:build
 
+  app-android:
+    # The app on Android builds. It needs no cache: Gradle and its packages come fresh, so no pull request can plant one.
+    # The runner brings the Android SDK, with its license accepted, and Java. There is no such job for iOS, which needs a Mac.
+    name: app-android
+    needs: changes
+    if: ${{ needs.changes.outputs.app_affected != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-tools
+        with:
+          flutter: true
+      - run: mise run app:setup
+      - run: mise run app:android
+      - name: No package brought a permission along
+        # The merged manifest is what a phone reads. The last of the three belongs to Android's own library.
+        run: |
+          asked=$(grep -o '<uses-permission[^>]*' app/build/app/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml | grep -o 'android:name="[^"]*"' | cut -d'"' -f2 | sort)
+          printf '%s\n' "$asked"
+          [ "$asked" = "$(printf '%s\n' android.permission.CAMERA android.permission.INTERNET org.homeganizr.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)" ]
+
   ci:
     # THE REQUIRED CHECK. The job id is the check name: keep it `ci`, with no `name:` override, and never skip it.
     # It runs whatever happened before (always) and fails unless every job it needs ended as it should.
-    needs: [changes, secrets, checks, go-lint, go-test, web, app]
+    needs: [changes, secrets, checks, go-lint, go-test, web, app, app-android]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     env:
@@ -324,6 +346,7 @@ jobs:
       GO_TEST: ${{ needs.go-test.result }}
       WEB: ${{ needs.web.result }}
       APP: ${{ needs.app.result }}
+      APP_ANDROID: ${{ needs.app-android.result }}
     steps:
       - name: Every job succeeded (or the heavy ones were skipped for a docs-only change)
         run: |
@@ -351,14 +374,17 @@ jobs:
               row "$name" "${result:-none}" "FAIL"; fail=1
             fi
           done
-          # The app job must succeed. It may be skipped only when changes itself succeeded and said that the app is not affected.
-          if [ "$APP" = success ]; then
-            row app "$APP" ok
-          elif [ "$APP" = skipped ] && [ "$CHANGES" = success ] && [ "$APP_AFFECTED" = false ]; then
-            row app "$APP" "ok (app not affected)"
-          else
-            row app "${APP:-none}" "FAIL"; fail=1
-          fi
+          # The app jobs must succeed. They may be skipped only when changes itself succeeded and said that the app is not affected.
+          for pair in "app=$APP" "app-android=$APP_ANDROID"; do
+            name=${pair%%=*}; result=${pair#*=}
+            if [ "$result" = success ]; then
+              row "$name" "$result" ok
+            elif [ "$result" = skipped ] && [ "$CHANGES" = success ] && [ "$APP_AFFECTED" = false ]; then
+              row "$name" "$result" "ok (app not affected)"
+            else
+              row "$name" "${result:-none}" "FAIL"; fail=1
+            fi
+          done
           echo "" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "docs_only: ${DOCS_ONLY:-none}, app_affected: ${APP_AFFECTED:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$fail" -ne 0 ]; then

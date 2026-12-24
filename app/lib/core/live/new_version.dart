@@ -1,6 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../build_flags.dart';
+import '../device/window.dart';
 
 part 'new_version.g.dart';
 
@@ -24,8 +25,10 @@ class NewVersion extends _$NewVersion {
   @override
   bool build() => false;
 
-  /// Only the live connection calls this.
+  /// Only the live connection calls this. Without a page to load again there is nothing to say: a phone gets its new
+  /// version from its shop.
   void heard(String serverVersion) {
+    if (!ref.read(browserPageProvider).canReload) return;
     if (isNewVersion(serverVersion, ref.read(ownVersionProvider))) state = true;
   }
 }

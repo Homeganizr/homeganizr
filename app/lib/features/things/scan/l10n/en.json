@@ -1,0 +1,15 @@
+{
+  "camera": {
+    "refused": "The camera is not allowed. Allow it for Homeganizr in the settings of this device.",
+    "none": "No camera was found on this device."
+  },
+  "scan": {
+    "key": "Scan a label",
+    "help": "Hold the code of a label inside the frame.",
+    "view": "What the camera sees",
+    "otherServer": "This label is not from your household's server.",
+    "notALabel": "This is not a Homeganizr label.",
+    "failed": "The camera did not start. Close this screen and try again.",
+    "close": "Close"
+  }
+}

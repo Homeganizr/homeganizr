@@ -2853,6 +2853,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get devicesBrowserEdge => 'Edge';
 
   @override
+  String get devicesBrowserApp => 'Homeganizr app';
+
+  @override
   String get devicesSystemWindows => 'Windows';
 
   @override
@@ -3377,10 +3380,93 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pictureRetry => 'Try again in a moment.';
 
   @override
+  String get serverTitle => 'Your server';
+
+  @override
+  String get serverIntro => 'Every household has its own server. Type the address that you open in a browser.';
+
+  @override
+  String get serverAddress => 'Server address';
+
+  @override
+  String get serverPlaceholder => 'home.example.org';
+
+  @override
+  String get serverSubmit => 'Continue';
+
+  @override
+  String get serverBack => 'Back';
+
+  @override
+  String get serverHelp => 'You do not know the address? Ask the person in your household who set up Homeganizr.';
+
+  @override
+  String get serverMissing => 'Type the address of your server.';
+
+  @override
+  String get serverNotAnAddress => 'This is not the address of a server. Type only its name, such as home.example.org.';
+
+  @override
+  String get serverMustBeHttps => 'The address must start with https, so that nobody else can read what you send.';
+
+  @override
+  String get serverNone => 'Nothing answers at this address. Check how it is written, and check your connection.';
+
+  @override
+  String get serverUntrusted => 'This device does not trust the certificate of the server. The connection would not be safe.';
+
+  @override
+  String get serverElsewhere => 'This address leads to another one. Open it in a browser, and type the address that you see there.';
+
+  @override
+  String get serverOther => 'Something answers at this address, but it is not Homeganizr.';
+
+  @override
+  String get serverNotReady => 'The server is there, but it is not ready. Try again in a moment.';
+
+  @override
+  String serverCurrent({required String host}) {
+    return 'Server: $host.';
+  }
+
+  @override
+  String get serverChange => 'Change the server';
+
+  @override
   String get labelDownload => 'Download';
 
   @override
+  String get labelShare => 'Share';
+
+  @override
   String get labelFailed => 'The label could not be made. Try again in a moment.';
+
+  @override
+  String get cameraRefused => 'The camera is not allowed. Allow it for Homeganizr in the settings of this device.';
+
+  @override
+  String get cameraNone => 'No camera was found on this device.';
+
+  @override
+  String get scanKey => 'Scan a label';
+
+  @override
+  String get scanHelp => 'Hold the code of a label inside the frame.';
+
+  @override
+  String get scanView => 'What the camera sees';
+
+  @override
+  String get scanOtherServer => 'This label is not from your household\'s server.';
+
+  @override
+  String get scanNotALabel => 'This is not a Homeganizr label.';
+
+  @override
+  String get scanFailed => 'The camera did not start. Close this screen and try again.';
+
+  @override
+  String get scanClose => 'Close';
 
   @override
   String get comingText => 'This screen is not in the app yet.';

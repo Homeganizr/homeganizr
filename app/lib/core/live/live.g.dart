@@ -48,21 +48,30 @@ final class LiveSocketProvider
   }
 }
 
-String _$liveSocketHash() => r'0f4ef2e47f2cbb8bf12e98334e236433d7a37370';
+String _$liveSocketHash() => r'4be2765eabc22cb27604c060e9c55cd395ee0f3d';
 
 /// Keeps what is on screen current while somebody is signed in: the live connection, and the return of the window to
 /// the front. `HomeganizrApp` starts it. No screen needs it.
+///
+/// A phone sleeps in the background: its clocks stand still and its socket dies without a word. So on the way back the
+/// time is set right, the household's day turns, and the connection opens again.
 
 @ProviderFor(liveUpdates)
 final liveUpdatesProvider = LiveUpdatesProvider._();
 
 /// Keeps what is on screen current while somebody is signed in: the live connection, and the return of the window to
 /// the front. `HomeganizrApp` starts it. No screen needs it.
+///
+/// A phone sleeps in the background: its clocks stand still and its socket dies without a word. So on the way back the
+/// time is set right, the household's day turns, and the connection opens again.
 
 final class LiveUpdatesProvider extends $FunctionalProvider<void, void, void>
     with $Provider<void> {
   /// Keeps what is on screen current while somebody is signed in: the live connection, and the return of the window to
   /// the front. `HomeganizrApp` starts it. No screen needs it.
+  ///
+  /// A phone sleeps in the background: its clocks stand still and its socket dies without a word. So on the way back the
+  /// time is set right, the household's day turns, and the connection opens again.
   LiveUpdatesProvider._()
     : super(
         from: null,
@@ -96,4 +105,4 @@ final class LiveUpdatesProvider extends $FunctionalProvider<void, void, void>
   }
 }
 
-String _$liveUpdatesHash() => r'13f74228fecd759a6062c92848991dbc7fa79b0d';
+String _$liveUpdatesHash() => r'8a6fd676845a12766dd54eb3db71e4e0b420dcf9';

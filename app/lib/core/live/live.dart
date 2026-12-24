@@ -4,8 +4,12 @@ import 'package:flutter/widgets.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../api/gen/homeganizr_api.dart';
+import '../device/device.dart';
+import '../device/server_clock.dart';
+import '../device/window.dart';
 import '../l10n/language.dart';
 import '../query/query_hub.dart';
+import '../server/server_origin.dart';
 import '../session/session.dart';
 import 'live_connection.dart';
 import 'live_event.dart';
@@ -15,10 +19,16 @@ import 'new_version.dart';
 part 'live.g.dart';
 
 @Riverpod(keepAlive: true)
-OpenLiveSocket liveSocket(Ref ref) => openLiveSocket;
+OpenLiveSocket liveSocket(Ref ref) {
+  final record = ref.watch(serverRecordProvider);
+  return openLiveSocket(ref.watch(serverOriginProvider) ?? '', cookies: (address) => record.carriedTo(address).header);
+}
 
 /// Keeps what is on screen current while somebody is signed in: the live connection, and the return of the window to
 /// the front. `HomeganizrApp` starts it. No screen needs it.
+///
+/// A phone sleeps in the background: its clocks stand still and its socket dies without a word. So on the way back the
+/// time is set right, the household's day turns, and the connection opens again.
 @Riverpod(keepAlive: true)
 void liveUpdates(Ref ref) {
   final queries = ref.watch(queryHubProvider);
@@ -83,8 +93,16 @@ void liveUpdates(Ref ref) {
 
   ref.listen(currentLanguageProvider, (_, _) => queries.languageChanged());
   ref.listen(sessionProvider, (_, state) => follow(state), fireImmediately: true);
+  final time = ref.read(deviceTimeProvider);
+  final stops = ref.read(stopsInBackgroundProvider);
   final window = AppLifecycleListener(
+    onHide: stops ? time.away : null,
     onShow: () {
+      if (stops) {
+        time.back();
+        ref.read(serverClockProvider).onHeard?.call();
+        connection?.wake();
+      }
       session.windowShown();
       queries.windowShown();
     },

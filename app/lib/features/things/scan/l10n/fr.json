@@ -1,0 +1,15 @@
+{
+  "camera": {
+    "refused": "L'appareil photo n'est pas autorisé. Autorise-le pour Homeganizr dans les réglages de cet appareil.",
+    "none": "Aucun appareil photo n'a été trouvé sur cet appareil."
+  },
+  "scan": {
+    "key": "Scanner une étiquette",
+    "help": "Place le code d'une étiquette dans le cadre.",
+    "view": "Ce que voit l'appareil photo",
+    "otherServer": "Cette étiquette ne vient pas du serveur de ton foyer.",
+    "notALabel": "Ce n'est pas une étiquette Homeganizr.",
+    "failed": "L'appareil photo n'a pas démarré. Ferme cet écran et réessaie.",
+    "close": "Fermer"
+  }
+}

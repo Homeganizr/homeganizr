@@ -2878,6 +2878,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get devicesBrowserEdge => 'Edge';
 
   @override
+  String get devicesBrowserApp => 'Appli Homeganizr';
+
+  @override
   String get devicesSystemWindows => 'Windows';
 
   @override
@@ -3403,10 +3406,93 @@ class AppLocalizationsFr extends AppLocalizations {
   String get pictureRetry => 'Réessaie dans un instant.';
 
   @override
+  String get serverTitle => 'Ton serveur';
+
+  @override
+  String get serverIntro => 'Chaque foyer a son propre serveur. Saisis l\'adresse que tu ouvres dans un navigateur.';
+
+  @override
+  String get serverAddress => 'Adresse du serveur';
+
+  @override
+  String get serverPlaceholder => 'maison.exemple.fr';
+
+  @override
+  String get serverSubmit => 'Continuer';
+
+  @override
+  String get serverBack => 'Retour';
+
+  @override
+  String get serverHelp => 'Tu ne connais pas l\'adresse ? Demande à la personne de ton foyer qui a installé Homeganizr.';
+
+  @override
+  String get serverMissing => 'Saisis l\'adresse de ton serveur.';
+
+  @override
+  String get serverNotAnAddress => 'Ce n\'est pas l\'adresse d\'un serveur. Saisis seulement son nom, par exemple maison.exemple.fr.';
+
+  @override
+  String get serverMustBeHttps => 'L\'adresse doit commencer par https, pour que personne d\'autre ne puisse lire tes échanges.';
+
+  @override
+  String get serverNone => 'Rien ne répond à cette adresse. Vérifie comment elle est écrite, et vérifie ta connexion.';
+
+  @override
+  String get serverUntrusted => 'Cet appareil ne fait pas confiance au certificat du serveur. La connexion ne serait pas sûre.';
+
+  @override
+  String get serverElsewhere => 'Cette adresse mène à une autre. Ouvre-la dans un navigateur, puis saisis l\'adresse que tu y vois.';
+
+  @override
+  String get serverOther => 'Quelque chose répond à cette adresse, mais ce n\'est pas Homeganizr.';
+
+  @override
+  String get serverNotReady => 'Le serveur est là, mais il n\'est pas prêt. Réessaie dans un instant.';
+
+  @override
+  String serverCurrent({required String host}) {
+    return 'Serveur : $host.';
+  }
+
+  @override
+  String get serverChange => 'Changer de serveur';
+
+  @override
   String get labelDownload => 'Télécharger';
 
   @override
+  String get labelShare => 'Partager';
+
+  @override
   String get labelFailed => 'L\'étiquette n\'a pas pu être créée. Réessaie dans un instant.';
+
+  @override
+  String get cameraRefused => 'L\'appareil photo n\'est pas autorisé. Autorise-le pour Homeganizr dans les réglages de cet appareil.';
+
+  @override
+  String get cameraNone => 'Aucun appareil photo n\'a été trouvé sur cet appareil.';
+
+  @override
+  String get scanKey => 'Scanner une étiquette';
+
+  @override
+  String get scanHelp => 'Place le code d\'une étiquette dans le cadre.';
+
+  @override
+  String get scanView => 'Ce que voit l\'appareil photo';
+
+  @override
+  String get scanOtherServer => 'Cette étiquette ne vient pas du serveur de ton foyer.';
+
+  @override
+  String get scanNotALabel => 'Ce n\'est pas une étiquette Homeganizr.';
+
+  @override
+  String get scanFailed => 'L\'appareil photo n\'a pas démarré. Ferme cet écran et réessaie.';
+
+  @override
+  String get scanClose => 'Fermer';
 
   @override
   String get comingText => 'Cet écran n\'est pas encore dans l\'application.';

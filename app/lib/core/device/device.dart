@@ -1,6 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'device_other.dart' if (dart.library.js_interop) 'device_web.dart' as device;
+import 'time_zones_other.dart' if (dart.library.js_interop) 'time_zones_web.dart' as zones;
 
 part 'device.g.dart';
 
@@ -23,7 +24,22 @@ class DeviceTime {
   DateTime now() => DateTime.now();
 
   /// The time since the app started. A change of the device's clock does not move it.
-  Duration elapsed() => _running.elapsed;
+  Duration elapsed() => _running.elapsed + _slept;
+
+  Duration _slept = Duration.zero;
+  (DateTime, Duration)? _left;
+
+  /// The app leaves the front. Until [back], the running time may stand still, as it does while a phone sleeps.
+  void away() => _left ??= (now(), elapsed());
+
+  /// The app is at the front again. The device's clock tells how long it slept.
+  void back() {
+    final left = _left;
+    if (left == null) return;
+    _left = null;
+    final missing = now().difference(left.$1) - (elapsed() - left.$2);
+    if (missing > Duration.zero) _slept += missing;
+  }
 }
 
 /// How far a time zone is ahead of UTC at a moment, or null when the device does not know the zone.
@@ -41,4 +57,4 @@ DeviceTime deviceTime(Ref ref) => DeviceTime();
 Object? openedWith(Ref ref) => device.readRouteExtra();
 
 @Riverpod(keepAlive: true)
-ZoneOffset zoneOffset(Ref ref) => device.zoneOffset;
+ZoneOffset zoneOffset(Ref ref) => zones.zoneOffset;

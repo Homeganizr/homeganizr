@@ -23,6 +23,7 @@ String deviceName(AppLocalizations texts, Device device) {
     BrowserFamily.chrome => texts.devicesBrowserChrome,
     BrowserFamily.safari => texts.devicesBrowserSafari,
     BrowserFamily.edge => texts.devicesBrowserEdge,
+    BrowserFamily.app => texts.devicesBrowserApp,
     _ => null,
   };
   final system = switch (device.system) {

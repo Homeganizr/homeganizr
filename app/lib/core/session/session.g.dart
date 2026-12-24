@@ -8,7 +8,8 @@ part of 'session.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The one place that knows who is signed in. The browser keeps the session cookie; this code never sees it.
+/// The one place that knows who is signed in. The browser, or on a phone the [ServerRecord], keeps the session cookie;
+/// this code never sees it.
 ///
 /// Two rules decide what reaches the state:
 ///
@@ -22,7 +23,8 @@ part of 'session.dart';
 @ProviderFor(Session)
 final sessionProvider = SessionProvider._();
 
-/// The one place that knows who is signed in. The browser keeps the session cookie; this code never sees it.
+/// The one place that knows who is signed in. The browser, or on a phone the [ServerRecord], keeps the session cookie;
+/// this code never sees it.
 ///
 /// Two rules decide what reaches the state:
 ///
@@ -33,7 +35,8 @@ final sessionProvider = SessionProvider._();
 /// A language that the member chose here, and that the server has not confirmed, lies over every copy. The first copy
 /// that shows the same language confirms it.
 final class SessionProvider extends $NotifierProvider<Session, SessionState> {
-  /// The one place that knows who is signed in. The browser keeps the session cookie; this code never sees it.
+  /// The one place that knows who is signed in. The browser, or on a phone the [ServerRecord], keeps the session cookie;
+  /// this code never sees it.
   ///
   /// Two rules decide what reaches the state:
   ///
@@ -70,9 +73,10 @@ final class SessionProvider extends $NotifierProvider<Session, SessionState> {
   }
 }
 
-String _$sessionHash() => r'9740599d131b253a7eec388e55e9f2cc4f728fbb';
+String _$sessionHash() => r'98f9deaaa06957f3d1fc363fc0c831245ce18e15';
 
-/// The one place that knows who is signed in. The browser keeps the session cookie; this code never sees it.
+/// The one place that knows who is signed in. The browser, or on a phone the [ServerRecord], keeps the session cookie;
+/// this code never sees it.
 ///
 /// Two rules decide what reaches the state:
 ///

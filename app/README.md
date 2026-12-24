@@ -18,9 +18,12 @@ Run everything through `mise`, from any folder of the repository. Flutter and Da
 | `mise run app:build` | Web release in `build/web`. |
 | `mise run app:build:sheet` | The same release with the component sheet, in `build/web-sheet`. |
 | `mise run app:serve [folder]` | Serves a release build on `APP_PORT`, compressed with gzip and with an `ETag` for each file, as a real server does. The default folder is `build/web`. |
-| `mise run app:ios <simulator id>` | Debug build with the component sheet, installed on that iOS simulator. |
+| `mise run app:ios [simulator id]` | Debug build for the iOS simulator. With an id, it is also installed there. `--sheet` builds the component sheet. |
+| `mise run app:ios:release` | Release build for iPhone and iPad, without a signature. |
+| `mise run app:android` | Debug APK, in `build/app/outputs/flutter-apk`. `--sheet` builds the component sheet. |
+| `mise run app:android:release` | Release APK, in the same folder. |
 
-`app:ios` needs Xcode, which `mise` cannot provide. The native packages come through Swift Package Manager, so CocoaPods is not needed.
+The phone builds need tools that `mise` cannot provide. See "Phones and tablets".
 
 ### Run the app against the backend
 
@@ -109,6 +112,40 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 - The semantics tree is on from the start (`main.dart`). Screen readers and the browser tests read it; the page itself is a canvas.
 - The renderer is CanvasKit, Flutter's default. The other one, skwasm, needs a second compiled copy of the app, because CanvasKit must stay for browsers without WebAssembly garbage collection. To draw in a separate thread it also needs two more response headers from the server. Look at it again if a screen is measured to be slow.
 - `tool/web_origin.dart` puts the app and the API on one origin in development. It listens on loopback only, forwards to one fixed server, and passes `Origin` and `Host` on unchanged, so the server's check of them works as in production. Flutter's own proxy cannot forward a WebSocket.
+
+## Phones and tablets
+
+One code base serves iPhone, iPad, and Android phones and tablets. The identifier is `org.homeganizr.app` on both systems.
+
+### What a computer needs
+
+- iOS: a Mac with Xcode. The native packages come through Swift Package Manager, so CocoaPods is not needed.
+- Android: the Android SDK, with its license accepted, and Java. Android Studio brings them all.
+
+Each phone task runs `tool/phones.dart` first. It says what is missing, and installs nothing. Gradle downloads a missing part of the Android SDK by itself once the license is accepted.
+
+CI builds the debug APK. No job builds for iOS, so run `app:ios` after a change in `ios/` or of a native package.
+
+### Sign a build for your own phone
+
+- **iPhone or iPad**: run `mise run app:setup`, open `ios/Runner.xcworkspace` in Xcode, choose the target Runner, then your own team in "Signing & Capabilities". If Apple says that the identifier is taken, write one of your own. Choose your device and the Release configuration, and run. Xcode writes the team and the identifier into the project file: do not commit them.
+- **Android**: make a key with `keytool`, which is part of Java. Write `android/key.properties` with `storeFile` (absolute, or relative to `android/`), `storePassword`, `keyAlias` and `keyPassword`, then run `mise run app:android:release`. Git ignores the file and the keystore. Without the file, the release has the debug key of the computer, and the build says so. Keep the key: Android takes an update only when it has the same one.
+
+### The server
+
+- The address of a server is `https`, and the phone must trust its certificate. A public certificate authority is the simple way. An iPhone also takes your own authority, when you install it and turn on full trust for it in Settings. An Android phone does not: Dart reads only the authorities that come with the system, not the ones that a person adds.
+- There are no universal links or app links. Each household has its own domain, and these links need the domain in the app at build time. A link in an email opens the web app.
+
+### Permissions and private data
+
+- The app asks for the camera, and on iOS also for the photos and the local network, where a household's server often is. iOS shows the reasons in `ios/Runner/<language>.lproj/InfoPlist.strings`. `Info.plist` holds the English ones again.
+- The `camera` package adds the microphone, the storage and the state of the network to Android. `AndroidManifest.xml` takes them out, and iOS has no reason text for the microphone, so always open a camera with `enableAudio: false`.
+- The session lives in the Keychain and in the Android Keystore. Android puts nothing of the app in a backup or on another device (`res/xml/`).
+- `test/tool/phone_projects_test.dart` checks all this in the project files. A native package can add a permission by itself. The CI job `app-android` compares the merged manifest with a list.
+
+### Icon and launch screen
+
+`tool/icons.dart` makes every image from `assets/icon.svg` of the repository. The launch screens show the icon on the colour of the page. Android 12 and later draw their own launch screen, from `res/values-v31/`.
 
 ## The component sheet
 

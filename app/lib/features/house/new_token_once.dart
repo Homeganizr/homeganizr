@@ -2,16 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/api/api.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/server/server_origin.dart';
 import '../../design/design.dart';
 
 /// A new token, shown once in place of the form that made it.
 ///
 /// The secret stays in [secret], which belongs to the form. This view makes no copy of it, except the one that "Copy"
 /// puts on the clipboard. The form empties [secret] and takes this view away at "Done".
-class NewTokenOnce extends StatefulWidget {
+class NewTokenOnce extends ConsumerStatefulWidget {
   const NewTokenOnce({
     super.key,
     required this.secret,
@@ -30,10 +31,10 @@ class NewTokenOnce extends StatefulWidget {
   final VoidCallback onDone;
 
   @override
-  State<NewTokenOnce> createState() => _NewTokenOnceState();
+  ConsumerState<NewTokenOnce> createState() => _NewTokenOnceState();
 }
 
-class _NewTokenOnceState extends State<NewTokenOnce> {
+class _NewTokenOnceState extends ConsumerState<NewTokenOnce> {
   final _field = FocusNode(debugLabel: 'the new token');
 
   /// Whether the last press of "Copy" worked. Null before the first.
@@ -125,7 +126,7 @@ class _NewTokenOnceState extends State<NewTokenOnce> {
               id: 'token.address',
               label: texts.agentsOnceAddressLabel,
               hint: texts.agentsOnceAddressHint,
-              initialValue: '$apiOrigin/mcp',
+              initialValue: '${ref.read(serverOriginProvider)}/mcp',
               readOnly: true,
               autocorrect: false,
             ),

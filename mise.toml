@@ -324,13 +324,36 @@ usage = 'arg "[folder]" default="build/web" help="A web build, relative to app/"
 run = "dart run tool/serve.dart \"$usage_folder\""
 
 [tasks."app:ios"]
-description = "Build the app with the component sheet for the iOS Simulator (debug) and install it on the simulator with the given id. Needs Xcode"
+description = "Build the app for the iOS Simulator (debug), and install it when a simulator id is given. --sheet builds the component sheet. Needs a Mac with Xcode"
 dir = "app"
-usage = 'arg "<simulator>" help="The id of a booted simulator (xcrun simctl list devices booted)"'
+usage = '''
+arg "[simulator]" help="The id of a booted simulator (xcrun simctl list devices booted)"
+flag "--sheet" help="Open the component sheet instead of the app"
+'''
 run = [
-  "flutter build ios --simulator --debug --dart-define=COMPONENT_SHEET=true",
-  "xcrun simctl install \"$usage_simulator\" build/ios/iphonesimulator/Runner.app",
+  "dart run tool/phones.dart ios",
+  "flutter build ios --simulator --debug --dart-define=COMPONENT_SHEET=${usage_sheet:-false}",
+  "[ -z \"$usage_simulator\" ] || xcrun simctl install \"$usage_simulator\" build/ios/iphonesimulator/Runner.app",
 ]
+
+[tasks."app:ios:release"]
+description = "Build the app for iPhone and iPad (release), without a signature: a phone takes it only after someone signs it (app/README.md). Needs a Mac with Xcode"
+dir = "app"
+run = ["dart run tool/phones.dart ios", "flutter build ios --release --no-codesign"]
+
+[tasks."app:android"]
+description = "Build the app for Android (debug): app/build/app/outputs/flutter-apk/app-debug.apk. --sheet builds the component sheet. Needs the Android SDK and Java"
+dir = "app"
+usage = 'flag "--sheet" help="Open the component sheet instead of the app"'
+run = [
+  "dart run tool/phones.dart android",
+  "flutter build apk --debug --dart-define=COMPONENT_SHEET=${usage_sheet:-false}",
+]
+
+[tasks."app:android:release"]
+description = "Build the app for Android (release): app/build/app/outputs/flutter-apk/app-release.apk. Signed with the key of app/android/key.properties, or else with the debug key"
+dir = "app"
+run = ["dart run tool/phones.dart android", "flutter build apk --release"]
 
 [tasks.secrets]
 description = "Scan the repository for secrets"

@@ -20,6 +20,7 @@ import 'places/place_row.dart';
 import 'places/place_writes.dart';
 import 'places/places_states.dart';
 import 'places/sortable_list.dart';
+import 'scan/scan_screen.dart';
 
 /// Things: the home as a tree, Home at the top and the rooms under it, with what is kept in Home itself.
 class ThingsScreen extends ConsumerWidget {
@@ -41,6 +42,7 @@ class ThingsScreen extends ConsumerWidget {
                 ? null
                 : ShellAction(id: 'add-item', label: texts.itemsAddKey, url: '/things/items/new?place=${home.id}'),
           ),
+          const ScanKey(),
           Find(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

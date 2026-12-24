@@ -38,6 +38,8 @@ void Function() watchWindow(void Function() gone) {
   };
 }
 
+const stopsInBackground = false;
+
 const canReload = true;
 
 bool reload() {

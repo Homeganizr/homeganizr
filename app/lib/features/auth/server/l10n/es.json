@@ -1,0 +1,21 @@
+{
+  "server": {
+    "title": "Tu servidor",
+    "intro": "Cada hogar tiene su propio servidor. Escribe la dirección que abres en un navegador.",
+    "address": "Dirección del servidor",
+    "placeholder": "casa.ejemplo.com",
+    "submit": "Continuar",
+    "back": "Volver",
+    "help": "¿No sabes la dirección? Pregunta a la persona de tu hogar que instaló Homeganizr.",
+    "missing": "Escribe la dirección de tu servidor.",
+    "notAnAddress": "Esta no es la dirección de un servidor. Escribe solo su nombre, por ejemplo casa.ejemplo.com.",
+    "mustBeHttps": "La dirección debe empezar por https, para que nadie más pueda leer lo que envías.",
+    "none": "Nada responde en esta dirección. Comprueba cómo está escrita y comprueba tu conexión.",
+    "untrusted": "Este dispositivo no confía en el certificado del servidor. La conexión no sería segura.",
+    "elsewhere": "Esta dirección lleva a otra. Ábrela en un navegador y escribe la dirección que veas allí.",
+    "other": "Algo responde en esta dirección, pero no es Homeganizr.",
+    "notReady": "El servidor está ahí, pero no está listo. Inténtalo de nuevo en un momento.",
+    "current": "Servidor: {{host}}.",
+    "change": "Cambiar de servidor"
+  }
+}

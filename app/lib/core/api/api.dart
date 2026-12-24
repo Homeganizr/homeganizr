@@ -7,26 +7,28 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../device/server_clock.dart';
 import '../l10n/language.dart';
+import '../server/server_origin.dart';
+import '../server/server_record.dart';
 import '../session/session_epoch.dart';
 import 'gen/homeganizr_api.dart';
 import 'lasting.dart';
 import 'server_message.dart';
+import 'session_adapter.dart';
 
 part 'api.g.dart';
-
-/// Where the server is. On web it is always the page's own origin: the session cookie belongs to it, and the browser
-/// sends the cookie by itself. A phone has no origin; its build names the server.
-final String apiOrigin = kIsWeb ? Uri.base.origin : const String.fromEnvironment('API_ORIGIN');
 
 const _sentIn = 'homeganizr.session';
 
 /// The one HTTP client. It logs nothing.
 ///
-/// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session.
+/// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session. On a
+/// phone it also carries the session ([SessionAdapter]); a browser does that by itself.
 @Riverpod(keepAlive: true)
 Dio dio(Ref ref) {
-  final dio = Dio(BaseOptions(baseUrl: apiOrigin));
-  dio.httpClientAdapter = lastingAdapter(dio.httpClientAdapter);
+  final dio = Dio(BaseOptions(baseUrl: ref.watch(serverOriginProvider) ?? ''));
+  dio.httpClientAdapter = kIsWeb
+      ? lastingAdapter(dio.httpClientAdapter)
+      : SessionAdapter(dio.httpClientAdapter, ref.watch(serverRecordProvider));
   dio.interceptors.add(
     InterceptorsWrapper(
       onRequest: (options, handler) {
@@ -34,7 +36,7 @@ Dio dio(Ref ref) {
         handler.next(options);
       },
       onResponse: (response, handler) {
-        ref.read(serverClockProvider).hear(response.headers.value('date'));
+        if (ref.mounted) ref.read(serverClockProvider).hear(response.headers.value('date'));
         handler.next(response);
       },
       onError: (error, handler) async => handler.next(await _failed(ref, error)),
@@ -59,11 +61,26 @@ Future<RequestFailure> _failed(Ref ref, DioException error) async {
   if (!ref.mounted) return failure;
   ref.read(serverClockProvider).hear(error.response?.headers.value('date'));
   if (failure case ServerMessage(status: 401, code: 'not_signed_in')) {
-    if (error.requestOptions.extra[_sentIn] case final int sentIn) {
-      ref.read(sessionEpochProvider).onNotSignedIn?.call(sentIn);
+    final extra = error.requestOptions.extra;
+    if (extra[_sentIn] case final int sentIn) {
+      final replaced = switch (extra[carriedMark]) {
+        final Carried carried => ref.read(serverRecordProvider).hasReplaced(carried),
+        _ => false,
+      };
+      ref.read(sessionEpochProvider).onNotSignedIn?.call(sentIn, replaced: replaced);
     }
   }
   return failure;
+}
+
+/// The bytes at [path] of the server, such as a picture, read with the session. It throws a [RequestFailure].
+Future<Uint8List> fetchBytes(Dio dio, String path, {CancelToken? cancelToken}) async {
+  final answer = await dio.get<Uint8List>(
+    path,
+    options: Options(responseType: ResponseType.bytes),
+    cancelToken: cancelToken,
+  );
+  return answer.data!;
 }
 
 /// A request that must reach the server also when the page closes: a sign-out, a count. It leaves in the moment of this

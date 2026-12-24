@@ -7,6 +7,8 @@ import 'items/list_keys.dart';
 import 'label/label_screen.dart';
 import 'lists_screen.dart';
 import 'place_screen.dart';
+import 'scan/scan_camera.dart';
+import 'scan/scan_screen.dart';
 import 'things_screen.dart';
 
 /// Places and items. Only a member sees them. A fixed address stands before the one with a name in its place.
@@ -20,6 +22,7 @@ List<RouteBase> get thingsRoutes => [
     return ItemScreen(key: ValueKey(itemId), itemId: itemId);
   }),
   screenRoute('/things/lists', (context, state) => ListsScreen(tab: ListTab.of(state.uri))),
+  if (canScan) screenRoute(scanPath, (context, state) => const ScanScreen()),
   screenRoute('/things/:placeId', (context, state) {
     final placeId = state.pathParameters['placeId']!;
     return PlaceScreen(key: ValueKey(placeId), placeId: placeId);

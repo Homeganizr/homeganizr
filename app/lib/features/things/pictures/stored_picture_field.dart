@@ -103,7 +103,7 @@ class _StoredPictureFieldState extends ConsumerState<StoredPictureField> {
     builder: (context, _) => PictureField(
       name: widget.name,
       image: switch (widget.picture) {
-        final picture? => storedPicture(picture, large: true),
+        final picture? => storedPicture(ref, picture, large: true),
         null => null,
       },
       sending: _sending.busy,

@@ -1,10 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/api/gen/homeganizr_api.dart';
 import 'package:homeganizr/core/query/write.dart';
 import 'package:homeganizr/core/session/session.dart';
 import 'package:homeganizr/design/design.dart';
+import 'package:homeganizr/features/things/camera_problem.dart';
 import 'package:homeganizr/features/things/pictures/item_picture.dart';
 import 'package:homeganizr/features/things/pictures/picture_device.dart';
 import 'package:homeganizr/features/things/pictures/picture_field.dart';
@@ -19,7 +21,6 @@ const _stored = Picture(id: 'p1', width: 800, height: 600);
 
 void main() {
   setUpAll(loadFonts);
-  tearDown(() => debugNetworkImageHttpClientProvider = null);
 
   /// One field, with what it hands on in [chosen].
   Future<FakePictureDevice> openField(
@@ -34,11 +35,13 @@ void main() {
       overrides: [
         pictureDeviceProvider.overrideWithValue(device),
         onlyScreen(
-          (_) => PictureField(
-            name: 'Garage',
-            image: shown ? storedPicture(_stored, large: true) : null,
-            onChosen: (picture) => chosen?.add(picture),
-            onRemove: () {},
+          (_) => Consumer(
+            builder: (_, ref, _) => PictureField(
+              name: 'Garage',
+              image: shown ? storedPicture(ref, _stored, large: true) : null,
+              onChosen: (picture) => chosen?.add(picture),
+              onRemove: () {},
+            ),
           ),
         ),
       ],
@@ -101,6 +104,22 @@ void main() {
     expect(reads, ['a.JPG']);
     expect(find.textContaining('larger than 10 MB'), findsNothing);
     expect(chosen, hasLength(1));
+    await close(tester);
+  });
+
+  testWidgets('a camera that is refused or missing is said, with where to allow it', (tester) async {
+    final device = await openField(tester, touch: true);
+    for (final (problem, words) in [
+      (CameraProblem.refused, 'The camera is not allowed. Allow it for Homeganizr in the settings of this device.'),
+      (CameraProblem.none, 'No camera was found on this device.'),
+      (StateError('no'), 'The picture was not saved. Try again in a moment.'),
+    ]) {
+      device.problem = problem;
+      await tester.tap(byId('button.picture.camera'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(words), findsOneWidget);
+    }
     await close(tester);
   });
 
@@ -170,8 +189,6 @@ void main() {
   });
 
   testWidgets('small pictures load when they come near the screen, and none is left after the session', (tester) async {
-    final asked = <Uri>[];
-    debugNetworkImageHttpClientProvider = () => pictureServer(asked);
     final cache = PaintingBinding.instance.imageCache;
     final core = Core(
       tester,
@@ -189,19 +206,27 @@ void main() {
       ],
     );
     addTearDown(core.container.dispose);
+    const small = 'GET /api/v1/pictures/p1?size=small';
+    const far = 'GET /api/v1/pictures/far?size=small';
+    core.server.handlers[small] = pictureAnswer;
+    core.server.handlers[far] = pictureAnswer;
     await openApp(core, '/part', me: member());
     Future<void> load() async {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await core.wait();
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      }
+      await core.wait();
     }
 
     await load();
-    expect(asked.map((uri) => '${uri.path}?${uri.query}'), ['/api/v1/pictures/p1?size=small']);
-    expect(cache.containsKey(storedPicture(_stored, large: false)), isTrue);
+    expect(core.server.count(small), 1);
+    expect(core.server.count(far), 0);
+    expect(cache.currentSize, 1);
     tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(4800);
     await tester.pump();
     await load();
-    expect(asked.last.path, '/api/v1/pictures/far');
+    expect(core.server.count(far), 1);
 
     core.server.handlers['GET /api/v1/me'] = (_) => json(200, member(id: 'alex'));
     // Nothing may be built between: the cache is empty as soon as the session has changed.
@@ -217,7 +242,6 @@ void main() {
     cache
       ..clear()
       ..clearLiveImages();
-    debugNetworkImageHttpClientProvider = null;
   });
 
   screenTest('a picture that failed after the member left is said on any screen, until it is dismissed', (core) async {

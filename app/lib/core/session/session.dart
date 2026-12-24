@@ -15,6 +15,8 @@ import '../device/window.dart';
 import '../l10n/language.dart';
 import '../query/query_hub.dart';
 import '../report_error.dart';
+import '../server/server_origin.dart';
+import '../server/server_record.dart';
 import 'before_sign_out.dart';
 import 'not_saved.dart';
 import 'pending_language.dart';
@@ -54,7 +56,8 @@ final class SignedIn extends SessionState {
   final int epoch;
 }
 
-/// The one place that knows who is signed in. The browser keeps the session cookie; this code never sees it.
+/// The one place that knows who is signed in. The browser, or on a phone the [ServerRecord], keeps the session cookie;
+/// this code never sees it.
 ///
 /// Two rules decide what reaches the state:
 ///
@@ -97,20 +100,24 @@ class Session extends _$Session {
   SignOutJobs get _jobs => ref.read(signOutJobsProvider);
   NotSavedKinds get _notSaved => ref.read(notSavedProvider.notifier);
   SessionClient get _server => ref.read(apiProvider).session;
+  ServerRecord get _record => ref.read(serverRecordProvider);
 
   @override
   SessionState build() {
+    // Another server is another session, and nobody is known there yet.
+    final origin = ref.watch(serverOriginProvider);
     final epoch = _epoch;
-    epoch.onNotSignedIn = (sentIn) {
-      if (sentIn == epoch.number && state is! SignedOut) _notSignedIn();
+    epoch.onNotSignedIn = (sentIn, {required replaced}) {
+      if (sentIn == epoch.number && state is! SignedOut) _notSignedIn(replaced: replaced);
     };
     final others = _others = SigningOutOthers(ref.read(tabLineProvider));
     ref.onDispose(() {
       epoch.onNotSignedIn = null;
       others.close();
       _reading?.cancel();
+      epoch.next();
     });
-    scheduleMicrotask(() => unawaited(refresh()));
+    if (origin != null) scheduleMicrotask(() => unawaited(refresh()));
     return const SessionUnknown();
   }
 
@@ -143,6 +150,8 @@ class Session extends _$Session {
 
   /// Asks the server who the browser is signed in as, never a cache. Without an answer, neither is known.
   Future<({Me? me, bool nobody})> _ask(CancelToken cancel) async {
+    final record = _record;
+    final turn = record.turn;
     try {
       final me = await _server.getMe(
         cancelToken: cancel,
@@ -150,16 +159,18 @@ class Session extends _$Session {
       );
       return (me: me, nobody: false);
     } on ServerMessage catch (refusal) {
-      return (me: null, nobody: refusal.code == 'not_signed_in');
+      // The question can have carried a session that was replaced meanwhile.
+      return (me: null, nobody: refusal.code == 'not_signed_in' && record.turn == turn);
     } on Object {
       return (me: null, nobody: false);
     }
   }
 
   /// A request of this session was answered "not signed in". That ends the session at once, unless "Sign out everywhere
-  /// else" is replacing it: then the request may only have carried the old cookie, and the server is asked again.
-  void _notSignedIn() {
-    if (!_others.onItsWay) return _end();
+  /// else" is replacing it, or has just done so: then the request may only have carried the old cookie, and the server is
+  /// asked again.
+  void _notSignedIn({required bool replaced}) {
+    if (!_others.onItsWay && !replaced) return _end();
     // The first read asks again by itself.
     if (state is SessionUnknown) return;
     unawaited(
@@ -422,6 +433,7 @@ class Session extends _$Session {
     } else {
       stopped.forEach(_notSaved.add);
     }
+    if (!takenOver) _record.endSession();
     state = SignedOut(onPurpose: onPurpose);
   }
 
