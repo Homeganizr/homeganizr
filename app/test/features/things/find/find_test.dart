@@ -110,7 +110,7 @@ void main() {
     core.server.handlers[_search] = (_) => json(200, _nothing);
     final router = await openApp(core, '/things?q=piano', me: member());
     expect(find.text('Nothing by that name'), findsOneWidget);
-    await core.tester.tap(byId('button.find.clear'));
+    await core.tester.tap(byId('button.found.clear'));
     await core.wait();
     expect(editable(core).controller.text, '');
     expect(editable(core).focusNode.hasPrimaryFocus, isTrue);
@@ -122,10 +122,10 @@ void main() {
     core.server.handlers[_search] = (_) => json(200, _nothing);
     await openApp(core, '/things?q=piano', me: member());
     // Within one frame, the web engine would take the focus away again.
-    await core.tester.tap(byId('button.find.clear'));
+    await core.tester.tap(byId('button.found.clear'));
     expect(editable(core).focusNode.hasPrimaryFocus, isFalse);
     await core.wait();
-    expect(byId('button.find.clear'), findsNothing);
+    expect(byId('button.found.clear'), findsNothing);
     expect(editable(core).focusNode.hasPrimaryFocus, isTrue);
   });
 

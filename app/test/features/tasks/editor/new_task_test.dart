@@ -213,6 +213,15 @@ void main() {
     expect(core.server.count(postTask), 2);
   });
 
+  screenTest('a server that is busy for a moment says so in its own words', size: tall, (core) async {
+    core.server.handlers[postTask] = (_) => refusal(503, 'unavailable');
+    await core.openEditor();
+    await core.type('title', 'Mow');
+    await core.press('button.save');
+    expect(core.words('note.save', 'Server words.'), findsOneWidget);
+    expect(core.typed('title'), 'Mow');
+  });
+
   screenTest('a save for a later day goes to Now, which can say so', size: tall, (core) async {
     core.server.handlers[postTask] = (_) => json(201, saved(showsFrom: '2026-12-12'));
     final router = await core.openEditor(from: '/house');

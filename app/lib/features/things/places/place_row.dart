@@ -47,7 +47,14 @@ class PlaceRow extends StatelessWidget {
               ? colors.stateSlab
               : null,
           leading: handle,
-          keys: [?fold ?? (inTree ? const SizedBox(width: 40) : null)],
+          keys: [
+            // At the edge of the row: its slab stands in the row's own room, not in one that is kept for it.
+            if (fold ?? (inTree ? const SizedBox(width: 36) : null) case final fold?)
+              Bleed(
+                by: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
+                child: fold,
+              ),
+          ],
         ),
       ),
     );

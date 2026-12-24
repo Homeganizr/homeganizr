@@ -58,4 +58,8 @@ class PhonePrinter implements LabelPrinter {
     final name = fileName.replaceFirst(RegExp(r'\.pdf$'), '').runes.take(50);
     return '${String.fromCharCodes(name).trim()}.pdf';
   }
+
+  /// The screen can go while the other app still reads the file: [keep] ends it.
+  @override
+  void forget() {}
 }

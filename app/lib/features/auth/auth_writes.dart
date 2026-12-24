@@ -5,7 +5,7 @@ import '../../core/query/write.dart';
 
 part 'auth_writes.g.dart';
 
-@riverpod
+@Riverpod(keepAlive: true)
 AuthWrites authWrites(Ref ref) => AuthWrites(ref);
 
 /// The requests of the signed-out screens that ask for an email. Those that start a session go through `Session.enter`.

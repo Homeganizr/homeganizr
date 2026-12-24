@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +9,7 @@ import '../../core/l10n/language.dart';
 import '../../core/query/query.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
+import 'gone.dart';
 import 'item_form.dart';
 import 'items/counting.dart';
 import 'items/items_queries.dart';
@@ -48,7 +47,11 @@ class _ItemScreenState extends ConsumerState<ItemScreen> {
     };
     void toThings() => context.go('/things');
     if (!_deleting && (_gone || notFound)) {
-      return ShellPage(menuOnPhone: false, onBack: toThings, child: const _Gone());
+      return ShellPage(
+        menuOnPhone: false,
+        onBack: toThings,
+        child: Gone(id: 'item.gone', title: texts.itemGone, action: texts.itemGoneAction),
+      );
     }
 
     final language = ref.watch(currentLanguageProvider);
@@ -92,57 +95,4 @@ class _ItemScreenState extends ConsumerState<ItemScreen> {
       child: problem == null ? LoadingLine(texts.itemLoading, id: 'item') : EmptyState(problem, action: tryAgain),
     );
   }
-}
-
-/// The item was deleted, or it never was in this household.
-class _Gone extends StatefulWidget {
-  const _Gone();
-
-  @override
-  State<_Gone> createState() => _GoneState();
-}
-
-class _GoneState extends State<_Gone> {
-  static const _things = '/things';
-  final _key = FocusNode(debugLabel: 'back to Things');
-
-  @override
-  void initState() {
-    super.initState();
-    // After the focus of the form that went away has moved.
-    WidgetsBinding.instance.addPostFrameCallback((_) => scheduleMicrotask(_takeFocus));
-  }
-
-  /// Not from a control of the menu that somebody is using.
-  void _takeFocus() {
-    final focused = FocusManager.instance.primaryFocus;
-    if (mounted && (focused == null || focused.skipTraversal || focused is FocusScopeNode)) _key.requestFocus();
-  }
-
-  @override
-  void dispose() {
-    _key.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      ScreenHeading(
-        title: context.l10n.itemGone,
-        child: Heading(context.l10n.itemGone, look: HeadingLook.h1, id: 'page'),
-      ),
-      const SizedBox(height: ArcadeSpace.s4),
-      ArcadeButton.link(
-        id: 'item.gone',
-        label: context.l10n.itemGoneAction,
-        variant: ButtonVariant.primary,
-        size: ButtonSize.sm,
-        focusNode: _key,
-        url: _things,
-        onPressed: () => context.go(_things),
-      ),
-    ],
-  );
 }

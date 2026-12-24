@@ -7,7 +7,7 @@ import 'package:homeganizr/shell/menu.dart';
 import '../features/support.dart';
 import '../features/tasks/editor/editor.dart' show Editor;
 import '../features/tasks/entries.dart' as sent;
-import '../features/things/places/house.dart' show house, listPlaces;
+import '../features/things/places/entries.dart' show house, listPlaces;
 
 /// The largest text of iOS for the rest of the system, and the largest of its accessibility sizes.
 const _sizes = [1.35, 3.12];

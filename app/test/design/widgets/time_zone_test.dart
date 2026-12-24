@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/design/design.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,5 +62,35 @@ void main() {
     await tester.tap(find.text('Europe/Kiev').last);
     await tester.pumpAndSettle();
     expect(chosen, 'Europe/Kyiv');
+  });
+
+  testWidgets('the choice that opens in the place of a clicked key shows the ring', (tester) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    var open = false;
+    await pumpDesign(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) => open
+            ? TimeZonePicker(
+                label: 'Time zone',
+                zones: const ['Europe/Paris'],
+                value: 'Europe/Paris',
+                focusNode: node,
+                onChanged: (_) {},
+              )
+            : ArcadeButton(
+                id: 'change',
+                label: 'Change',
+                onPressed: () {
+                  setState(() => open = true);
+                  WidgetsBinding.instance.addPostFrameCallback((_) => node.requestFocus());
+                },
+              ),
+      ),
+    );
+    await tester.tap(byId('button.change'), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(hasRing(tester, byId('select.time-zone')), isTrue);
   });
 }

@@ -3,9 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/routing/router.dart';
 import 'package:homeganizr/design/design.dart';
 
+import '../password_field.dart';
 import '../support.dart';
 import 'members_entries.dart';
-import 'password_field.dart';
 
 final _panel = byId('section.members');
 Finder _inPanel(String text) => find.descendant(of: _panel, matching: find.text(text));
@@ -161,6 +161,11 @@ void main() {
     expect(password.label, 'Your password');
     expect(password.hint, 'Asked again because this opens a new way into your household.');
     expect(password.flagsCollection.isObscured, isTrue);
+  });
+
+  screenTest('the keyboard learns nothing of the password', (core) async {
+    await _open(core);
+    expect(await isLearnedFrom(core, 'member.password'), isFalse);
   });
 
   screenTest('another member sees the list only, and the invites are never asked for', (core) async {
@@ -546,6 +551,7 @@ void main() {
     (429, 'too_many_requests', _wait),
     (429, 'invite_daily_limit', 'No more invites can be sent from this household today. Try again tomorrow.'),
     (404, 'invite_not_found', "That invite isn't waiting anymore."),
+    (503, 'unavailable', 'Server words.'),
     (500, 'internal', 'That did not work. Try again in a moment.'),
   ]) {
     screenTest('Send again refused ($code) says so under the list', (core) async {
@@ -593,6 +599,24 @@ void main() {
     lists.invites = [];
     await _press(core, 'invite.withdraw.robin');
     expect(_hasFocus('field.member.name'), isTrue);
+  });
+
+  screenTest('Withdraw an invite that has gone already: a note says so, not that it was withdrawn', (core) async {
+    final lists = await _open(core, invites: [kim, robin], more: {_withdraw: (_) => refusal(404, 'invite_not_found')});
+    lists.invites = [robin];
+    await _press(core, 'invite.withdraw.kim');
+    expect(_rows(core.tester), ['sam', 'noor', 'robin']);
+    expect(_inPanel("That invite isn't waiting anymore."), findsOneWidget);
+    expect(saidIn(core.tester), isEmpty);
+    expect(_hasFocus('button.invite.resend.robin'), isTrue);
+  });
+
+  screenTest('a withdrawal that the server cannot do now says why, in its words', (core) async {
+    await _open(core, invites: [kim], more: {_withdraw: (_) => refusal(503, 'unavailable')});
+    await _press(core, 'invite.withdraw.kim');
+    expect(_inPanel('Server words.'), findsOneWidget);
+    expect(_rows(core.tester), ['sam', 'noor', 'kim']);
+    expect(saidIn(core.tester), isEmpty);
   });
 
   screenTest('a withdrawal that is answered late leaves the focus where the owner went on to', (core) async {

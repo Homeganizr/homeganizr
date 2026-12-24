@@ -219,9 +219,9 @@ void main() {
     }
   });
 
-  testWidgets('its note stands right under it', (tester) async {
+  testWidgets('its note leaves its ring whole', (tester) async {
     await pumpDesign(tester, const ArcadeTextInput(id: 'name', label: 'Name', error: 'A name is needed.'));
-    expect(tester.getTopLeft(find.byType(Note)).dy, tester.getBottomLeft(find.byType(Face).first).dy);
+    expect(tester.getTopLeft(find.byType(Note)).dy, tester.getBottomLeft(find.byType(Face).first).dy + 6);
   });
 
   testWidgets('a reason that stands elsewhere is heard with the field and not drawn', (tester) async {
@@ -230,5 +230,76 @@ void main() {
     final field = tester.getSemantics(byId('field.email')).getSemanticsData();
     expect(field.hint, 'This is not right.');
     expect(field.validationResult, SemanticsValidationResult.invalid);
+  });
+
+  group('a search field', () {
+    final typed = <String>[];
+    final node = FocusNode();
+    tearDownAll(node.dispose);
+    Future<void> pump(WidgetTester tester, {bool busy = false}) {
+      typed.clear();
+      return pumpDesign(
+        tester,
+        ArcadeTextInput(
+          id: 'find',
+          label: 'Find',
+          prefix: ArcadeIcons.search,
+          focusNode: node,
+          initialValue: 'drill',
+          busy: busy,
+          onChanged: typed.add,
+        ),
+        size: const Size(375, 700),
+      );
+    }
+
+    String shown(WidgetTester tester) => tester.widget<EditableText>(find.byType(EditableText)).controller.text;
+    Finder clear() => byId('button.find.clear');
+
+    test('its sign is a cross over the whole grid', () {
+      expect(parseSvgPath(ArcadeIcons.clear.d).getBounds(), const Rect.fromLTRB(1, 1, 15, 15));
+    });
+
+    testWidgets('has a sign with a name while it has text', (tester) async {
+      await pump(tester);
+      expect(tester.getSemantics(clear()), isSemantics(label: 'Clear text', isButton: true));
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump();
+      expect(clear(), findsNothing);
+      await pump(tester, busy: true);
+      expect(clear(), findsNothing);
+    });
+
+    for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+      testWidgets('is emptied by a press of a $kind, and never loses the focus', (tester) async {
+        await pump(tester);
+        node.requestFocus();
+        await tester.pump();
+        final lost = <bool>[];
+        void watch() => lost.add(!node.hasFocus);
+        node.addListener(watch);
+        await tester.tap(clear(), kind: kind);
+        await tester.pumpAndSettle();
+        node.removeListener(watch);
+        expect((shown(tester), node.hasFocus), ('', true));
+        expect(typed, ['']);
+        expect(lost, isNot(contains(true)));
+        expect(clear(), findsNothing);
+      });
+    }
+
+    testWidgets('gets the focus from its sign, by a press and by the keyboard', (tester) async {
+      await pump(tester);
+      await tester.tap(clear());
+      await tester.pumpAndSettle();
+      expect((shown(tester), node.hasFocus), ('', true));
+      await tester.enterText(find.byType(TextField), 'saw');
+      await tester.pump();
+      await tab(tester);
+      expect(hasRing(tester, clear()), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect((shown(tester), node.hasFocus), ('', true));
+    });
   });
 }

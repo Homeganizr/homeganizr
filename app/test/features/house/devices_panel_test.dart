@@ -178,6 +178,21 @@ void main() {
     await openApp(core, '/house', me: member());
   }
 
+  screenTest('two presses before the next frame open one dialog', size: tall, (core) async {
+    await open(core, [here, laptop]);
+    for (final (key, dialog) in [
+      ('device.laptop.remove', 'remove-device'),
+      ('devices.sign-out-others', 'sign-out-others'),
+    ]) {
+      await core.tester.tap(byId('button.$key'));
+      await core.tester.tap(byId('button.$key'));
+      await core.wait();
+      expect(byId('dialog.$dialog'), findsOneWidget);
+      await press(core, '$dialog.keep');
+      expect(byId('dialog.$dialog'), findsNothing);
+    }
+  });
+
   group('"Remove"', () {
     screenTest('asks first with the name and the day, and "Keep it" sends nothing', size: tall, (core) async {
       final before = {...laptop, 'id': 'before', 'last_used_at': '2020-01-10T09:00:00Z'};
@@ -192,6 +207,13 @@ void main() {
       ].join('\n');
       expect(words, contains('Remove Firefox on Mac?'));
       expect(words, contains('Last used 10 January 2020.\nIt is signed out now and no longer remembered.'));
+      final [first, second] = [
+        for (final line in ['Last used', 'It is signed out now'])
+          core.tester.getRect(
+            find.descendant(of: dialog, matching: find.textContaining(line, findRichText: true)).last,
+          ),
+      ];
+      expect(second.top - first.bottom, 10);
       await press(core, 'remove-device.keep');
       expect(dialog, findsNothing);
       expect(core.server.count(delete('before')), 0);
@@ -246,6 +268,9 @@ void main() {
       await press(core, 'device.laptop.remove');
       await press(core, 'remove-device.confirm');
       expect(find.descendant(of: byId('dialog.remove-device'), matching: find.text('Server words.')), findsOneWidget);
+      core.server.handlers[delete('laptop')] = (_) => refusal(503, 'unavailable');
+      await press(core, 'remove-device.confirm');
+      expect(find.descendant(of: byId('dialog.remove-device'), matching: find.text('Server words.')), findsOneWidget);
       core.server.handlers[delete('laptop')] = (_) => refusal(500, 'internal');
       await press(core, 'remove-device.confirm');
       expect(find.text('That did not work. Try again in a moment.'), findsOneWidget);
@@ -253,7 +278,7 @@ void main() {
       devices.removeLast();
       await press(core, 'remove-device.confirm');
       expect(byId('dialog.remove-device'), findsNothing);
-      expect(core.server.count(delete('laptop')), 3);
+      expect(core.server.count(delete('laptop')), 4);
     });
 
     screenTest(

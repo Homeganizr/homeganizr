@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../base/arcade_text.dart';
+import '../base/bleed.dart';
 import '../base/face.dart';
 import '../base/flex_wrap.dart';
 import '../base/pressable.dart';
@@ -64,7 +65,7 @@ class ArcadeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final type = context.type;
-    final link = onOpen == null
+    Widget link = onOpen == null
         ? ArcadeText(name, style: type.rowName)
         : Pressable(
             onPressed: onOpen,
@@ -89,6 +90,13 @@ class ArcadeRow extends StatelessWidget {
               ),
             ),
           );
+    if (onOpen != null) {
+      link = dense
+          // All of the room up to the keys opens the place, and has the ring.
+          ? SizedBox(width: double.infinity, child: link)
+          // The room above and below is for the finger and the ring only: the lines keep their place.
+          : Bleed(by: const EdgeInsets.symmetric(vertical: 4), child: link);
+    }
     return Semantics(
       container: true,
       explicitChildNodes: true,

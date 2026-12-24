@@ -21,7 +21,7 @@ final class AuthWritesProvider
         argument: null,
         retry: null,
         name: r'authWritesProvider',
-        isAutoDispose: true,
+        isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
@@ -48,4 +48,4 @@ final class AuthWritesProvider
   }
 }
 
-String _$authWritesHash() => r'a283db329188d335bac3ec3f99e9a99b65ffbba8';
+String _$authWritesHash() => r'd4e764a9538ffb7ca8025e5be4b3225785999867';

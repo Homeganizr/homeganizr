@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support.dart';
+import 'support.dart';
 
 Finder _editor(String id) => find.descendant(of: byId('field.$id'), matching: find.byType(EditableText));
 
@@ -27,4 +27,10 @@ Future<String> typedOnIn(Core core, String id, String text) async {
   core.tester.testTextInput.enterText(text);
   await core.wait();
   return core.tester.widget<EditableText>(_editor(id)).controller.text;
+}
+
+/// Whether the keyboard of a phone may learn what is typed in the field [id].
+Future<bool> isLearnedFrom(Core core, String id) async {
+  await core.tester.showKeyboard(_editor(id));
+  return core.tester.testTextInput.setClientArgs!['enableIMEPersonalizedLearning']! as bool;
 }

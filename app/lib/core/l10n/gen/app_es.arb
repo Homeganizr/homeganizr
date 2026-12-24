@@ -46,7 +46,6 @@
   "screensNowMetaWhenever": "Cuando sea · una vez",
   "screensNowLoading": "Cargando las tareas…",
   "screensNowLoadFailed": "No se pudo cargar Ahora.",
-  "screensNowRetry": "Reintentar",
   "screensNowSavedLater": "Guardada. Aparecerá en Ahora el {date}.",
   "screensNowTooLate": "Ya no se puede deshacer.",
   "screensNowNoteFailed": "No ha funcionado. Inténtalo de nuevo en un momento.",

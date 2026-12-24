@@ -84,7 +84,7 @@ class Session extends _$Session {
   Duration _readAt = Duration.zero;
   Future<bool>? _check;
 
-  /// One press of "Sign out": the wait for the jobs, and the request.
+  /// One press of "Sign out": the waits, and the request.
   Future<void>? _signingOut;
   SignOutWait? _wait;
 
@@ -280,7 +280,8 @@ class Session extends _$Session {
   /// Ends the session on this device. It throws a [RequestFailure] when the member is still signed in after all.
   /// While one sign-out is on its way, another call sends nothing and waits for the same answer.
   ///
-  /// The jobs of the features ([BeforeSignOut]) are sent first, and the request waits for them for a short time.
+  /// The jobs of the features ([BeforeSignOut]) are sent first, and the request waits for them for a short time. It also
+  /// waits for a "Sign out everywhere else" that is on its way, here or in another tab.
   Future<void> signOut() {
     final going = _signingOut;
     if (going != null) return going;
@@ -307,6 +308,19 @@ class Session extends _$Session {
     );
     if (wait != null) {
       unsaved.addAll(await wait.over);
+      if (!ref.mounted) return;
+    }
+    if (request == null && sameSession() && _others.onItsWay) {
+      // The answer to "Sign out everywhere else" brings a new cookie. After this request, it would sign the browser in
+      // again. A window that goes away cannot wait.
+      final gone = Completer<void>();
+      final unwatch = ref.read(watchWindowProvider)(() {
+        if (gone.isCompleted || !sameSession()) return;
+        gone.complete();
+        request = _sendSignOut(unsaved)..ignore();
+      });
+      await Future.any([_others.settled(), gone.future]);
+      unwatch();
       if (!ref.mounted) return;
     }
     if (request == null && !sameSession()) {

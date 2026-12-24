@@ -95,4 +95,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(reloads, 1);
   });
+
+  testWidgets('an empty region takes no width in a row that wraps, and a note takes its own line', (tester) async {
+    Future<Offset> after(Widget? child) async {
+      await pumpDesign(
+        tester,
+        SizedBox(
+          width: 300,
+          child: Wrap(
+            children: [
+              const SizedBox(width: 60, height: 20),
+              NoteRegion(id: 'a', child: child),
+              const SizedBox(key: ValueKey('after'), width: 60, height: 20),
+            ],
+          ),
+        ),
+      );
+      return tester.getTopLeft(find.byKey(const ValueKey('after'))) - tester.getTopLeft(find.byType(Wrap));
+    }
+
+    expect(await after(null), const Offset(60, 0));
+    expect((await after(const Note('It was not saved.'))).dy, greaterThan(20));
+  });
+
+  testWidgets('a field without a note is only as wide as its well', (tester) async {
+    await pumpDesign(
+      tester,
+      ArcadeNumberField(id: 'every', label: 'Every', hideLabel: true, value: '1', onChanged: (_) {}),
+    );
+    expect(tester.getSize(find.byType(ArcadeNumberField)).width, 76);
+  });
 }

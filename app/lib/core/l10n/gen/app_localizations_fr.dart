@@ -157,9 +157,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get screensNowLoadFailed => 'Impossible de charger l\'écran À faire.';
 
   @override
-  String get screensNowRetry => 'Réessayer';
-
-  @override
   String screensNowSavedLater({required String date}) {
     return 'Enregistrée. Elle apparaîtra dans À faire le $date.';
   }

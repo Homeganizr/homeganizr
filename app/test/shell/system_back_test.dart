@@ -6,7 +6,7 @@ import 'package:homeganizr/shell/shell.dart';
 
 import '../features/support.dart';
 import '../features/tasks/editor/editor.dart' show Editor;
-import '../features/things/places/house.dart' show house, listPlaces;
+import '../features/things/places/entries.dart' show house, listPlaces;
 
 void main() {
   setUpAll(loadFonts);

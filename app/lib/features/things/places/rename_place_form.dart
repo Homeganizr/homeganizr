@@ -10,6 +10,7 @@ import '../../../core/household/place_tree.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/write.dart';
 import '../../../design/design.dart';
+import '../../../shell/shell.dart';
 import 'place_rules.dart';
 import 'place_words.dart';
 import 'place_writes.dart';
@@ -44,11 +45,8 @@ class _RenamePlaceFormState extends ConsumerState<RenamePlaceForm> {
   void initState() {
     super.initState();
     // Not `autofocus`: the key that opened the form has the focus until this frame ends, and then hands it to the page.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => scheduleMicrotask(() {
-        if (mounted) _problem.node(_Field.name).requestFocus();
-      }),
-    );
+    // Whatever has the focus: the member has just asked for this form.
+    moveKeyboard(_problem.node(_Field.name), scope: FocusManager.instance.rootScope);
   }
 
   @override

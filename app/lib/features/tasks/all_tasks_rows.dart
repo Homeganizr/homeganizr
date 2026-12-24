@@ -188,11 +188,8 @@ class _Section extends StatelessWidget {
     } else {
       list = RowList(children: rows);
     }
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      identifier: 'section.$id',
-      role: SemanticsRole.region,
+    return PageSection(
+      id: id,
       label: title,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [head, list]),
     );

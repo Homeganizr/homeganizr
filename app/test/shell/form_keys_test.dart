@@ -10,6 +10,7 @@ import 'package:homeganizr/design/design.dart';
 import 'package:homeganizr/shell/shell.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
 
+import '../design/support.dart' show pumpDesign;
 import '../features/support.dart';
 
 void _nothing() {}
@@ -79,6 +80,22 @@ void main() {
       ..viewInsets = const FakeViewPadding(bottom: 300);
     await core.wait();
     expect(bottom(tester, 'button.save'), 812 - 300 - 16);
+  });
+
+  testWidgets('with equal, the keys share the line on a phone, and stay under each other on a computer', (
+    tester,
+  ) async {
+    Widget key(String id, String label) => ArcadeButton(id: id, label: label, size: ButtonSize.lg, onPressed: _nothing);
+    final keys = FormKeys(equal: true, main: key('save', 'Save changes'), others: [key('cancel', 'Cancel')]);
+    Rect at(String id) => tester.getRect(byId('button.$id'));
+    await pumpDesign(tester, SizedBox(width: 335, child: keys), size: phone);
+    expect((at('save').width, at('cancel').width), (161, 161));
+    expect(at('save').top, at('cancel').top);
+    await pumpDesign(tester, SizedBox(width: 240, child: keys), size: const Size(280, 600));
+    expect((at('save').width, at('cancel').width), (240, 240));
+    expect(at('cancel').top, greaterThan(at('save').bottom));
+    await pumpDesign(tester, SizedBox(width: 300, child: keys), size: computer);
+    expect(at('cancel').top, greaterThan(at('save').bottom));
   });
 
   screenTest('on a computer they are in the page, once', (core) async {

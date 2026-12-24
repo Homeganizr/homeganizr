@@ -41,11 +41,11 @@ void main() {
       size: const Size(375, 700),
     );
     String shown() => tester.widget<EditableText>(find.byType(EditableText)).controller.text;
-    expect(shown(), '8:00 AM');
+    expect(shown(), '08:00 AM');
     await tester.enterText(find.byType(TextField), '2030');
     FocusManager.instance.primaryFocus!.unfocus();
     await tester.pump();
-    expect((told.last, shown()), ('20:30', '8:30 PM'));
+    expect((told.last, shown()), ('20:30', '08:30 PM'));
 
     Future<void> press(String id) async {
       await tester.tap(byId(id));
@@ -57,7 +57,7 @@ void main() {
     expect(find.text('9 PM'), findsWidgets);
     await press('select.at.hour.21');
     await press('button.at.set');
-    expect((told.last, shown()), ('21:30', '9:30 PM'));
+    expect((told.last, shown()), ('21:30', '09:30 PM'));
     await press('button.at.pick');
     await press('button.at.clear');
     expect((told.last, shown()), (null, ''));

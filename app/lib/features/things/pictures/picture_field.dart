@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/session/session_epoch.dart';
 import '../../../design/design.dart';
+import '../../../shell/shell.dart';
 import '../camera_problem.dart';
 import 'picture_device.dart';
 import 'pictures.dart';
@@ -85,13 +86,7 @@ class _PictureFieldState extends ConsumerState<PictureField> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _noteNode.context?.findRenderObject()?.showOnScreen());
     }
     // "Remove" goes with the picture: the keyboard goes to the key that stays.
-    if (old.image == null || widget.image != null || !_field.hasFocus) return;
-    // After the key that went away has handed the focus to the page.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => scheduleMicrotask(() {
-        if (mounted && !_field.hasFocus) _fileKey.requestFocus();
-      }),
-    );
+    if (old.image != null && widget.image == null && _field.hasFocus) moveKeyboard(_fileKey, scope: _fileKey);
   }
 
   @override
@@ -215,7 +210,8 @@ class _PictureFieldState extends ConsumerState<PictureField> {
           includeSemantics: false,
           child: CustomPaint(
             painter: shown ? null : _Dashes(context.colors.borderKey),
-            child: Padding(
+            child: Container(
+              width: double.infinity,
               padding: EdgeInsets.all(shown ? 0 : 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

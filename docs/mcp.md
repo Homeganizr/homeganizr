@@ -55,7 +55,7 @@ flowchart TD
 
 ### Pointing a client at a local server
 
-Create a token on House ("Agents"). The address is `/mcp` on the app's own origin: the screen shows it, and in development the Vite server passes `/mcp` on to the backend. Give the client the address, the streamable HTTP transport and the header `Authorization: Bearer <token>`.
+Create a token on House ("Agents"). The address is `/mcp` on the app's own origin: the screen shows it, and in development `mise run dev` passes `/mcp` on to the backend. Give the client the address, the streamable HTTP transport and the header `Authorization: Bearer <token>`.
 
 ## Files from an agent
 

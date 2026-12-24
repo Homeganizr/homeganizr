@@ -1,6 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Scaffold;
 
-/// Stands in for a screen that is not built yet: a line of text, without any design. Delete it with its last use.
+import '../../design/design.dart';
+
+/// Stands in the place of a screen while the app asks who is signed in, and, with an [action], when it could not find
+/// out.
 class PlaceholderPage extends StatelessWidget {
   const PlaceholderPage(this.text, {super.key, this.action, this.onAction, this.other, this.onOther});
 
@@ -12,29 +16,32 @@ class PlaceholderPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        // It scrolls in a low window with a large text.
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 12,
-            children: [
-              Text(text, textAlign: TextAlign.center),
-              if (action case final action?) _key('session.retry', action, onAction),
-              if (other case final other?) _key('session.server', other, onOther),
-            ],
+    body: PageScroll(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: ArcadeSpace.s7) + MediaQuery.paddingOf(context),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: 480,
+            child: action == null
+                ? LoadingLine(text, id: 'session')
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: ArcadeSpace.s4,
+                    children: [
+                      ArcadeText(text, style: context.type.bodyDim),
+                      ArcadeButton(
+                        id: 'session.retry',
+                        label: action!,
+                        variant: ButtonVariant.primary,
+                        onPressed: onAction,
+                      ),
+                      if (other case final other?) ArcadeButton(id: 'session.server', label: other, onPressed: onOther),
+                    ],
+                  ),
           ),
         ),
       ),
-    ),
-  );
-
-  Widget _key(String id, String label, VoidCallback? onPressed) => MergeSemantics(
-    child: Semantics(
-      identifier: 'button.$id',
-      child: TextButton(onPressed: onPressed, child: Text(label)),
     ),
   );
 }

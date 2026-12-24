@@ -9,6 +9,7 @@ import '../../../core/household/place_tree.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/write.dart';
 import '../../../design/design.dart';
+import '../../../shell/shell.dart';
 import 'place_rules.dart';
 import 'place_words.dart';
 import 'place_writes.dart';
@@ -30,15 +31,14 @@ class _AddPlaceFormState extends ConsumerState<AddPlaceForm> {
   final _name = TextEditingController();
   final _problem = FormProblem(_Field.values);
   final _adding = OnceGuard();
-
-  /// Gives the focus to the field.
-  void _takeFocus() => _problem.focus(_Field.name);
+  final _place = FocusPlace.placeNode('add a place');
 
   @override
   void dispose() {
     _name.dispose();
     _problem.dispose();
     _adding.dispose();
+    _place.dispose();
     super.dispose();
   }
 
@@ -50,14 +50,15 @@ class _AddPlaceFormState extends ConsumerState<AddPlaceForm> {
       if (!fitsPlaceName(_name.text)) return _problem.show(texts.placesNoteInvalid, _Field.name);
       final outcome = await ref.read(placeWritesProvider).add(cleanPlaceName(_name.text), parentId: parent.id);
       if (!mounted) return;
+      final isStillHere = keyboardStillIn(_place);
       switch (outcome) {
         case Done(:final data):
           _name.clear();
-          _takeFocus();
+          if (isStillHere) _problem.focusAfterAnswer(_Field.name);
           widget.onAdded();
           announce(context.l10n.placesAdded(name: data.name));
         case Refused():
-          _problem.show(placeNameRefusal(context.l10n, outcome, parent: parent.name), _Field.name);
+          _problem.show(placeNameRefusal(context.l10n, outcome, parent: parent.name), _Field.name, isStillHere);
         case Dropped():
       }
     }),
@@ -67,40 +68,43 @@ class _AddPlaceFormState extends ConsumerState<AddPlaceForm> {
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final isHome = widget.parent.parentId == null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(top: ArcadeSpace.s4, bottom: 18),
-          child: DashedRule(),
-        ),
-        ListenableBuilder(
-          listenable: Listenable.merge([_problem, _adding]),
-          builder: (context, _) => ArcadeTextInput(
-            id: 'place.new',
-            label: isHome ? texts.placesAddRoomLabel : texts.placesAddInsideLabel,
-            pixelLabel: true,
-            placeholder: isHome ? texts.placesAddRoomPlaceholder : texts.placesAddInsidePlaceholder,
-            controller: _name,
-            focusNode: _problem.node(_Field.name),
-            error: _problem.at(_Field.name),
-            busy: _adding.busy,
-            onChanged: (_) => _problem.changed(_Field.name),
-            onSubmitted: (_) {
-              // Flutter takes the focus away at Enter.
-              _takeFocus();
-              _add();
-            },
-            action: ArcadeButton(
-              id: 'place.add',
-              label: texts.placesAddKey,
-              variant: ButtonVariant.secondary,
+    return FocusPlace(
+      node: _place,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: ArcadeSpace.s4, bottom: 18),
+            child: DashedRule(),
+          ),
+          ListenableBuilder(
+            listenable: Listenable.merge([_problem, _adding]),
+            builder: (context, _) => ArcadeTextInput(
+              id: 'place.new',
+              label: isHome ? texts.placesAddRoomLabel : texts.placesAddInsideLabel,
+              pixelLabel: true,
+              placeholder: isHome ? texts.placesAddRoomPlaceholder : texts.placesAddInsidePlaceholder,
+              controller: _name,
+              focusNode: _problem.node(_Field.name),
+              error: _problem.at(_Field.name),
               busy: _adding.busy,
-              onPressed: _add,
+              onChanged: (_) => _problem.changed(_Field.name),
+              onSubmitted: (_) {
+                // Flutter takes the focus away at Enter.
+                _problem.focus(_Field.name);
+                _add();
+              },
+              action: ArcadeButton(
+                id: 'place.add',
+                label: texts.placesAddKey,
+                variant: ButtonVariant.secondary,
+                busy: _adding.busy,
+                onPressed: _add,
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

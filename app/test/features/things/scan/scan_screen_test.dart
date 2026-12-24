@@ -10,7 +10,7 @@ import 'package:homeganizr/features/things/scan/code_reader.dart';
 import 'package:homeganizr/features/things/scan/scan_camera.dart';
 
 import '../../support.dart';
-import '../places/house.dart';
+import '../places/entries.dart';
 
 const _id = '0198b000-0000-7000-8000-000000000003';
 const _otherServer = "This label is not from your household's server.";

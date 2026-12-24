@@ -60,6 +60,7 @@ class Pressable extends StatefulWidget {
     this.onKey,
     this.onFocusChange,
     this.selectable = false,
+    this.keepsFocus = false,
     this.cursor,
   });
 
@@ -87,6 +88,9 @@ class Pressable extends StatefulWidget {
 
   /// The text inside can be selected with the text around it. Only for links.
   final bool selectable;
+
+  /// A pointer leaves the focus where it is: for a sign inside the field that has it. The Tab key still stops here.
+  final bool keepsFocus;
   final MouseCursor? cursor;
 
   @override
@@ -119,6 +123,7 @@ class _PressableState extends State<Pressable> {
     super.initState();
     preparePresses();
     InputModality.instance.attach();
+    if (widget.keepsFocus) browserFocusKeepers.add(widget.semantics(null).identifier!);
     InputModality.instance.keyboard.addListener(_onModality);
   }
 
@@ -149,6 +154,7 @@ class _PressableState extends State<Pressable> {
 
   @override
   void dispose() {
+    if (widget.keepsFocus) browserFocusKeepers.remove(widget.semantics(null).identifier);
     InputModality.instance.keyboard.removeListener(_onModality);
     InputModality.instance.detach();
     _touchLinger?.cancel();
@@ -190,7 +196,7 @@ class _PressableState extends State<Pressable> {
     if (!_active || _pointer != null) return;
     if (event.kind == PointerDeviceKind.mouse) {
       if (event.buttons != kPrimaryButton) return;
-      _node.requestFocus();
+      if (!widget.keepsFocus) _node.requestFocus();
     }
     setState(() {
       _pointer = event.pointer;
@@ -230,7 +236,7 @@ class _PressableState extends State<Pressable> {
 
   void _onTapUp(TapUpDetails details) {
     if (!_active || !_isInside(details.globalPosition)) return;
-    if (details.kind == PointerDeviceKind.touch) _node.requestFocus();
+    if (details.kind == PointerDeviceKind.touch && !widget.keepsFocus) _node.requestFocus();
     if (widget.keys == PressKeys.link && _opensNewTab) return;
     _press(at: details.globalPosition);
   }

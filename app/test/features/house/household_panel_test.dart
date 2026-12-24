@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/device/time_zones.dart';
@@ -18,8 +16,7 @@ void main() {
     await core.wait();
   }
 
-  bool hasFocus(Core core, String id) =>
-      core.tester.getSemantics(byId(id)).flagsCollection.isFocused == Tristate.isTrue;
+  bool hasFocus(Core core, String id) => isFocused(core.tester, id);
 
   Finder line(String text) => find.textContaining(text, findRichText: true);
 
@@ -86,6 +83,21 @@ void main() {
     expect(hasFocus(core, 'button.time-zone.change'), isTrue);
     await core.wait(const Duration(milliseconds: 100));
     expect(saidIn(core.tester), ['Time zone changed to Tokyo.']);
+  }, overrides: zones);
+
+  screenTest('the new city shows at once, before the member is read again', (core) async {
+    core.server.handlers[patch] = (_) => json(200, {'id': 'home', 'time_zone': 'Asia/Tokyo'});
+    await openApp(core, '/house', me: me());
+    await chooseTokyo(core);
+    final read = Held();
+    core.server.handlers['GET /api/v1/me'] = read.call;
+    await press(core, 'button.time-zone.confirm');
+    expect(read.waiting, 1);
+    expect(line('Time zone: Tokyo'), findsOneWidget);
+    expect(line('Time zone: Paris'), findsNothing);
+    read.answer(json(200, me(version: 2, timeZone: 'Asia/Tokyo')));
+    await core.wait();
+    expect(line('Time zone: Tokyo'), findsOneWidget);
   }, overrides: zones);
 
   screenTest('Keep sends nothing and leaves the picker with the choice', (core) async {

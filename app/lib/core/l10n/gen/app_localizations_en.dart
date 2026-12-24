@@ -157,9 +157,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screensNowLoadFailed => 'Now could not be loaded.';
 
   @override
-  String get screensNowRetry => 'Try again';
-
-  @override
   String screensNowSavedLater({required String date}) {
     return 'Saved. It will show on Now on $date.';
   }

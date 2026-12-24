@@ -109,4 +109,38 @@ void main() {
     expect(roles, [SemanticsRole.listItem, SemanticsRole.listItem]);
     expect(tester.getTopLeft(byId('row.vera')).dy - tester.getBottomLeft(byId('row.sam')).dy, 10);
   });
+
+  testWidgets('the name of a place opens it over the whole room up to its keys', (tester) async {
+    var opened = 0;
+    await pumpDesign(
+      tester,
+      SizedBox(
+        width: 400,
+        child: ArcadeRow(
+          id: 'attic',
+          name: 'Attic',
+          url: '/things/attic',
+          onOpen: () => opened++,
+          dense: true,
+          keys: const [SizedBox(width: 36)],
+        ),
+      ),
+    );
+    final name = tester.getRect(byId('link.attic'));
+    expect(name.width, 400 - 4 - 8 - 10 - 8 - 36 - ArcadeDepth.sm);
+    await tester.tapAt(name.centerRight - const Offset(4, 0));
+    expect(opened, 1);
+  });
+
+  testWidgets('the room for the finger around a found name moves no line', (tester) async {
+    await pumpDesign(
+      tester,
+      SizedBox(
+        width: 400,
+        child: ArcadeRow(id: 'a', name: 'Shelf', url: '/a', onOpen: () {}, lines: const ['Home › Shelf']),
+      ),
+    );
+    expect(tester.getSize(find.byType(ArcadeRow)).height, moreOrLessEquals(70.5, epsilon: 0.6));
+    expect(tester.getSize(byId('link.a')).height, greaterThan(32));
+  });
 }

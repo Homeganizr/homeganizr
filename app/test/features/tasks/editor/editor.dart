@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' show EditableText, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -125,7 +122,6 @@ extension Editor on Core {
   }
 
   /// The body of the last request of this kind.
-  Map<String, Object?> body(String request) => bodyOf(server.sent.lastWhere((r) => '${r.method} ${r.path}' == request));
+  Map<String, Object?> body(String request) =>
+      bodyOf(server.sent.lastWhere((r) => '${r.method} ${r.path}' == request))! as Map<String, Object?>;
 }
-
-Map<String, Object?> bodyOf(RequestOptions request) => jsonDecode(request.data as String) as Map<String, Object?>;

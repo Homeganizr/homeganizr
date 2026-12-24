@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/device/window.dart';
 import 'package:homeganizr/core/l10n/language.dart';
+import 'package:homeganizr/design/design.dart';
 import 'package:homeganizr/shell/crash.dart';
 
 import '../features/support.dart';
@@ -57,6 +58,7 @@ void main() {
     core,
   ) async {
     expect(find.textContaining('Désolé'), findsOneWidget);
+    expect(find.byType(PageGrid), findsOneWidget);
     expect(
       core.tester.getSemantics(byId('heading.page')).getSemanticsData().flagsCollection.isFocused,
       Tristate.isTrue,

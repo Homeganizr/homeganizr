@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/form/form_problem.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/server/server_address.dart';
 import '../../../core/server/server_check.dart';
@@ -41,7 +42,7 @@ class _ServerAddressScreenState extends ConsumerState<ServerAddressScreen> {
 
   void _show(String Function(AppLocalizations texts) words) {
     setState(() => _note = FormNote(words, field: _Field.address));
-    _node.requestFocus();
+    focusWhenAnswered(_node);
   }
 
   void _submit() {
@@ -112,8 +113,7 @@ class _ServerAddressScreenState extends ConsumerState<ServerAddressScreen> {
             autocorrect: false,
             textInputAction: TextInputAction.go,
             onSubmitted: (_) {
-              // Flutter takes the focus away from the field at Enter.
-              _node.requestFocus();
+              focusAtEnter(_node);
               _submit();
             },
           ),

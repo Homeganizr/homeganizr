@@ -10,10 +10,10 @@ import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
+import '../../shell/shell.dart';
 import 'agent_queries.dart';
 import 'agent_section.dart';
 import 'agent_writes.dart';
-import 'parts/keep_focus.dart';
 import 'parts/list_read.dart';
 import 'tool_labels.dart';
 

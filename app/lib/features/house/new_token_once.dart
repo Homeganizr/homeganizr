@@ -69,10 +69,8 @@ class _NewTokenOnceState extends ConsumerState<NewTokenOnce> {
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final colors = context.colors;
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      identifier: 'section.token-once',
+    return PageSection(
+      id: 'token-once',
       label: texts.agentsOnceTitle,
       child: Face(
         look: FaceLook(face: colors.surfaceWell, edge: colors.stateLit, shadows: [CssShadow.glow(colors.actionGlow)]),
@@ -82,7 +80,10 @@ class _NewTokenOnceState extends ConsumerState<NewTokenOnce> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: ArcadeSpace.s3,
           children: [
-            FocusTarget(node: widget.heading, child: SmallLabel(texts.agentsOnceTitle, headingLevel: 4)),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: ArcadeSpace.s4),
+              child: FocusTarget(node: widget.heading, child: SmallLabel(texts.agentsOnceTitle, headingLevel: 4)),
+            ),
             ArcadeText(texts.agentsOnceText, style: context.type.body),
             ArcadeTextInput(
               id: 'token.secret',
@@ -92,36 +93,29 @@ class _NewTokenOnceState extends ConsumerState<NewTokenOnce> {
               readOnly: true,
               autocorrect: false,
             ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
-                  child: ArcadeButton(
-                    id: 'token.copy',
-                    label: texts.agentsOnceCopyKey,
-                    variant: ButtonVariant.primary,
-                    size: ButtonSize.sm,
-                    onPressed: () => unawaited(_copy()),
-                  ),
-                ),
-                NoteRegion(
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
+                child: ArcadeButton(
                   id: 'token.copy',
-                  gap: ArcadeSpace.s3,
-                  child: switch (_copied) {
-                    null => null,
-                    true => ArcadeText(
-                      texts.agentsOnceCopied,
-                      style: context.type.body.copyWith(color: colors.textStrong),
-                    ),
-                    false => ArcadeText(
-                      texts.agentsOnceCopyFailed,
-                      style: context.type.body.copyWith(color: colors.textStrong),
-                    ),
-                  },
+                  label: texts.agentsOnceCopyKey,
+                  variant: ButtonVariant.primary,
+                  size: ButtonSize.sm,
+                  onPressed: () => unawaited(_copy()),
                 ),
-              ],
+              ),
+            ),
+            // Empty, it has the room of the column on both sides: its words push only their own line.
+            NoteRegion(
+              id: 'token.copy',
+              child: switch (_copied) {
+                null => null,
+                final copied => ArcadeText(
+                  copied ? texts.agentsOnceCopied : texts.agentsOnceCopyFailed,
+                  style: context.type.body.copyWith(color: colors.textStrong),
+                ),
+              },
             ),
             ArcadeTextInput(
               id: 'token.address',

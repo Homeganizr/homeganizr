@@ -12,7 +12,10 @@ import 'answer.dart';
 /// @Riverpod(keepAlive: true)
 /// class ItemChanges extends _$ItemChanges with Changes<Items> {
 ///   @override
-///   List<LaidChange<Items>> build() => const [];
+///   List<LaidChange<Items>> build() {
+///     ref.watch(sessionNumberProvider);
+///     return const [];
+///   }
 /// }
 ///
 /// final items = ref.watch(itemsProvider).withChanges(ref.watch(itemChangesProvider));

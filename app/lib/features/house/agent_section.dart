@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../design/design.dart';
-import 'parts/keep_focus.dart';
+import '../../shell/shell.dart';
 
 /// A part about agents inside a panel: a dashed rule, a small yellow heading and what is under it.
 class AgentSection extends StatelessWidget {
@@ -20,10 +20,9 @@ class AgentSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FocusPlace(
     node: place,
-    child: Semantics(
-      container: true,
-      explicitChildNodes: true,
-      identifier: 'section.$id',
+    child: PageSection(
+      id: id,
+      label: title,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -1,14 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/format/format.dart';
-import '../../core/household/member_color.dart';
 import '../../core/l10n/l10n.dart';
-import '../../core/l10n/language.dart';
+import '../../core/query/changes.dart';
 import '../../core/query/query.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
@@ -18,6 +16,7 @@ import 'schedule_words.dart';
 import 'task_actions.dart';
 import 'task_filters.dart';
 import 'task_row.dart';
+import 'task_row_card.dart';
 import 'undo_window.dart';
 
 final _window = undoWindowProvider(TaskSurface.now);
@@ -32,7 +31,7 @@ class NowScreen extends ConsumerStatefulWidget {
 }
 
 class _NowScreenState extends ConsumerState<NowScreen> {
-  final _focus = RowFocus();
+  final _focus = TaskRowFocus();
 
   @override
   void initState() {
@@ -55,22 +54,14 @@ class _NowScreenState extends ConsumerState<NowScreen> {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    final answer = ref.watch(nowTasksProvider);
+    final answer = ref.watch(nowTasksProvider).withChanges(ref.watch(nowChangesProvider));
     final window = ref.watch(_window);
     ref.listen(_window.select((window) => window.said), (_, said) {
       if (said != null) announce(said.words);
     });
     final format = ref.watch(formatProvider);
     final lists = ref.watch(taskActionsProvider).overNow(answer);
-    final error = errorView(answer, ref.watch(currentLanguageProvider));
-    final problem = error == null ? null : error.words ?? texts.screensNowLoadFailed;
-    final tryAgain = ArcadeButton(
-      id: 'now.retry',
-      label: texts.screensNowRetry,
-      size: ButtonSize.sm,
-      busy: answer.reading,
-      onPressed: () => ref.read(nowTasksProvider.notifier).tryAgain(),
-    );
+    void tryAgain() => ref.read(nowTasksProvider.notifier).tryAgain();
 
     final all = lists == null ? const <String, List<TaskItem>>{} : window.over(lists);
 
@@ -83,7 +74,7 @@ class _NowScreenState extends ConsumerState<NowScreen> {
         today: lists?.today,
         eyebrow: lists == null ? null : format.longDay(lists.today),
         note: window.note?.words(texts, format),
-        problem: problem,
+        answer: answer,
         tryAgain: tryAgain,
       ),
     );
@@ -95,8 +86,8 @@ class _NowScreenState extends ConsumerState<NowScreen> {
     required String? today,
     required String? eyebrow,
     required String? note,
-    required String? problem,
-    required Widget tryAgain,
+    required Answer<Now> answer,
+    required VoidCallback tryAgain,
   }) {
     final texts = context.l10n;
     // The filter only decides about open rows: one in its undo time always shows, so that Undo is there until the end.
@@ -122,9 +113,16 @@ class _NowScreenState extends ConsumerState<NowScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ShellHead(texts.screensNowTitle, eyebrow: eyebrow, sub: texts.screensNowSub),
-          _region('actions', note),
-          // A later read failed: the list stays, and the reason stands above it.
-          _region('now', today == null ? null : problem, action: tryAgain),
+          NoteRegion(
+            id: 'actions',
+            child: note == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(bottom: ArcadeSpace.s4),
+                    child: Note(note, look: NoteLook.field),
+                  ),
+          ),
+          ReadFailedNote(id: 'now', answer: answer, failed: texts.screensNowLoadFailed, tryAgain: tryAgain),
           if (today != null) ...[
             FilterPanel(filters, label: texts.filtersLabelNow),
             _Board(
@@ -140,24 +138,18 @@ class _NowScreenState extends ConsumerState<NowScreen> {
                     )
                   : EmptyState(texts.screensNowEmptyTitle, text: texts.screensNowEmptyText, icon: ArcadeIcons.house),
             ),
-          ] else if (problem != null)
-            EmptyState(problem, action: tryAgain)
-          else
-            LoadingLine(texts.screensNowLoading, id: 'now'),
+          ] else
+            NotRead(
+              id: 'now',
+              answer: answer,
+              loading: texts.screensNowLoading,
+              failed: texts.screensNowLoadFailed,
+              tryAgain: tryAgain,
+            ),
         ],
       ),
     );
   }
-
-  Widget _region(String id, String? words, {Widget? action}) => NoteRegion(
-    id: id,
-    child: words == null
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(bottom: ArcadeSpace.s4),
-            child: Note(words, look: NoteLook.field, action: action),
-          ),
-  );
 }
 
 /// Today, and on the computer what is still open and what has no day beside it. Only Today shows when it is empty.
@@ -168,7 +160,7 @@ class _Board extends StatelessWidget {
 
   /// The household's day.
   final String today;
-  final RowFocus focus;
+  final TaskRowFocus focus;
 
   /// Stands in Today when it has no row.
   final Widget empty;
@@ -209,22 +201,20 @@ class _TaskSection extends ConsumerWidget {
   final NowSection section;
   final List<TaskItem> items;
   final String today;
-  final RowFocus focus;
+  final TaskRowFocus focus;
   final Widget empty;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = context.l10n;
+    final format = ref.watch(formatProvider);
     final (id, title, note) = switch (section) {
-      NowSection.today => ('today', texts.screensNowTodaySection, ref.watch(formatProvider).weekday(today)),
+      NowSection.today => ('today', texts.screensNowTodaySection, format.weekday(today)),
       NowSection.stillOpen => ('open', texts.screensNowOpenSection, texts.screensNowOpenNote),
       NowSection.anyTime => ('any', texts.screensNowAnySection, texts.screensNowAnyNote),
     };
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      identifier: 'section.$id',
-      role: SemanticsRole.region,
+    return PageSection(
+      id: id,
       label: title,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -241,93 +231,33 @@ class _TaskSection extends ConsumerWidget {
             RowList(
               children: [
                 for (final item in items)
-                  _TaskRow(item, key: ValueKey(item.row.key), section: section, today: today, focus: focus),
+                  TaskRowCard(
+                    item,
+                    key: ValueKey(item.row.key),
+                    surface: TaskSurface.now,
+                    name: item.row.key,
+                    group: section.name,
+                    today: today,
+                    checkLabel: texts.taskCardDoneLabel(title: item.row.title),
+                    meta: _line(item.row, texts, format),
+                    focus: focus,
+                  ),
               ],
             ),
         ],
       ),
     );
   }
-}
-
-class _TaskRow extends ConsumerWidget {
-  const _TaskRow(this.item, {super.key, required this.section, required this.today, required this.focus});
-
-  final TaskItem item;
-  final NowSection section;
-  final String today;
-  final RowFocus focus;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final texts = context.l10n;
-    final format = ref.watch(formatProvider);
-    final TaskItem(:row, :waiting) = item;
-    final TaskRow(:title, :address) = row;
-    final id = row.occurrenceId!;
-    final busy = ref.watch(taskActionsProvider.select((asked) => asked.isBusy(id)));
-    UndoWindow window() => ref.read(_window.notifier);
-    return TaskCard(
-      id: id,
-      title: title,
-      checkLabel: texts.taskCardDoneLabel(title: title),
-      status: switch (waiting?.action) {
-        TaskAction.complete => TaskCardStatus.donePending,
-        TaskAction.discard => TaskCardStatus.discardedPending,
-        null => TaskCardStatus.open,
-      },
-      // Back after Undo while its writes are on their way. In its undo time the row has its own guards.
-      busy: waiting == null && busy,
-      leaving: waiting?.leaving ?? false,
-      onGone: () => window().gone(id),
-      // The check only completes. Undo takes that back.
-      onCheckedChange: (checked) => checked ? window().done(row, section.name) : null,
-      discardLabel: texts.taskCardDiscard,
-      discardSemanticLabel: texts.taskCardDiscardLabel(title: title),
-      onDiscard: () => window().discard(row, section.name),
-      undo: waiting == null
-          ? null
-          : UndoRow(
-              id: id,
-              text: waiting.action == TaskAction.complete ? texts.undoDone : texts.undoDiscarded,
-              leaves: texts.undoLeaves,
-              undoLabel: texts.undoUndo,
-              semanticLabel: waiting.action == TaskAction.complete
-                  ? texts.undoNameDone(title: title)
-                  : texts.undoNameDiscarded(title: title),
-              next: switch (waiting.next) {
-                final next? => nextOneWords(texts, format, next, today: today),
-                null => null,
-              },
-              focusNode: focus.of(id, RowPart.undo),
-              onUndo: () => window().undo(id),
-            ),
-      checkFocusNode: focus.of(id, RowPart.check),
-      titleFocusNode: focus.of(id, RowPart.title),
-      discardFocusNode: focus.of(id, RowPart.discard),
-      url: address,
-      onOpen: () => openEditor(context, address),
-      time: switch (row.timeOfDay) {
-        final time? => TimePlate(format.time(time.value), semanticLabel: '${texts.timeAt} ${format.time(time.value)}'),
-        null => null,
-      },
-      meta: _line(texts, format),
-      chips: [
-        if (row.assignee case final member?) ArcadeChip.person(member.name, color: member.colour.mark),
-        if (row.place case final place?) ArcadeChip.place(place.name),
-      ],
-    );
-  }
 
   /// The line under the title: "Since Sat 28 Nov · every week after it's done". It never counts the days.
-  String? _line(AppLocalizations texts, Format format) {
-    final date = switch (item.row.date) {
+  String? _line(TaskRow row, AppLocalizations texts, Format format) {
+    final date = switch (row.date) {
       final date? => format.shortDay(date, today: today),
       null => null,
     };
     final since = section == NowSection.stillOpen ? date : null;
     final words = ScheduleWords(texts, format);
-    return switch (item.row.schedule) {
+    return switch (row.schedule) {
       final AfterCompletionSchedule schedule => words.afterCompletion(schedule, since: since),
       final CalendarSchedule schedule => words.calendar(schedule, since: since),
       OneOffSchedule() when since != null => texts.screensNowMetaSince(date: since),

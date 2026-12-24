@@ -167,7 +167,7 @@ class _NotePainter extends CustomPainter {
 }
 
 /// Where a note appears. It is always in the page, empty at first, so that a screen reader is already listening when
-/// it fills.
+/// it fills. Empty, it takes no room; with a note, it takes the whole width.
 class NoteRegion extends StatefulWidget {
   const NoteRegion({super.key, required this.id, this.alert = false, this.gap = 0, this.child});
 
@@ -202,6 +202,7 @@ class _NoteRegionState extends State<NoteRegion> {
       // Flutter leaves a node without a size out of the semantics tree. An empty region is a sliver there, and nothing in
       // the layout. It is thin enough to overlap neither what stands above nor what stands below, for the reading order.
       alignment: Alignment.centerLeft,
+      widthFactor: child == null ? 0 : null,
       heightFactor: child == null ? 0 : 1,
       child: Semantics(
         container: true,

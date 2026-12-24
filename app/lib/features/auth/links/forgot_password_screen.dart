@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/form/form_problem.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/write.dart';
 import '../../../design/design.dart';
@@ -42,7 +43,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   void _show(FormNote<_Field> note) {
     setState(() => _note = note);
-    _node.requestFocus();
+    focusWhenAnswered(_node);
   }
 
   void _submit() {
@@ -137,8 +138,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               autofillHints: const [AutofillHints.username, AutofillHints.email],
               textInputAction: TextInputAction.go,
               onSubmitted: (_) {
-                // Flutter takes the focus away from the field at Enter; a browser does not.
-                _node.requestFocus();
+                focusAtEnter(_node);
                 _submit();
               },
             ),

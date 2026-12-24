@@ -8,11 +8,11 @@ import '../../core/l10n/l10n.dart';
 import '../../core/query/confirm_write.dart';
 import '../../core/query/query.dart';
 import '../../design/design.dart';
+import '../../shell/shell.dart';
 import 'agent_queries.dart';
 import 'agent_section.dart';
 import 'agent_writes.dart';
 import 'parts/day_label.dart';
-import 'parts/keep_focus.dart';
 import 'parts/list_read.dart';
 
 /// The member's own tokens. One that still works has a "Revoke" key; one that ended has a plain tag and no key. Nothing
@@ -69,9 +69,7 @@ class _AgentTokensSectionState extends ConsumerState<AgentTokensSection> {
     if (lost == null || _asking != null) return;
     _lost = null;
     final left = _active(ref.read(agentTokenListProvider)).toSet();
-    final at = lost.order.indexOf(lost.id);
-    final near = [...lost.order.skip(at + 1), ...lost.order.take(at).toList().reversed];
-    final next = near.where(left.contains).firstOrNull;
+    final next = neighboursOf(lost.order, lost.id).where(left.contains).firstOrNull;
     moveKeyboard(next == null ? _place : _nodeOf(next), scope: _place);
   }
 

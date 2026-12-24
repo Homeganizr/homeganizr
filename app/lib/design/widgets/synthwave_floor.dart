@@ -33,6 +33,9 @@ class _FloorPainter extends CustomPainter {
 
   static const _distance = 260.0;
   static const _step = 36.0;
+
+  /// At the size of the sign-in on a computer, a browser draws the lines over the fade: they stay bright to the horizon.
+  static const _bright = 180.0;
   static const _turn = 68 * math.pi / 180;
 
   @override
@@ -54,21 +57,24 @@ class _FloorPainter extends CustomPainter {
     for (var x = 0.0; x < plane.width; x += _step) {
       lines.addRect(Rect.fromLTWH(x, 0, 2, plane.height));
     }
-    canvas
+    void draw() => canvas
       ..save()
       ..transform(transform.storage)
       ..drawPath(lines, paint)
-      ..restore()
-      ..drawRect(
-        Offset.zero & size,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [fade, fade.withValues(alpha: 0)],
-            stops: const [0, 0.7],
-          ).createShader(Offset.zero & size),
-      );
+      ..restore();
+    final bright = size.height >= _bright;
+    if (!bright) draw();
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [fade, fade.withValues(alpha: 0)],
+          stops: const [0, 0.7],
+        ).createShader(Offset.zero & size),
+    );
+    if (bright) draw();
   }
 
   @override

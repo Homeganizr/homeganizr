@@ -4,7 +4,7 @@ import 'package:homeganizr/design/design.dart';
 
 import '../features/support.dart';
 import '../features/tasks/editor/editor.dart' show Editor;
-import '../features/things/places/house.dart' show house, listPlaces, typeIn, valueOf;
+import '../features/things/places/entries.dart' show house, listPlaces, typeIn, valueOf;
 
 /// A tablet that is turned gets the layout of a computer, and back.
 void main() {

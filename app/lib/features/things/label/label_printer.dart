@@ -18,6 +18,9 @@ abstract interface class LabelPrinter {
 
   /// Whether [save] opens a share sheet.
   bool get shares;
+
+  /// Takes the last label out of the page. The screen of the label calls it as it goes.
+  void forget();
 }
 
 @Riverpod(keepAlive: true)

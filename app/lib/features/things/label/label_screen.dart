@@ -11,7 +11,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/server/server_origin.dart';
 import '../../../design/design.dart';
 import '../../../shell/shell.dart';
-import '../places/place_gone.dart';
+import '../gone.dart';
 import '../places/places_states.dart';
 import 'label_code.dart';
 import 'label_pdf.dart' deferred as pdf;
@@ -37,7 +37,7 @@ class LabelScreen extends ConsumerWidget {
           if (tree == null)
             PlacesNotRead(places)
           else if (place == null)
-            const PlaceGone()
+            Gone(id: 'things', title: context.l10n.placesGone, action: context.l10n.placesGoneAction)
           else
             _Label(key: ValueKey(placeId), place: place, path: tree.pathTo(placeId)),
         ],
@@ -60,10 +60,20 @@ class _LabelState extends ConsumerState<_Label> {
   final _work = OnceGuard();
   late final _code = LabelCode(labelAddress(widget.place.id, origin: ref.read(serverOriginProvider)!));
   final _saveKey = GlobalKey();
+  late final LabelPrinter _printer;
   bool _failed = false;
 
   @override
+  void initState() {
+    super.initState();
+    // Taken now: `dispose` cannot read it any more.
+    _printer = ref.read(labelPrinterProvider);
+  }
+
+  @override
   void dispose() {
+    // The last label leaves the page with the screen, and so when the session ends.
+    _printer.forget();
     _work.dispose();
     super.dispose();
   }
@@ -118,10 +128,9 @@ class _LabelState extends ConsumerState<_Label> {
           look: HeadingLook.h1,
           showAdd: false,
         ),
-        Semantics(
-          container: true,
-          explicitChildNodes: true,
-          identifier: 'section.label',
+        PageSection(
+          id: 'label',
+          label: widget.place.name,
           child: Container(
             constraints: const BoxConstraints(maxWidth: 320),
             width: double.infinity,
@@ -168,17 +177,15 @@ class _LabelState extends ConsumerState<_Label> {
                   label: texts.labelPrint,
                   variant: ButtonVariant.primary,
                   busy: _work.busy,
-                  onPressed: () =>
-                      unawaited(_make((file, name) => ref.read(labelPrinterProvider).print(file, fileName: name))),
+                  onPressed: () => unawaited(_make((file, name) => _printer.print(file, fileName: name))),
                 ),
                 ArcadeButton(
                   key: _saveKey,
                   id: 'label.download',
                   label: ref.watch(labelPrinterProvider).shares ? texts.labelShare : texts.labelDownload,
                   busy: _work.busy,
-                  onPressed: () => unawaited(
-                    _make((file, name) => ref.read(labelPrinterProvider).save(file, fileName: name, from: _saveRect)),
-                  ),
+                  onPressed: () =>
+                      unawaited(_make((file, name) => _printer.save(file, fileName: name, from: _saveRect))),
                 ),
               ],
             ),

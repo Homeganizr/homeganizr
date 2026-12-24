@@ -5,16 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/form/form_problem.dart';
+import '../../core/form/trim_spaces.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../design/design.dart';
+import '../../shell/password_controller.dart';
+import '../../shell/shell.dart';
 import 'agent_queries.dart';
 import 'agent_section.dart';
 import 'agent_writes.dart';
 import 'new_token_once.dart';
 import 'parts/day_label.dart';
-import 'parts/keep_focus.dart';
-import 'password_again.dart' as house;
+import 'password_again.dart';
 import 'tool_labels.dart';
 
 enum _Field { name, password }
@@ -34,7 +36,7 @@ class NewTokenForm extends ConsumerStatefulWidget {
 class _NewTokenFormState extends ConsumerState<NewTokenForm> {
   final _place = FocusPlace.placeNode('new token');
   final _name = TextEditingController();
-  final _password = house.PasswordController();
+  final _password = PasswordController();
   final _problem = FormProblem(_Field.values);
   final _creating = OnceGuard();
   AgentAccess _access = AgentAccess.read;
@@ -83,7 +85,7 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
       readBrowserFields();
       _problem.clear();
       final texts = context.l10n;
-      final name = _name.text.trim();
+      final name = trimSpaces(_name.text);
       if (name.isEmpty) return _problem.show(texts.agentsFormNoteNeedsName, _Field.name);
       final limits = ref.read(agentLimitsStateProvider).data;
       // While the limits are not known there is nothing to choose from, and the server chooses.
@@ -92,7 +94,7 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
         setState(() => _open = true);
         return _problem.show(texts.agentsFormNoTools);
       }
-      if (house.passwordProblem(texts, _password.text) case final wrong?) return _problem.show(wrong, _Field.password);
+      if (passwordAgainProblem(texts, _password.text) case final wrong?) return _problem.show(wrong, _Field.password);
       final outcome = await ref
           .read(agentWritesProvider)
           .create(
@@ -110,12 +112,14 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
         case Done(:final data):
           _show(data);
         case Refused():
+          // Not from a field that the person has gone on to use.
+          final isHere = keyboardStillIn(_place);
           final failed = texts.agentsFormNoteFailed;
-          if (house.passwordRefusal(texts, outcome, failed: failed) case final words?) {
+          if (passwordRefusal(texts, outcome, failed: failed) case final words?) {
             _password.clear();
-            _problem.show(words, _Field.password);
+            _problem.show(words, _Field.password, isHere);
           } else {
-            _problem.show(outcome.words ?? failed, outcome.code == 'invalid_name' ? _Field.name : null);
+            _problem.show(outcome.words ?? failed, outcome.code == 'invalid_name' ? _Field.name : null, isHere);
           }
         case Dropped():
       }
@@ -154,18 +158,21 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
       title: texts.agentsFormTitle,
       place: _place,
       children: [
-        if (goodUntil != null)
-          NewTokenOnce(
-            secret: _secret,
-            goodUntil: ref.watch(dayLabelProvider).short(goodUntil),
-            heading: _onceHeading,
-            onDone: _done,
-          )
-        else
-          ListenableBuilder(
-            listenable: Listenable.merge([_problem, _creating]),
-            builder: (context, _) => _form(texts, limits),
-          ),
+        // The group of the password stays when the token takes the place of the form: see [PasswordAgainField].
+        PasswordGroup(
+          onDisposeAction: AutofillContextAction.cancel,
+          child: goodUntil != null
+              ? NewTokenOnce(
+                  secret: _secret,
+                  goodUntil: ref.watch(dayLabelProvider).short(goodUntil),
+                  heading: _onceHeading,
+                  onDone: _done,
+                )
+              : ListenableBuilder(
+                  listenable: Listenable.merge([_problem, _creating]),
+                  builder: (context, _) => _form(texts, limits),
+                ),
+        ),
       ],
     );
   }
@@ -191,7 +198,6 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
               busy: busy,
               onChanged: (_) => _problem.changed(_Field.name),
               onSubmitted: (_) {
-                // Flutter takes the focus away at Enter; a browser does not.
                 _problem.focus(_Field.name);
                 _create();
               },
@@ -224,7 +230,7 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
         const SizedBox(height: ArcadeSpace.s3),
         if (limits != null)
           for (final part in _tools(texts, limits)) ...[part, const SizedBox(height: ArcadeSpace.s3)],
-        house.PasswordAgain(
+        PasswordAgainField(
           id: 'token.password',
           controller: _password,
           focusNode: _problem.node(_Field.password),

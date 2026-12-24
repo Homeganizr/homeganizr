@@ -7,9 +7,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api.dart';
 import '../../../core/api/server_message.dart';
+import '../../../core/form/form_problem.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/session/session.dart';
 import '../../../design/design.dart';
+import '../../../shell/password_controller.dart';
 import '../auth_layout.dart';
 import '../form_note.dart';
 import '../password.dart';
@@ -42,7 +44,7 @@ class LinkForm extends ConsumerStatefulWidget {
 }
 
 class _LinkFormState extends ConsumerState<LinkForm> {
-  final _password = TextEditingController();
+  final _password = PasswordController();
   final _node = FocusNode();
   final _sending = OnceGuard();
   final _opening = OnceGuard();
@@ -68,7 +70,7 @@ class _LinkFormState extends ConsumerState<LinkForm> {
       _note = note;
       _conflict = conflict;
     });
-    if (note?.field != null) _node.requestFocus();
+    if (note?.field != null) focusWhenAnswered(_node);
   }
 
   void _submit() {
@@ -185,22 +187,25 @@ class _LinkFormState extends ConsumerState<LinkForm> {
               PasswordGroup(
                 // Only a password that was accepted is worth keeping: see _send.
                 onDisposeAction: AutofillContextAction.cancel,
-                child: PasswordField(
-                  label: _page.passwordLabel(texts),
-                  words: texts.showHidePassword,
+                child: FreshPasswordField(
                   controller: _password,
                   focusNode: _node,
-                  hint: _page.passwordHint(texts),
-                  hintBefore: true,
-                  invalidBecause: _note.about(_Field.password, texts),
-                  busy: _sending.busy,
-                  isNew: _page.isNewPassword,
-                  textInputAction: TextInputAction.go,
-                  onSubmitted: (_) {
-                    // Flutter takes the focus away from the field at Enter; a browser does not.
-                    _node.requestFocus();
-                    _submit();
-                  },
+                  builder: (node) => PasswordField(
+                    label: _page.passwordLabel(texts),
+                    words: texts.showHidePassword,
+                    controller: _password,
+                    focusNode: node,
+                    hint: _page.passwordHint(texts),
+                    hintBefore: true,
+                    invalidBecause: _note.about(_Field.password, texts),
+                    busy: _sending.busy,
+                    isNew: _page.isNewPassword,
+                    textInputAction: TextInputAction.go,
+                    onSubmitted: (_) {
+                      focusAtEnter(_node);
+                      _submit();
+                    },
+                  ),
                 ),
               ),
               SizedBox(height: gaps.start),

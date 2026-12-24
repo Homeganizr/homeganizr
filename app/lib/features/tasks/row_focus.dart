@@ -16,7 +16,7 @@ typedef DrawnGroup = ({String id, List<DrawnRow> rows});
 /// Keeps the focus on a screen of rows. The state of the screen owns one:
 ///
 /// ```dart
-/// final _focus = RowFocus();
+/// final _focus = TaskRowFocus();
 /// _focus.drawn(groups); // in each build
 /// checkFocusNode: _focus.of(name, RowPart.check), // and the other parts of the row
 /// ```
@@ -32,8 +32,8 @@ typedef DrawnGroup = ({String id, List<DrawnRow> rows});
 /// know is which row stood beside the one that left.
 ///
 /// The name of a row is the screen's own, used once on the screen: the occurrence on Now, `<date>/<name>` on Upcoming.
-class RowFocus {
-  RowFocus() {
+class TaskRowFocus {
+  TaskRowFocus() {
     FocusManager.instance.addListener(_moved);
   }
 

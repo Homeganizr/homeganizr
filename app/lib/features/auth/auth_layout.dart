@@ -70,13 +70,14 @@ class AuthGaps {
 /// The stage and the panel of the screens that a person sees before they are signed in. The panel is under the stage,
 /// and from 1000px beside it.
 ///
-/// It draws the heading, which takes the focus when the screen arrives, and the skip link to it. [children] come below:
-/// put the rooms of [AuthGaps] between them.
+/// It draws the heading, which takes the focus when the screen arrives (see [focusOnOpen]), and the skip link to it.
+/// [children] come below: put the rooms of [AuthGaps] between them.
 class AuthLayout extends StatefulWidget {
   const AuthLayout({
     super.key,
     this.id = 'page',
     this.compact = true,
+    this.focusOnOpen = true,
     required this.title,
     this.heading,
     this.look = HeadingLook.h2,
@@ -93,6 +94,10 @@ class AuthLayout extends StatefulWidget {
 
   /// On a phone, a strip in place of the sunset. For every screen but sign-in.
   final bool compact;
+
+  /// The heading takes the focus also when the app opens on this screen. Not at sign-in: a visitor would first see the
+  /// ring around the heading, and a browser reads the title of a document that opens by itself.
+  final bool focusOnOpen;
 
   /// The name of the screen, in the title of the document.
   final String title;
@@ -140,8 +145,9 @@ class _AuthLayoutState extends State<AuthLayout> {
     final isComputer = context.isComputer;
     final isWide = context.isWide;
     final gaps = widget.compact ? AuthGaps.compact(context) : AuthGaps.sunset(context);
-    // On the computer at least 420px, and otherwise 1.2 parts for the stage and 1 for the panel.
-    final width = isComputer ? math.max(420.0, context.windowWidth / 2.2) : context.windowWidth;
+    // On the computer at least 420px, and otherwise 1.2 parts for the stage and 1 for the panel. An even number, so that
+    // the margin is whole and the edges of the keys are sharp.
+    final width = isComputer ? math.max(420.0, 2 * (context.windowWidth / 4.4).roundToDouble()) : context.windowWidth;
     final widest = isComputer ? 520.0 : 460.0;
     final margin = math.max(0.0, (width - widest) / 2);
     final stage = AuthStage(compact: widget.compact);
@@ -173,6 +179,7 @@ class _AuthLayoutState extends State<AuthLayout> {
                 title: widget.title,
                 child: _Arrival(
                   key: _heading,
+                  atOnce: widget.focusOnOpen,
                   child: Heading(
                     widget.heading ?? widget.title,
                     look: isWide ? widget.look : HeadingLook.h2,
@@ -229,8 +236,9 @@ class _AuthLayoutState extends State<AuthLayout> {
 /// Gives the focus to the [ScreenHeading] around it when it arrives. The app does so on a change of address; these
 /// screens also want it when the app opens on them, and when one takes the place of another at the same address.
 class _Arrival extends StatefulWidget {
-  const _Arrival({super.key, required this.child});
+  const _Arrival({super.key, required this.atOnce, required this.child});
 
+  final bool atOnce;
   final Widget child;
 
   @override
@@ -241,6 +249,7 @@ class _ArrivalState extends State<_Arrival> {
   @override
   void initState() {
     super.initState();
+    if (!widget.atOnce) return;
     // After the page, which takes the focus when no control has it.
     WidgetsBinding.instance.addPostFrameCallback((_) => scheduleMicrotask(takeFocus));
   }
@@ -292,7 +301,7 @@ class _SkipLinkState extends State<_SkipLink> {
               child: ArcadeText(
                 label,
                 style: context.type.body.copyWith(color: color),
-                rule: TextRule(color, fromBaseline: 0.12),
+                rule: TextRule(color, fromBaseline: 0.12, width: 1),
               ),
             ),
           ),

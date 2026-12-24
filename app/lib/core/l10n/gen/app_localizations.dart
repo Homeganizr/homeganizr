@@ -371,12 +371,6 @@ abstract class AppLocalizations {
   /// **'Now could not be loaded.'**
   String get screensNowLoadFailed;
 
-  /// screens.now.retry
-  ///
-  /// In en, this message translates to:
-  /// **'Try again'**
-  String get screensNowRetry;
-
   /// screens.now.savedLater
   ///
   /// In en, this message translates to:

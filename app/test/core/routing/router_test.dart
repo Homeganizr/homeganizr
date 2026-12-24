@@ -223,6 +223,7 @@ void main() {
     expect(at(router), '/house');
     expect(heading('House'), findsNothing);
     expect(find.text('Checking who is signed in…'), findsOneWidget);
+    expect(byId('loading.session'), findsOneWidget);
     held.answer(json(200, member()));
     await core.wait();
     await core.tester.pump();

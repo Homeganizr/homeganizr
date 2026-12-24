@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -39,12 +38,12 @@ class HouseScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: ArcadeSpace.s5,
                 children: [
-                  _Part('members', texts.membersTitle, const MembersPanel(number: 1)),
-                  _Part('household', texts.householdTitle, const HouseholdPanel(number: 2)),
-                  _Part('language', texts.languageTitle, const LanguagePanel(number: 3)),
-                  _Part('time-format', texts.timeFormatTitle, const TimeFormatPanel(number: 4)),
-                  _Part('agents', texts.agentsTitle, const AgentsPanel(number: 5)),
-                  _Part('devices', texts.devicesTitle, const DevicesPanel(number: 6)),
+                  PageSection(id: 'members', label: texts.membersTitle, child: const MembersPanel(number: 1)),
+                  PageSection(id: 'household', label: texts.householdTitle, child: const HouseholdPanel(number: 2)),
+                  PageSection(id: 'language', label: texts.languageTitle, child: const LanguagePanel(number: 3)),
+                  PageSection(id: 'time-format', label: texts.timeFormatTitle, child: const TimeFormatPanel(number: 4)),
+                  PageSection(id: 'agents', label: texts.agentsTitle, child: const AgentsPanel(number: 5)),
+                  PageSection(id: 'devices', label: texts.devicesTitle, child: const DevicesPanel(number: 6)),
                 ],
               ),
             ),
@@ -55,25 +54,6 @@ class HouseScreen extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// A panel as a region of the page, for a screen reader and for tests: `section.<id>`.
-class _Part extends StatelessWidget {
-  const _Part(this.id, this.title, this.panel);
-
-  final String id;
-  final String title;
-  final Widget panel;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    explicitChildNodes: true,
-    identifier: 'section.$id',
-    role: SemanticsRole.region,
-    label: title,
-    child: panel,
-  );
 }
 
 /// "Who lives here and how the house works. Rooms are in Things.", with a link to Things.

@@ -105,4 +105,14 @@ void main() {
       expect(tester.getSemantics(byId('button.more')), isSemantics(label: 'One more', isButton: true));
     }
   });
+
+  testWidgets('a square key that opens and closes is narrower than one that counts', (tester) async {
+    for (final (expanded, width) in [(null, 40.0), (true, 36.0)]) {
+      await pumpDesign(
+        tester,
+        ArcadeButton(id: 'a', label: '−', square: true, size: ButtonSize.sm, expanded: expanded, onPressed: () {}),
+      );
+      expect(tester.getSize(find.byType(ArcadeButton)).width, width);
+    }
+  });
 }

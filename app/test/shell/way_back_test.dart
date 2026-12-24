@@ -86,6 +86,38 @@ void main() {
     expect(told(router), ('/now', false, false));
   });
 
+  for (final (address, expected) in [
+    ('/upcoming?who=me', ('/upcoming?who=me', true, false)),
+    ('/tasks?q=a%26b&sort=az', ('/tasks?q=a%26b&sort=az', false, true)),
+    ('/things/p1', ('/things/p1', false, false)),
+    ('/now', ('/now', false, false)),
+  ]) {
+    screenTest('it holds through a sign-in, from $address', (core) async {
+      final router = await openApp(core, address, me: member());
+      openEditor(screen(core), '/tasks/t1');
+      await core.wait();
+      core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+      core.socket.say('session.ended');
+      await core.wait();
+      expect(router.state.uri.path, '/signin');
+      core.server.handlers['POST /api/v1/session'] = (_) => json(200, member());
+      await core.done(core.session.signIn(email: 'a', password: 'b'));
+      await core.wait();
+      expect(router.state.uri.path, '/tasks/t1');
+      expect(told(router), expected);
+      returnFromEditor(screen(core), origin(router));
+      await core.wait();
+      expect(addressOf(router), expected.$1);
+    });
+  }
+
+  for (final back in ['//elsewhere.example', 'https://elsewhere.example', '/%5Celsewhere.example', '/tasks/new', 'x']) {
+    screenTest('a made-up way back in the address is Now: $back', (core) async {
+      final address = Uri(path: '/tasks/t1', queryParameters: {'back': back});
+      expect(told(await openApp(core, '$address', me: member())), ('/now', false, false));
+    });
+  }
+
   screenTest('it holds with the browser\'s Back', (core) async {
     final browser = FakeBrowser(core);
     final router = await openApp(core, '/tasks?q=mow', me: member());

@@ -25,8 +25,17 @@ String? requireServer(BuildContext context, GoRouterState state) =>
 String? requireMember(BuildContext context, GoRouterState state) {
   final session = _session(context);
   if (session is! SignedOut) return null;
-  final from = '${withoutToken(state.uri)}';
+  final from = _withWayBack(withoutToken(state.uri), state.extra);
   return Uri(path: '/signin', queryParameters: session.onPurpose || from == '/now' ? null : {'from': from}).toString();
+}
+
+/// A redirect drops the `extra` of a route. So the address that the editor returns to (`EditorOrigin`) goes into the
+/// editor's own address, as [wayBackParameter].
+String _withWayBack(Uri address, Object? extra) {
+  if (extra case {'from': final String back} when returnPath(back) != '/now') {
+    return '${address.replace(queryParameters: {...address.queryParametersAll, wayBackParameter: returnPath(back)})}';
+  }
+  return '$address';
 }
 
 /// For sign-in and "create a household". A member who is signed in goes to the address in `from`, or to Now. A sign-in

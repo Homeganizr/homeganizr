@@ -31,12 +31,7 @@ class PlaceField extends StatefulWidget {
 }
 
 class _PlaceFieldState extends State<PlaceField> {
-  /// Two quick presses open one sheet.
-  bool _isOpen = false;
-
   Future<void> _choose() async {
-    if (_isOpen) return;
-    _isOpen = true;
     final texts = context.l10n;
     final chosen = await showPlacePicker(
       context,
@@ -44,7 +39,6 @@ class _PlaceFieldState extends State<PlaceField> {
       start: widget.value.isEmpty ? null : widget.value,
       confirmLabel: (here) => here.parentId == null ? texts.chipNoPlace : texts.pickerChooseHere,
     );
-    _isOpen = false;
     if (chosen == null || !mounted) return;
     widget.onChanged(chosen.parentId == null ? '' : chosen.id);
   }
@@ -62,7 +56,7 @@ class _PlaceFieldState extends State<PlaceField> {
       children: [
         ExcludeSemantics(child: ArcadeText(texts.screensEditorPlace, style: context.type.fieldLabel)),
         Padding(
-          padding: const EdgeInsets.only(right: ArcadeDepth.md, bottom: ArcadeDepth.md),
+          padding: const EdgeInsets.only(bottom: ArcadeDepth.md),
           child: Pressable(
             onPressed: () => unawaited(_choose()),
             busy: busy,
@@ -103,7 +97,11 @@ class _PlaceFieldState extends State<PlaceField> {
                   heightFactor: 1,
                   child: ArcadeText(
                     words,
-                    style: context.type.bodyStrong.copyWith(height: 1.25, color: busy ? colors.textOff : null),
+                    style: context.type.bodyStrong.copyWith(
+                      height: 1.25,
+                      letterSpacing: 0.03 * ArcadeType.fsBody,
+                      color: busy ? colors.textOff : null,
+                    ),
                   ),
                 ),
               );
