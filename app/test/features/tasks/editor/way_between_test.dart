@@ -141,4 +141,30 @@ void main() {
       expect(find.text(_line), findsNothing);
     });
   }
+
+  screenTest('from a place in Things: "Add task", a place from the choice, and back to that place', size: tall, (
+    core,
+  ) async {
+    final router = await _open(core, '/things');
+    expect(core.heading, 'Things');
+    router.go('/things/garage');
+    await core.settle();
+    expect(core.heading, 'Garage');
+    // The key of this screen adds an item. The menu of a phone has "Add task" on every screen.
+    core.tester.view.physicalSize = tallPhone;
+    await core.settle();
+    await core.press('link.nav.add');
+    expect(addressOf(router), '/tasks/new');
+    await core.type('title', 'Sweep');
+    await core.press('button.place');
+    await core.wait(const Duration(seconds: 1));
+    await core.press('button.picker.place.garage');
+    await core.press('button.picker.confirm');
+    await core.wait(const Duration(seconds: 1));
+    expect(core.words('button.place', 'Home › Garage'), findsOneWidget);
+    await core.press('button.save');
+    expect(core.body(postTask)['place_id'], 'garage');
+    expect(addressOf(router), '/things/garage');
+    expect(core.heading, 'Garage');
+  });
 }
