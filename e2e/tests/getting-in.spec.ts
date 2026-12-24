@@ -1,7 +1,26 @@
+import type { Page } from "@playwright/test";
 import { createMember, password } from "../support/api";
 import { byId, fill, open, press, scrollTo, signIn } from "../support/app";
 import { linkFromMail, uniqueEmail } from "../support/mail";
 import { computer, expect, phone, signedIn, sizes, test } from "../support/test";
+
+/** Everything that the browser keeps of the page: its address, all entries of its history, and its storage. */
+const kept = (page: Page) =>
+  page.evaluate(() => {
+    // TypeScript does not know this part of the browser yet.
+    const { navigation } = window as unknown as { navigation: { entries(): { url: string }[] } };
+    return JSON.stringify([
+      location.href,
+      navigation.entries().map(({ url }) => url),
+      history.state,
+      { ...localStorage },
+      { ...sessionStorage },
+    ]);
+  });
+
+async function expectKeptNowhere(page: Page, secret: string) {
+  expect((await kept(page)).includes(secret), "the secret is kept nowhere").toBe(false);
+}
 
 for (const viewport of sizes) {
   test.describe(`at ${viewport.width}px`, () => {
@@ -20,10 +39,7 @@ for (const viewport of sizes) {
       await page.goto(href);
       await expect(byId(page, "button.submit")).toBeVisible();
       await expect(page).toHaveURL("/confirm");
-      const kept = await page.evaluate(() =>
-        JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }]),
-      );
-      expect(kept.includes(secret), "the secret is kept nowhere").toBe(false);
+      await expectKeptNowhere(page, secret);
       await fill(page, "password", password);
       await press(page, "button.submit");
       await expect(page).toHaveURL("/now");
@@ -74,7 +90,8 @@ test.describe("links and addresses", () => {
     const theirs = await otherBrowser();
     await theirs.goto(href);
     await expect(byId(theirs, "button.submit")).toBeVisible();
-    expect(theirs.url().includes(secret), "the secret has left the address").toBe(false);
+    await expect(theirs).toHaveURL("/join");
+    await expectKeptNowhere(theirs, secret);
     await fill(theirs, "password", "a password of Robin");
     await press(theirs, "button.submit");
     await expect(theirs).toHaveURL("/now");
@@ -97,7 +114,26 @@ test.describe("links and addresses", () => {
     const { href, secret } = await linkFromMail(member.email, "/reset-password");
     await page.goto(href);
     await expect(byId(page, "button.submit")).toBeVisible();
-    expect(page.url().includes(secret), "the secret has left the address").toBe(false);
+    await expect(page).toHaveURL("/reset-password");
+    await expectKeptNowhere(page, secret);
+
+    // A second link in the same tab changes the hash only, so the page does not load again.
+    const entry = () => page.evaluate(() => history.state?.emailLink as string | undefined);
+    const first = await entry();
+    expect(first).toBeTruthy();
+    const second = "another-link-in-the-same-tab";
+    await page.evaluate((token) => {
+      location.hash = `token=${token}`;
+    }, second);
+    await expect.poll(async () => ![undefined, first].includes(await entry()), "an entry of its own").toBe(true);
+    await expect(page).toHaveURL("/reset-password");
+    await expect(byId(page, "button.submit")).toBeVisible();
+    await expectKeptNowhere(page, second);
+    await page.goBack();
+    await expect.poll(entry, "Back is at the first link").toBe(first);
+    await expect(page).toHaveURL("/reset-password");
+    await expectKeptNowhere(page, secret);
+    // The first link is used now: the server does not know the second one.
     const changed = "another long password";
     await fill(page, "password", changed);
     await press(page, "button.submit");
@@ -124,6 +160,8 @@ test.describe("links and addresses", () => {
   signedIn("an unknown address says so, and a missing file is a 404", async ({ page }) => {
     const answer = await page.goto("/no/such/screen");
     expect(answer!.status()).toBe(200);
+    // Until the app knows who is signed in, the screen shows without the menu, and the press would be lost.
+    await expect(byId(page, "link.nav.now")).toBeVisible();
     await expect(byId(page, "link.not-found.now")).toBeVisible();
     await press(page, "link.not-found.now");
     await expect(page).toHaveURL("/now");

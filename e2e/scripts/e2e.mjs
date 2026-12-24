@@ -53,9 +53,10 @@ const port = await freePort();
 const scratch = await createScratch("homeganizr_e2e");
 const pictures = mkdtempSync(join(tmpdir(), "homeganizr-e2e-pictures-"));
 let child;
-const stop = (signal) => () => child?.kill(signal);
-process.on("SIGINT", stop("SIGINT"));
-process.on("SIGTERM", stop("SIGTERM"));
+// Playwright stops the server that it started on SIGINT only: a SIGTERM would leave it running.
+const stop = () => child?.kill("SIGINT");
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);
 
 const code = await new Promise((resolve) => {
   child = spawn("npx", ["playwright", "test", ...process.argv.slice(2)], {

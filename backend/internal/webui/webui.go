@@ -14,7 +14,10 @@
 //
 // The names of the build carry no content hash, so a browser asks again for
 // each file and gets 304 while nothing changed. That holds for the page too:
-// after an upgrade nobody can run an old build.
+// after an upgrade, opening the app or loading it again gives the new build. An
+// old one can still run: in a window that stayed open, or when "Back" from
+// another site takes the page from the browser's cache without a question. It
+// then hears the server's version and offers to load the new one.
 //
 // Nothing is compressed here. That is the reverse proxy's work.
 package webui
