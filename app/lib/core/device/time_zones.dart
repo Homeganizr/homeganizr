@@ -36,7 +36,7 @@ String zoneCity(String zone) => zone.split('/').last.replaceAll('_', ' ');
 const _utc = 'UTC';
 
 /// Old IANA names that devices still report, and the current name of each: only the changes that people notice. The
-/// server knows all of these names. The list is the one of the React app.
+/// server knows all of these names.
 const _currentNames = {
   'Europe/Kiev': 'Europe/Kyiv',
   'Asia/Calcutta': 'Asia/Kolkata',

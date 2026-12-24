@@ -22,7 +22,7 @@ enum ButtonSize { sm, md, lg }
 
 /// A raised key. Pressing it moves it flush with the page; releasing pops it back.
 ///
-/// The slab falls outside the key's own box, as in the CSS. Leave room for it: [ArcadeDepth.md] to the right and below,
+/// The slab falls outside the key's own box. Leave room for it: [ArcadeDepth.md] to the right and below,
 /// or [ArcadeDepth.sm] for a small key.
 class ArcadeButton extends StatelessWidget {
   const ArcadeButton({

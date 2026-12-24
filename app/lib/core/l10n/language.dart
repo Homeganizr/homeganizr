@@ -9,7 +9,7 @@ part 'language.g.dart';
 /// The languages of the app. The first one is used when the device asks for none of them.
 const supportedLanguages = [Locale('en'), Locale('fr'), Locale('es')];
 
-/// Where the device keeps the choice. The React app uses the same name.
+/// Where the device keeps the choice.
 const languageKey = 'homeganizr.language';
 
 /// The language of every text on screen, and of what the server is asked for.

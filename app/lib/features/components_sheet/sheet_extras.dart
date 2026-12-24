@@ -8,7 +8,7 @@ import 'sheet_forms.dart';
 import 'sheet_parts.dart';
 import 'sheet_rows.dart';
 
-/// What the React app has on its screens and not on its sheet.
+/// The widgets and the states that came after the first groups: busy, dates, pictures and more.
 List<Spec> extraSpecs(BuildContext context) => [
   Spec(
     id: 'busy',

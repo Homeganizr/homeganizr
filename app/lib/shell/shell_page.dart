@@ -89,7 +89,6 @@ class _ShellPageState extends State<ShellPage> {
                   context.isWide ? 32 : 16,
                   22,
                   context.isWide ? 32 : 16,
-                  // In the React app the last 84px of these lie behind the bar.
                   bar || pinned != null ? 36 : 120,
                 ),
           child: Column(

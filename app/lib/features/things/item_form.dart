@@ -438,7 +438,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
                         ? null
                         : Note(said, look: NoteLook.field),
                   ),
-                  // Side by side, as in the React app: FormKeys would stand them under each other here.
+                  // Side by side: FormKeys would stand them under each other here.
                   if (context.isComputer)
                     Padding(
                       padding: const EdgeInsets.only(top: 18, right: ArcadeDepth.md, bottom: ArcadeDepth.md),

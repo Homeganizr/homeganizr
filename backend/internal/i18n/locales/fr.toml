@@ -2,7 +2,7 @@
 #
 # Typography: a no-break space (U+00A0) goes before ":" ";" "?" "!" and inside
 # guillemets. Informal "tu". Weekday and month names are lowercase; the code
-# capitalises the first letter of a sentence. See web/src/locales/GLOSSARY.md.
+# capitalises the first letter of a sentence. See app/l10n/GLOSSARY.md.
 
 # Schedule sentence: see en.toml for where each text appears.
 

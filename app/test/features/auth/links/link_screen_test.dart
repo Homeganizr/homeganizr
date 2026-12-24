@@ -58,8 +58,13 @@ void main() {
       expect(bodyOf(core), {'token': 'secret', 'password': _password});
       expect(address(), '/now');
       expect(core.state, isA<SignedIn>());
-      expect(core.server.sent.map((r) => '${r.uri} ${r.headers}').join(), isNot(contains('secret')));
-      expect('${core.storage.values}', isNot(contains('secret')));
+      final elsewhere = [
+        for (final request in core.server.sent) '${request.uri} ${request.headers}',
+        '${core.storage.values} ${core.state} ${address()}',
+      ].join();
+      for (final secret in ['secret', _password.trim()]) {
+        expect(elsewhere, isNot(contains(secret)));
+      }
       expect(linksOf(core).stateOf(linksOf(core).entryAt(page.path)), LinkState.absent);
     });
 
