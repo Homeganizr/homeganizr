@@ -105,8 +105,23 @@ void main() {
       expect(tree.roomOf('gone'), isNull);
     });
 
+    test('say how deep they go', () {
+      expect(tree.heightOf('home'), 4);
+      expect(tree.heightOf('kitchen'), 3);
+      expect(tree.heightOf('garage'), 1);
+    });
+
+    test('have names that are compared as the server does', () {
+      expect(cleanPlaceName('  e\u0301cole  '), '\u00e9cole');
+      expect(cleanPlaceName('E\u0301tage\u0300re'), '\u00c9tag\u00e8re');
+      expect(sameName('\u00c9cole ', 'e\u0301COLE'), isTrue);
+      expect(sameName('Ecole', '\u00e9cole'), isFalse);
+      expect(pathText(tree.pathTo('cupboard').map((it) => it.name)), 'home › kitchen › cupboard');
+    });
+
     test('of a broken list never loop', () {
       expect(PlaceTree([place('a', 'b'), place('b', 'a')]).pathTo('a'), hasLength(2));
+      expect(PlaceTree([place('a', 'b'), place('b', 'a')]).heightOf('a'), 2);
       expect(PlaceTree([]).rooms, isEmpty);
     });
   });
