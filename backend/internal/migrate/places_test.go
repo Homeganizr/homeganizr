@@ -141,7 +141,7 @@ func TestPlacesRollbackRefusesToLoseDeeperPlaces(t *testing.T) {
 			assert.Equal(t, "places rollback would lose places deeper than a room", pgErr.Message)
 			assert.Equal(t, before, text(t, db, all))
 			assert.Equal(t, schemaBefore, text(t, db, schema))
-			assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 3, "it is still applied: only the items, their indexes and the pictures come back")
+			assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 4, "it is still applied: only what came after it comes back")
 		})
 	}
 }
@@ -169,11 +169,13 @@ func TestItemsUpAndDown(t *testing.T) {
 func TestPicturesUpAndDown(t *testing.T) {
 	url, db := roomsDB(t)
 	run(t, url, migrate.Up)
+	rollBackAppDevices(t, url)
 	with := text(t, db, schema)
 	run(t, url, migrate.Down)
 	without := text(t, db, schema)
 	assert.NotContains(t, without, "picture")
 	run(t, url, migrate.Up)
+	rollBackAppDevices(t, url)
 	assert.Equal(t, with, text(t, db, schema))
 
 	refused := func(why string) {
@@ -211,6 +213,7 @@ func TestUndoingPicturesWaitsForOneBeingAdded(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			url, db := roomsDB(t)
 			run(t, url, migrate.Up)
+			rollBackAppDevices(t, url)
 			tx, err := db.BeginTx(t.Context(), nil)
 			require.NoError(t, err)
 			defer func() { _ = tx.Rollback() }()

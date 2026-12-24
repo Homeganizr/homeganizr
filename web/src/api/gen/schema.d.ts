@@ -2130,10 +2130,10 @@ export interface components {
         /** @description The member's tokens: active ones first, the newest first, then revoked or expired ones for 30 days after they ended, the most recently ended first. At most 100. */
         AgentTokens: components["schemas"]["AgentToken"][];
         /**
-         * @description The family of browser a device runs, worked out by the server from the browser's own description and kept as one of these words ("other" when it cannot tell, or for a device that was already signed in when devices were introduced). The app writes the words.
+         * @description The family of browser a device runs, worked out by the server from the browser's own description and kept as one of these words ("app" for the Homeganizr app on a phone or a tablet, which is not a browser; "other" when the server cannot tell, or for a device that was already signed in when devices were introduced). The app writes the words.
          * @enum {string}
          */
-        BrowserFamily: "firefox" | "chrome" | "safari" | "edge" | "other";
+        BrowserFamily: "firefox" | "chrome" | "safari" | "edge" | "app" | "other";
         /**
          * @description The family of system a device runs, as for BrowserFamily.
          * @enum {string}

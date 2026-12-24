@@ -31,6 +31,7 @@ function deviceName(t: TFunction, device: Pick<Device, "browser" | "system">): s
     chrome: t("devices.browser.chrome"),
     safari: t("devices.browser.safari"),
     edge: t("devices.browser.edge"),
+    app: t("devices.browser.app"),
   };
   const systems: Record<string, string> = {
     windows: t("devices.system.windows"),

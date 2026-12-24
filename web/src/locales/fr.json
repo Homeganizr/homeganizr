@@ -998,7 +998,8 @@
       "firefox": "Firefox",
       "chrome": "Chrome",
       "safari": "Safari",
-      "edge": "Edge"
+      "edge": "Edge",
+      "app": "Appli Homeganizr"
     },
     "system": {
       "windows": "Windows",

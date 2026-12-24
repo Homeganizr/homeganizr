@@ -14,7 +14,7 @@ part 'device.g.dart';
 class const Device({
   @JsonKey(required: true, disallowNullValue: true) required final String id,
 
-  /// The family of browser a device runs, worked out by the server from the browser's own description and kept as one of these words ("other" when it cannot tell, or for a device that was already signed in when devices were introduced). The app writes the words.
+  /// The family of browser a device runs, worked out by the server from the browser's own description and kept as one of these words ("app" for the Homeganizr app on a phone or a tablet, which is not a browser; "other" when the server cannot tell, or for a device that was already signed in when devices were introduced). The app writes the words.
   @JsonKey(required: true, disallowNullValue: true, fromJson: Device._read_browser, toJson: Device._write_browser)
   required final BrowserFamily browser,
 

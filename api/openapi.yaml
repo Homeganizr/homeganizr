@@ -3004,7 +3004,9 @@ components:
         subdomain cannot set it. On a deployment that turns the Secure
         attribute off (session.cookie-secure, plain-HTTP development only) it
         is homeganizr_session instead. The server reads only the name that
-        matches its setting.
+        matches its setting. The app on a phone or a tablet has no browser to
+        keep the cookie: it keeps the same cookie itself and sends it in the
+        Cookie header, with neither Origin nor Sec-Fetch-Site.
   parameters:
     PlaceId:
       name: placeId
@@ -5435,10 +5437,11 @@ components:
       type: string
       description: >-
         The family of browser a device runs, worked out by the server from the
-        browser's own description and kept as one of these words ("other" when
-        it cannot tell, or for a device that was already signed in when
-        devices were introduced). The app writes the words.
-      enum: [firefox, chrome, safari, edge, other]
+        browser's own description and kept as one of these words ("app" for
+        the Homeganizr app on a phone or a tablet, which is not a browser;
+        "other" when the server cannot tell, or for a device that was already
+        signed in when devices were introduced). The app writes the words.
+      enum: [firefox, chrome, safari, edge, app, other]
     SystemFamily:
       type: string
       description: >-

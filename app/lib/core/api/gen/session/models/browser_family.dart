@@ -9,6 +9,7 @@ enum BrowserFamilyValue {
   chrome("chrome"),
   safari("safari"),
   edge("edge"),
+  app("app"),
   other("other");
 
   const BrowserFamilyValue(this.value);
@@ -21,6 +22,7 @@ sealed class BrowserFamily {
   static const chrome = BrowserFamilyKnown(BrowserFamilyValue.chrome);
   static const safari = BrowserFamilyKnown(BrowserFamilyValue.safari);
   static const edge = BrowserFamilyKnown(BrowserFamilyValue.edge);
+  static const app = BrowserFamilyKnown(BrowserFamilyValue.app);
   static const other = BrowserFamilyKnown(BrowserFamilyValue.other);
   factory BrowserFamily.fromJson(Object? json) {
     if (!(json is String)) {

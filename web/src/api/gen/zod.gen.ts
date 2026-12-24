@@ -884,13 +884,14 @@ export const zAgentToken = z.object({
 export const zAgentTokens = z.array(zAgentToken).check(z.maxLength(100));
 
 /**
- * The family of browser a device runs, worked out by the server from the browser's own description and kept as one of these words ("other" when it cannot tell, or for a device that was already signed in when devices were introduced). The app writes the words.
+ * The family of browser a device runs, worked out by the server from the browser's own description and kept as one of these words ("app" for the Homeganizr app on a phone or a tablet, which is not a browser; "other" when the server cannot tell, or for a device that was already signed in when devices were introduced). The app writes the words.
  */
 export const zBrowserFamily = z.enum([
     'firefox',
     'chrome',
     'safari',
     'edge',
+    'app',
     'other'
 ]);
 
