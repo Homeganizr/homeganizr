@@ -100,8 +100,9 @@ void main() {
   List<String> spoken(Core core) => [for (final said in core.tester.takeAnnouncements()) said.message];
   Finder noteText() => find.descendant(of: note, matching: find.byType(RichText));
 
+  /// Brings it into view as the app does. `ensureVisible` would leave it under the heading that stays at the top.
   Future<void> press(Core core, Finder finder) async {
-    await core.tester.ensureVisible(finder);
+    core.tester.renderObject(finder).showOnScreen();
     await core.wait();
     await core.tester.tap(finder);
     await core.wait();
