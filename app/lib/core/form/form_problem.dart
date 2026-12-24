@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 /// The one thing that is wrong in a form now, and a focus node for each of its fields.
@@ -14,6 +16,7 @@ class FormProblem<F extends Enum> extends ChangeNotifier {
   final Map<F, FocusNode> _nodes;
   F? _field;
   String? _words;
+  bool _disposed = false;
 
   FocusNode node(F field) => _nodes[field]!;
 
@@ -44,10 +47,13 @@ class FormProblem<F extends Enum> extends ChangeNotifier {
     notifyListeners();
   }
 
-  void focus(F field) => node(field).requestFocus();
+  /// One turn of the event loop later. A browser takes the focus from a field that it has just left on such a turn, also
+  /// when the field has it back by then: after a quick press on Save, nothing could be typed in it.
+  void focus(F field) => Timer.run(() => _disposed ? null : node(field).requestFocus());
 
   @override
   void dispose() {
+    _disposed = true;
     for (final node in _nodes.values) {
       node.dispose();
     }
