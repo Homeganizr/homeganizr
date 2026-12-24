@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.sentence,_this.note,const DeepCollectionEquality().hash(_this.nextDates),const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as SchedulePreview;
-  return 'SchedulePreview(sentence: ${_this.sentence}, note: ${_this.note}, nextDates: ${_this.nextDates}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

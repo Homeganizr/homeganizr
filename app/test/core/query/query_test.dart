@@ -411,4 +411,18 @@ void main() {
       expect(core.container.read(householdDayProvider), isNull);
     });
   });
+
+  coreTest('put stores nothing when nobody is signed in, except for what anybody may read', (core) async {
+    core.server.handlers['DELETE /api/v1/session'] = (_) => noContent();
+    await open(core);
+    final kept = core.show(keptProvider);
+    final public = core.show(publicProvider);
+    await core.done(core.session.signOut());
+    core.container
+        .read(keptProvider.notifier)
+        .put(const Now(today: '2026-12-05', dueToday: [], stillOpen: [], anyTime: []));
+    core.container.read(publicProvider.notifier).put(const HouseholdCreation(open: true), then: false);
+    expect(kept.read().data, isNull);
+    expect(public.read().data?.open, isTrue);
+  });
 }

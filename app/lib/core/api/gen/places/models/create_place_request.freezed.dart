@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.parentId,_this.name);
 }
 
-@override
-String toString() {
-  final _this = this as CreatePlaceRequest;
-  return 'CreatePlaceRequest(parentId: ${_this.parentId}, name: ${_this.name})';
-}
 
 
 }

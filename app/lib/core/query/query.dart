@@ -116,8 +116,9 @@ mixin Query<T extends Object> on AnyNotifier<Answer<T>, Answer<T>> implements Qu
   void reread() => outdated();
 
   /// Puts in an answer that a write brought back. A read on its way is given up, because it can be older; [then] reads
-  /// once more after it.
+  /// once more after it. When nobody is signed in any more, it stores nothing.
   void put(T data, {bool then = true}) {
+    if (!ref.mounted || (needsSession && !ref.read(queryHubProvider).signedIn)) return;
     _giveUp();
     _outdated = false;
     _readAt = _time.elapsed();

@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.id,_this.parentId,_this.name,_this.picture,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as Place;
-  return 'Place(id: ${_this.id}, parentId: ${_this.parentId}, name: ${_this.name}, picture: ${_this.picture}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

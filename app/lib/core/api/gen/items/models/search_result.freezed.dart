@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.kind,_this.id,_this.name,const DeepCollectionEquality().hash(_this.path),_this.picture,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as SearchResult;
-  return 'SearchResult(kind: ${_this.kind}, id: ${_this.id}, name: ${_this.name}, path: ${_this.path}, picture: ${_this.picture}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

@@ -15,8 +15,6 @@ part of 'session.dart';
 /// - The epoch. Every request notes it when it starts, and its answer counts only while the epoch is the same.
 /// - The version. Every copy of the member has one. A copy that is not newer than the one held changes nothing,
 ///   whatever the order in which they arrive.
-///
-/// What cluster 2 adds here is listed in app/README.md, "Session and live connection".
 
 @ProviderFor(Session)
 final sessionProvider = SessionProvider._();
@@ -28,8 +26,6 @@ final sessionProvider = SessionProvider._();
 /// - The epoch. Every request notes it when it starts, and its answer counts only while the epoch is the same.
 /// - The version. Every copy of the member has one. A copy that is not newer than the one held changes nothing,
 ///   whatever the order in which they arrive.
-///
-/// What cluster 2 adds here is listed in app/README.md, "Session and live connection".
 final class SessionProvider extends $NotifierProvider<Session, SessionState> {
   /// The one place that knows who is signed in. The browser keeps the session cookie; this code never sees it.
   ///
@@ -38,8 +34,6 @@ final class SessionProvider extends $NotifierProvider<Session, SessionState> {
   /// - The epoch. Every request notes it when it starts, and its answer counts only while the epoch is the same.
   /// - The version. Every copy of the member has one. A copy that is not newer than the one held changes nothing,
   ///   whatever the order in which they arrive.
-  ///
-  /// What cluster 2 adds here is listed in app/README.md, "Session and live connection".
   SessionProvider._()
     : super(
         from: null,
@@ -67,7 +61,7 @@ final class SessionProvider extends $NotifierProvider<Session, SessionState> {
   }
 }
 
-String _$sessionHash() => r'6059a56f7f4e093c8aee84c2e39cd69cd29376a4';
+String _$sessionHash() => r'a85e6f14d9ded178eb01c2b6f7f6e5e8f7ba945c';
 
 /// The one place that knows who is signed in. The browser keeps the session cookie; this code never sees it.
 ///
@@ -76,8 +70,6 @@ String _$sessionHash() => r'6059a56f7f4e093c8aee84c2e39cd69cd29376a4';
 /// - The epoch. Every request notes it when it starts, and its answer counts only while the epoch is the same.
 /// - The version. Every copy of the member has one. A copy that is not newer than the one held changes nothing,
 ///   whatever the order in which they arrive.
-///
-/// What cluster 2 adds here is listed in app/README.md, "Session and live connection".
 
 abstract class _$Session extends $Notifier<SessionState> {
   SessionState build();
@@ -141,3 +133,51 @@ final class MeProvider extends $FunctionalProvider<Me?, Me?, Me?>
 }
 
 String _$meHash() => r'c271c9460e273d77af50fa3acc02fe3080922661';
+
+/// The number of the session of the member who is signed in, or null. A kept provider with anything of a member in it
+/// watches this, and so starts empty in each session.
+
+@ProviderFor(sessionNumber)
+final sessionNumberProvider = SessionNumberProvider._();
+
+/// The number of the session of the member who is signed in, or null. A kept provider with anything of a member in it
+/// watches this, and so starts empty in each session.
+
+final class SessionNumberProvider extends $FunctionalProvider<int?, int?, int?>
+    with $Provider<int?> {
+  /// The number of the session of the member who is signed in, or null. A kept provider with anything of a member in it
+  /// watches this, and so starts empty in each session.
+  SessionNumberProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'sessionNumberProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$sessionNumberHash();
+
+  @$internal
+  @override
+  $ProviderElement<int?> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  int? create(Ref ref) {
+    return sessionNumber(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(int? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<int?>(value),
+    );
+  }
+}
+
+String _$sessionNumberHash() => r'b6582a36207a29b3fd80b3f325d608c032af1be6';

@@ -105,4 +105,22 @@ void main() {
     expect(failure.response, isNull);
     expect('$failure', allOf(isNot(contains('secret')), isNot(contains('ada@'))));
   });
+
+  test('a path parameter cannot lead to another address', () async {
+    final (container, server) = serve((_) => _json(200, null));
+    await failureOf(container, (api) => api.places.deletePlace(placeId: 'a/../b?c#d'));
+    expect(server.requests.single.uri.path, '/api/v1/places/a%2F..%2Fb%3Fc%23d');
+    expect(await failureOf(container, (api) => api.places.deletePlace(placeId: '..')), isNotNull);
+    expect(server.requests, hasLength(1));
+  });
+
+  test('the text of a request does not hold its secrets', () {
+    final requests = [
+      const SignInRequest(email: 'sam@example.test', password: 'secret'),
+      const PasswordResetCompletion(token: 'secret', password: 'secret'),
+      const AcceptInviteRequest(token: 'secret', password: 'secret'),
+      const ConfirmHouseholdRequest(token: 'secret', password: 'secret'),
+    ];
+    expect(requests.join(), isNot(contains('secret')));
+  });
 }

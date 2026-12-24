@@ -3,24 +3,17 @@
 import 'dart:convert' as convert;
 import 'dart:typed_data' show Uint8List;
 
-import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken, RequestOptions;
-import 'package:retrofit/retrofit.dart'
-    show RestApi, Extras, CancelRequest, POST, DELETE, PATCH, PUT, ParseErrorLogger, Body, Headers, Path;
+import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
-import 'models/create_place_request.dart' show CreatePlaceRequest;
-import 'models/move_place_request.dart' show MovePlaceRequest;
-import 'models/place.dart' show Place;
+import 'models/create_place_request.dart' as models show CreatePlaceRequest;
+import 'models/move_place_request.dart' as models show MovePlaceRequest;
+import 'models/place.dart' as models show Place;
 import 'models/places.dart' as models show Places;
-import 'models/rename_place_request.dart' show RenamePlaceRequest;
+import 'models/rename_place_request.dart' as models show RenamePlaceRequest;
 import 'models/reorder_places_request.dart' as models show ReorderPlacesRequest;
 
-part 'places_client.g.dart';
-
-@RestApi(headers: {'Accept': 'application/json'})
-abstract class PlacesClient {
-  PlacesClient._(this._transport);
-
-  factory PlacesClient(Dio dio) => _PlacesClientWithOptions(dio);
+class PlacesClient {
+  PlacesClient(this._transport);
 
   final Dio _transport;
 
@@ -58,7 +51,10 @@ abstract class PlacesClient {
     return models.Places.fromJson(response.data);
   }
 
-  Future<Place> _createPlaceWithOptions({
+  /// Add a place
+  ///
+  /// Adds a place inside another one (parent_id), last among the places there. To add a room, send the id of Home. A path holds at most 10 places, Home included, and a household at most 2000 places, Home included. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
+  Future<models.Place> createPlace({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -77,7 +73,7 @@ abstract class PlacesClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required CreatePlaceRequest body,
+    required models.CreatePlaceRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -89,6 +85,7 @@ abstract class PlacesClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 201),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/places",
@@ -96,99 +93,13 @@ abstract class PlacesClient {
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return Place.fromJson(response.data as Map<String, Object?>);
-  }
-
-  /// Add a place
-  ///
-  /// Adds a place inside another one (parent_id), last among the places there. To add a room, send the id of Home. A path holds at most 10 places, Home included, and a household at most 2000 places, Home included. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
-  @POST('/api/v1/places')
-  @Headers({'Content-Type': 'application/json'})
-  Future<Place> createPlace({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required CreatePlaceRequest body,
-  });
-  Future<void> _deletePlaceWithOptions({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String placeId,
-  }) async {
-    final _options = (options ?? Options()).copyWith(
-      method: "DELETE",
-      responseType: ResponseType.json,
-      extra: {...?options?.extra, ...extra},
-      headers: {...?options?.headers, 'Accept': "application/json"},
-    );
-    await _transport.request<dynamic>(
-      "/api/v1/places/" + placeId.toString(),
-      options: _options,
-      cancelToken: cancelToken,
-    );
+    return models.Place.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Delete a place
   ///
   /// Deletes a place, with its picture. The places directly inside it move up one level, to the place that held it: they take its spot there, in their order, each with everything inside it. The items kept in it move up too, to the place that held it. Its own tasks move up as well; when the place is a room (directly under Home), they are left without a room. It cannot be undone. Home cannot be deleted. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
-  @DELETE('/api/v1/places/{placeId}')
   Future<void> deletePlace({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-
-    /// The id of a place of the household.
-    @Path('placeId') required String placeId,
-  });
-  Future<Place> _renamePlaceWithOptions({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -207,9 +118,57 @@ abstract class PlacesClient {
     },
     CancelToken? cancelToken,
     Options? options,
+
+    /// The id of a place of the household.
     required String placeId,
-    required RenamePlaceRequest body,
   }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(placeId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/places/" + Uri.encodeComponent(placeId),
+      options: _options,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Rename a place
+  ///
+  /// Changes the name of a place, Home included. The same rules as for a new place apply; giving a place its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
+  Future<models.Place> renamePlace({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The id of a place of the household.
+    required String placeId,
+    required models.RenamePlaceRequest body,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(placeId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
     final _options = (options ?? Options()).copyWith(
       method: "PATCH",
       responseType: ResponseType.json,
@@ -220,47 +179,21 @@ abstract class PlacesClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
-      "/api/v1/places/" + placeId.toString(),
+      "/api/v1/places/" + Uri.encodeComponent(placeId),
       options: _options,
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return Place.fromJson(response.data as Map<String, Object?>);
+    return models.Place.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// Rename a place
+  /// Move a place into another place
   ///
-  /// Changes the name of a place, Home included. The same rules as for a new place apply; giving a place its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
-  @PATCH('/api/v1/places/{placeId}')
-  @Headers({'Content-Type': 'application/json'})
-  Future<Place> renamePlace({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-
-    /// The id of a place of the household.
-    @Path('placeId') required String placeId,
-    @Body() required RenamePlaceRequest body,
-  });
-  Future<Place> _movePlaceWithOptions({
+  /// Moves a place, with everything inside it, into another place (parent_id), last among the places there. To make it a room, send the id of Home. Its items and tasks stay with it. Sending the parent it already has changes nothing, its spot included, and is not an error. Home cannot be moved. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
+  Future<models.Place> movePlace({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -279,9 +212,14 @@ abstract class PlacesClient {
     },
     CancelToken? cancelToken,
     Options? options,
+
+    /// The id of a place of the household.
     required String placeId,
-    required MovePlaceRequest body,
+    required models.MovePlaceRequest body,
   }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(placeId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
     final _options = (options ?? Options()).copyWith(
       method: "PUT",
       responseType: ResponseType.json,
@@ -292,46 +230,16 @@ abstract class PlacesClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
-      "/api/v1/places/" + placeId.toString() + "/parent",
+      "/api/v1/places/" + Uri.encodeComponent(placeId) + "/parent",
       options: _options,
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return Place.fromJson(response.data as Map<String, Object?>);
+    return models.Place.fromJson(response.data as Map<String, Object?>);
   }
-
-  /// Move a place into another place
-  ///
-  /// Moves a place, with everything inside it, into another place (parent_id), last among the places there. To make it a room, send the id of Home. Its items and tasks stay with it. Sending the parent it already has changes nothing, its spot included, and is not an error. Home cannot be moved. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
-  @PUT('/api/v1/places/{placeId}/parent')
-  @Headers({'Content-Type': 'application/json'})
-  Future<Place> movePlace({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-
-    /// The id of a place of the household.
-    @Path('placeId') required String placeId,
-    @Body() required MovePlaceRequest body,
-  });
 
   /// Put the places inside a place in a new order
   ///
@@ -387,7 +295,7 @@ abstract class PlacesClient {
   /// Give a place a picture
   ///
   /// Sets the picture of a place, Home included, from the bytes of a JPEG, PNG or still WebP file, and replaces the one it had, which is erased. The format is decided from the content, whatever the file is called. The server keeps two JPEG copies of its own, without the camera's notes (the place where it was taken included), and never the file as sent. A household has at most the number of pictures its server is set to. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member.
-  Future<Place> setPlacePicture({
+  Future<models.Place> setPlacePicture({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -434,49 +342,13 @@ abstract class PlacesClient {
       data: Uint8List.fromList(body),
       cancelToken: cancelToken,
     );
-    return Place.fromJson(response.data as Map<String, Object?>);
-  }
-
-  Future<void> _removePlacePictureWithOptions({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String placeId,
-  }) async {
-    final _options = (options ?? Options()).copyWith(
-      method: "DELETE",
-      responseType: ResponseType.json,
-      extra: {...?options?.extra, ...extra},
-      headers: {...?options?.headers, 'Accept': "application/json"},
-    );
-    await _transport.request<dynamic>(
-      "/api/v1/places/" + placeId.toString() + "/picture",
-      options: _options,
-      cancelToken: cancelToken,
-    );
+    return models.Place.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Remove the picture of a place
   ///
   /// Removes the picture of a place and erases it: it cannot be undone. Without a picture nothing changes, and that is not an error. Ask the person before removing. Any signed-in member may do it. Every connection of the household receives a places.changed message when something changed. Limited per member (changes to places and items count together).
-  @DELETE('/api/v1/places/{placeId}/picture')
   Future<void> removePlacePicture({
-    @Extras()
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -493,157 +365,26 @@ abstract class PlacesClient {
         },
       },
     },
-    @CancelRequest() CancelToken? cancelToken,
+    CancelToken? cancelToken,
     Options? options,
 
     /// The id of a place of the household.
-    @Path('placeId') required String placeId,
-  });
-}
-
-class _PlacesClientWithOptions extends _PlacesClient {
-  _PlacesClientWithOptions(Dio dio) : super._(dio, dio);
-
-  @override
-  Future<Place> createPlace({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required CreatePlaceRequest body,
-  }) {
-    return options == null
-        ? super.createPlace(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _createPlaceWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
-  }
-
-  @override
-  Future<void> deletePlace({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
     required String placeId,
-  }) {
-    return options == null
-        ? super.deletePlace(extra: extra, cancelToken: cancelToken, options: options, placeId: placeId)
-        : _deletePlaceWithOptions(extra: extra, cancelToken: cancelToken, options: options, placeId: placeId);
-  }
-
-  @override
-  Future<Place> renamePlace({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String placeId,
-    required RenamePlaceRequest body,
-  }) {
-    return options == null
-        ? super.renamePlace(extra: extra, cancelToken: cancelToken, options: options, placeId: placeId, body: body)
-        : _renamePlaceWithOptions(
-            extra: extra,
-            cancelToken: cancelToken,
-            options: options,
-            placeId: placeId,
-            body: body,
-          );
-  }
-
-  @override
-  Future<Place> movePlace({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String placeId,
-    required MovePlaceRequest body,
-  }) {
-    return options == null
-        ? super.movePlace(extra: extra, cancelToken: cancelToken, options: options, placeId: placeId, body: body)
-        : _movePlaceWithOptions(extra: extra, cancelToken: cancelToken, options: options, placeId: placeId, body: body);
-  }
-
-  @override
-  Future<void> removePlacePicture({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String placeId,
-  }) {
-    return options == null
-        ? super.removePlacePicture(extra: extra, cancelToken: cancelToken, options: options, placeId: placeId)
-        : _removePlacePictureWithOptions(extra: extra, cancelToken: cancelToken, options: options, placeId: placeId);
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(placeId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/places/" + Uri.encodeComponent(placeId) + "/picture",
+      options: _options,
+      cancelToken: cancelToken,
+    );
   }
 }

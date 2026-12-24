@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.title,_this.notes,_this.schedule,_this.timeOfDay,_this.missPolicy,_this.assigneeId,_this.placeId,_this.noPlace);
 }
 
-@override
-String toString() {
-  final _this = this as TaskInput;
-  return 'TaskInput(title: ${_this.title}, notes: ${_this.notes}, schedule: ${_this.schedule}, timeOfDay: ${_this.timeOfDay}, missPolicy: ${_this.missPolicy}, assigneeId: ${_this.assigneeId}, placeId: ${_this.placeId}, noPlace: ${_this.noPlace})';
-}
 
 
 }

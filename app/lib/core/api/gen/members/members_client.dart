@@ -2,22 +2,15 @@
 
 import 'dart:convert' as convert;
 
-import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken, RequestOptions;
-import 'package:retrofit/retrofit.dart'
-    show RestApi, Extras, CancelRequest, DELETE, POST, ParseErrorLogger, Body, Headers, Path;
+import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
-import 'models/create_invite_request.dart' show CreateInviteRequest;
-import 'models/invite.dart' show Invite;
+import 'models/create_invite_request.dart' as models show CreateInviteRequest;
+import 'models/invite.dart' as models show Invite;
 import 'models/invites.dart' as models show Invites;
 import 'models/members.dart' as models show Members;
 
-part 'members_client.g.dart';
-
-@RestApi(headers: {'Accept': 'application/json'})
-abstract class MembersClient {
-  MembersClient._(this._transport);
-
-  factory MembersClient(Dio dio) => _MembersClientWithOptions(dio);
+class MembersClient {
+  MembersClient(this._transport);
 
   final Dio _transport;
 
@@ -55,7 +48,10 @@ abstract class MembersClient {
     return models.Members.fromJson(response.data);
   }
 
-  Future<void> _removeMemberWithOptions({
+  /// Remove a member
+  ///
+  /// Removes a member from the household. Only the household's owner may do it, and the owner cannot remove themselves. It cannot be undone. The member's sign-in stops working at once: their sessions end and every live connection of theirs receives session.ended. Their tasks keep going, given to nobody; the record of what they did is kept, naming nobody. Their email is free again. Every connection of the household receives members.changed and tasks.changed.
+  Future<void> removeMember({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -74,49 +70,26 @@ abstract class MembersClient {
     },
     CancelToken? cancelToken,
     Options? options,
+
+    /// The id of a member of the household, as listMembers gives it.
     required String memberId,
   }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(memberId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
     final _options = (options ?? Options()).copyWith(
       method: "DELETE",
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
     );
     await _transport.request<dynamic>(
-      "/api/v1/members/" + memberId.toString(),
+      "/api/v1/members/" + Uri.encodeComponent(memberId),
       options: _options,
       cancelToken: cancelToken,
     );
   }
-
-  /// Remove a member
-  ///
-  /// Removes a member from the household. Only the household's owner may do it, and the owner cannot remove themselves. It cannot be undone. The member's sign-in stops working at once: their sessions end and every live connection of theirs receives session.ended. Their tasks keep going, given to nobody; the record of what they did is kept, naming nobody. Their email is free again. Every connection of the household receives members.changed and tasks.changed.
-  @DELETE('/api/v1/members/{memberId}')
-  Future<void> removeMember({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-
-    /// The id of a member of the household, as listMembers gives it.
-    @Path('memberId') required String memberId,
-  });
 
   /// List the waiting invites
   ///
@@ -152,7 +125,10 @@ abstract class MembersClient {
     return models.Invites.fromJson(response.data);
   }
 
-  Future<Invite> _createInviteWithOptions({
+  /// Invite a member
+  ///
+  /// Invites a person to join the household: an email is sent to the address with a link that works once and lasts the invite lifetime the operator sets (7 days by default). The answer is the same whether or not the address already has an account; an address that has one is sent a short message without a link instead, and such an invite can never be used. Only the household's owner may do it. A household holds at most five people, members and waiting invites together. One address is sent at most one invite message a minute, and one household at most the hourly number of invite messages the operator sets (20 by default) and the daily number it sets (30 by default, in the 24 hours that start at its first message). All households together send at most the number of invite messages in an hour that the operator sets (100 by default). Spellings of one address that differ only by a tag after a plus sign count as one address for the minute limits. A refused request stores and sends nothing and counts nothing. The owner's connections receive invites.changed. Asks for the owner's own current password every time (see PasswordAgain): a person becomes a member for good, so a copy of the owner's sign-in alone must not be enough. The email is sent after the answer; whatever happens to it, the invite's delivery_failed stays false. A wrong password creates and sends nothing (422, code wrong_password), counted on the device like a wrong try at sign-in.
+  Future<models.Invite> createInvite({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -171,7 +147,7 @@ abstract class MembersClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required CreateInviteRequest body,
+    required models.CreateInviteRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -183,6 +159,7 @@ abstract class MembersClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 201),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/invites",
@@ -190,99 +167,13 @@ abstract class MembersClient {
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return Invite.fromJson(response.data as Map<String, Object?>);
-  }
-
-  /// Invite a member
-  ///
-  /// Invites a person to join the household: an email is sent to the address with a link that works once and lasts the invite lifetime the operator sets (7 days by default). The answer is the same whether or not the address already has an account; an address that has one is sent a short message without a link instead, and such an invite can never be used. Only the household's owner may do it. A household holds at most five people, members and waiting invites together. One address is sent at most one invite message a minute, and one household at most the hourly number of invite messages the operator sets (20 by default) and the daily number it sets (30 by default, in the 24 hours that start at its first message). All households together send at most the number of invite messages in an hour that the operator sets (100 by default). Spellings of one address that differ only by a tag after a plus sign count as one address for the minute limits. A refused request stores and sends nothing and counts nothing. The owner's connections receive invites.changed. Asks for the owner's own current password every time (see PasswordAgain): a person becomes a member for good, so a copy of the owner's sign-in alone must not be enough. The email is sent after the answer; whatever happens to it, the invite's delivery_failed stays false. A wrong password creates and sends nothing (422, code wrong_password), counted on the device like a wrong try at sign-in.
-  @POST('/api/v1/invites')
-  @Headers({'Content-Type': 'application/json'})
-  Future<Invite> createInvite({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required CreateInviteRequest body,
-  });
-  Future<void> _withdrawInviteWithOptions({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String inviteId,
-  }) async {
-    final _options = (options ?? Options()).copyWith(
-      method: "DELETE",
-      responseType: ResponseType.json,
-      extra: {...?options?.extra, ...extra},
-      headers: {...?options?.headers, 'Accept': "application/json"},
-    );
-    await _transport.request<dynamic>(
-      "/api/v1/invites/" + inviteId.toString(),
-      options: _options,
-      cancelToken: cancelToken,
-    );
+    return models.Invite.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Withdraw an invite
   ///
   /// Removes a waiting invite at once; its link stops working. Only the household's owner may do it. The owner's connections receive invites.changed.
-  @DELETE('/api/v1/invites/{inviteId}')
   Future<void> withdrawInvite({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-
-    /// The id of a waiting invite of the household, as listInvites gives it.
-    @Path('inviteId') required String inviteId,
-  });
-  Future<Invite> _resendInviteWithOptions({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -301,28 +192,31 @@ abstract class MembersClient {
     },
     CancelToken? cancelToken,
     Options? options,
+
+    /// The id of a waiting invite of the household, as listInvites gives it.
     required String inviteId,
   }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(inviteId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
     final _options = (options ?? Options()).copyWith(
-      method: "POST",
+      method: "DELETE",
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
     );
-    final response = await _transport.request<dynamic>(
-      "/api/v1/invites/" + inviteId.toString() + "/resend",
+    await _transport.request<dynamic>(
+      "/api/v1/invites/" + Uri.encodeComponent(inviteId),
       options: _options,
       cancelToken: cancelToken,
     );
-    return Invite.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Send an invite again
   ///
   /// Sends a waiting invite again with a fresh link, which lasts the invite lifetime the operator sets (7 days by default) from now. The earlier link keeps working, with its own expiry, until the mail server accepts the email with the new link; only then does the new link replace it. A failed or suppressed send leaves the earlier link and its expiry as they were. When the mail server does not accept the email, the invite's delivery_failed becomes true; it becomes false again only when a later send is accepted, not when this operation is called. A suppressed send changes neither. When the address was already sent an invite message in the last minute by another household, no message goes out and nothing changes, and the answer is the invite as it stands. The same rules as a new invite decide what the email says. Only the household's owner may do it. The limits on invite messages apply, the same as for a new invite (code too_many_requests, invite_daily_limit or invite_mail_paused); a refused request changes nothing. The owner's connections receive invites.changed.
-  @POST('/api/v1/invites/{inviteId}/resend')
-  Future<Invite> resendInvite({
-    @Extras()
+  Future<models.Invite> resendInvite({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -339,122 +233,27 @@ abstract class MembersClient {
         },
       },
     },
-    @CancelRequest() CancelToken? cancelToken,
+    CancelToken? cancelToken,
     Options? options,
 
     /// The id of a waiting invite of the household, as listInvites gives it.
-    @Path('inviteId') required String inviteId,
-  });
-}
-
-class _MembersClientWithOptions extends _MembersClient {
-  _MembersClientWithOptions(Dio dio) : super._(dio, dio);
-
-  @override
-  Future<void> removeMember({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String memberId,
-  }) {
-    return options == null
-        ? super.removeMember(extra: extra, cancelToken: cancelToken, options: options, memberId: memberId)
-        : _removeMemberWithOptions(extra: extra, cancelToken: cancelToken, options: options, memberId: memberId);
-  }
-
-  @override
-  Future<Invite> createInvite({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required CreateInviteRequest body,
-  }) {
-    return options == null
-        ? super.createInvite(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _createInviteWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
-  }
-
-  @override
-  Future<void> withdrawInvite({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
     required String inviteId,
-  }) {
-    return options == null
-        ? super.withdrawInvite(extra: extra, cancelToken: cancelToken, options: options, inviteId: inviteId)
-        : _withdrawInviteWithOptions(extra: extra, cancelToken: cancelToken, options: options, inviteId: inviteId);
-  }
-
-  @override
-  Future<Invite> resendInvite({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String inviteId,
-  }) {
-    return options == null
-        ? super.resendInvite(extra: extra, cancelToken: cancelToken, options: options, inviteId: inviteId)
-        : _resendInviteWithOptions(extra: extra, cancelToken: cancelToken, options: options, inviteId: inviteId);
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(inviteId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/invites/" + Uri.encodeComponent(inviteId) + "/resend",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.Invite.fromJson(response.data as Map<String, Object?>);
   }
 }

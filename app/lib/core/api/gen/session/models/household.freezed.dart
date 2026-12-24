@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.id,_this.timeZone,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as Household;
-  return 'Household(id: ${_this.id}, timeZone: ${_this.timeZone}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

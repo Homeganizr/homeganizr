@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.taskId,_this.occurrenceId,_this.actionable,_this.deadline,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as UpcomingEntry;
-  return 'UpcomingEntry(taskId: ${_this.taskId}, occurrenceId: ${_this.occurrenceId}, actionable: ${_this.actionable}, deadline: ${_this.deadline}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }
