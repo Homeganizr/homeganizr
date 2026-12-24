@@ -97,6 +97,21 @@ void main() {
     expect(() => converted({'a': '<b>x</b>'}, fr: {'a': 'x'}), failsWith('fr: a has the tags'));
   });
 
+  test('a plural that loses a variable in one of its forms fails', () {
+    const en = {'n_one': 'one tool at {{place}}', 'n_other': '{{count}} tools at {{place}}'};
+    const other = {...en, 'n_many': '{{count}} of tools at {{place}}'};
+    expect(() => converted(en, fr: other, es: other), returnsNormally);
+    expect(() => converted({...en, 'n_one': 'one tool'}), failsWith('en: n_one lacks the variables {place}'));
+    expect(
+      () => converted(en, fr: {...other, 'n_many': '{{count}} outils'}),
+      failsWith('fr: n_many lacks the variables'),
+    );
+    expect(
+      () => converted(en, es: {...other, 'n_other': 'x {{place}}'}),
+      failsWith('es: n_other lacks the variable count'),
+    );
+  });
+
   test('syntax that would be converted wrongly fails', () {
     for (final text in ['{x}', '{{x, number}}', '{{- x}}', r'$t(a, {"count": 1})']) {
       expect(() => converted({'a': text}), failsWith('not supported'), reason: text);

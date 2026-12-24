@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../base/arcade_text.dart';
 import '../base/browser_field.dart';
+import '../base/browser_text.dart';
 import '../base/face.dart';
 import '../base/page_text.dart';
 import '../base/pressable.dart';
@@ -112,7 +113,8 @@ class ArcadeTextInput extends StatefulWidget {
   /// The request of the form is on its way: it can be read and keeps focus, but does not change.
   final bool busy;
 
-  /// A value to read, select and copy, never to change. It looks like any other field.
+  /// A value to copy, never to change. It looks like any other field. The focus, and the click that gives it, select all
+  /// of the text.
   final bool readOnly;
   final FocusNode? focusNode;
   final bool autofocus;
@@ -137,6 +139,15 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
   bool _hovered = false;
   bool _focused = false;
   BrowserField? _browser;
+  late BrowserText _browserText;
+
+  bool get _isReadOnly => widget.busy || widget.readOnly;
+
+  /// What Flutter's own field was last told. See [didUpdateWidget].
+  late bool _locked = _isReadOnly;
+
+  /// The press that is going on began on a [ArcadeTextInput.readOnly] field without the focus.
+  bool _pressGivesFocus = false;
 
   @override
   void initState() {
@@ -152,12 +163,25 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
         old.focusNode == widget.focusNode &&
         old.id == widget.id &&
         old.autofillHints?.firstOrNull == widget.autofillHints?.firstOrNull;
-    if (!same) _bind();
+    if (!same) {
+      _browser?.dispose();
+      _browserText.dispose();
+      _bind();
+    }
+    _browserText.readOnly = _isReadOnly;
+    if (_isReadOnly || !kIsWeb) {
+      _locked = _isReadOnly;
+    } else if (_locked) {
+      // One frame later. An answer often ends the wait and moves the focus to the field that is wrong at the same time.
+      // The engine cannot change a field that it is still giving the focus to: it would stay read-only.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _locked && !_isReadOnly) setState(() => _locked = false);
+      });
+    }
   }
 
   /// A field that a password manager can fill needs the help of [BrowserField].
   void _bind() {
-    _browser?.dispose();
     final hint = widget.preview == null ? widget.autofillHints?.firstOrNull : null;
     _browser = hint == null
         ? null
@@ -168,11 +192,19 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
             node: _node,
             onFilled: (text) => widget.onChanged?.call(text),
           );
+    _browserText = BrowserText(
+      id: 'field.${widget.id}',
+      controller: _controller,
+      node: _node,
+      writes: hint == null && !widget.password,
+      readOnly: _isReadOnly,
+    );
   }
 
   @override
   void dispose() {
     _browser?.dispose();
+    _browserText.dispose();
     _ownController?.dispose();
     _ownNode?.dispose();
     super.dispose();
@@ -181,11 +213,27 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
   /// Flutter's own field waits for the release. A browser's mouse gives the focus as its button goes down; a finger may
   /// still be on its way to scroll.
   void _onDown(PointerDownEvent event) {
+    _pressGivesFocus = widget.readOnly && !_node.hasFocus;
     final isMouse = event.kind == PointerDeviceKind.mouse && event.buttons == kPrimaryButton;
     if (!isMouse || !widget.enabled || widget.preview != null) return;
     PageTextFocus.hold(event);
     _node.requestFocus();
   }
+
+  void _onFocus(bool focused) {
+    setState(() => _focused = focused);
+    // As in a browser: the Tab key selects the text of one line. The app that moves the focus to a field leaves the caret
+    // where it was, so that the person goes on typing there.
+    final byTab = HardwareKeyboard.instance.isLogicalKeyPressed(LogicalKeyboardKey.tab) && !widget.multiline;
+    if (focused && (widget.readOnly || byTab)) _selectAll();
+  }
+
+  /// Flutter puts the caret at the place of the press first.
+  void _onTap() {
+    if (_pressGivesFocus) _selectAll();
+  }
+
+  void _selectAll() => _controller.selection = TextSelection(baseOffset: 0, extentOffset: _controller.text.length);
 
   @override
   Widget build(BuildContext context) {
@@ -239,7 +287,7 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                   identifier: 'field.${widget.id}',
                   label: widget.label,
                   hint: [?widget.hint, ?widget.spokenHint, ?widget.error, ?widget.invalidBecause].join(' '),
-                  enabled: !off,
+                  enabled: widget.enabled,
                   validationResult: widget.error == null && widget.invalidBecause == null
                       ? SemanticsValidationResult.none
                       : SemanticsValidationResult.invalid,
@@ -248,7 +296,9 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                     focusNode: _node,
                     autofocus: widget.autofocus,
                     enabled: widget.enabled,
-                    readOnly: widget.busy || widget.readOnly,
+                    readOnly: _locked,
+                    selectAllOnFocus: false,
+                    onTap: widget.readOnly ? _onTap : null,
                     canRequestFocus: widget.enabled && widget.preview == null,
                     onChanged: widget.onChanged,
                     onSubmitted: widget.onSubmitted,
@@ -315,7 +365,7 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
       canRequestFocus: false,
       skipTraversal: true,
       includeSemantics: false,
-      onFocusChange: (focused) => setState(() => _focused = focused),
+      onFocusChange: _onFocus,
       child: well,
     );
 

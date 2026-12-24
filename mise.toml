@@ -238,6 +238,13 @@ dartgen() { find app/lib -name '*.g.dart' -o -name '*.freezed.dart' | sort; }
 sum() { { find $gen -type f ! -name .swagger_parser.lock; repogen; dartgen; } | sort -u | xargs shasum; }
 lists=$(mktemp -d)
 trap 'rm -rf "$lists"' EXIT
+# build_runner leaves a file whose source is gone or no longer has its part line
+dartgen > "$lists/made"
+grep -rE "^part '.*[.](g|freezed)[.]dart';" app/lib | sed "s#[^/]*:part '\\(.*\\)';#\\1#" | sort > "$lists/wanted"
+if comm -23 "$lists/made" "$lists/wanted" | grep . >&2; then
+  echo "generated files without a source that has their part line: delete them" >&2
+  exit 1
+fi
 sum > "$lists/before"
 mise run generate
 sum > "$lists/after"
