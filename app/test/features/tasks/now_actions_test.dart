@@ -439,7 +439,10 @@ void main() {
     _House(core, schedule: sent.afterCompletion(1, 'weeks')).next = '2027-01-04';
     await home.openList(core, '/now', me: member(language: 'fr'));
     await press(core, discard('A'));
+    await core.tester.ensureVisible(check('B'));
+    await core.wait();
     await press(core, check('B'));
+    expect(undo('B'), findsOneWidget);
     expectWordsApart(core.tester, within: byId('section.open'));
   });
 
