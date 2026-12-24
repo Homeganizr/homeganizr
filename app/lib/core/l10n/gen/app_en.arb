@@ -1,0 +1,4720 @@
+{
+  "@@locale": "en",
+  "appTitle": "Homeganizr",
+  "@appTitle": {
+    "description": "app.title"
+  },
+  "appTitleWithPage": "{page} · Homeganizr",
+  "@appTitleWithPage": {
+    "description": "app.titleWithPage",
+    "placeholders": {
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "crashFallbackTitle": "Sorry, the app ran into a problem",
+  "@crashFallbackTitle": {
+    "description": "crashFallback.title"
+  },
+  "crashFallbackReload": "Reload",
+  "@crashFallbackReload": {
+    "description": "crashFallback.reload"
+  },
+  "crashFallbackBackToNow": "Back to Now",
+  "@crashFallbackBackToNow": {
+    "description": "crashFallback.backToNow"
+  },
+  "shellSkipLink": "Skip to content",
+  "@shellSkipLink": {
+    "description": "shell.skipLink"
+  },
+  "shellLogoLink": "Homeganizr, Now",
+  "@shellLogoLink": {
+    "description": "shell.logoLink"
+  },
+  "shellAddTask": "Add task",
+  "@shellAddTask": {
+    "description": "shell.addTask"
+  },
+  "shellNavLabel": "Main",
+  "@shellNavLabel": {
+    "description": "shell.nav.label"
+  },
+  "shellNavNow": "Now",
+  "@shellNavNow": {
+    "description": "shell.nav.now"
+  },
+  "shellNavUpcoming": "Upcoming",
+  "@shellNavUpcoming": {
+    "description": "shell.nav.upcoming"
+  },
+  "shellNavTasks": "All tasks",
+  "@shellNavTasks": {
+    "description": "shell.nav.tasks"
+  },
+  "shellNavHouse": "House",
+  "@shellNavHouse": {
+    "description": "shell.nav.house"
+  },
+  "shellNavAdd": "Add",
+  "@shellNavAdd": {
+    "description": "shell.nav.add"
+  },
+  "shellNavThings": "Things",
+  "@shellNavThings": {
+    "description": "shell.nav.things"
+  },
+  "shellSignOut": "Sign out",
+  "@shellSignOut": {
+    "description": "shell.signOut"
+  },
+  "shellSignedInAs": "Signed in as {name}",
+  "@shellSignedInAs": {
+    "description": "shell.signedInAs",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shellSignOutFailed": "We couldn't sign you out, so you're still signed in. Try again in a moment.",
+  "@shellSignOutFailed": {
+    "description": "shell.signOutFailed"
+  },
+  "filtersWho": "Who",
+  "@filtersWho": {
+    "description": "filters.who"
+  },
+  "filtersRoom": "Room",
+  "@filtersRoom": {
+    "description": "filters.room"
+  },
+  "filtersEveryone": "Everyone",
+  "@filtersEveryone": {
+    "description": "filters.everyone"
+  },
+  "filtersMine": "Mine",
+  "@filtersMine": {
+    "description": "filters.mine"
+  },
+  "filtersNobodys": "Nobody's",
+  "@filtersNobodys": {
+    "description": "filters.nobodys"
+  },
+  "filtersAnyRoom": "Any room",
+  "@filtersAnyRoom": {
+    "description": "filters.anyRoom"
+  },
+  "filtersLabelNow": "Filter tasks",
+  "@filtersLabelNow": {
+    "description": "filters.labelNow"
+  },
+  "filtersLabelUpcoming": "Filter upcoming tasks",
+  "@filtersLabelUpcoming": {
+    "description": "filters.labelUpcoming"
+  },
+  "filtersLabelTasks": "Find and filter tasks",
+  "@filtersLabelTasks": {
+    "description": "filters.labelTasks"
+  },
+  "filtersShowEverything": "Show everything",
+  "@filtersShowEverything": {
+    "description": "filters.showEverything"
+  },
+  "filtersCleared": "Filters cleared. Showing everything.",
+  "@filtersCleared": {
+    "description": "filters.cleared"
+  },
+  "screensNowTitle": "Now",
+  "@screensNowTitle": {
+    "description": "screens.now.title"
+  },
+  "screensNowSub": "Today's jobs around the house, plus anything still open.",
+  "@screensNowSub": {
+    "description": "screens.now.sub"
+  },
+  "screensNowTodaySection": "Today",
+  "@screensNowTodaySection": {
+    "description": "screens.now.todaySection"
+  },
+  "screensNowOpenSection": "Still open",
+  "@screensNowOpenSection": {
+    "description": "screens.now.openSection"
+  },
+  "screensNowOpenNote": "From earlier days",
+  "@screensNowOpenNote": {
+    "description": "screens.now.openNote"
+  },
+  "screensNowAnySection": "Any time",
+  "@screensNowAnySection": {
+    "description": "screens.now.anySection"
+  },
+  "screensNowAnyNote": "No fixed day",
+  "@screensNowAnyNote": {
+    "description": "screens.now.anyNote"
+  },
+  "screensNowEmptyTitle": "Nothing planned for today",
+  "@screensNowEmptyTitle": {
+    "description": "screens.now.emptyTitle"
+  },
+  "screensNowEmptyText": "The house can look after itself for a bit.",
+  "@screensNowEmptyText": {
+    "description": "screens.now.emptyText"
+  },
+  "screensNowFilteredTitle": "Nothing here today",
+  "@screensNowFilteredTitle": {
+    "description": "screens.now.filteredTitle"
+  },
+  "screensNowFilteredText": "Nothing for today matches these filters.",
+  "@screensNowFilteredText": {
+    "description": "screens.now.filteredText"
+  },
+  "screensNowMetaToday": "One-off",
+  "@screensNowMetaToday": {
+    "description": "screens.now.metaToday"
+  },
+  "screensNowMetaSince": "Since {date} · one-off",
+  "@screensNowMetaSince": {
+    "description": "screens.now.metaSince",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowMetaBy": "By {date} · one-off",
+  "@screensNowMetaBy": {
+    "description": "screens.now.metaBy",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowMetaWhenever": "Whenever · one-off",
+  "@screensNowMetaWhenever": {
+    "description": "screens.now.metaWhenever"
+  },
+  "screensNowLoading": "Loading what is on Now…",
+  "@screensNowLoading": {
+    "description": "screens.now.loading"
+  },
+  "screensNowLoadFailed": "Now could not be loaded.",
+  "@screensNowLoadFailed": {
+    "description": "screens.now.loadFailed"
+  },
+  "screensNowRetry": "Try again",
+  "@screensNowRetry": {
+    "description": "screens.now.retry"
+  },
+  "screensNowSavedLater": "Saved. It will show on Now on {date}.",
+  "@screensNowSavedLater": {
+    "description": "screens.now.savedLater",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowTooLate": "It is too late to undo that now.",
+  "@screensNowTooLate": {
+    "description": "screens.now.tooLate"
+  },
+  "screensNowNoteFailed": "That did not work. Try again in a moment.",
+  "@screensNowNoteFailed": {
+    "description": "screens.now.noteFailed"
+  },
+  "screensNowDoneAnnounce": "{title} marked done. Undo is available for a few seconds.",
+  "@screensNowDoneAnnounce": {
+    "description": "screens.now.doneAnnounce",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowDiscardedAnnounce": "{title} discarded. Undo is available for a few seconds.",
+  "@screensNowDiscardedAnnounce": {
+    "description": "screens.now.discardedAnnounce",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowBackAnnounce": "{title} is back on the list.",
+  "@screensNowBackAnnounce": {
+    "description": "screens.now.backAnnounce",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowMetaEveryDays": "{count, plural, one{Every day after it's done} other{Every {count} days after it's done}}",
+  "@screensNowMetaEveryDays": {
+    "description": "screens.now.metaEveryDays",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensNowMetaEveryWeeks": "{count, plural, one{Every week after it's done} other{Every {count} weeks after it's done}}",
+  "@screensNowMetaEveryWeeks": {
+    "description": "screens.now.metaEveryWeeks",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensNowMetaEveryMonths": "{count, plural, one{Every month after it's done} other{Every {count} months after it's done}}",
+  "@screensNowMetaEveryMonths": {
+    "description": "screens.now.metaEveryMonths",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensNowMetaEveryYears": "{count, plural, one{Every year after it's done} other{Every {count} years after it's done}}",
+  "@screensNowMetaEveryYears": {
+    "description": "screens.now.metaEveryYears",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensNowMetaSinceEveryDays": "{count, plural, one{Since {date} · every day after it's done} other{Since {date} · every {count} days after it's done}}",
+  "@screensNowMetaSinceEveryDays": {
+    "description": "screens.now.metaSinceEveryDays",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowMetaSinceEveryWeeks": "{count, plural, one{Since {date} · every week after it's done} other{Since {date} · every {count} weeks after it's done}}",
+  "@screensNowMetaSinceEveryWeeks": {
+    "description": "screens.now.metaSinceEveryWeeks",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowMetaSinceEveryMonths": "{count, plural, one{Since {date} · every month after it's done} other{Since {date} · every {count} months after it's done}}",
+  "@screensNowMetaSinceEveryMonths": {
+    "description": "screens.now.metaSinceEveryMonths",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowMetaSinceEveryYears": "{count, plural, one{Since {date} · every year after it's done} other{Since {date} · every {count} years after it's done}}",
+  "@screensNowMetaSinceEveryYears": {
+    "description": "screens.now.metaSinceEveryYears",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowNextOne": "Next one on {date}.",
+  "@screensNowNextOne": {
+    "description": "screens.now.nextOne",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowMetaCalEveryDays": "{count, plural, one{every day} other{every {count} days}}",
+  "@screensNowMetaCalEveryDays": {
+    "description": "screens.now.metaCalEveryDays",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensNowMetaCalEveryWeeks": "{count, plural, one{every week} other{every {count} weeks}}",
+  "@screensNowMetaCalEveryWeeks": {
+    "description": "screens.now.metaCalEveryWeeks",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensNowMetaCalEveryMonths": "{count, plural, one{every month} other{every {count} months}}",
+  "@screensNowMetaCalEveryMonths": {
+    "description": "screens.now.metaCalEveryMonths",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensNowMetaCalEveryYears": "{count, plural, one{every year} other{every {count} years}}",
+  "@screensNowMetaCalEveryYears": {
+    "description": "screens.now.metaCalEveryYears",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensNowMetaCalWeekdays": "{count, plural, one{{weekdays}, every week} other{{weekdays}, every {count} weeks}}",
+  "@screensNowMetaCalWeekdays": {
+    "description": "screens.now.metaCalWeekdays",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "weekdays": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowMetaCalDay": "{count, plural, one{the {day}, every month} other{the {day}, every {count} months}}",
+  "@screensNowMetaCalDay": {
+    "description": "screens.now.metaCalDay",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowMetaCalNth": "{count, plural, one{{nth} {weekday}, every month} other{{nth} {weekday}, every {count} months}}",
+  "@screensNowMetaCalNth": {
+    "description": "screens.now.metaCalNth",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "nth": {
+        "type": "String"
+      },
+      "weekday": {
+        "type": "String"
+      }
+    }
+  },
+  "screensNowMetaSinceCalendar": "Since {date} · {rule}",
+  "@screensNowMetaSinceCalendar": {
+    "description": "screens.now.metaSinceCalendar",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "screensUpcomingTitle": "Upcoming",
+  "@screensUpcomingTitle": {
+    "description": "screens.upcoming.title"
+  },
+  "screensUpcomingSub": "What is planned for the days ahead.",
+  "@screensUpcomingSub": {
+    "description": "screens.upcoming.sub"
+  },
+  "screensUpcomingEyebrow": "From {date}",
+  "@screensUpcomingEyebrow": {
+    "description": "screens.upcoming.eyebrow",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensUpcomingLoading": "Loading what is coming up…",
+  "@screensUpcomingLoading": {
+    "description": "screens.upcoming.loading"
+  },
+  "screensUpcomingLoadFailed": "Upcoming could not be loaded.",
+  "@screensUpcomingLoadFailed": {
+    "description": "screens.upcoming.loadFailed"
+  },
+  "screensUpcomingEmptyTitle": "Nothing coming up",
+  "@screensUpcomingEmptyTitle": {
+    "description": "screens.upcoming.emptyTitle"
+  },
+  "screensUpcomingEmptyText": "Nothing is planned for the next five weeks.",
+  "@screensUpcomingEmptyText": {
+    "description": "screens.upcoming.emptyText"
+  },
+  "screensUpcomingFilteredTitle": "Nothing coming up here",
+  "@screensUpcomingFilteredTitle": {
+    "description": "screens.upcoming.filteredTitle"
+  },
+  "screensUpcomingFilteredText": "Nothing planned for the next five weeks matches these filters.",
+  "@screensUpcomingFilteredText": {
+    "description": "screens.upcoming.filteredText"
+  },
+  "screensUpcomingAsideLabel": "Filters and calendar",
+  "@screensUpcomingAsideLabel": {
+    "description": "screens.upcoming.asideLabel"
+  },
+  "screensUpcomingTomorrow": "Tomorrow",
+  "@screensUpcomingTomorrow": {
+    "description": "screens.upcoming.tomorrow"
+  },
+  "screensUpcomingDayAway": "{date} · {away}",
+  "@screensUpcomingDayAway": {
+    "description": "screens.upcoming.dayAway",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "away": {
+        "type": "String"
+      }
+    }
+  },
+  "screensUpcomingThisWeek": "this week",
+  "@screensUpcomingThisWeek": {
+    "description": "screens.upcoming.thisWeek"
+  },
+  "screensUpcomingNextWeek": "next week",
+  "@screensUpcomingNextWeek": {
+    "description": "screens.upcoming.nextWeek"
+  },
+  "screensUpcomingInTwoWeeks": "in two weeks",
+  "@screensUpcomingInTwoWeeks": {
+    "description": "screens.upcoming.inTwoWeeks"
+  },
+  "screensUpcomingInThreeWeeks": "in three weeks",
+  "@screensUpcomingInThreeWeeks": {
+    "description": "screens.upcoming.inThreeWeeks"
+  },
+  "screensUpcomingInFourWeeks": "in four weeks",
+  "@screensUpcomingInFourWeeks": {
+    "description": "screens.upcoming.inFourWeeks"
+  },
+  "screensUpcomingInFiveWeeks": "in five weeks",
+  "@screensUpcomingInFiveWeeks": {
+    "description": "screens.upcoming.inFiveWeeks"
+  },
+  "screensUpcomingDoneEarly": "Done early: {title}",
+  "@screensUpcomingDoneEarly": {
+    "description": "screens.upcoming.doneEarly",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "screensUpcomingMetaOneOff": "One-off",
+  "@screensUpcomingMetaOneOff": {
+    "description": "screens.upcoming.metaOneOff"
+  },
+  "screensUpcomingMetaDeadline": "Deadline · one-off",
+  "@screensUpcomingMetaDeadline": {
+    "description": "screens.upcoming.metaDeadline"
+  },
+  "screensUpcomingEnd": "That is everything planned to {date}.",
+  "@screensUpcomingEnd": {
+    "description": "screens.upcoming.end",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensUpcomingCalendarTitle": "Calendar",
+  "@screensUpcomingCalendarTitle": {
+    "description": "screens.upcoming.calendarTitle"
+  },
+  "screensUpcomingCalendarRange": "{from} to {to}",
+  "@screensUpcomingCalendarRange": {
+    "description": "screens.upcoming.calendarRange",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "screensUpcomingCalendarNote": "Raised days have something planned. Press one to jump to it.",
+  "@screensUpcomingCalendarNote": {
+    "description": "screens.upcoming.calendarNote"
+  },
+  "screensUpcomingCalendarToday": "Today, {date}: open Now",
+  "@screensUpcomingCalendarToday": {
+    "description": "screens.upcoming.calendarToday",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensUpcomingCalendarNothing": "{date}, nothing planned",
+  "@screensUpcomingCalendarNothing": {
+    "description": "screens.upcoming.calendarNothing",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensTasksTitle": "All tasks",
+  "@screensTasksTitle": {
+    "description": "screens.tasks.title"
+  },
+  "screensTasksSub": "Every task in the house.",
+  "@screensTasksSub": {
+    "description": "screens.tasks.sub"
+  },
+  "screensTasksLoading": "Loading the tasks…",
+  "@screensTasksLoading": {
+    "description": "screens.tasks.loading"
+  },
+  "screensTasksLoadFailed": "The tasks could not be loaded.",
+  "@screensTasksLoadFailed": {
+    "description": "screens.tasks.loadFailed"
+  },
+  "screensTasksEmptyTitle": "No tasks yet",
+  "@screensTasksEmptyTitle": {
+    "description": "screens.tasks.emptyTitle"
+  },
+  "screensTasksEmptyText": "Add the first job around the house and it will live here.",
+  "@screensTasksEmptyText": {
+    "description": "screens.tasks.emptyText"
+  },
+  "screensTasksNoMatchTitle": "No tasks match",
+  "@screensTasksNoMatchTitle": {
+    "description": "screens.tasks.noMatchTitle"
+  },
+  "screensTasksNoMatchText": "Try another word, or clear the filters to see every task.",
+  "@screensTasksNoMatchText": {
+    "description": "screens.tasks.noMatchText"
+  },
+  "screensTasksShowAll": "Show every task",
+  "@screensTasksShowAll": {
+    "description": "screens.tasks.showAll"
+  },
+  "screensTasksFindLabel": "Find",
+  "@screensTasksFindLabel": {
+    "description": "screens.tasks.findLabel"
+  },
+  "screensTasksFindPlaceholder": "Task name",
+  "@screensTasksFindPlaceholder": {
+    "description": "screens.tasks.findPlaceholder"
+  },
+  "screensTasksRunning": "Running",
+  "@screensTasksRunning": {
+    "description": "screens.tasks.running"
+  },
+  "screensTasksPaused": "Paused",
+  "@screensTasksPaused": {
+    "description": "screens.tasks.paused"
+  },
+  "screensTasksPausedNote": "Nothing new until resumed",
+  "@screensTasksPausedNote": {
+    "description": "screens.tasks.pausedNote"
+  },
+  "screensTasksPausedTag": "Paused",
+  "@screensTasksPausedTag": {
+    "description": "screens.tasks.pausedTag"
+  },
+  "screensTasksSortLabel": "Sort",
+  "@screensTasksSortLabel": {
+    "description": "screens.tasks.sortLabel"
+  },
+  "screensTasksSortLegend": "Sort tasks",
+  "@screensTasksSortLegend": {
+    "description": "screens.tasks.sortLegend"
+  },
+  "screensTasksSortNext": "Next date",
+  "@screensTasksSortNext": {
+    "description": "screens.tasks.sortNext"
+  },
+  "screensTasksSortAz": "A to Z",
+  "@screensTasksSortAz": {
+    "description": "screens.tasks.sortAz"
+  },
+  "screensTasksColTask": "Task",
+  "@screensTasksColTask": {
+    "description": "screens.tasks.colTask"
+  },
+  "screensTasksColSchedule": "Schedule",
+  "@screensTasksColSchedule": {
+    "description": "screens.tasks.colSchedule"
+  },
+  "screensTasksColNext": "Next",
+  "@screensTasksColNext": {
+    "description": "screens.tasks.colNext"
+  },
+  "screensTasksColWho": "Who and where",
+  "@screensTasksColWho": {
+    "description": "screens.tasks.colWho"
+  },
+  "screensTasksNextToday": "Today",
+  "@screensTasksNextToday": {
+    "description": "screens.tasks.nextToday"
+  },
+  "screensTasksNextListNow": "On the list now",
+  "@screensTasksNextListNow": {
+    "description": "screens.tasks.nextListNow"
+  },
+  "screensTasksNextTomorrow": "Tomorrow",
+  "@screensTasksNextTomorrow": {
+    "description": "screens.tasks.nextTomorrow"
+  },
+  "screensTasksNextBy": "By {date}",
+  "@screensTasksNextBy": {
+    "description": "screens.tasks.nextBy",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensTasksNextAnyTime": "Any time",
+  "@screensTasksNextAnyTime": {
+    "description": "screens.tasks.nextAnyTime"
+  },
+  "screensTasksEdit": "Edit",
+  "@screensTasksEdit": {
+    "description": "screens.tasks.edit"
+  },
+  "screensTasksEditName": "Edit {title}",
+  "@screensTasksEditName": {
+    "description": "screens.tasks.editName",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "screensHouseTitle": "House",
+  "@screensHouseTitle": {
+    "description": "screens.house.title"
+  },
+  "screensHouseEyebrow": "Members and settings",
+  "@screensHouseEyebrow": {
+    "description": "screens.house.eyebrow"
+  },
+  "screensHouseSub": "Who lives here and how the house works. Rooms are in thingsThingsthings.",
+  "@screensHouseSub": {
+    "description": "screens.house.sub"
+  },
+  "screensHouseSignedIn": "Signed in as b{name}b",
+  "@screensHouseSignedIn": {
+    "description": "screens.house.signedIn",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorBack": "Back",
+  "@screensEditorBack": {
+    "description": "screens.editor.back"
+  },
+  "screensEditorNewTitle": "New task",
+  "@screensEditorNewTitle": {
+    "description": "screens.editor.newTitle"
+  },
+  "screensEditorTitleLabel": "Title",
+  "@screensEditorTitleLabel": {
+    "description": "screens.editor.titleLabel"
+  },
+  "screensEditorTitlePlaceholder": "What needs doing?",
+  "@screensEditorTitlePlaceholder": {
+    "description": "screens.editor.titlePlaceholder"
+  },
+  "screensEditorNotesLabel": "Notes (optional)",
+  "@screensEditorNotesLabel": {
+    "description": "screens.editor.notesLabel"
+  },
+  "screensEditorWhatPanel": "What",
+  "@screensEditorWhatPanel": {
+    "description": "screens.editor.whatPanel"
+  },
+  "screensEditorWhenPanel": "When",
+  "@screensEditorWhenPanel": {
+    "description": "screens.editor.whenPanel"
+  },
+  "screensEditorWhoPanel": "Who and where",
+  "@screensEditorWhoPanel": {
+    "description": "screens.editor.whoPanel"
+  },
+  "screensEditorDateChoice": "Date",
+  "@screensEditorDateChoice": {
+    "description": "screens.editor.dateChoice"
+  },
+  "screensEditorOnDay": "On a day",
+  "@screensEditorOnDay": {
+    "description": "screens.editor.onDay"
+  },
+  "screensEditorByDeadline": "By a deadline",
+  "@screensEditorByDeadline": {
+    "description": "screens.editor.byDeadline"
+  },
+  "screensEditorNoDate": "No date",
+  "@screensEditorNoDate": {
+    "description": "screens.editor.noDate"
+  },
+  "screensEditorScheduledDay": "Scheduled day",
+  "@screensEditorScheduledDay": {
+    "description": "screens.editor.scheduledDay"
+  },
+  "screensEditorDeadline": "Deadline",
+  "@screensEditorDeadline": {
+    "description": "screens.editor.deadline"
+  },
+  "screensEditorPerson": "Person",
+  "@screensEditorPerson": {
+    "description": "screens.editor.person"
+  },
+  "screensEditorAddKey": "Add task",
+  "@screensEditorAddKey": {
+    "description": "screens.editor.addKey"
+  },
+  "screensEditorSaveKey": "Save task",
+  "@screensEditorSaveKey": {
+    "description": "screens.editor.saveKey"
+  },
+  "screensEditorCancelKey": "Cancel",
+  "@screensEditorCancelKey": {
+    "description": "screens.editor.cancelKey"
+  },
+  "screensEditorFactPerson": "Person",
+  "@screensEditorFactPerson": {
+    "description": "screens.editor.factPerson"
+  },
+  "screensEditorPickDay": "Pick a day to see it in plain words.",
+  "@screensEditorPickDay": {
+    "description": "screens.editor.pickDay"
+  },
+  "screensEditorLoading": "Loading the task…",
+  "@screensEditorLoading": {
+    "description": "screens.editor.loading"
+  },
+  "screensEditorLoadFailed": "The task could not be loaded.",
+  "@screensEditorLoadFailed": {
+    "description": "screens.editor.loadFailed"
+  },
+  "screensEditorRetry": "Try again",
+  "@screensEditorRetry": {
+    "description": "screens.editor.retry"
+  },
+  "screensEditorGone": "This task isn't here any more.",
+  "@screensEditorGone": {
+    "description": "screens.editor.gone"
+  },
+  "screensEditorGoneAction": "Back to Now",
+  "@screensEditorGoneAction": {
+    "description": "screens.editor.goneAction"
+  },
+  "screensEditorNoteTitle": "A task needs a title with at least one visible character.",
+  "@screensEditorNoteTitle": {
+    "description": "screens.editor.noteTitle"
+  },
+  "screensEditorAtSetTime": "At a set time",
+  "@screensEditorAtSetTime": {
+    "description": "screens.editor.atSetTime"
+  },
+  "screensEditorTimeOfDay": "Time of day",
+  "@screensEditorTimeOfDay": {
+    "description": "screens.editor.timeOfDay"
+  },
+  "screensEditorTimeHint": "Optional. Without one, the task is just for the day.",
+  "@screensEditorTimeHint": {
+    "description": "screens.editor.timeHint"
+  },
+  "screensEditorNoteTime": "Enter a time of day.",
+  "@screensEditorNoteTime": {
+    "description": "screens.editor.noteTime"
+  },
+  "screensEditorNoteDate": "Pick a day for it, or choose No date.",
+  "@screensEditorNoteDate": {
+    "description": "screens.editor.noteDate"
+  },
+  "screensEditorNoteFailed": "That did not work. Try again in a moment.",
+  "@screensEditorNoteFailed": {
+    "description": "screens.editor.noteFailed"
+  },
+  "screensEditorEditTask": "Edit task",
+  "@screensEditorEditTask": {
+    "description": "screens.editor.editTask"
+  },
+  "screensEditorKindLegend": "Kind of schedule",
+  "@screensEditorKindLegend": {
+    "description": "screens.editor.kindLegend"
+  },
+  "screensEditorKindOneOff": "One-off",
+  "@screensEditorKindOneOff": {
+    "description": "screens.editor.kindOneOff"
+  },
+  "screensEditorKindOneOffText": "Happens once, on a day, by a deadline, or whenever.",
+  "@screensEditorKindOneOffText": {
+    "description": "screens.editor.kindOneOffText"
+  },
+  "screensEditorKindAfter": "Repeats after completion",
+  "@screensEditorKindAfter": {
+    "description": "screens.editor.kindAfter"
+  },
+  "screensEditorKindAfterText": "The clock restarts on the day it actually gets done.",
+  "@screensEditorKindAfterText": {
+    "description": "screens.editor.kindAfterText"
+  },
+  "screensEditorKindCalendar": "Repeats on the calendar",
+  "@screensEditorKindCalendar": {
+    "description": "screens.editor.kindCalendar"
+  },
+  "screensEditorKindCalendarText": "Fixed dates. Nothing you do moves the next one.",
+  "@screensEditorKindCalendarText": {
+    "description": "screens.editor.kindCalendarText"
+  },
+  "screensEditorRuleLegend": "How often",
+  "@screensEditorRuleLegend": {
+    "description": "screens.editor.ruleLegend"
+  },
+  "screensEditorEvery": "Every",
+  "@screensEditorEvery": {
+    "description": "screens.editor.every"
+  },
+  "screensEditorEveryLabel": "Interval",
+  "@screensEditorEveryLabel": {
+    "description": "screens.editor.everyLabel"
+  },
+  "screensEditorUnitLabel": "Unit",
+  "@screensEditorUnitLabel": {
+    "description": "screens.editor.unitLabel"
+  },
+  "screensEditorUnitDays": "{count, plural, one{day} other{days}}",
+  "@screensEditorUnitDays": {
+    "description": "screens.editor.unitDays",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensEditorUnitWeeks": "{count, plural, one{week} other{weeks}}",
+  "@screensEditorUnitWeeks": {
+    "description": "screens.editor.unitWeeks",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensEditorUnitMonths": "{count, plural, one{month} other{months}}",
+  "@screensEditorUnitMonths": {
+    "description": "screens.editor.unitMonths",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensEditorUnitYears": "{count, plural, one{year} other{years}}",
+  "@screensEditorUnitYears": {
+    "description": "screens.editor.unitYears",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensEditorAfterDone": "after it's done",
+  "@screensEditorAfterDone": {
+    "description": "screens.editor.afterDone"
+  },
+  "screensEditorFirstDue": "First due",
+  "@screensEditorFirstDue": {
+    "description": "screens.editor.firstDue"
+  },
+  "screensEditorFirstDueHint": "The very first one. After that, each one is due a full interval after the day the last was done.",
+  "@screensEditorFirstDueHint": {
+    "description": "screens.editor.firstDueHint"
+  },
+  "screensEditorEndsOnDate": "Ends on a date",
+  "@screensEditorEndsOnDate": {
+    "description": "screens.editor.endsOnDate"
+  },
+  "screensEditorEndDate": "End date",
+  "@screensEditorEndDate": {
+    "description": "screens.editor.endDate"
+  },
+  "screensEditorNoteEvery": "Pick a whole number from {min} to {max}.",
+  "@screensEditorNoteEvery": {
+    "description": "screens.editor.noteEvery",
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorNoteFirstDue": "Pick the day it is first due.",
+  "@screensEditorNoteFirstDue": {
+    "description": "screens.editor.noteFirstDue"
+  },
+  "screensEditorNoteLastDone": "Pick a day before today.",
+  "@screensEditorNoteLastDone": {
+    "description": "screens.editor.noteLastDone"
+  },
+  "screensEditorAfterStart": "Count from",
+  "@screensEditorAfterStart": {
+    "description": "screens.editor.afterStart"
+  },
+  "screensEditorLastDone": "Last done",
+  "@screensEditorLastDone": {
+    "description": "screens.editor.lastDone"
+  },
+  "screensEditorLastDoneHint": "The day it was last done. The first one is due a full interval after it.",
+  "@screensEditorLastDoneHint": {
+    "description": "screens.editor.lastDoneHint"
+  },
+  "screensEditorPickLastDone": "Pick the day it was last done to see the dates.",
+  "@screensEditorPickLastDone": {
+    "description": "screens.editor.pickLastDone"
+  },
+  "screensEditorHistoryPanel": "Done before",
+  "@screensEditorHistoryPanel": {
+    "description": "screens.editor.historyPanel"
+  },
+  "screensEditorHistoryEmpty": "Nobody has done this one yet.",
+  "@screensEditorHistoryEmpty": {
+    "description": "screens.editor.historyEmpty"
+  },
+  "screensEditorFormerMember": "Former member",
+  "@screensEditorFormerMember": {
+    "description": "screens.editor.formerMember"
+  },
+  "screensEditorNoteEnd": "Pick the day it ends, or switch the end off.",
+  "@screensEditorNoteEnd": {
+    "description": "screens.editor.noteEnd"
+  },
+  "screensEditorPickRule": "Fill in how often to see it in plain words.",
+  "@screensEditorPickRule": {
+    "description": "screens.editor.pickRule"
+  },
+  "screensEditorPatternLabel": "Pattern",
+  "@screensEditorPatternLabel": {
+    "description": "screens.editor.patternLabel"
+  },
+  "screensEditorPatternInterval": "Regular interval",
+  "@screensEditorPatternInterval": {
+    "description": "screens.editor.patternInterval"
+  },
+  "screensEditorPatternWeekdays": "Chosen weekdays",
+  "@screensEditorPatternWeekdays": {
+    "description": "screens.editor.patternWeekdays"
+  },
+  "screensEditorPatternDayOfMonth": "A day of the month",
+  "@screensEditorPatternDayOfMonth": {
+    "description": "screens.editor.patternDayOfMonth"
+  },
+  "screensEditorPatternNth": "Weekday of the month",
+  "@screensEditorPatternNth": {
+    "description": "screens.editor.patternNth"
+  },
+  "screensEditorWeekdaysLegend": "Weekdays",
+  "@screensEditorWeekdaysLegend": {
+    "description": "screens.editor.weekdaysLegend"
+  },
+  "screensEditorEveryCalendar": "{count, plural, one{Every} other{Every}}",
+  "@screensEditorEveryCalendar": {
+    "description": "screens.editor.everyCalendar",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensEditorEveryCalendarWeeks": "{count, plural, one{Every} other{Every}}",
+  "@screensEditorEveryCalendarWeeks": {
+    "description": "screens.editor.everyCalendarWeeks",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensEditorEveryWeeksLabel": "Every how many weeks",
+  "@screensEditorEveryWeeksLabel": {
+    "description": "screens.editor.everyWeeksLabel"
+  },
+  "screensEditorEveryMonthsLabel": "Every how many months",
+  "@screensEditorEveryMonthsLabel": {
+    "description": "screens.editor.everyMonthsLabel"
+  },
+  "screensEditorTheWord": "The",
+  "@screensEditorTheWord": {
+    "description": "screens.editor.theWord"
+  },
+  "screensEditorDayOfMonthLead": "The",
+  "@screensEditorDayOfMonthLead": {
+    "description": "screens.editor.dayOfMonthLead"
+  },
+  "screensEditorDayLabel": "Day of the month",
+  "@screensEditorDayLabel": {
+    "description": "screens.editor.dayLabel"
+  },
+  "screensEditorOfTheMonthEvery": "{count, plural, one{of the month, every} other{of the month, every}}",
+  "@screensEditorOfTheMonthEvery": {
+    "description": "screens.editor.ofTheMonthEvery",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensEditorOrdinalLabel": "Which one",
+  "@screensEditorOrdinalLabel": {
+    "description": "screens.editor.ordinalLabel"
+  },
+  "screensEditorWeekdayLabel": "Weekday",
+  "@screensEditorWeekdayLabel": {
+    "description": "screens.editor.weekdayLabel"
+  },
+  "screensEditorCountedFrom": "Counted from",
+  "@screensEditorCountedFrom": {
+    "description": "screens.editor.countedFrom"
+  },
+  "screensEditorCountedFromHintDays": "Decides which days count. A new schedule starts on the first match on or after this date and today.",
+  "@screensEditorCountedFromHintDays": {
+    "description": "screens.editor.countedFromHintDays"
+  },
+  "screensEditorCountedFromHintWeeks": "Decides which weeks count. A new schedule starts on the first match on or after this date and today.",
+  "@screensEditorCountedFromHintWeeks": {
+    "description": "screens.editor.countedFromHintWeeks"
+  },
+  "screensEditorCountedFromHintMonths": "Decides which months count. A new schedule starts on the first match on or after this date and today.",
+  "@screensEditorCountedFromHintMonths": {
+    "description": "screens.editor.countedFromHintMonths"
+  },
+  "screensEditorCountedFromHintYears": "Decides which years count. A new schedule starts on the first match on or after this date and today.",
+  "@screensEditorCountedFromHintYears": {
+    "description": "screens.editor.countedFromHintYears"
+  },
+  "screensEditorNoteWeekdays": "Pick at least one weekday.",
+  "@screensEditorNoteWeekdays": {
+    "description": "screens.editor.noteWeekdays"
+  },
+  "screensEditorNoteDay": "Pick a day of the month from {min} to {max}.",
+  "@screensEditorNoteDay": {
+    "description": "screens.editor.noteDay",
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorNoteFrom": "Pick the day it is counted from.",
+  "@screensEditorNoteFrom": {
+    "description": "screens.editor.noteFrom"
+  },
+  "screensEditorPickWeekdayDates": "Pick a weekday to see the dates.",
+  "@screensEditorPickWeekdayDates": {
+    "description": "screens.editor.pickWeekdayDates"
+  },
+  "screensEditorPolicyPanel": "If the day passes",
+  "@screensEditorPolicyPanel": {
+    "description": "screens.editor.policyPanel"
+  },
+  "screensEditorPolicyLegend": "What happens if the day passes",
+  "@screensEditorPolicyLegend": {
+    "description": "screens.editor.policyLegend"
+  },
+  "screensEditorPolicyAuto": "Auto-discard",
+  "@screensEditorPolicyAuto": {
+    "description": "screens.editor.policyAuto"
+  },
+  "screensEditorPolicyAutoText": "It drops off the list on its own at the end of its day.",
+  "@screensEditorPolicyAutoText": {
+    "description": "screens.editor.policyAutoText"
+  },
+  "screensEditorPolicyStays": "Stays until handled",
+  "@screensEditorPolicyStays": {
+    "description": "screens.editor.policyStays"
+  },
+  "screensEditorPolicyStaysText": "It stays on the list until someone completes or discards it.",
+  "@screensEditorPolicyStaysText": {
+    "description": "screens.editor.policyStaysText"
+  },
+  "screensEditorPolicyHintCalendar": "Calendar tasks start on auto-discard. Change it whenever you like.",
+  "@screensEditorPolicyHintCalendar": {
+    "description": "screens.editor.policyHintCalendar"
+  },
+  "screensEditorPolicyHintOther": "These tasks start on \"stays until handled\". Change it whenever you like.",
+  "@screensEditorPolicyHintOther": {
+    "description": "screens.editor.policyHintOther"
+  },
+  "screensEditorFactDrops": "Drops off",
+  "@screensEditorFactDrops": {
+    "description": "screens.editor.factDrops"
+  },
+  "screensEditorFactStays": "Stays",
+  "@screensEditorFactStays": {
+    "description": "screens.editor.factStays"
+  },
+  "screensEditorLifePanel": "Pause or delete",
+  "@screensEditorLifePanel": {
+    "description": "screens.editor.lifePanel"
+  },
+  "screensEditorPausedSwitch": "Paused",
+  "@screensEditorPausedSwitch": {
+    "description": "screens.editor.pausedSwitch"
+  },
+  "screensEditorPausedHint": "While it is paused, it is off Now and Upcoming and nothing new turns up. Turn the switch off to pick it up again.",
+  "@screensEditorPausedHint": {
+    "description": "screens.editor.pausedHint"
+  },
+  "screensEditorDeleteHint": "Deleting takes the task off every list for good.",
+  "@screensEditorDeleteHint": {
+    "description": "screens.editor.deleteHint"
+  },
+  "screensEditorDeleteKey": "Delete task",
+  "@screensEditorDeleteKey": {
+    "description": "screens.editor.deleteKey"
+  },
+  "screensEditorDeleteBar": "Delete task",
+  "@screensEditorDeleteBar": {
+    "description": "screens.editor.deleteBar"
+  },
+  "screensEditorDeleteTitle": "Delete this task?",
+  "@screensEditorDeleteTitle": {
+    "description": "screens.editor.deleteTitle"
+  },
+  "screensEditorDeleteText": "b{name}b leaves every list for good. This cannot be undone. If you only need a break from it, pause it instead.",
+  "@screensEditorDeleteText": {
+    "description": "screens.editor.deleteText",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorDeleteTextOneOff": "b{name}b leaves every list for good. This cannot be undone.",
+  "@screensEditorDeleteTextOneOff": {
+    "description": "screens.editor.deleteTextOneOff",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorKeepKey": "Keep it",
+  "@screensEditorKeepKey": {
+    "description": "screens.editor.keepKey"
+  },
+  "screensEditorDeleteConfirmKey": "Delete task",
+  "@screensEditorDeleteConfirmKey": {
+    "description": "screens.editor.deleteConfirmKey"
+  },
+  "screensEditorPlace": "Place",
+  "@screensEditorPlace": {
+    "description": "screens.editor.place"
+  },
+  "screensEditorFactPlace": "Place",
+  "@screensEditorFactPlace": {
+    "description": "screens.editor.factPlace"
+  },
+  "screensSignInTitle": "Sign in",
+  "@screensSignInTitle": {
+    "description": "screens.signIn.title"
+  },
+  "screensSignInEyebrow": "Household edition",
+  "@screensSignInEyebrow": {
+    "description": "screens.signIn.eyebrow"
+  },
+  "screensSignInTagline": "Every job around the house, one key at a time.",
+  "@screensSignInTagline": {
+    "description": "screens.signIn.tagline"
+  },
+  "screensSignInPlayer": "Player sign-in",
+  "@screensSignInPlayer": {
+    "description": "screens.signIn.player"
+  },
+  "screensSignInWelcome": "Welcome home",
+  "@screensSignInWelcome": {
+    "description": "screens.signIn.welcome"
+  },
+  "screensSignInIntro": "Sign in with the email your household added you with.",
+  "@screensSignInIntro": {
+    "description": "screens.signIn.intro"
+  },
+  "screensSignInCountNotSaved": "A count may not have been saved.",
+  "@screensSignInCountNotSaved": {
+    "description": "screens.signIn.countNotSaved"
+  },
+  "screensSignInPictureNotSaved": "A picture may not have been saved.",
+  "@screensSignInPictureNotSaved": {
+    "description": "screens.signIn.pictureNotSaved"
+  },
+  "screensSignInEmail": "Email",
+  "@screensSignInEmail": {
+    "description": "screens.signIn.email"
+  },
+  "screensSignInEmailPlaceholder": "you@example.com",
+  "@screensSignInEmailPlaceholder": {
+    "description": "screens.signIn.emailPlaceholder"
+  },
+  "screensSignInPassword": "Password",
+  "@screensSignInPassword": {
+    "description": "screens.signIn.password"
+  },
+  "screensSignInShow": "Show",
+  "@screensSignInShow": {
+    "description": "screens.signIn.show"
+  },
+  "screensSignInHide": "Hide",
+  "@screensSignInHide": {
+    "description": "screens.signIn.hide"
+  },
+  "screensSignInShowPassword": "Show password",
+  "@screensSignInShowPassword": {
+    "description": "screens.signIn.showPassword"
+  },
+  "screensSignInHidePassword": "Hide password",
+  "@screensSignInHidePassword": {
+    "description": "screens.signIn.hidePassword"
+  },
+  "screensSignInPress": "Press start",
+  "@screensSignInPress": {
+    "description": "screens.signIn.press"
+  },
+  "screensSignInIncomplete": "Enter your email and your password.",
+  "@screensSignInIncomplete": {
+    "description": "screens.signIn.incomplete"
+  },
+  "screensSignInUnavailable": "Sign-in is not available right now. Try again in a moment.",
+  "@screensSignInUnavailable": {
+    "description": "screens.signIn.unavailable"
+  },
+  "screensSignInHelp": "New here? Ask someone in your household to add you on the House screen. They will send you a link to set your password.",
+  "@screensSignInHelp": {
+    "description": "screens.signIn.help"
+  },
+  "screensSignInStartPrompt": "Starting a household of your own?",
+  "@screensSignInStartPrompt": {
+    "description": "screens.signIn.startPrompt"
+  },
+  "screensSignInStartLink": "Start a new household",
+  "@screensSignInStartLink": {
+    "description": "screens.signIn.startLink"
+  },
+  "screensSignInForgot": "Forgot your password?",
+  "@screensSignInForgot": {
+    "description": "screens.signIn.forgot"
+  },
+  "screensSignInPausedWayOut": "Or resetget a link by email to choose a new passwordreset: it signs you in without waiting.",
+  "@screensSignInPausedWayOut": {
+    "description": "screens.signIn.pausedWayOut"
+  },
+  "screensCreateKicker": "New game",
+  "@screensCreateKicker": {
+    "description": "screens.create.kicker"
+  },
+  "screensCreateTitle": "Set up your household",
+  "@screensCreateTitle": {
+    "description": "screens.create.title"
+  },
+  "screensCreateIntro": "This starts a brand-new household, with you as its first player.",
+  "@screensCreateIntro": {
+    "description": "screens.create.intro"
+  },
+  "screensCreateJoinTitle": "Joining an existing household?",
+  "@screensCreateJoinTitle": {
+    "description": "screens.create.joinTitle"
+  },
+  "screensCreateJoinText": "Wrong screen: ask someone there to add you.",
+  "@screensCreateJoinText": {
+    "description": "screens.create.joinText"
+  },
+  "screensCreateName": "Your name",
+  "@screensCreateName": {
+    "description": "screens.create.name"
+  },
+  "screensCreateNamePlaceholder": "Sam",
+  "@screensCreateNamePlaceholder": {
+    "description": "screens.create.namePlaceholder"
+  },
+  "screensCreatePasswordHint": "Use 10 to 256 characters. Spaces and words are fine.",
+  "@screensCreatePasswordHint": {
+    "description": "screens.create.passwordHint"
+  },
+  "screensCreateZoneLine": "Your days follow b{zone}b",
+  "@screensCreateZoneLine": {
+    "description": "screens.create.zoneLine",
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "screensCreateZoneChange": "Change",
+  "@screensCreateZoneChange": {
+    "description": "screens.create.zoneChange"
+  },
+  "screensCreateZoneDone": "Done",
+  "@screensCreateZoneDone": {
+    "description": "screens.create.zoneDone"
+  },
+  "screensCreateZoneChangeName": "Change time zone",
+  "@screensCreateZoneChangeName": {
+    "description": "screens.create.zoneChangeName"
+  },
+  "screensCreateZoneDoneName": "Done with time zone",
+  "@screensCreateZoneDoneName": {
+    "description": "screens.create.zoneDoneName"
+  },
+  "screensCreateLanguageChangeName": "Change language",
+  "@screensCreateLanguageChangeName": {
+    "description": "screens.create.languageChangeName"
+  },
+  "screensCreateLanguageDoneName": "Done with language",
+  "@screensCreateLanguageDoneName": {
+    "description": "screens.create.languageDoneName"
+  },
+  "screensCreateZoneLabel": "Time zone",
+  "@screensCreateZoneLabel": {
+    "description": "screens.create.zoneLabel"
+  },
+  "screensCreateBrowserZone": "Browser time zone ({zone})",
+  "@screensCreateBrowserZone": {
+    "description": "screens.create.browserZone",
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "screensCreateLanguageLine": "Language: b{language}b",
+  "@screensCreateLanguageLine": {
+    "description": "screens.create.languageLine",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "screensCreateSubmit": "Create household",
+  "@screensCreateSubmit": {
+    "description": "screens.create.submit"
+  },
+  "screensCreateHaveAccount": "Already have an account? signinSign insignin",
+  "@screensCreateHaveAccount": {
+    "description": "screens.create.haveAccount"
+  },
+  "screensCreateNameMissing": "What should we call you? Add your name to start.",
+  "@screensCreateNameMissing": {
+    "description": "screens.create.nameMissing"
+  },
+  "screensCreateEmailInvalid": "That email doesn't look quite right. Check it and try again.",
+  "@screensCreateEmailInvalid": {
+    "description": "screens.create.emailInvalid"
+  },
+  "screensCreatePasswordShort": "That password is a bit short. Use at least 10 characters.",
+  "@screensCreatePasswordShort": {
+    "description": "screens.create.passwordShort"
+  },
+  "screensCreatePasswordLong": "That password is too long. Use at most {max} characters.",
+  "@screensCreatePasswordLong": {
+    "description": "screens.create.passwordLong",
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "screensCreateUnavailable": "Creating a household is not available right now. Try again in a moment.",
+  "@screensCreateUnavailable": {
+    "description": "screens.create.unavailable"
+  },
+  "screensConfirmationInboxTitle": "Check your inbox",
+  "@screensConfirmationInboxTitle": {
+    "description": "screens.confirmation.inboxTitle"
+  },
+  "screensConfirmationInboxIntro": "Open the email for the next step.",
+  "@screensConfirmationInboxIntro": {
+    "description": "screens.confirmation.inboxIntro"
+  },
+  "screensConfirmationTitle": "Confirm your email",
+  "@screensConfirmationTitle": {
+    "description": "screens.confirmation.title"
+  },
+  "screensConfirmationPasswordHint": "Enter the password you chose when you filled out the household form.",
+  "@screensConfirmationPasswordHint": {
+    "description": "screens.confirmation.passwordHint"
+  },
+  "screensConfirmationSubmit": "Confirm email",
+  "@screensConfirmationSubmit": {
+    "description": "screens.confirmation.submit"
+  },
+  "screensConfirmationAlreadySignedIn": "You're already signed in. Sign out and reopen the same link to confirm your email.",
+  "@screensConfirmationAlreadySignedIn": {
+    "description": "screens.confirmation.alreadySignedIn"
+  },
+  "screensConfirmationOpenAccount": "Open signed-in account",
+  "@screensConfirmationOpenAccount": {
+    "description": "screens.confirmation.openAccount"
+  },
+  "screensConfirmationUnusableTitle": "This link can’t be used",
+  "@screensConfirmationUnusableTitle": {
+    "description": "screens.confirmation.unusableTitle"
+  },
+  "screensConfirmationUnusableIntro": "Fill out the household form again to get a new link.",
+  "@screensConfirmationUnusableIntro": {
+    "description": "screens.confirmation.unusableIntro"
+  },
+  "screensConfirmationNewLink": "Send a new link",
+  "@screensConfirmationNewLink": {
+    "description": "screens.confirmation.newLink"
+  },
+  "screensConfirmationUnavailable": "We couldn’t confirm your email right now. Try again in a moment.",
+  "@screensConfirmationUnavailable": {
+    "description": "screens.confirmation.unavailable"
+  },
+  "screensJoinTitle": "Join your household",
+  "@screensJoinTitle": {
+    "description": "screens.join.title"
+  },
+  "screensJoinSubmit": "Join",
+  "@screensJoinSubmit": {
+    "description": "screens.join.submit"
+  },
+  "screensJoinAlreadySignedIn": "You're already signed in. Sign out and reopen the same link to join.",
+  "@screensJoinAlreadySignedIn": {
+    "description": "screens.join.alreadySignedIn"
+  },
+  "screensJoinOpenAccount": "Open signed-in account",
+  "@screensJoinOpenAccount": {
+    "description": "screens.join.openAccount"
+  },
+  "screensJoinUnusableTitle": "This link can’t be used",
+  "@screensJoinUnusableTitle": {
+    "description": "screens.join.unusableTitle"
+  },
+  "screensJoinUnusableIntro": "Ask the person who invited you to send it again.",
+  "@screensJoinUnusableIntro": {
+    "description": "screens.join.unusableIntro"
+  },
+  "screensJoinSignIn": "Sign in",
+  "@screensJoinSignIn": {
+    "description": "screens.join.signIn"
+  },
+  "screensJoinUnavailable": "We couldn’t add you right now. Try again in a moment.",
+  "@screensJoinUnavailable": {
+    "description": "screens.join.unavailable"
+  },
+  "screensForgotTitle": "Forgot your password?",
+  "@screensForgotTitle": {
+    "description": "screens.forgot.title"
+  },
+  "screensForgotIntro": "It happens. Enter the email you sign in with and we’ll send you a link to choose a new one.",
+  "@screensForgotIntro": {
+    "description": "screens.forgot.intro"
+  },
+  "screensForgotSubmit": "Send the link",
+  "@screensForgotSubmit": {
+    "description": "screens.forgot.submit"
+  },
+  "screensForgotMissing": "Enter your email so we know where to send the link.",
+  "@screensForgotMissing": {
+    "description": "screens.forgot.missing"
+  },
+  "screensForgotUnavailable": "We couldn’t send that right now. Try again in a moment.",
+  "@screensForgotUnavailable": {
+    "description": "screens.forgot.unavailable"
+  },
+  "screensForgotSentTitle": "Check your inbox",
+  "@screensForgotSentTitle": {
+    "description": "screens.forgot.sentTitle"
+  },
+  "screensForgotSent": "If that email has an account, a link to choose a new password is on its way. It works for 1 hour.",
+  "@screensForgotSent": {
+    "description": "screens.forgot.sent"
+  },
+  "screensForgotBackToSignIn": "Back to sign in",
+  "@screensForgotBackToSignIn": {
+    "description": "screens.forgot.backToSignIn"
+  },
+  "screensForgotAgain": "Send it again",
+  "@screensForgotAgain": {
+    "description": "screens.forgot.again"
+  },
+  "screensResetTitle": "Choose a new password",
+  "@screensResetTitle": {
+    "description": "screens.reset.title"
+  },
+  "screensResetPassword": "New password",
+  "@screensResetPassword": {
+    "description": "screens.reset.password"
+  },
+  "screensResetSubmit": "Save and sign in",
+  "@screensResetSubmit": {
+    "description": "screens.reset.submit"
+  },
+  "screensResetAlreadySignedIn": "You’re already signed in. Sign out and reopen the same link to choose a new password.",
+  "@screensResetAlreadySignedIn": {
+    "description": "screens.reset.alreadySignedIn"
+  },
+  "screensResetOpenAccount": "Open signed-in account",
+  "@screensResetOpenAccount": {
+    "description": "screens.reset.openAccount"
+  },
+  "screensResetUnusableTitle": "This link can’t be used any more.",
+  "@screensResetUnusableTitle": {
+    "description": "screens.reset.unusableTitle"
+  },
+  "screensResetUnusableIntro": "A link works once, and for 1 hour. Ask for a new one and it will be on its way.",
+  "@screensResetUnusableIntro": {
+    "description": "screens.reset.unusableIntro"
+  },
+  "screensResetNewLink": "Ask for a new link",
+  "@screensResetNewLink": {
+    "description": "screens.reset.newLink"
+  },
+  "screensResetUnavailable": "We couldn’t save your password right now. Try again in a moment.",
+  "@screensResetUnavailable": {
+    "description": "screens.reset.unavailable"
+  },
+  "screensThingsTitle": "Things",
+  "@screensThingsTitle": {
+    "description": "screens.things.title"
+  },
+  "screensThingsEyebrow": "Where everything is",
+  "@screensThingsEyebrow": {
+    "description": "screens.things.eyebrow"
+  },
+  "screensThingsSub": "Rooms, cupboards, shelves and boxes, and the things in them.",
+  "@screensThingsSub": {
+    "description": "screens.things.sub"
+  },
+  "timeAt": "At",
+  "@timeAt": {
+    "description": "time.at"
+  },
+  "timeAm": "{hour}:{minute} AM",
+  "@timeAm": {
+    "description": "time.am",
+    "placeholders": {
+      "hour": {
+        "type": "String"
+      },
+      "minute": {
+        "type": "String"
+      }
+    }
+  },
+  "timePm": "{hour}:{minute} PM",
+  "@timePm": {
+    "description": "time.pm",
+    "placeholders": {
+      "hour": {
+        "type": "String"
+      },
+      "minute": {
+        "type": "String"
+      }
+    }
+  },
+  "timeFormatTitle": "Time format",
+  "@timeFormatTitle": {
+    "description": "timeFormat.title"
+  },
+  "timeFormatNote": "How times show on tasks and in the editor. Your own choice. Other members keep theirs.",
+  "@timeFormatNote": {
+    "description": "timeFormat.note"
+  },
+  "timeFormatH12": "12-hour",
+  "@timeFormatH12": {
+    "description": "timeFormat.h12"
+  },
+  "timeFormatH24": "24-hour",
+  "@timeFormatH24": {
+    "description": "timeFormat.h24"
+  },
+  "timeFormatFailed": "The time format could not be saved. Try again.",
+  "@timeFormatFailed": {
+    "description": "timeFormat.failed"
+  },
+  "languageTitle": "Language",
+  "@languageTitle": {
+    "description": "language.title"
+  },
+  "languageLegend": "Language",
+  "@languageLegend": {
+    "description": "language.legend"
+  },
+  "languageNoteMember": "Saved to your profile, so it follows you to every device. It changes at once.",
+  "@languageNoteMember": {
+    "description": "language.noteMember"
+  },
+  "healthChecking": "Checking the server…",
+  "@healthChecking": {
+    "description": "health.checking"
+  },
+  "healthUnavailable": "Server unavailable: {message}",
+  "@healthUnavailable": {
+    "description": "health.unavailable",
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "healthNoAnswer": "The server gave no answer.",
+  "@healthNoAnswer": {
+    "description": "health.noAnswer"
+  },
+  "healthOk": "Server: {status} (version {version})",
+  "@healthOk": {
+    "description": "health.ok",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "chipNobody": "Nobody",
+  "@chipNobody": {
+    "description": "chip.nobody"
+  },
+  "chipNoPlace": "No place",
+  "@chipNoPlace": {
+    "description": "chip.noPlace"
+  },
+  "dialogSpecimenLabel": "{name} example",
+  "@dialogSpecimenLabel": {
+    "description": "dialog.specimenLabel",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskCardDoneLabel": "Done: {title}",
+  "@taskCardDoneLabel": {
+    "description": "taskCard.doneLabel",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskCardDiscard": "Discard",
+  "@taskCardDiscard": {
+    "description": "taskCard.discard"
+  },
+  "taskCardDiscardLabel": "Discard: {title}",
+  "@taskCardDiscardLabel": {
+    "description": "taskCard.discardLabel",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "newVersionText": "A new version is ready.",
+  "@newVersionText": {
+    "description": "newVersion.text"
+  },
+  "newVersionRefresh": "Refresh",
+  "@newVersionRefresh": {
+    "description": "newVersion.refresh"
+  },
+  "undoDone": "Done",
+  "@undoDone": {
+    "description": "undo.done"
+  },
+  "undoDiscarded": "Discarded",
+  "@undoDiscarded": {
+    "description": "undo.discarded"
+  },
+  "undoLeaves": "Leaves the list in a few seconds",
+  "@undoLeaves": {
+    "description": "undo.leaves"
+  },
+  "undoUndo": "Undo",
+  "@undoUndo": {
+    "description": "undo.undo"
+  },
+  "undoNameDone": "Undo done: {title}",
+  "@undoNameDone": {
+    "description": "undo.nameDone",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "undoNameDiscarded": "Undo discard: {title}",
+  "@undoNameDiscarded": {
+    "description": "undo.nameDiscarded",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetTitle": "Component sheet · direction arcade",
+  "@sheetTitle": {
+    "description": "sheet.title"
+  },
+  "sheetLogoLink": "Homeganizr, Now",
+  "@sheetLogoLink": {
+    "description": "sheet.logoLink"
+  },
+  "sheetScreensNav": "Screens",
+  "@sheetScreensNav": {
+    "description": "sheet.screensNav"
+  },
+  "sheetTocLabel": "On this page",
+  "@sheetTocLabel": {
+    "description": "sheet.tocLabel"
+  },
+  "sheetScreensNow": "Now",
+  "@sheetScreensNow": {
+    "description": "sheet.screens.now"
+  },
+  "sheetScreensUpcoming": "Upcoming",
+  "@sheetScreensUpcoming": {
+    "description": "sheet.screens.upcoming"
+  },
+  "sheetScreensTasks": "All tasks",
+  "@sheetScreensTasks": {
+    "description": "sheet.screens.tasks"
+  },
+  "sheetScreensEditor": "Editor",
+  "@sheetScreensEditor": {
+    "description": "sheet.screens.editor"
+  },
+  "sheetScreensHouse": "House",
+  "@sheetScreensHouse": {
+    "description": "sheet.screens.house"
+  },
+  "sheetScreensSignIn": "Sign in",
+  "@sheetScreensSignIn": {
+    "description": "sheet.screens.signIn"
+  },
+  "sheetTocColour": "Colour",
+  "@sheetTocColour": {
+    "description": "sheet.toc.colour"
+  },
+  "sheetTocType": "Type",
+  "@sheetTocType": {
+    "description": "sheet.toc.type"
+  },
+  "sheetTocButtons": "Buttons",
+  "@sheetTocButtons": {
+    "description": "sheet.toc.buttons"
+  },
+  "sheetTocCheck": "Complete control",
+  "@sheetTocCheck": {
+    "description": "sheet.toc.check"
+  },
+  "sheetTocToggle": "Toggle",
+  "@sheetTocToggle": {
+    "description": "sheet.toc.toggle"
+  },
+  "sheetTocSeg": "Segmented",
+  "@sheetTocSeg": {
+    "description": "sheet.toc.seg"
+  },
+  "sheetTocCards": "Option cards",
+  "@sheetTocCards": {
+    "description": "sheet.toc.cards"
+  },
+  "sheetTocFields": "Input and select",
+  "@sheetTocFields": {
+    "description": "sheet.toc.fields"
+  },
+  "sheetTocChips": "Chips",
+  "@sheetTocChips": {
+    "description": "sheet.toc.chips"
+  },
+  "sheetTocTask": "Task row",
+  "@sheetTocTask": {
+    "description": "sheet.toc.task"
+  },
+  "sheetTocUndo": "Undo window",
+  "@sheetTocUndo": {
+    "description": "sheet.toc.undo"
+  },
+  "sheetTocNewVersion": "New version",
+  "@sheetTocNewVersion": {
+    "description": "sheet.toc.newVersion"
+  },
+  "sheetTocEmpty": "Empty state",
+  "@sheetTocEmpty": {
+    "description": "sheet.toc.empty"
+  },
+  "sheetTocSection": "Section header",
+  "@sheetTocSection": {
+    "description": "sheet.toc.section"
+  },
+  "sheetTocNav": "Navigation",
+  "@sheetTocNav": {
+    "description": "sheet.toc.nav"
+  },
+  "sheetTocDialog": "Dialog",
+  "@sheetTocDialog": {
+    "description": "sheet.toc.dialog"
+  },
+  "sheetTocSchedule": "Schedule sentence",
+  "@sheetTocSchedule": {
+    "description": "sheet.toc.schedule"
+  },
+  "sheetTocServer": "Server link",
+  "@sheetTocServer": {
+    "description": "sheet.toc.server"
+  },
+  "sheetStatesRest": "Rest",
+  "@sheetStatesRest": {
+    "description": "sheet.states.rest"
+  },
+  "sheetStatesHover": "Hover",
+  "@sheetStatesHover": {
+    "description": "sheet.states.hover"
+  },
+  "sheetStatesPressed": "Pressed",
+  "@sheetStatesPressed": {
+    "description": "sheet.states.pressed"
+  },
+  "sheetStatesFocus": "Focus",
+  "@sheetStatesFocus": {
+    "description": "sheet.states.focus"
+  },
+  "sheetStatesDisabled": "Disabled",
+  "@sheetStatesDisabled": {
+    "description": "sheet.states.disabled"
+  },
+  "sheetStatesDone": "Done",
+  "@sheetStatesDone": {
+    "description": "sheet.states.done"
+  },
+  "sheetStatesSelected": "Selected",
+  "@sheetStatesSelected": {
+    "description": "sheet.states.selected"
+  },
+  "sheetStatesOff": "Off",
+  "@sheetStatesOff": {
+    "description": "sheet.states.off"
+  },
+  "sheetStatesOn": "On",
+  "@sheetStatesOn": {
+    "description": "sheet.states.on"
+  },
+  "sheetColourTitle": "Colour",
+  "@sheetColourTitle": {
+    "description": "sheet.colour.title"
+  },
+  "sheetColourNote": "Indigo surfaces carry everything. Magenta is the one main action, cyan is state (selected, done, current), yellow is kept for focus and small labels. People carry a marker colour; cyan is never a person's colour. Shown here are the semantic variables and what they resolve to.",
+  "@sheetColourNote": {
+    "description": "sheet.colour.note"
+  },
+  "sheetColourSurfaces": "Surfaces and lines",
+  "@sheetColourSurfaces": {
+    "description": "sheet.colour.surfaces"
+  },
+  "sheetColourAccents": "Action, state and accents",
+  "@sheetColourAccents": {
+    "description": "sheet.colour.accents"
+  },
+  "sheetColourMembers": "Member markers · people only, never state",
+  "@sheetColourMembers": {
+    "description": "sheet.colour.members"
+  },
+  "sheetColourText": "Text",
+  "@sheetColourText": {
+    "description": "sheet.colour.text"
+  },
+  "sheetTypeTitle": "Type",
+  "@sheetTypeTitle": {
+    "description": "sheet.type.title"
+  },
+  "sheetTypeNote": "Bungee for headings and key labels, Atkinson Hyperlegible for everything you read, Silkscreen for small cabinet labels.",
+  "@sheetTypeNote": {
+    "description": "sheet.type.note"
+  },
+  "sheetTypeMega": "Mega · Bungee 44–72",
+  "@sheetTypeMega": {
+    "description": "sheet.type.mega"
+  },
+  "sheetTypeH1": "H1 · Bungee 28–40",
+  "@sheetTypeH1": {
+    "description": "sheet.type.h1"
+  },
+  "sheetTypeH2": "H2 · Bungee 20",
+  "@sheetTypeH2": {
+    "description": "sheet.type.h2"
+  },
+  "sheetTypeH3": "H3 · Bungee 16",
+  "@sheetTypeH3": {
+    "description": "sheet.type.h3"
+  },
+  "sheetTypeTaskTitle": "Task title · Atkinson 17 bold",
+  "@sheetTypeTaskTitle": {
+    "description": "sheet.type.taskTitle"
+  },
+  "sheetTypeBody": "Body · Atkinson 16",
+  "@sheetTypeBody": {
+    "description": "sheet.type.body"
+  },
+  "sheetTypeSmall": "Small · Atkinson 14",
+  "@sheetTypeSmall": {
+    "description": "sheet.type.small"
+  },
+  "sheetTypeLabel": "Label · Silkscreen 12",
+  "@sheetTypeLabel": {
+    "description": "sheet.type.label"
+  },
+  "sheetTypeSampleMega": "Now",
+  "@sheetTypeSampleMega": {
+    "description": "sheet.type.sampleMega"
+  },
+  "sheetTypeSampleH1": "Task editor",
+  "@sheetTypeSampleH1": {
+    "description": "sheet.type.sampleH1"
+  },
+  "sheetTypeSampleH2": "Still open",
+  "@sheetTypeSampleH2": {
+    "description": "sheet.type.sampleH2"
+  },
+  "sheetTypeSampleH3": "If the day passes",
+  "@sheetTypeSampleH3": {
+    "description": "sheet.type.sampleH3"
+  },
+  "sheetTypeSampleTaskTitle": "Water the fiddle-leaf",
+  "@sheetTypeSampleTaskTitle": {
+    "description": "sheet.type.sampleTaskTitle"
+  },
+  "sheetTypeSampleBody": "The first Wednesday of the month, every 3 months. Old paint cans go to the depot, not the curb.",
+  "@sheetTypeSampleBody": {
+    "description": "sheet.type.sampleBody"
+  },
+  "sheetTypeSampleSmall": "Every month after it's done",
+  "@sheetTypeSampleSmall": {
+    "description": "sheet.type.sampleSmall"
+  },
+  "sheetTypeSampleLabel": "{date} · From earlier days",
+  "@sheetTypeSampleLabel": {
+    "description": "sheet.type.sampleLabel",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetButtonsTitle": "Buttons",
+  "@sheetButtonsTitle": {
+    "description": "sheet.buttons.title"
+  },
+  "sheetButtonsNote": "Raised on a hard slab at rest. Pressing slides the face down onto the page and the slab disappears; release pops it back. Disabled sits flush and unlit. Press the “rest” ones.",
+  "@sheetButtonsNote": {
+    "description": "sheet.buttons.note"
+  },
+  "sheetButtonsPrimary": "Primary",
+  "@sheetButtonsPrimary": {
+    "description": "sheet.buttons.primary"
+  },
+  "sheetButtonsSecondary": "Secondary",
+  "@sheetButtonsSecondary": {
+    "description": "sheet.buttons.secondary"
+  },
+  "sheetButtonsQuiet": "Quiet",
+  "@sheetButtonsQuiet": {
+    "description": "sheet.buttons.quiet"
+  },
+  "sheetButtonsDiscard": "Discard · never red, never loud",
+  "@sheetButtonsDiscard": {
+    "description": "sheet.buttons.discard"
+  },
+  "sheetButtonsSizes": "Sizes",
+  "@sheetButtonsSizes": {
+    "description": "sheet.buttons.sizes"
+  },
+  "sheetButtonsSave": "Save task",
+  "@sheetButtonsSave": {
+    "description": "sheet.buttons.save"
+  },
+  "sheetButtonsEdit": "Edit task",
+  "@sheetButtonsEdit": {
+    "description": "sheet.buttons.edit"
+  },
+  "sheetButtonsCancel": "Cancel",
+  "@sheetButtonsCancel": {
+    "description": "sheet.buttons.cancel"
+  },
+  "sheetButtonsDiscardKey": "Discard",
+  "@sheetButtonsDiscardKey": {
+    "description": "sheet.buttons.discardKey"
+  },
+  "sheetButtonsAddTask": "Add task",
+  "@sheetButtonsAddTask": {
+    "description": "sheet.buttons.addTask"
+  },
+  "sheetButtonsDefault": "Default",
+  "@sheetButtonsDefault": {
+    "description": "sheet.buttons.default"
+  },
+  "sheetButtonsSmall": "Small",
+  "@sheetButtonsSmall": {
+    "description": "sheet.buttons.small"
+  },
+  "sheetCheckTitle": "Complete control",
+  "@sheetCheckTitle": {
+    "description": "sheet.check.title"
+  },
+  "sheetCheckNote": "A raised square key. Done means it stays pressed in and lights up cyan.",
+  "@sheetCheckNote": {
+    "description": "sheet.check.note"
+  },
+  "sheetCheckExample": "Example, {state}",
+  "@sheetCheckExample": {
+    "description": "sheet.check.example",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetToggleTitle": "Toggle",
+  "@sheetToggleTitle": {
+    "description": "sheet.toggle.title"
+  },
+  "sheetToggleNote": "A raised block riding in a sunk track. On: it slides right and the track lights magenta.",
+  "@sheetToggleNote": {
+    "description": "sheet.toggle.note"
+  },
+  "sheetToggleLabel": "Ends on a date",
+  "@sheetToggleLabel": {
+    "description": "sheet.toggle.label"
+  },
+  "sheetSegTitle": "Segmented control",
+  "@sheetSegTitle": {
+    "description": "sheet.seg.title"
+  },
+  "sheetSegNote": "A row of separate keys. The chosen one is latched down and lit; the others stand proud. Filter keys are the small kind, in a row that scrolls sideways on the phone.",
+  "@sheetSegNote": {
+    "description": "sheet.seg.note"
+  },
+  "sheetSegDefault": "Default",
+  "@sheetSegDefault": {
+    "description": "sheet.seg.default"
+  },
+  "sheetSegWeekdays": "Weekdays (multi-select)",
+  "@sheetSegWeekdays": {
+    "description": "sheet.seg.weekdays"
+  },
+  "sheetSegFilterKeys": "Filter keys",
+  "@sheetSegFilterKeys": {
+    "description": "sheet.seg.filterKeys"
+  },
+  "sheetSegEveryone": "Everyone",
+  "@sheetSegEveryone": {
+    "description": "sheet.seg.everyone"
+  },
+  "sheetSegMine": "Mine",
+  "@sheetSegMine": {
+    "description": "sheet.seg.mine"
+  },
+  "sheetSegAnyRoom": "Any room",
+  "@sheetSegAnyRoom": {
+    "description": "sheet.seg.anyRoom"
+  },
+  "sheetSegGarage": "Garage",
+  "@sheetSegGarage": {
+    "description": "sheet.seg.garage"
+  },
+  "sheetSegAttic": "Attic",
+  "@sheetSegAttic": {
+    "description": "sheet.seg.attic"
+  },
+  "sheetSegStateExample": "Example, {state}",
+  "@sheetSegStateExample": {
+    "description": "sheet.seg.stateExample",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetSegDaysMo": "Mo",
+  "@sheetSegDaysMo": {
+    "description": "sheet.seg.days.mo"
+  },
+  "sheetSegDaysTu": "Tu",
+  "@sheetSegDaysTu": {
+    "description": "sheet.seg.days.tu"
+  },
+  "sheetSegDaysWe": "We",
+  "@sheetSegDaysWe": {
+    "description": "sheet.seg.days.we"
+  },
+  "sheetSegDaysTh": "Th",
+  "@sheetSegDaysTh": {
+    "description": "sheet.seg.days.th"
+  },
+  "sheetSegDaysFr": "Fr",
+  "@sheetSegDaysFr": {
+    "description": "sheet.seg.days.fr"
+  },
+  "sheetSegDaysMonday": "Monday",
+  "@sheetSegDaysMonday": {
+    "description": "sheet.seg.days.monday"
+  },
+  "sheetSegDaysTuesday": "Tuesday",
+  "@sheetSegDaysTuesday": {
+    "description": "sheet.seg.days.tuesday"
+  },
+  "sheetSegDaysWednesday": "Wednesday",
+  "@sheetSegDaysWednesday": {
+    "description": "sheet.seg.days.wednesday"
+  },
+  "sheetSegDaysThursday": "Thursday",
+  "@sheetSegDaysThursday": {
+    "description": "sheet.seg.days.thursday"
+  },
+  "sheetSegDaysFriday": "Friday",
+  "@sheetSegDaysFriday": {
+    "description": "sheet.seg.days.friday"
+  },
+  "sheetCardsTitle": "Option cards",
+  "@sheetCardsTitle": {
+    "description": "sheet.cards.title"
+  },
+  "sheetCardsNote": "Cards to choose one thing from, each with a lamp, a title and a line saying what it means. The chosen card is latched down and lit; the others stand proud. Arrow keys move the choice.",
+  "@sheetCardsNote": {
+    "description": "sheet.cards.note"
+  },
+  "sheetCardsLegend": "Kind of task",
+  "@sheetCardsLegend": {
+    "description": "sheet.cards.legend"
+  },
+  "sheetCardsOneTitle": "One-off",
+  "@sheetCardsOneTitle": {
+    "description": "sheet.cards.oneTitle"
+  },
+  "sheetCardsOneText": "Happens once, on a day, by a deadline, or whenever.",
+  "@sheetCardsOneText": {
+    "description": "sheet.cards.oneText"
+  },
+  "sheetCardsTwoTitle": "Repeats after completion",
+  "@sheetCardsTwoTitle": {
+    "description": "sheet.cards.twoTitle"
+  },
+  "sheetCardsTwoText": "The clock restarts on the day it actually gets done.",
+  "@sheetCardsTwoText": {
+    "description": "sheet.cards.twoText"
+  },
+  "sheetCardsStateExample": "Example, {state}",
+  "@sheetCardsStateExample": {
+    "description": "sheet.cards.stateExample",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetFieldsTitle": "Input and select",
+  "@sheetFieldsTitle": {
+    "description": "sheet.fields.title"
+  },
+  "sheetFieldsNote": "You type into a well, so text inputs are sunk into the page. You press a select, so it is raised like a key.",
+  "@sheetFieldsNote": {
+    "description": "sheet.fields.note"
+  },
+  "sheetFieldsTitleLabel": "Title",
+  "@sheetFieldsTitleLabel": {
+    "description": "sheet.fields.titleLabel"
+  },
+  "sheetFieldsTitleValue": "Clean gutters",
+  "@sheetFieldsTitleValue": {
+    "description": "sheet.fields.titleValue"
+  },
+  "sheetFieldsTitleEmpty": "Title · empty",
+  "@sheetFieldsTitleEmpty": {
+    "description": "sheet.fields.titleEmpty"
+  },
+  "sheetFieldsTitlePlaceholder": "What needs doing?",
+  "@sheetFieldsTitlePlaceholder": {
+    "description": "sheet.fields.titlePlaceholder"
+  },
+  "sheetFieldsFocus": "Focus",
+  "@sheetFieldsFocus": {
+    "description": "sheet.fields.focus"
+  },
+  "sheetFieldsFocusValue": "Test smoke detectors",
+  "@sheetFieldsFocusValue": {
+    "description": "sheet.fields.focusValue"
+  },
+  "sheetFieldsDisabled": "Disabled",
+  "@sheetFieldsDisabled": {
+    "description": "sheet.fields.disabled"
+  },
+  "sheetFieldsDisabledValue": "Change AC filter",
+  "@sheetFieldsDisabledValue": {
+    "description": "sheet.fields.disabledValue"
+  },
+  "sheetFieldsNotes": "Notes",
+  "@sheetFieldsNotes": {
+    "description": "sheet.fields.notes"
+  },
+  "sheetFieldsNotesValue": "Filters are on the shelf above the dryer.",
+  "@sheetFieldsNotesValue": {
+    "description": "sheet.fields.notesValue"
+  },
+  "sheetFieldsNotesHint": "Optional. Shown when the task is opened.",
+  "@sheetFieldsNotesHint": {
+    "description": "sheet.fields.notesHint"
+  },
+  "sheetFieldsInterval": "Interval",
+  "@sheetFieldsInterval": {
+    "description": "sheet.fields.interval"
+  },
+  "sheetFieldsRoom": "Room, {state}",
+  "@sheetFieldsRoom": {
+    "description": "sheet.fields.room",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetFieldsGarage": "Garage",
+  "@sheetFieldsGarage": {
+    "description": "sheet.fields.garage"
+  },
+  "sheetFieldsKitchen": "Kitchen",
+  "@sheetFieldsKitchen": {
+    "description": "sheet.fields.kitchen"
+  },
+  "sheetFieldsAttic": "Attic",
+  "@sheetFieldsAttic": {
+    "description": "sheet.fields.attic"
+  },
+  "sheetFieldsGarden": "Garden",
+  "@sheetFieldsGarden": {
+    "description": "sheet.fields.garden"
+  },
+  "sheetChipsTitle": "Chips",
+  "@sheetChipsTitle": {
+    "description": "sheet.chips.title"
+  },
+  "sheetChipsNote": "Chips are information, not controls, so they lie flat. People carry a coloured initial block; rooms carry a cyan outline.",
+  "@sheetChipsNote": {
+    "description": "sheet.chips.note"
+  },
+  "sheetChipsKitchen": "Kitchen",
+  "@sheetChipsKitchen": {
+    "description": "sheet.chips.kitchen"
+  },
+  "sheetChipsGarage": "Garage",
+  "@sheetChipsGarage": {
+    "description": "sheet.chips.garage"
+  },
+  "sheetChipsAttic": "Attic",
+  "@sheetChipsAttic": {
+    "description": "sheet.chips.attic"
+  },
+  "sheetTaskTitle": "Task row",
+  "@sheetTaskTitle": {
+    "description": "sheet.task.title"
+  },
+  "sheetTaskNote": "Same row whether the task is for today or still open from an earlier day: the date is stated in plain text and nothing changes colour. Specimen text only; no task data.",
+  "@sheetTaskNote": {
+    "description": "sheet.task.note"
+  },
+  "sheetTaskCurb": "Bulk trash to the curb",
+  "@sheetTaskCurb": {
+    "description": "sheet.task.curb"
+  },
+  "sheetTaskCurbMeta": "First Wednesday, every 3 months",
+  "@sheetTaskCurbMeta": {
+    "description": "sheet.task.curbMeta"
+  },
+  "sheetTaskGutters": "Clean gutters",
+  "@sheetTaskGutters": {
+    "description": "sheet.task.gutters"
+  },
+  "sheetTaskGuttersMeta": "Since {date} · one-off",
+  "@sheetTaskGuttersMeta": {
+    "description": "sheet.task.guttersMeta",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetTaskSmoke": "Test smoke detectors",
+  "@sheetTaskSmoke": {
+    "description": "sheet.task.smoke"
+  },
+  "sheetTaskSmokeMeta": "The 2nd, every 6 months · nobody, no room",
+  "@sheetTaskSmokeMeta": {
+    "description": "sheet.task.smokeMeta"
+  },
+  "sheetTaskFridge": "Wipe the fridge shelves",
+  "@sheetTaskFridge": {
+    "description": "sheet.task.fridge"
+  },
+  "sheetTaskFridgeMeta": "Done",
+  "@sheetTaskFridgeMeta": {
+    "description": "sheet.task.fridgeMeta"
+  },
+  "sheetTaskGarage": "Garage",
+  "@sheetTaskGarage": {
+    "description": "sheet.task.garage"
+  },
+  "sheetTaskGarden": "Garden",
+  "@sheetTaskGarden": {
+    "description": "sheet.task.garden"
+  },
+  "sheetTaskKitchen": "Kitchen",
+  "@sheetTaskKitchen": {
+    "description": "sheet.task.kitchen"
+  },
+  "sheetUndoTitle": "Undo window",
+  "@sheetUndoTitle": {
+    "description": "sheet.undo.title"
+  },
+  "sheetUndoNote": "{count, plural, one{Completing or discarding never asks first. The row stays where it is for {count} second with an Undo key, a thin bar drains along its bottom edge, then the row folds away. Discarded rows go dashed and quiet. With reduced motion the bar is not shown.} other{Completing or discarding never asks first. The row stays where it is for {count} seconds with an Undo key, a thin bar drains along its bottom edge, then the row folds away. Discarded rows go dashed and quiet. With reduced motion the bar is not shown.}}",
+  "@sheetUndoNote": {
+    "description": "sheet.undo.note",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sheetUndoPlant": "Water the fiddle-leaf",
+  "@sheetUndoPlant": {
+    "description": "sheet.undo.plant"
+  },
+  "sheetUndoPlantMeta": "Done by {name} just now",
+  "@sheetUndoPlantMeta": {
+    "description": "sheet.undo.plantMeta",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetUndoGutters": "Clean gutters",
+  "@sheetUndoGutters": {
+    "description": "sheet.undo.gutters"
+  },
+  "sheetUndoGuttersMeta": "Since {date} · one-off",
+  "@sheetUndoGuttersMeta": {
+    "description": "sheet.undo.guttersMeta",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetUndoGarden": "Garden",
+  "@sheetUndoGarden": {
+    "description": "sheet.undo.garden"
+  },
+  "sheetUndoCaption": "Above: done, pending · discarded, pending",
+  "@sheetUndoCaption": {
+    "description": "sheet.undo.caption"
+  },
+  "sheetNewVersionTitle": "New version",
+  "@sheetNewVersionTitle": {
+    "description": "sheet.newVersion.title"
+  },
+  "sheetNewVersionNote": "Shown at the top of the page when the server runs a newer release than the open window. It stays until the Refresh key is pressed, which reloads the page once. Nothing reloads by itself, so nothing being typed is lost.",
+  "@sheetNewVersionNote": {
+    "description": "sheet.newVersion.note"
+  },
+  "sheetEmptyTitle": "Empty state",
+  "@sheetEmptyTitle": {
+    "description": "sheet.empty.title"
+  },
+  "sheetEmptyNote": "Neutral and warm. It says what is (not) there and, when a filter caused it, offers a way back. It never congratulates, counts or keeps score.",
+  "@sheetEmptyNote": {
+    "description": "sheet.empty.note"
+  },
+  "sheetEmptyNothingTitle": "Nothing planned for today",
+  "@sheetEmptyNothingTitle": {
+    "description": "sheet.empty.nothingTitle"
+  },
+  "sheetEmptyNothingText": "The house can look after itself for a bit.",
+  "@sheetEmptyNothingText": {
+    "description": "sheet.empty.nothingText"
+  },
+  "sheetEmptyNoMatchTitle": "No tasks match",
+  "@sheetEmptyNoMatchTitle": {
+    "description": "sheet.empty.noMatchTitle"
+  },
+  "sheetEmptyNoMatchText": "Try another word, or clear the filters to see every task.",
+  "@sheetEmptyNoMatchText": {
+    "description": "sheet.empty.noMatchText"
+  },
+  "sheetEmptyShowAll": "Show every task",
+  "@sheetEmptyShowAll": {
+    "description": "sheet.empty.showAll"
+  },
+  "sheetSectionTitle": "Section header",
+  "@sheetSectionTitle": {
+    "description": "sheet.section.title"
+  },
+  "sheetSectionNote": "A cyan heading over a rule, with a small pixel note on the right.",
+  "@sheetSectionNote": {
+    "description": "sheet.section.note"
+  },
+  "sheetSectionToday": "Today",
+  "@sheetSectionToday": {
+    "description": "sheet.section.today"
+  },
+  "sheetSectionStillOpen": "Still open",
+  "@sheetSectionStillOpen": {
+    "description": "sheet.section.stillOpen"
+  },
+  "sheetSectionFromEarlier": "From earlier days",
+  "@sheetSectionFromEarlier": {
+    "description": "sheet.section.fromEarlier"
+  },
+  "sheetNavTitle": "Navigation",
+  "@sheetNavTitle": {
+    "description": "sheet.nav.title"
+  },
+  "sheetNavNote": "On the phone the bottom bar holds Now, Upcoming, All tasks and the magenta Add key at the thumb end; House is a key in the top bar. On the computer all four stack in the left rail and Add task sits in each page header. The current screen is the key held down.",
+  "@sheetNavNote": {
+    "description": "sheet.nav.note"
+  },
+  "sheetNavExample": "Navigation example",
+  "@sheetNavExample": {
+    "description": "sheet.nav.example"
+  },
+  "sheetNavTopBar": "Phone top bar:",
+  "@sheetNavTopBar": {
+    "description": "sheet.nav.topBar"
+  },
+  "sheetNavRestCurrent": "Rest · current",
+  "@sheetNavRestCurrent": {
+    "description": "sheet.nav.restCurrent"
+  },
+  "sheetDialogTitle": "Dialog",
+  "@sheetDialogTitle": {
+    "description": "sheet.dialog.title"
+  },
+  "sheetDialogNote": "Floats on a magenta slab above a dimmed page. Kept for actions that cannot be undone. Focus moves in, Tab stays inside, Escape closes. The safe choice is the plain key; the copy states what happens and nothing else.",
+  "@sheetDialogNote": {
+    "description": "sheet.dialog.note"
+  },
+  "sheetDialogBar": "Delete task",
+  "@sheetDialogBar": {
+    "description": "sheet.dialog.bar"
+  },
+  "sheetDialogHeading": "Delete this task?",
+  "@sheetDialogHeading": {
+    "description": "sheet.dialog.heading"
+  },
+  "sheetDialogKeep": "Keep it",
+  "@sheetDialogKeep": {
+    "description": "sheet.dialog.keep"
+  },
+  "sheetDialogDelete": "Delete task",
+  "@sheetDialogDelete": {
+    "description": "sheet.dialog.delete"
+  },
+  "sheetDialogBody": "strongBulk trash to the curbstrong leaves every list and nothing new turns up. This cannot be undone. If you only need a break from it, pause it instead.",
+  "@sheetDialogBody": {
+    "description": "sheet.dialog.body"
+  },
+  "sheetDialogOpenReal": "Open it for real",
+  "@sheetDialogOpenReal": {
+    "description": "sheet.dialog.openReal"
+  },
+  "sheetDialogDemo": "This is a demonstration; nothing is deleted.",
+  "@sheetDialogDemo": {
+    "description": "sheet.dialog.demo"
+  },
+  "sheetScheduleTitle": "Schedule sentence",
+  "@sheetScheduleTitle": {
+    "description": "sheet.schedule.title"
+  },
+  "sheetScheduleNote": "The server restates a schedule in plain words, with its secondary note and next dates, in the chosen language. The task editor will show it under the schedule fields. Each sample below is asked of the server as it is.",
+  "@sheetScheduleNote": {
+    "description": "sheet.schedule.note"
+  },
+  "sheetScheduleSamplesOneOffDay": "Once, on a day",
+  "@sheetScheduleSamplesOneOffDay": {
+    "description": "sheet.schedule.samples.oneOffDay"
+  },
+  "sheetScheduleSamplesOneOffNoDate": "Once, no date",
+  "@sheetScheduleSamplesOneOffNoDate": {
+    "description": "sheet.schedule.samples.oneOffNoDate"
+  },
+  "sheetScheduleSamplesAfterCompletion": "After completion",
+  "@sheetScheduleSamplesAfterCompletion": {
+    "description": "sheet.schedule.samples.afterCompletion"
+  },
+  "sheetScheduleSamplesInterval": "Every N weeks",
+  "@sheetScheduleSamplesInterval": {
+    "description": "sheet.schedule.samples.interval"
+  },
+  "sheetScheduleSamplesWeekdays": "Weekdays",
+  "@sheetScheduleSamplesWeekdays": {
+    "description": "sheet.schedule.samples.weekdays"
+  },
+  "sheetScheduleSamplesDayOfMonth": "Day of the month",
+  "@sheetScheduleSamplesDayOfMonth": {
+    "description": "sheet.schedule.samples.dayOfMonth"
+  },
+  "sheetScheduleSamplesNthWeekday": "Nth weekday",
+  "@sheetScheduleSamplesNthWeekday": {
+    "description": "sheet.schedule.samples.nthWeekday"
+  },
+  "sheetScheduleSamplesInvalid": "A schedule the server cannot use",
+  "@sheetScheduleSamplesInvalid": {
+    "description": "sheet.schedule.samples.invalid"
+  },
+  "sheetServerTitle": "Server link",
+  "@sheetServerTitle": {
+    "description": "sheet.server.title"
+  },
+  "sheetServerNote": "Development only. Proves the link to the API; it is not part of any screen.",
+  "@sheetServerNote": {
+    "description": "sheet.server.note"
+  },
+  "calendarOrdinalFirst": "first",
+  "@calendarOrdinalFirst": {
+    "description": "calendar.ordinalFirst"
+  },
+  "calendarOrdinalSecond": "second",
+  "@calendarOrdinalSecond": {
+    "description": "calendar.ordinalSecond"
+  },
+  "calendarOrdinalThird": "third",
+  "@calendarOrdinalThird": {
+    "description": "calendar.ordinalThird"
+  },
+  "calendarOrdinalFourth": "fourth",
+  "@calendarOrdinalFourth": {
+    "description": "calendar.ordinalFourth"
+  },
+  "calendarOrdinalLast": "last",
+  "@calendarOrdinalLast": {
+    "description": "calendar.ordinalLast"
+  },
+  "schedulePlainLabel": "In plain words",
+  "@schedulePlainLabel": {
+    "description": "schedulePlain.label"
+  },
+  "schedulePlainLoading": "Working out the schedule…",
+  "@schedulePlainLoading": {
+    "description": "schedulePlain.loading"
+  },
+  "schedulePlainUnavailable": "The schedule could not be read out just now. Try again in a moment.",
+  "@schedulePlainUnavailable": {
+    "description": "schedulePlain.unavailable"
+  },
+  "schedulePlainNextDates": "Next dates",
+  "@schedulePlainNextDates": {
+    "description": "schedulePlain.nextDates"
+  },
+  "schedulePlainToday": "Today",
+  "@schedulePlainToday": {
+    "description": "schedulePlain.today"
+  },
+  "schedulePlainThenEnds": "Then it ends.",
+  "@schedulePlainThenEnds": {
+    "description": "schedulePlain.thenEnds"
+  },
+  "schedulePlainNoDatesLeft": "No dates left before it ends.",
+  "@schedulePlainNoDatesLeft": {
+    "description": "schedulePlain.noDatesLeft"
+  },
+  "schedulePlainAfterAssumption": "If each one is done on its day. Done early or late, the rest move with it.",
+  "@schedulePlainAfterAssumption": {
+    "description": "schedulePlain.afterAssumption"
+  },
+  "sessionChecking": "Checking who is signed in…",
+  "@sessionChecking": {
+    "description": "session.checking"
+  },
+  "sessionUnavailable": "Could not reach the server to check who is signed in.",
+  "@sessionUnavailable": {
+    "description": "session.unavailable"
+  },
+  "sessionRetry": "Try again",
+  "@sessionRetry": {
+    "description": "session.retry"
+  },
+  "placesTreeTitle": "The house",
+  "@placesTreeTitle": {
+    "description": "places.treeTitle"
+  },
+  "placesLoading": "Loading the places…",
+  "@placesLoading": {
+    "description": "places.loading"
+  },
+  "placesLoadFailed": "The places could not be loaded.",
+  "@placesLoadFailed": {
+    "description": "places.loadFailed"
+  },
+  "placesRetry": "Try again",
+  "@placesRetry": {
+    "description": "places.retry"
+  },
+  "placesEmptyTitle": "No rooms yet",
+  "@placesEmptyTitle": {
+    "description": "places.emptyTitle"
+  },
+  "placesEmptyText": "Rooms are optional. Add one if it helps to sort the jobs.",
+  "@placesEmptyText": {
+    "description": "places.emptyText"
+  },
+  "placesAddRoomLabel": "Add a room",
+  "@placesAddRoomLabel": {
+    "description": "places.addRoomLabel"
+  },
+  "placesAddRoomPlaceholder": "Bathroom, Hallway…",
+  "@placesAddRoomPlaceholder": {
+    "description": "places.addRoomPlaceholder"
+  },
+  "placesAddInsideLabel": "Add a place inside",
+  "@placesAddInsideLabel": {
+    "description": "places.addInsideLabel"
+  },
+  "placesAddInsidePlaceholder": "Shelf, box, drawer…",
+  "@placesAddInsidePlaceholder": {
+    "description": "places.addInsidePlaceholder"
+  },
+  "placesAddKey": "Add",
+  "@placesAddKey": {
+    "description": "places.addKey"
+  },
+  "placesInsideTitle": "Places inside",
+  "@placesInsideTitle": {
+    "description": "places.insideTitle"
+  },
+  "placesNoneInside": "No places inside this one.",
+  "@placesNoneInside": {
+    "description": "places.noneInside"
+  },
+  "placesFull": "A path holds 10 places, Home included. No place can be added inside this one.",
+  "@placesFull": {
+    "description": "places.full"
+  },
+  "placesKindHome": "The top of the house",
+  "@placesKindHome": {
+    "description": "places.kindHome"
+  },
+  "placesKindRoom": "Room",
+  "@placesKindRoom": {
+    "description": "places.kindRoom"
+  },
+  "placesKindPlace": "Place",
+  "@placesKindPlace": {
+    "description": "places.kindPlace"
+  },
+  "placesPathLabel": "Path",
+  "@placesPathLabel": {
+    "description": "places.pathLabel"
+  },
+  "placesFoldName": "Places inside {name}",
+  "@placesFoldName": {
+    "description": "places.foldName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "placesRenameKey": "Rename",
+  "@placesRenameKey": {
+    "description": "places.renameKey"
+  },
+  "placesMoveKey": "Move",
+  "@placesMoveKey": {
+    "description": "places.moveKey"
+  },
+  "placesDeleteKey": "Delete place",
+  "@placesDeleteKey": {
+    "description": "places.deleteKey"
+  },
+  "placesNameLabel": "Name",
+  "@placesNameLabel": {
+    "description": "places.nameLabel"
+  },
+  "placesSaveKey": "Save",
+  "@placesSaveKey": {
+    "description": "places.saveKey"
+  },
+  "placesCancelKey": "Cancel",
+  "@placesCancelKey": {
+    "description": "places.cancelKey"
+  },
+  "placesHandleName": "Move {name}",
+  "@placesHandleName": {
+    "description": "places.handleName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "placesHandleHelp": "Press the up or down arrow to move this place among the places beside it. Home and End move it to the first or last position. A pointer can drag it.",
+  "@placesHandleHelp": {
+    "description": "places.handleHelp"
+  },
+  "placesNoteInvalid": "A place needs a name with at least one visible character, up to 40.",
+  "@placesNoteInvalid": {
+    "description": "places.noteInvalid"
+  },
+  "placesNoteTaken": "{parent} already has a place with that name.",
+  "@placesNoteTaken": {
+    "description": "places.noteTaken",
+    "placeholders": {
+      "parent": {
+        "type": "String"
+      }
+    }
+  },
+  "placesNoteTooMany": "The house cannot hold more than 2,000 places. Delete one to make space.",
+  "@placesNoteTooMany": {
+    "description": "places.noteTooMany"
+  },
+  "placesNoteTooDeep": "That would make a path longer than 10 places.",
+  "@placesNoteTooDeep": {
+    "description": "places.noteTooDeep"
+  },
+  "placesNoteParentGone": "The place to add it in isn't there any more.",
+  "@placesNoteParentGone": {
+    "description": "places.noteParentGone"
+  },
+  "placesNoteFailed": "That did not work. Try again in a moment.",
+  "@placesNoteFailed": {
+    "description": "places.noteFailed"
+  },
+  "placesReorderChanged": "The places were changed by someone else, so the list is shown as it is now.",
+  "@placesReorderChanged": {
+    "description": "places.reorderChanged"
+  },
+  "placesReorderFailed": "The new order could not be saved, so the list is shown as it is now.",
+  "@placesReorderFailed": {
+    "description": "places.reorderFailed"
+  },
+  "placesDeleteBar": "Delete place",
+  "@placesDeleteBar": {
+    "description": "places.deleteBar"
+  },
+  "placesDeleteTitle": "Delete {name}?",
+  "@placesDeleteTitle": {
+    "description": "places.deleteTitle",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "placesKeepKey": "Keep it",
+  "@placesKeepKey": {
+    "description": "places.keepKey"
+  },
+  "placesDeleteRoom": "Its things move up to {parent}. Its tasks keep going, just without a room. This cannot be undone.",
+  "@placesDeleteRoom": {
+    "description": "places.deleteRoom",
+    "placeholders": {
+      "parent": {
+        "type": "String"
+      }
+    }
+  },
+  "placesDeleteRoomFull": "The places inside it and its things move up to {parent}. Its tasks keep going, just without a room. This cannot be undone.",
+  "@placesDeleteRoomFull": {
+    "description": "places.deleteRoomFull",
+    "placeholders": {
+      "parent": {
+        "type": "String"
+      }
+    }
+  },
+  "placesDeletePlace": "Its things and its tasks move up to {parent}. This cannot be undone.",
+  "@placesDeletePlace": {
+    "description": "places.deletePlace",
+    "placeholders": {
+      "parent": {
+        "type": "String"
+      }
+    }
+  },
+  "placesDeletePlaceFull": "The places inside it, its things and its tasks move up to {parent}. This cannot be undone.",
+  "@placesDeletePlaceFull": {
+    "description": "places.deletePlaceFull",
+    "placeholders": {
+      "parent": {
+        "type": "String"
+      }
+    }
+  },
+  "placesDeleteBlocked": "Can't delete {name} yet. {parent} already has a place called {child}, and the one inside {name} would move up next to it. Rename one of them first.",
+  "@placesDeleteBlocked": {
+    "description": "places.deleteBlocked",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "parent": {
+        "type": "String"
+      },
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "placesDeleteBlockedUnknown": "Can't delete {name} yet. A place inside it has the same name as a place in {parent}. Rename one of them first.",
+  "@placesDeleteBlockedUnknown": {
+    "description": "places.deleteBlockedUnknown",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "parent": {
+        "type": "String"
+      }
+    }
+  },
+  "placesAdded": "{name} added.",
+  "@placesAdded": {
+    "description": "places.added",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "placesRenamed": "Renamed to {name}.",
+  "@placesRenamed": {
+    "description": "places.renamed",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "placesDeleted": "{name} deleted.",
+  "@placesDeleted": {
+    "description": "places.deleted",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "placesMoved": "{name} moved to {parent}.",
+  "@placesMoved": {
+    "description": "places.moved",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "parent": {
+        "type": "String"
+      }
+    }
+  },
+  "placesOrdered": "{name}, position {position} of {total}",
+  "@placesOrdered": {
+    "description": "places.ordered",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "position": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "placesGone": "This place isn't here any more.",
+  "@placesGone": {
+    "description": "places.gone"
+  },
+  "placesGoneAction": "Back to Things",
+  "@placesGoneAction": {
+    "description": "places.goneAction"
+  },
+  "placesLabelKey": "Print label",
+  "@placesLabelKey": {
+    "description": "places.labelKey"
+  },
+  "pickerMoveTitle": "Move {name}",
+  "@pickerMoveTitle": {
+    "description": "picker.moveTitle",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pickerFind": "Find a place",
+  "@pickerFind": {
+    "description": "picker.find"
+  },
+  "pickerChosen": "Chosen:",
+  "@pickerChosen": {
+    "description": "picker.chosen"
+  },
+  "pickerChosenSaid": "{path} chosen.",
+  "@pickerChosenSaid": {
+    "description": "picker.chosenSaid",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "pickerMoveHere": "Move here",
+  "@pickerMoveHere": {
+    "description": "picker.moveHere"
+  },
+  "pickerCannotMoveHere": "Can't move here",
+  "@pickerCannotMoveHere": {
+    "description": "picker.cannotMoveHere"
+  },
+  "pickerInsideItself": "A place can't go inside itself.",
+  "@pickerInsideItself": {
+    "description": "picker.insideItself"
+  },
+  "pickerNameTaken": "{parent} already has a place called {name}. Rename one first.",
+  "@pickerNameTaken": {
+    "description": "picker.nameTaken",
+    "placeholders": {
+      "parent": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pickerParentGone": "That place isn't there any more. Choose another.",
+  "@pickerParentGone": {
+    "description": "picker.parentGone"
+  },
+  "pickerNoMatch": "No place is called that.",
+  "@pickerNoMatch": {
+    "description": "picker.noMatch"
+  },
+  "pickerNoneInside": "No places inside {name}.",
+  "@pickerNoneInside": {
+    "description": "picker.noneInside",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pickerChooseTitle": "Choose a place",
+  "@pickerChooseTitle": {
+    "description": "picker.chooseTitle"
+  },
+  "pickerChooseHere": "Choose this place",
+  "@pickerChooseHere": {
+    "description": "picker.chooseHere"
+  },
+  "membersTitle": "Members",
+  "@membersTitle": {
+    "description": "members.title"
+  },
+  "membersHint": "Everyone signs in with their own account and sees every task in the house.",
+  "@membersHint": {
+    "description": "members.hint"
+  },
+  "membersLoading": "Loading the members…",
+  "@membersLoading": {
+    "description": "members.loading"
+  },
+  "membersLoadFailed": "The members could not be loaded.",
+  "@membersLoadFailed": {
+    "description": "members.loadFailed"
+  },
+  "membersInvitesLoadFailed": "The waiting invites could not be loaded.",
+  "@membersInvitesLoadFailed": {
+    "description": "members.invitesLoadFailed"
+  },
+  "membersRetry": "Try again",
+  "@membersRetry": {
+    "description": "members.retry"
+  },
+  "membersYou": "You",
+  "@membersYou": {
+    "description": "members.you"
+  },
+  "membersInvitedTag": "Invited",
+  "@membersInvitedTag": {
+    "description": "members.invitedTag"
+  },
+  "membersLinkGoodUntil": "Link good until {date}",
+  "@membersLinkGoodUntil": {
+    "description": "members.linkGoodUntil",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "membersLinkRunOut": "The link has run out.",
+  "@membersLinkRunOut": {
+    "description": "members.linkRunOut"
+  },
+  "membersRemoveKey": "Remove",
+  "@membersRemoveKey": {
+    "description": "members.removeKey"
+  },
+  "membersRemoveName": "Remove {name}",
+  "@membersRemoveName": {
+    "description": "members.removeName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersResendKey": "Send again",
+  "@membersResendKey": {
+    "description": "members.resendKey"
+  },
+  "membersResendName": "Send again to {name}",
+  "@membersResendName": {
+    "description": "members.resendName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersWithdrawKey": "Withdraw",
+  "@membersWithdrawKey": {
+    "description": "members.withdrawKey"
+  },
+  "membersWithdrawName": "Withdraw the invite for {name}",
+  "@membersWithdrawName": {
+    "description": "members.withdrawName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersAddTitle": "Add a member",
+  "@membersAddTitle": {
+    "description": "members.addTitle"
+  },
+  "membersNameLabel": "Name",
+  "@membersNameLabel": {
+    "description": "members.nameLabel"
+  },
+  "membersEmailLabel": "Email",
+  "@membersEmailLabel": {
+    "description": "members.emailLabel"
+  },
+  "membersEmailHint": "They will get an email with a link to join.",
+  "@membersEmailHint": {
+    "description": "members.emailHint"
+  },
+  "membersAddKey": "Add member",
+  "@membersAddKey": {
+    "description": "members.addKey"
+  },
+  "membersNoteInvalidName": "A name needs at least one visible character, up to 80.",
+  "@membersNoteInvalidName": {
+    "description": "members.noteInvalidName"
+  },
+  "membersNoteInvalidEmail": "That does not look like an email address.",
+  "@membersNoteInvalidEmail": {
+    "description": "members.noteInvalidEmail"
+  },
+  "membersNoteAlreadyInvited": "Already invited. Use Send again on their invite.",
+  "@membersNoteAlreadyInvited": {
+    "description": "members.noteAlreadyInvited"
+  },
+  "membersNoteFull": "A household holds up to five people for now.",
+  "@membersNoteFull": {
+    "description": "members.noteFull"
+  },
+  "membersNoteWait": "Too many invites sent just now. Wait a little and try again.",
+  "@membersNoteWait": {
+    "description": "members.noteWait"
+  },
+  "membersNoteDayLimit": "No more invites can be sent from this household today. Try again tomorrow.",
+  "@membersNoteDayLimit": {
+    "description": "members.noteDayLimit"
+  },
+  "membersNoteMailPaused": "Invite emails are paused for a little while. Try again in an hour.",
+  "@membersNoteMailPaused": {
+    "description": "members.noteMailPaused"
+  },
+  "membersNoteGone": "That invite isn't waiting anymore.",
+  "@membersNoteGone": {
+    "description": "members.noteGone"
+  },
+  "membersNoteFailed": "That did not work. Try again in a moment.",
+  "@membersNoteFailed": {
+    "description": "members.noteFailed"
+  },
+  "membersInvited": "{name} invited. Sending the email with the link.",
+  "@membersInvited": {
+    "description": "members.invited",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersSendingAgain": "Sending the invite to {name} again.",
+  "@membersSendingAgain": {
+    "description": "members.sendingAgain",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersDeliveryFailed": "The email could not be sent. You can try again.",
+  "@membersDeliveryFailed": {
+    "description": "members.deliveryFailed"
+  },
+  "membersDeliveryFailedName": "The email to {name} could not be sent. You can try again.",
+  "@membersDeliveryFailedName": {
+    "description": "members.deliveryFailedName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersWithdrawn": "Invite for {name} withdrawn.",
+  "@membersWithdrawn": {
+    "description": "members.withdrawn",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersRemoveBar": "Remove member",
+  "@membersRemoveBar": {
+    "description": "members.removeBar"
+  },
+  "membersRemoveTitle": "Remove {name}?",
+  "@membersRemoveTitle": {
+    "description": "members.removeTitle",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersRemoveText": "{name} will no longer be able to sign in. Their tasks stay, with nobody on them. This cannot be undone.",
+  "@membersRemoveText": {
+    "description": "members.removeText",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersKeepKey": "Keep member",
+  "@membersKeepKey": {
+    "description": "members.keepKey"
+  },
+  "membersRemoveConfirmKey": "Remove member",
+  "@membersRemoveConfirmKey": {
+    "description": "members.removeConfirmKey"
+  },
+  "membersRemoved": "{name} removed.",
+  "@membersRemoved": {
+    "description": "members.removed",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersOwnerTag": "Owner",
+  "@membersOwnerTag": {
+    "description": "members.ownerTag"
+  },
+  "agentsTitle": "Agents",
+  "@agentsTitle": {
+    "description": "agents.title"
+  },
+  "agentsHint": "Let an AI assistant or a script use the house as you, through MCP. A token is yours and works only within the household's limits.",
+  "@agentsHint": {
+    "description": "agents.hint"
+  },
+  "agentsGroupsReading": "Reading",
+  "@agentsGroupsReading": {
+    "description": "agents.groups.reading"
+  },
+  "agentsGroupsTasks": "Tasks",
+  "@agentsGroupsTasks": {
+    "description": "agents.groups.tasks"
+  },
+  "agentsGroupsThings": "Things",
+  "@agentsGroupsThings": {
+    "description": "agents.groups.things"
+  },
+  "agentsGroupsYou": "You",
+  "@agentsGroupsYou": {
+    "description": "agents.groups.you"
+  },
+  "agentsToolsChangeItemQuantity": "Count an item up or down",
+  "@agentsToolsChangeItemQuantity": {
+    "description": "agents.tools.change_item_quantity"
+  },
+  "agentsToolsCompleteOccurrence": "Complete a task",
+  "@agentsToolsCompleteOccurrence": {
+    "description": "agents.tools.complete_occurrence"
+  },
+  "agentsToolsCreateItem": "Add an item",
+  "@agentsToolsCreateItem": {
+    "description": "agents.tools.create_item"
+  },
+  "agentsToolsCreatePlace": "Add a place",
+  "@agentsToolsCreatePlace": {
+    "description": "agents.tools.create_place"
+  },
+  "agentsToolsCreateTask": "Add a task",
+  "@agentsToolsCreateTask": {
+    "description": "agents.tools.create_task"
+  },
+  "agentsToolsDeleteItem": "Delete an item",
+  "@agentsToolsDeleteItem": {
+    "description": "agents.tools.delete_item"
+  },
+  "agentsToolsDeletePlace": "Delete a place",
+  "@agentsToolsDeletePlace": {
+    "description": "agents.tools.delete_place"
+  },
+  "agentsToolsDeleteTask": "Delete a task",
+  "@agentsToolsDeleteTask": {
+    "description": "agents.tools.delete_task"
+  },
+  "agentsToolsDiscardOccurrence": "Discard a task",
+  "@agentsToolsDiscardOccurrence": {
+    "description": "agents.tools.discard_occurrence"
+  },
+  "agentsToolsGetItem": "Read one item",
+  "@agentsToolsGetItem": {
+    "description": "agents.tools.get_item"
+  },
+  "agentsToolsGetMe": "Read your profile",
+  "@agentsToolsGetMe": {
+    "description": "agents.tools.get_me"
+  },
+  "agentsToolsGetNow": "Read Now",
+  "@agentsToolsGetNow": {
+    "description": "agents.tools.get_now"
+  },
+  "agentsToolsGetTask": "Read one task",
+  "@agentsToolsGetTask": {
+    "description": "agents.tools.get_task"
+  },
+  "agentsToolsGetUpcoming": "Read Upcoming",
+  "@agentsToolsGetUpcoming": {
+    "description": "agents.tools.get_upcoming"
+  },
+  "agentsToolsListItems": "Read the things in a place",
+  "@agentsToolsListItems": {
+    "description": "agents.tools.list_items"
+  },
+  "agentsToolsListMembers": "Read the members",
+  "@agentsToolsListMembers": {
+    "description": "agents.tools.list_members"
+  },
+  "agentsToolsListPlaces": "Read the places",
+  "@agentsToolsListPlaces": {
+    "description": "agents.tools.list_places"
+  },
+  "agentsToolsListTasks": "Read all tasks",
+  "@agentsToolsListTasks": {
+    "description": "agents.tools.list_tasks"
+  },
+  "agentsToolsMoveItem": "Move an item",
+  "@agentsToolsMoveItem": {
+    "description": "agents.tools.move_item"
+  },
+  "agentsToolsMovePlace": "Move a place",
+  "@agentsToolsMovePlace": {
+    "description": "agents.tools.move_place"
+  },
+  "agentsToolsPauseTask": "Pause a task",
+  "@agentsToolsPauseTask": {
+    "description": "agents.tools.pause_task"
+  },
+  "agentsToolsPreviewSchedule": "Preview a schedule",
+  "@agentsToolsPreviewSchedule": {
+    "description": "agents.tools.preview_schedule"
+  },
+  "agentsToolsRenamePlace": "Rename a place",
+  "@agentsToolsRenamePlace": {
+    "description": "agents.tools.rename_place"
+  },
+  "agentsToolsReorderPlaces": "Reorder places",
+  "@agentsToolsReorderPlaces": {
+    "description": "agents.tools.reorder_places"
+  },
+  "agentsToolsResumeTask": "Resume a task",
+  "@agentsToolsResumeTask": {
+    "description": "agents.tools.resume_task"
+  },
+  "agentsToolsSearchThings": "Find things and places",
+  "@agentsToolsSearchThings": {
+    "description": "agents.tools.search_things"
+  },
+  "agentsToolsListExpiringItems": "Read what expires soon",
+  "@agentsToolsListExpiringItems": {
+    "description": "agents.tools.list_expiring_items"
+  },
+  "agentsToolsListLowItems": "Read what is running low",
+  "@agentsToolsListLowItems": {
+    "description": "agents.tools.list_low_items"
+  },
+  "agentsToolsUndoOccurrence": "Undo a completed or discarded task",
+  "@agentsToolsUndoOccurrence": {
+    "description": "agents.tools.undo_occurrence"
+  },
+  "agentsToolsUpdateItem": "Change an item",
+  "@agentsToolsUpdateItem": {
+    "description": "agents.tools.update_item"
+  },
+  "agentsToolsUpdateMe": "Change your language and time format",
+  "@agentsToolsUpdateMe": {
+    "description": "agents.tools.update_me"
+  },
+  "agentsToolsUpdateTask": "Change a task",
+  "@agentsToolsUpdateTask": {
+    "description": "agents.tools.update_task"
+  },
+  "agentsToolsSetPlacePicture": "Give a place a picture",
+  "@agentsToolsSetPlacePicture": {
+    "description": "agents.tools.set_place_picture"
+  },
+  "agentsToolsRemovePlacePicture": "Remove the picture of a place",
+  "@agentsToolsRemovePlacePicture": {
+    "description": "agents.tools.remove_place_picture"
+  },
+  "agentsToolsSetItemPicture": "Give an item a picture",
+  "@agentsToolsSetItemPicture": {
+    "description": "agents.tools.set_item_picture"
+  },
+  "agentsToolsRemoveItemPicture": "Remove the picture of an item",
+  "@agentsToolsRemoveItemPicture": {
+    "description": "agents.tools.remove_item_picture"
+  },
+  "agentsLimitsTitle": "What agents may do",
+  "@agentsLimitsTitle": {
+    "description": "agents.limits.title"
+  },
+  "agentsLimitsMasterSwitch": "Agents can use the household",
+  "@agentsLimitsMasterSwitch": {
+    "description": "agents.limits.masterSwitch"
+  },
+  "agentsLimitsOffLine": "Agents cannot use the household right now. You can still make and revoke tokens; they work once agent access is switched on.",
+  "@agentsLimitsOffLine": {
+    "description": "agents.limits.offLine"
+  },
+  "agentsLimitsOnLine": "Agents can use the household.",
+  "@agentsLimitsOnLine": {
+    "description": "agents.limits.onLine"
+  },
+  "agentsLimitsOwnerOnly": "Only the owner of the household changes this.",
+  "@agentsLimitsOwnerOnly": {
+    "description": "agents.limits.ownerOnly"
+  },
+  "agentsLimitsAllAllowed": "Every tool is allowed.",
+  "@agentsLimitsAllAllowed": {
+    "description": "agents.limits.allAllowed"
+  },
+  "agentsLimitsSomeOff": "Switched off: {tools}.",
+  "@agentsLimitsSomeOff": {
+    "description": "agents.limits.someOff",
+    "placeholders": {
+      "tools": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsLimitsChooseTools": "Choose allowed tools",
+  "@agentsLimitsChooseTools": {
+    "description": "agents.limits.chooseTools"
+  },
+  "agentsLimitsSeeTools": "See tools",
+  "@agentsLimitsSeeTools": {
+    "description": "agents.limits.seeTools"
+  },
+  "agentsLimitsAllowedTag": "Allowed",
+  "@agentsLimitsAllowedTag": {
+    "description": "agents.limits.allowedTag"
+  },
+  "agentsLimitsOffTag": "Switched off",
+  "@agentsLimitsOffTag": {
+    "description": "agents.limits.offTag"
+  },
+  "agentsLimitsAnnounceOn": "Agent access switched on.",
+  "@agentsLimitsAnnounceOn": {
+    "description": "agents.limits.announceOn"
+  },
+  "agentsLimitsAnnounceOff": "Agent access switched off.",
+  "@agentsLimitsAnnounceOff": {
+    "description": "agents.limits.announceOff"
+  },
+  "agentsLimitsToolOn": "{tool} switched on.",
+  "@agentsLimitsToolOn": {
+    "description": "agents.limits.toolOn",
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsLimitsToolOff": "{tool} switched off.",
+  "@agentsLimitsToolOff": {
+    "description": "agents.limits.toolOff",
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsLimitsLoading": "Loading the household's limits…",
+  "@agentsLimitsLoading": {
+    "description": "agents.limits.loading"
+  },
+  "agentsLimitsLoadFailed": "The household's limits could not be loaded.",
+  "@agentsLimitsLoadFailed": {
+    "description": "agents.limits.loadFailed"
+  },
+  "agentsLimitsRetry": "Try again",
+  "@agentsLimitsRetry": {
+    "description": "agents.limits.retry"
+  },
+  "agentsLimitsNoteFailed": "That could not be saved. Try again in a moment.",
+  "@agentsLimitsNoteFailed": {
+    "description": "agents.limits.noteFailed"
+  },
+  "agentsTokensTitle": "Your tokens",
+  "@agentsTokensTitle": {
+    "description": "agents.tokens.title"
+  },
+  "agentsTokensLoading": "Loading your tokens…",
+  "@agentsTokensLoading": {
+    "description": "agents.tokens.loading"
+  },
+  "agentsTokensLoadFailed": "Your tokens could not be loaded.",
+  "@agentsTokensLoadFailed": {
+    "description": "agents.tokens.loadFailed"
+  },
+  "agentsTokensRetry": "Try again",
+  "@agentsTokensRetry": {
+    "description": "agents.tokens.retry"
+  },
+  "agentsTokensEmpty": "You have no tokens yet. Make one below to give an agent access.",
+  "@agentsTokensEmpty": {
+    "description": "agents.tokens.empty"
+  },
+  "agentsTokensRead": "Read-only",
+  "@agentsTokensRead": {
+    "description": "agents.tokens.read"
+  },
+  "agentsTokensReadWrite": "Read and write",
+  "@agentsTokensReadWrite": {
+    "description": "agents.tokens.readWrite"
+  },
+  "agentsTokensSummary": "{access} · {tools}",
+  "@agentsTokensSummary": {
+    "description": "agents.tokens.summary",
+    "placeholders": {
+      "access": {
+        "type": "String"
+      },
+      "tools": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsTokensToolCount": "{count, plural, one{{count} tool} other{{count} tools}}",
+  "@agentsTokensToolCount": {
+    "description": "agents.tokens.toolCount",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentsTokensGoodUntil": "Good until {date}",
+  "@agentsTokensGoodUntil": {
+    "description": "agents.tokens.goodUntil",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsTokensRanOut": "Ran out on {date}",
+  "@agentsTokensRanOut": {
+    "description": "agents.tokens.ranOut",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsTokensStoppedOn": "Revoked on {date}",
+  "@agentsTokensStoppedOn": {
+    "description": "agents.tokens.stoppedOn",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsTokensLastUsed": "Last used {date}",
+  "@agentsTokensLastUsed": {
+    "description": "agents.tokens.lastUsed",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsTokensNotUsed": "Not used yet",
+  "@agentsTokensNotUsed": {
+    "description": "agents.tokens.notUsed"
+  },
+  "agentsTokensRevoked": "Revoked",
+  "@agentsTokensRevoked": {
+    "description": "agents.tokens.revoked"
+  },
+  "agentsTokensExpired": "Expired",
+  "@agentsTokensExpired": {
+    "description": "agents.tokens.expired"
+  },
+  "agentsTokensRevokeKey": "Revoke",
+  "@agentsTokensRevokeKey": {
+    "description": "agents.tokens.revokeKey"
+  },
+  "agentsTokensRevokeName": "Revoke {name}",
+  "@agentsTokensRevokeName": {
+    "description": "agents.tokens.revokeName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsTokensRevokeBar": "Revoke token",
+  "@agentsTokensRevokeBar": {
+    "description": "agents.tokens.revokeBar"
+  },
+  "agentsTokensRevokeTitle": "Revoke {name}?",
+  "@agentsTokensRevokeTitle": {
+    "description": "agents.tokens.revokeTitle",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsTokensRevokeText": "It stops working at once and cannot be brought back. To let that agent in again, make a new token.",
+  "@agentsTokensRevokeText": {
+    "description": "agents.tokens.revokeText"
+  },
+  "agentsTokensKeepKey": "Keep token",
+  "@agentsTokensKeepKey": {
+    "description": "agents.tokens.keepKey"
+  },
+  "agentsTokensRevokeConfirmKey": "Revoke token",
+  "@agentsTokensRevokeConfirmKey": {
+    "description": "agents.tokens.revokeConfirmKey"
+  },
+  "agentsTokensRevokedSaid": "{name} revoked.",
+  "@agentsTokensRevokedSaid": {
+    "description": "agents.tokens.revokedSaid",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsTokensNoteFailed": "That did not work. Try again in a moment.",
+  "@agentsTokensNoteFailed": {
+    "description": "agents.tokens.noteFailed"
+  },
+  "agentsFormTitle": "New token",
+  "@agentsFormTitle": {
+    "description": "agents.form.title"
+  },
+  "agentsFormNameLabel": "Name",
+  "@agentsFormNameLabel": {
+    "description": "agents.form.nameLabel"
+  },
+  "agentsFormNameHint": "What the agent is for, for example Kitchen assistant.",
+  "@agentsFormNameHint": {
+    "description": "agents.form.nameHint"
+  },
+  "agentsFormAccessLegend": "What it can do",
+  "@agentsFormAccessLegend": {
+    "description": "agents.form.accessLegend"
+  },
+  "agentsFormGoodForLegend": "Good for",
+  "@agentsFormGoodForLegend": {
+    "description": "agents.form.goodForLegend"
+  },
+  "agentsFormDays30": "30 days",
+  "@agentsFormDays30": {
+    "description": "agents.form.days30"
+  },
+  "agentsFormDays90": "90 days",
+  "@agentsFormDays90": {
+    "description": "agents.form.days90"
+  },
+  "agentsFormYear1": "1 year",
+  "@agentsFormYear1": {
+    "description": "agents.form.year1"
+  },
+  "agentsFormChooseTools": "Choose tools",
+  "@agentsFormChooseTools": {
+    "description": "agents.form.chooseTools"
+  },
+  "agentsFormToolsChosen": "{count, plural, one{{count} tool chosen} other{{count} tools chosen}}",
+  "@agentsFormToolsChosen": {
+    "description": "agents.form.toolsChosen",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentsFormNeedsWrite": "Needs read and write",
+  "@agentsFormNeedsWrite": {
+    "description": "agents.form.needsWrite"
+  },
+  "agentsFormSwitchedOff": "Switched off by the owner",
+  "@agentsFormSwitchedOff": {
+    "description": "agents.form.switchedOff"
+  },
+  "agentsFormNoTools": "Choose at least one tool.",
+  "@agentsFormNoTools": {
+    "description": "agents.form.noTools"
+  },
+  "agentsFormCreateKey": "Create token",
+  "@agentsFormCreateKey": {
+    "description": "agents.form.createKey"
+  },
+  "agentsFormNoteNeedsName": "Give the token a name.",
+  "@agentsFormNoteNeedsName": {
+    "description": "agents.form.noteNeedsName"
+  },
+  "agentsFormNoteFailed": "That did not work. Try again in a moment.",
+  "@agentsFormNoteFailed": {
+    "description": "agents.form.noteFailed"
+  },
+  "agentsFormCreated": "Token {name} created. It is shown once, below.",
+  "@agentsFormCreated": {
+    "description": "agents.form.created",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsOnceTitle": "Your new token",
+  "@agentsOnceTitle": {
+    "description": "agents.once.title"
+  },
+  "agentsOnceText": "Give this token to your agent now. It will not be shown again. If you lose it, revoke it and make a new one.",
+  "@agentsOnceText": {
+    "description": "agents.once.text"
+  },
+  "agentsOnceTokenLabel": "Token",
+  "@agentsOnceTokenLabel": {
+    "description": "agents.once.tokenLabel"
+  },
+  "agentsOnceAddressLabel": "Address for the agent",
+  "@agentsOnceAddressLabel": {
+    "description": "agents.once.addressLabel"
+  },
+  "agentsOnceAddressHint": "The agent sends the token to this address.",
+  "@agentsOnceAddressHint": {
+    "description": "agents.once.addressHint"
+  },
+  "agentsOnceGoodUntil": "Good until {date}.",
+  "@agentsOnceGoodUntil": {
+    "description": "agents.once.goodUntil",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsOnceCopyKey": "Copy",
+  "@agentsOnceCopyKey": {
+    "description": "agents.once.copyKey"
+  },
+  "agentsOnceCopied": "Copied",
+  "@agentsOnceCopied": {
+    "description": "agents.once.copied"
+  },
+  "agentsOnceCopyFailed": "Copying did not work here. Select the token and copy it yourself.",
+  "@agentsOnceCopyFailed": {
+    "description": "agents.once.copyFailed"
+  },
+  "agentsOnceDoneKey": "Done",
+  "@agentsOnceDoneKey": {
+    "description": "agents.once.doneKey"
+  },
+  "agentsOnceDoneSaid": "The token has been cleared from this screen.",
+  "@agentsOnceDoneSaid": {
+    "description": "agents.once.doneSaid"
+  },
+  "agentsLimitsIn": "The household's limits on what agents may do are in the Household panel.",
+  "@agentsLimitsIn": {
+    "description": "agents.limitsIn"
+  },
+  "householdTitle": "Household",
+  "@householdTitle": {
+    "description": "household.title"
+  },
+  "householdZoneLine": "Time zone: b{zone}b",
+  "@householdZoneLine": {
+    "description": "household.zoneLine",
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "householdSaveKey": "Save",
+  "@householdSaveKey": {
+    "description": "household.saveKey"
+  },
+  "householdCancelKey": "Cancel",
+  "@householdCancelKey": {
+    "description": "household.cancelKey"
+  },
+  "householdConfirmBar": "Change time zone",
+  "@householdConfirmBar": {
+    "description": "household.confirmBar"
+  },
+  "householdConfirmTitle": "Change the time zone to {zone}?",
+  "@householdConfirmTitle": {
+    "description": "household.confirmTitle",
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "householdConfirmText": "Dates and times stay as they are written. From now on the day begins and ends on {zone} time.",
+  "@householdConfirmText": {
+    "description": "household.confirmText",
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "householdConfirmKey": "Change time zone",
+  "@householdConfirmKey": {
+    "description": "household.confirmKey"
+  },
+  "householdKeepKey": "Keep {zone}",
+  "@householdKeepKey": {
+    "description": "household.keepKey",
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "householdChanged": "Time zone changed to {zone}.",
+  "@householdChanged": {
+    "description": "household.changed",
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "householdNoteFailed": "That could not be saved. Try again in a moment.",
+  "@householdNoteFailed": {
+    "description": "household.noteFailed"
+  },
+  "devicesTitle": "Devices",
+  "@devicesTitle": {
+    "description": "devices.title"
+  },
+  "devicesLoading": "Loading your devices…",
+  "@devicesLoading": {
+    "description": "devices.loading"
+  },
+  "devicesLoadFailed": "Your devices could not be loaded.",
+  "@devicesLoadFailed": {
+    "description": "devices.loadFailed"
+  },
+  "devicesRetry": "Try again",
+  "@devicesRetry": {
+    "description": "devices.retry"
+  },
+  "devicesThisDevice": "This device",
+  "@devicesThisDevice": {
+    "description": "devices.thisDevice"
+  },
+  "devicesSignedIn": "Signed in",
+  "@devicesSignedIn": {
+    "description": "devices.signedIn"
+  },
+  "devicesNotSignedIn": "Not signed in",
+  "@devicesNotSignedIn": {
+    "description": "devices.notSignedIn"
+  },
+  "devicesLastUsed": "Last used {date}",
+  "@devicesLastUsed": {
+    "description": "devices.lastUsed",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesNinety": "A device you don't use for 90 days leaves this list on its own.",
+  "@devicesNinety": {
+    "description": "devices.ninety"
+  },
+  "devicesBrowserFirefox": "Firefox",
+  "@devicesBrowserFirefox": {
+    "description": "devices.browser.firefox"
+  },
+  "devicesBrowserChrome": "Chrome",
+  "@devicesBrowserChrome": {
+    "description": "devices.browser.chrome"
+  },
+  "devicesBrowserSafari": "Safari",
+  "@devicesBrowserSafari": {
+    "description": "devices.browser.safari"
+  },
+  "devicesBrowserEdge": "Edge",
+  "@devicesBrowserEdge": {
+    "description": "devices.browser.edge"
+  },
+  "devicesSystemWindows": "Windows",
+  "@devicesSystemWindows": {
+    "description": "devices.system.windows"
+  },
+  "devicesSystemMac": "Mac",
+  "@devicesSystemMac": {
+    "description": "devices.system.mac"
+  },
+  "devicesSystemLinux": "Linux",
+  "@devicesSystemLinux": {
+    "description": "devices.system.linux"
+  },
+  "devicesSystemAndroid": "Android",
+  "@devicesSystemAndroid": {
+    "description": "devices.system.android"
+  },
+  "devicesSystemIos": "iOS",
+  "@devicesSystemIos": {
+    "description": "devices.system.ios"
+  },
+  "devicesNameUnknown": "A browser",
+  "@devicesNameUnknown": {
+    "description": "devices.name.unknown"
+  },
+  "devicesNameBrowserOnly": "{browser}",
+  "@devicesNameBrowserOnly": {
+    "description": "devices.name.browserOnly",
+    "placeholders": {
+      "browser": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesNameSystemOnly": "A browser on {system}",
+  "@devicesNameSystemOnly": {
+    "description": "devices.name.systemOnly",
+    "placeholders": {
+      "system": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesNameBoth": "{browser} on {system}",
+  "@devicesNameBoth": {
+    "description": "devices.name.both",
+    "placeholders": {
+      "browser": {
+        "type": "String"
+      },
+      "system": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesRemoveKey": "Remove",
+  "@devicesRemoveKey": {
+    "description": "devices.removeKey"
+  },
+  "devicesRemoveName": "Remove {name}, last used {date}",
+  "@devicesRemoveName": {
+    "description": "devices.removeName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesRemoveBar": "Remove device",
+  "@devicesRemoveBar": {
+    "description": "devices.removeBar"
+  },
+  "devicesRemoveTitle": "Remove {name}?",
+  "@devicesRemoveTitle": {
+    "description": "devices.removeTitle",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesRemoveWhen": "Last used {date}.",
+  "@devicesRemoveWhen": {
+    "description": "devices.removeWhen",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesRemoveText": "It is signed out now and no longer remembered. Signing in there again works as on a new device.",
+  "@devicesRemoveText": {
+    "description": "devices.removeText"
+  },
+  "devicesKeepKey": "Keep it",
+  "@devicesKeepKey": {
+    "description": "devices.keepKey"
+  },
+  "devicesRemoveConfirmKey": "Remove device",
+  "@devicesRemoveConfirmKey": {
+    "description": "devices.removeConfirmKey"
+  },
+  "devicesRemovedSaid": "{name} removed.",
+  "@devicesRemovedSaid": {
+    "description": "devices.removedSaid",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesNoteFailed": "That did not work. Try again in a moment.",
+  "@devicesNoteFailed": {
+    "description": "devices.noteFailed"
+  },
+  "devicesSignOutOthersKey": "Sign out everywhere else",
+  "@devicesSignOutOthersKey": {
+    "description": "devices.signOutOthersKey"
+  },
+  "devicesSignOutOthersTitle": "Sign out everywhere else?",
+  "@devicesSignOutOthersTitle": {
+    "description": "devices.signOutOthersTitle"
+  },
+  "devicesSignOutOthersText": "Every other device is signed out now and no longer remembered. Signing in there again works as on a new device. This device stays signed in.",
+  "@devicesSignOutOthersText": {
+    "description": "devices.signOutOthersText"
+  },
+  "devicesSignOutOthersKeep": "Keep them",
+  "@devicesSignOutOthersKeep": {
+    "description": "devices.signOutOthersKeep"
+  },
+  "devicesSignedOutOthers": "Signed out everywhere else.",
+  "@devicesSignedOutOthers": {
+    "description": "devices.signedOutOthers"
+  },
+  "passwordAgainLabel": "Your password",
+  "@passwordAgainLabel": {
+    "description": "passwordAgain.label"
+  },
+  "passwordAgainLine": "Asked again because this opens a new way into your household.",
+  "@passwordAgainLine": {
+    "description": "passwordAgain.line"
+  },
+  "passwordAgainWrong": "That password isn't right. Check it and try again.",
+  "@passwordAgainWrong": {
+    "description": "passwordAgain.wrong"
+  },
+  "passwordAgainNeeded": "Type your password to go on.",
+  "@passwordAgainNeeded": {
+    "description": "passwordAgain.needed"
+  },
+  "itemsHereTitle": "Things here",
+  "@itemsHereTitle": {
+    "description": "items.hereTitle"
+  },
+  "itemsHomeTitle": "In {name}",
+  "@itemsHomeTitle": {
+    "description": "items.homeTitle",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsHomeNote": "Not in a room",
+  "@itemsHomeNote": {
+    "description": "items.homeNote"
+  },
+  "itemsLoading": "Loading the things…",
+  "@itemsLoading": {
+    "description": "items.loading"
+  },
+  "itemsLoadFailed": "The things could not be loaded.",
+  "@itemsLoadFailed": {
+    "description": "items.loadFailed"
+  },
+  "itemsRetry": "Try again",
+  "@itemsRetry": {
+    "description": "items.retry"
+  },
+  "itemsEmptyTitle": "Nothing here yet",
+  "@itemsEmptyTitle": {
+    "description": "items.emptyTitle"
+  },
+  "itemsEmptyText": "Add a thing, or move one here from another place.",
+  "@itemsEmptyText": {
+    "description": "items.emptyText"
+  },
+  "itemsHomeEmptyTitle": "No things yet",
+  "@itemsHomeEmptyTitle": {
+    "description": "items.homeEmptyTitle"
+  },
+  "itemsHomeEmptyText": "Add the first thing you would hate to go looking for.",
+  "@itemsHomeEmptyText": {
+    "description": "items.homeEmptyText"
+  },
+  "itemsAddKey": "Add item",
+  "@itemsAddKey": {
+    "description": "items.addKey"
+  },
+  "itemsQuantityOf": "Quantity of {name}",
+  "@itemsQuantityOf": {
+    "description": "items.quantityOf",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsFewer": "One fewer {name}",
+  "@itemsFewer": {
+    "description": "items.fewer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsMore": "One more {name}",
+  "@itemsMore": {
+    "description": "items.more",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsCounted": "{name}: {quantity}",
+  "@itemsCounted": {
+    "description": "items.counted",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "quantity": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsExpired": "Expired {date}",
+  "@itemsExpired": {
+    "description": "items.expired",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsExpiresToday": "Expires today, {date}",
+  "@itemsExpiresToday": {
+    "description": "items.expiresToday",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsExpires": "Expires {date}",
+  "@itemsExpires": {
+    "description": "items.expires",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsKeepAtLeast": "Keep at least {quantity}",
+  "@itemsKeepAtLeast": {
+    "description": "items.keepAtLeast",
+    "placeholders": {
+      "quantity": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsMarked": "Highlighted",
+  "@itemsMarked": {
+    "description": "items.marked"
+  },
+  "itemsCountRange": "{name} was not counted: the quantity stays between 0 and 9999. It is shown as it is now.",
+  "@itemsCountRange": {
+    "description": "items.countRange",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsCountNone": "{name} has no quantity any more, so it was not counted.",
+  "@itemsCountNone": {
+    "description": "items.countNone",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsCountGone": "{name} isn't there any more, so it was not counted.",
+  "@itemsCountGone": {
+    "description": "items.countGone",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsCountFailed": "The count of {name} may not have been saved. Check the number and try again.",
+  "@itemsCountFailed": {
+    "description": "items.countFailed",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsShowMore": "Show more",
+  "@itemsShowMore": {
+    "description": "items.showMore"
+  },
+  "itemsMoreFailed": "The list could not be read further. Try again in a moment.",
+  "@itemsMoreFailed": {
+    "description": "items.moreFailed"
+  },
+  "itemNewTitle": "New item",
+  "@itemNewTitle": {
+    "description": "item.newTitle"
+  },
+  "itemEditTitle": "Edit item",
+  "@itemEditTitle": {
+    "description": "item.editTitle"
+  },
+  "itemEyebrow": "Item",
+  "@itemEyebrow": {
+    "description": "item.eyebrow"
+  },
+  "itemBack": "Back",
+  "@itemBack": {
+    "description": "item.back"
+  },
+  "itemWhatPanel": "What",
+  "@itemWhatPanel": {
+    "description": "item.whatPanel"
+  },
+  "itemCountPanel": "How many, and until when",
+  "@itemCountPanel": {
+    "description": "item.countPanel"
+  },
+  "itemDeletePanel": "Delete",
+  "@itemDeletePanel": {
+    "description": "item.deletePanel"
+  },
+  "itemName": "Name",
+  "@itemName": {
+    "description": "item.name"
+  },
+  "itemWhere": "Where it is",
+  "@itemWhere": {
+    "description": "item.where"
+  },
+  "itemNoPlace": "No place chosen",
+  "@itemNoPlace": {
+    "description": "item.noPlace"
+  },
+  "itemMoveKey": "Move",
+  "@itemMoveKey": {
+    "description": "item.moveKey"
+  },
+  "itemMoveName": "Move to another place",
+  "@itemMoveName": {
+    "description": "item.moveName"
+  },
+  "itemChangePlace": "Change place",
+  "@itemChangePlace": {
+    "description": "item.changePlace"
+  },
+  "itemChooseTitle": "Choose a place",
+  "@itemChooseTitle": {
+    "description": "item.chooseTitle"
+  },
+  "itemChooseKey": "Choose",
+  "@itemChooseKey": {
+    "description": "item.chooseKey"
+  },
+  "itemNotes": "Notes",
+  "@itemNotes": {
+    "description": "item.notes"
+  },
+  "itemQuantity": "Quantity",
+  "@itemQuantity": {
+    "description": "item.quantity"
+  },
+  "itemMinimum": "Keep at least",
+  "@itemMinimum": {
+    "description": "item.minimum"
+  },
+  "itemExpiry": "Expiry date",
+  "@itemExpiry": {
+    "description": "item.expiry"
+  },
+  "itemOptional": "All optional.",
+  "@itemOptional": {
+    "description": "item.optional"
+  },
+  "itemSaveKey": "Save",
+  "@itemSaveKey": {
+    "description": "item.saveKey"
+  },
+  "itemLoading": "Loading the item…",
+  "@itemLoading": {
+    "description": "item.loading"
+  },
+  "itemLoadFailed": "The item could not be loaded.",
+  "@itemLoadFailed": {
+    "description": "item.loadFailed"
+  },
+  "itemGone": "This item isn't here any more.",
+  "@itemGone": {
+    "description": "item.gone"
+  },
+  "itemGoneAction": "Back to Things",
+  "@itemGoneAction": {
+    "description": "item.goneAction"
+  },
+  "itemNoteName": "An item needs a name with at least one visible character, up to 120.",
+  "@itemNoteName": {
+    "description": "item.noteName"
+  },
+  "itemNoteNumber": "Enter a whole number from 0 to 9999, or leave it empty.",
+  "@itemNoteNumber": {
+    "description": "item.noteNumber"
+  },
+  "itemNoteDate": "Enter a whole date, or leave it empty.",
+  "@itemNoteDate": {
+    "description": "item.noteDate"
+  },
+  "itemNoteFailed": "That did not work. Try again in a moment.",
+  "@itemNoteFailed": {
+    "description": "item.noteFailed"
+  },
+  "itemMoved": "{name} moved to {place}.",
+  "@itemMoved": {
+    "description": "item.moved",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "itemDeleteHint": "For a thing the house no longer has.",
+  "@itemDeleteHint": {
+    "description": "item.deleteHint"
+  },
+  "itemDeleteKey": "Delete item",
+  "@itemDeleteKey": {
+    "description": "item.deleteKey"
+  },
+  "itemDeleteTitle": "Delete {name}?",
+  "@itemDeleteTitle": {
+    "description": "item.deleteTitle",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "itemDeleteText": "It is taken out of {place} and of the search. This cannot be undone.",
+  "@itemDeleteText": {
+    "description": "item.deleteText",
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "itemNotesPlaceholder": "Optional",
+  "@itemNotesPlaceholder": {
+    "description": "item.notesPlaceholder"
+  },
+  "findLabel": "Find a thing or a place",
+  "@findLabel": {
+    "description": "find.label"
+  },
+  "findPlaceholder": "Drill, flour, shelf…",
+  "@findPlaceholder": {
+    "description": "find.placeholder"
+  },
+  "findHeading": "Found",
+  "@findHeading": {
+    "description": "find.heading"
+  },
+  "findPlaceTag": "Place",
+  "@findPlaceTag": {
+    "description": "find.placeTag"
+  },
+  "findSearching": "Searching…",
+  "@findSearching": {
+    "description": "find.searching"
+  },
+  "findFailed": "The search did not work. Try again in a moment.",
+  "@findFailed": {
+    "description": "find.failed"
+  },
+  "findLimited": "Too many searches just now. Wait a moment, then try again.",
+  "@findLimited": {
+    "description": "find.limited"
+  },
+  "findRetry": "Try again",
+  "@findRetry": {
+    "description": "find.retry"
+  },
+  "findEmptyTitle": "Nothing by that name",
+  "@findEmptyTitle": {
+    "description": "find.emptyTitle"
+  },
+  "findEmptyText": "Try a shorter word. Search looks at the names of things and places.",
+  "@findEmptyText": {
+    "description": "find.emptyText"
+  },
+  "findClear": "Clear the search",
+  "@findClear": {
+    "description": "find.clear"
+  },
+  "findMore": "More than 50 match. Type more to narrow them down.",
+  "@findMore": {
+    "description": "find.more"
+  },
+  "findCount": "{count, plural, one{{count} found} other{{count} found}}",
+  "@findCount": {
+    "description": "find.count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "listsLabel": "Lists",
+  "@listsLabel": {
+    "description": "lists.label"
+  },
+  "listsEyebrow": "Things to look at",
+  "@listsEyebrow": {
+    "description": "lists.eyebrow"
+  },
+  "listsExpiring": "Expiring soon",
+  "@listsExpiring": {
+    "description": "lists.expiring"
+  },
+  "listsLow": "Running low",
+  "@listsLow": {
+    "description": "lists.low"
+  },
+  "listsExpiringSub": "Dates in the next 7 days, and dates already passed. Nearest first.",
+  "@listsExpiringSub": {
+    "description": "lists.expiringSub"
+  },
+  "listsLowSub": "Things with fewer than you like to keep.",
+  "@listsLowSub": {
+    "description": "lists.lowSub"
+  },
+  "listsExpiringEmptyTitle": "No dates coming up",
+  "@listsExpiringEmptyTitle": {
+    "description": "lists.expiringEmptyTitle"
+  },
+  "listsExpiringEmptyText": "Things with an expiry date show here in the week before it.",
+  "@listsExpiringEmptyText": {
+    "description": "lists.expiringEmptyText"
+  },
+  "listsLowEmptyTitle": "Nothing running low",
+  "@listsLowEmptyTitle": {
+    "description": "lists.lowEmptyTitle"
+  },
+  "listsLowEmptyText": "Give an item a “keep at least” number and it shows here when there are fewer.",
+  "@listsLowEmptyText": {
+    "description": "lists.lowEmptyText"
+  },
+  "listsQuantity": "Quantity: {quantity}",
+  "@listsQuantity": {
+    "description": "lists.quantity",
+    "placeholders": {
+      "quantity": {
+        "type": "String"
+      }
+    }
+  },
+  "listsLowLine": "{quantity} left, keep at least {minimum}",
+  "@listsLowLine": {
+    "description": "lists.lowLine",
+    "placeholders": {
+      "quantity": {
+        "type": "String"
+      },
+      "minimum": {
+        "type": "String"
+      }
+    }
+  },
+  "listsMore": "Only the first 200 are shown.",
+  "@listsMore": {
+    "description": "lists.more"
+  },
+  "listsLeft": "{name} is no longer on the list.",
+  "@listsLeft": {
+    "description": "lists.left",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "labelEyebrow": "Stick it on the place",
+  "@labelEyebrow": {
+    "description": "label.eyebrow"
+  },
+  "labelTitle": "Print label",
+  "@labelTitle": {
+    "description": "label.title"
+  },
+  "labelText": "Scan the code with a phone to open this place here.",
+  "@labelText": {
+    "description": "label.text"
+  },
+  "labelCode": "QR code that opens this place",
+  "@labelCode": {
+    "description": "label.code"
+  },
+  "labelPrint": "Print",
+  "@labelPrint": {
+    "description": "label.print"
+  },
+  "pictureTitle": "Picture",
+  "@pictureTitle": {
+    "description": "picture.title"
+  },
+  "pictureOf": "Picture of {name}",
+  "@pictureOf": {
+    "description": "picture.of",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pictureAdd": "Add a picture",
+  "@pictureAdd": {
+    "description": "picture.add"
+  },
+  "pictureTakePhoto": "Take a photo",
+  "@pictureTakePhoto": {
+    "description": "picture.takePhoto"
+  },
+  "pictureChooseFile": "Choose a file",
+  "@pictureChooseFile": {
+    "description": "picture.chooseFile"
+  },
+  "pictureReplace": "Replace",
+  "@pictureReplace": {
+    "description": "picture.replace"
+  },
+  "pictureReplaceName": "Replace the picture",
+  "@pictureReplaceName": {
+    "description": "picture.replaceName"
+  },
+  "pictureRemove": "Remove",
+  "@pictureRemove": {
+    "description": "picture.remove"
+  },
+  "pictureRemoveName": "Remove the picture",
+  "@pictureRemoveName": {
+    "description": "picture.removeName"
+  },
+  "pictureHint": "Take a photo or choose a file.",
+  "@pictureHint": {
+    "description": "picture.hint"
+  },
+  "pictureSending": "Sending the picture…",
+  "@pictureSending": {
+    "description": "picture.sending"
+  },
+  "pictureSaved": "Picture saved.",
+  "@pictureSaved": {
+    "description": "picture.saved"
+  },
+  "pictureRemoved": "Picture removed.",
+  "@pictureRemoved": {
+    "description": "picture.removed"
+  },
+  "pictureRemoveBar": "Remove picture",
+  "@pictureRemoveBar": {
+    "description": "picture.removeBar"
+  },
+  "pictureRemoveTitle": "Remove this picture?",
+  "@pictureRemoveTitle": {
+    "description": "picture.removeTitle"
+  },
+  "pictureKeepKey": "Keep it",
+  "@pictureKeepKey": {
+    "description": "picture.keepKey"
+  },
+  "pictureRemoveText": "The picture of {name} is erased. You can add another one.",
+  "@pictureRemoveText": {
+    "description": "picture.removeText",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pictureWrongType": "A picture has to be a JPEG, PNG or WebP file.",
+  "@pictureWrongType": {
+    "description": "picture.wrongType"
+  },
+  "pictureTooLarge": "That picture is larger than 10 MB. Choose a smaller one.",
+  "@pictureTooLarge": {
+    "description": "picture.tooLarge"
+  },
+  "pictureNotAccepted": "The server did not accept a picture this large.",
+  "@pictureNotAccepted": {
+    "description": "picture.notAccepted"
+  },
+  "pictureFailed": "The picture was not saved. Try again in a moment.",
+  "@pictureFailed": {
+    "description": "picture.failed"
+  },
+  "pictureRemoveFailed": "The picture could not be removed. Try again in a moment.",
+  "@pictureRemoveFailed": {
+    "description": "picture.removeFailed"
+  },
+  "pictureThisItem": "this item",
+  "@pictureThisItem": {
+    "description": "picture.thisItem"
+  },
+  "pictureChosen": "The picture will be sent when you save.",
+  "@pictureChosen": {
+    "description": "picture.chosen"
+  },
+  "pictureTakePhotoReplace": "Take a photo to replace the picture",
+  "@pictureTakePhotoReplace": {
+    "description": "picture.takePhotoReplace"
+  },
+  "pictureChooseFileReplace": "Choose a file to replace the picture",
+  "@pictureChooseFileReplace": {
+    "description": "picture.chooseFileReplace"
+  },
+  "pictureLoadFailed": "The picture did not load.",
+  "@pictureLoadFailed": {
+    "description": "picture.loadFailed"
+  },
+  "pictureUnsent": "The picture of {name} was not saved.",
+  "@pictureUnsent": {
+    "description": "picture.unsent",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pictureUnremoved": "The picture of {name} may not have been removed.",
+  "@pictureUnremoved": {
+    "description": "picture.unremoved",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pictureDismiss": "Dismiss",
+  "@pictureDismiss": {
+    "description": "picture.dismiss"
+  },
+  "pictureRetry": "Try again in a moment.",
+  "@pictureRetry": {
+    "description": "picture.retry"
+  }
+}
