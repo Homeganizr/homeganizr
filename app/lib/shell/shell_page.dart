@@ -18,10 +18,16 @@ import 'shell_part.dart';
 /// the menu is a bar at the bottom. The order of the Tab key and of a screen reader is the same in both: the skip link,
 /// the head of the frame, the page, the menu.
 class ShellPage extends StatefulWidget {
-  const ShellPage({super.key, this.menuOnPhone = true, this.controller, this.here, required this.child});
+  const ShellPage({super.key, this.menuOnPhone = true, this.formKeys, this.controller, this.here, required this.child})
+    : assert(formKeys == null || !menuOnPhone, 'The keys of a form take the place of the menu.');
 
   /// False for a form (a task, an item): on a phone its own keys take the place of the menu.
   final bool menuOnPhone;
+
+  /// The keys of a form, usually [FormKeys]. Below 1000px they are pinned to the foot of the window, above the on-screen
+  /// keyboard, and what takes the focus scrolls clear of them. On a computer they are not shown here: the screen puts the
+  /// same widget in its page.
+  final Widget? formKeys;
 
   /// The scroll of the page.
   final ScrollController? controller;
@@ -66,6 +72,9 @@ class _ShellPageState extends State<ShellPage> {
     final computer = context.isComputer;
     final safe = MediaQuery.paddingOf(context);
     final bar = !computer && widget.menuOnPhone;
+    final pinned = computer ? null : widget.formKeys;
+
+    final content = pinned == null ? widget.child : KeepClear(child: widget.child);
 
     final page = ShellPart(
       order: 2,
@@ -81,11 +90,11 @@ class _ShellPageState extends State<ShellPage> {
                   22,
                   context.isWide ? 32 : 16,
                   // In the React app the last 84px of these lie behind the bar.
-                  bar ? 36 : 120,
+                  bar || pinned != null ? 36 : 120,
                 ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [const NewVersionSlot(), const SignOutSlot(), const PictureSlot(), widget.child],
+            children: [const NewVersionSlot(), const SignOutSlot(), const PictureSlot(), content],
           ),
         ),
       ),
@@ -150,7 +159,7 @@ class _ShellPageState extends State<ShellPage> {
                               padding: EdgeInsets.only(
                                 left: safe.left,
                                 right: safe.right,
-                                bottom: bar ? 0 : safe.bottom,
+                                bottom: bar || pinned != null ? 0 : safe.bottom,
                               ),
                               child: page,
                             ),
@@ -159,6 +168,9 @@ class _ShellPageState extends State<ShellPage> {
                       ),
                     ),
                   ),
+                  // They belong to the page: after its content, before a menu.
+                  // Not the Scaffold's own bar, which stays under the on-screen keyboard.
+                  if (pinned != null) ShellPart(order: 2.5, child: _PinnedKeys(child: pinned)),
                 ],
               ),
             Positioned(
@@ -187,6 +199,29 @@ class _InReadingOrder extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Semantics(container: true, explicitChildNodes: true, sortKey: OrdinalSortKey(order), child: child);
+}
+
+/// The foot of a phone's window, with the keys of a form.
+class _PinnedKeys extends StatelessWidget {
+  const _PinnedKeys({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final safe = MediaQuery.paddingOf(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceCard,
+        border: Border(top: BorderSide(color: colors.borderLine, width: 2)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 20, 16) + safe.copyWith(top: 0),
+        child: SizedBox(width: double.infinity, child: child),
+      ),
+    );
+  }
 }
 
 /// The first stop of the Tab key. It stands above the window and comes in while it has the focus.

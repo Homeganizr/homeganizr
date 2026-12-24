@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../design/design.dart';
 import 'sheet_basics.dart';
+import 'sheet_forms.dart';
 import 'sheet_parts.dart';
 import 'sheet_rows.dart';
 
@@ -131,6 +132,7 @@ List<Spec> extraSpecs(BuildContext context) => [
       ),
     ],
   ),
+  formSpec(),
   Spec(
     id: 'more-choices',
     title: 'More choices',
