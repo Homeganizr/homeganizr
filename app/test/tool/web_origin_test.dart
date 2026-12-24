@@ -132,6 +132,52 @@ void main() {
     expect((await send('GET', '/apiary')).$2, 'the app');
   });
 
+  Future<(HttpClientResponse, List<int>)> raw(String path, Map<String, String> headers) async {
+    final plain = HttpClient()..autoUncompress = false;
+    addTearDown(plain.close);
+    final request = await plain.getUrl(Uri.parse('http://127.0.0.1:${origin.port}$path'));
+    request.headers.removeAll('accept-encoding');
+    headers.forEach(request.headers.set);
+    final response = await request.close();
+    return (response, [for (final part in await response.toList()) ...part]);
+  }
+
+  test('compresses a file for a browser that accepts it, and a new build of the file again', () async {
+    final code = 'code ' * 1000;
+    final file = File('${build.path}/main.js')..writeAsStringSync(code);
+    final (response, body) = await raw('/main.js', {'accept-encoding': 'gzip, deflate, br'});
+    expect(response.headers.value('content-encoding'), 'gzip');
+    expect(response.headers.value('vary'), 'accept-encoding');
+    expect(response.contentLength, body.length);
+    expect(body.length, lessThan(code.length ~/ 10));
+    expect(utf8.decode(gzip.decode(body)), code);
+
+    file
+      ..writeAsStringSync('new')
+      ..setLastModifiedSync(DateTime.now().add(const Duration(seconds: 5)));
+    expect(utf8.decode(gzip.decode((await raw('/main.js', {'accept-encoding': 'gzip'})).$2)), 'new');
+  });
+
+  test('sends a file as it is to a client that does not accept gzip, and a picture to everyone', () async {
+    final (plain, body) = await raw('/main.js', {});
+    expect(plain.headers.value('content-encoding'), isNull);
+    expect(utf8.decode(body), 'code');
+    File('${build.path}/icon.png').writeAsStringSync('picture');
+    final (picture, bytes) = await raw('/icon.png', {'accept-encoding': 'gzip'});
+    expect(picture.headers.value('content-encoding'), isNull);
+    expect(utf8.decode(bytes), 'picture');
+  });
+
+  test('does not send a file that the browser has already', () async {
+    final (first, _) = await raw('/main.js', {'accept-encoding': 'gzip'});
+    final etag = first.headers.value('etag')!;
+    final (second, body) = await raw('/main.js', {'accept-encoding': 'gzip', 'if-none-match': etag});
+    expect(second.statusCode, 304);
+    expect(body, isEmpty);
+    // The other form of the same file is another content.
+    expect((await raw('/main.js', {'if-none-match': etag})).$1.statusCode, 200);
+  });
+
   test('serves nothing from outside the build', () async {
     final secret = File('${build.parent.path}/web_origin_test_secret.txt')..writeAsStringSync('secret');
     addTearDown(secret.deleteSync);

@@ -243,10 +243,14 @@ repogen() { find backend/internal backend/internal/store -maxdepth 2 -name '*_ge
 # build_runner writes its output beside each source of the Flutter app
 dartgen() { find app/lib -name '*.g.dart' -o -name '*.freezed.dart' | sort; }
 sum() { { find $gen -type f ! -name .swagger_parser.lock; repogen; dartgen; } | sort -u | xargs shasum; }
-before=$(sum)
+lists=$(mktemp -d)
+trap 'rm -rf "$lists"' EXIT
+sum > "$lists/before"
 mise run generate
-after=$(sum)
-if [ "$before" != "$after" ]; then
+sum > "$lists/after"
+if ! diff "$lists/before" "$lists/after" > "$lists/changes"; then
+  # < is a file as it was, > is the file as it is made
+  grep '^[<>]' "$lists/changes" >&2
   echo "generated files changed after regeneration: run 'mise run generate' and commit the result" >&2
   exit 1
 fi

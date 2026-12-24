@@ -11,10 +11,12 @@ Future<void> main(List<String> args) async {
     stderr.writeln('No build in ${folder.path}: run `mise run app:build` or `mise run app:build:sheet` first.');
     exit(1);
   }
+  final files = GzipFiles();
+  await files.prepare(folder);
   final origin = await WebOrigin.start(
     port: int.parse(Platform.environment['APP_PORT'] ?? '5180'),
     backend: Uri.parse(Platform.environment['HOMEGANIZR_BACKEND_URL'] ?? 'http://localhost:8080'),
-    app: (_) => serveBuild(folder),
+    app: (_) => serveBuild(folder, files: files),
   );
   stdout.writeln('Serving ${folder.path} at http://localhost:${origin.port}');
 }

@@ -7,7 +7,9 @@
 // It listens on loopback only. It forwards to the addresses given at start-up only, never to one that a request names.
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
+import 'dart:typed_data';
 
 /// Paths that the Homeganizr server answers. Everything else belongs to the app.
 const serverPaths = ['/api', '/mcp'];
@@ -177,9 +179,45 @@ const _types = {
   'txt': 'text/plain; charset=utf-8',
 };
 
+/// The files that a web server is usually set to compress. The pictures are compressed already.
+const _compressed = {'html', 'js', 'mjs', 'json', 'wasm', 'css', 'svg', 'ttf', 'otf', 'txt'};
+
+/// The gzip form of the files of a build, made once for each file and kept in memory.
+class GzipFiles {
+  final Map<String, ({DateTime modified, Future<Uint8List> bytes})> _made = {};
+
+  /// Compresses the files of [build] that a browser can ask for, so that no visitor waits for it.
+  Future<void> prepare(Directory build) async {
+    final root = build.resolveSymbolicLinksSync();
+    for (final file in Directory(root).listSync(recursive: true).whereType<File>()) {
+      if (_compressed.contains(_extension(file))) await of(file);
+    }
+  }
+
+  /// Another isolate does the work: this one goes on answering. A new build of the same file is compressed again.
+  Future<Uint8List> of(File file) {
+    final path = file.path;
+    final modified = file.lastModifiedSync();
+    final made = _made[path];
+    if (made != null && made.modified == modified) return made.bytes;
+    final bytes = Isolate.run(() => Uint8List.fromList(gzip.encode(File(path).readAsBytesSync())));
+    _made[path] = (modified: modified, bytes: bytes);
+    return bytes;
+  }
+}
+
+bool _acceptsGzip(HttpRequest request) => (request.headers[HttpHeaders.acceptEncodingHeader] ?? const [])
+    .expand((value) => value.split(','))
+    .any((name) => name.trim().toLowerCase() == 'gzip');
+
+String _extension(File file) => file.path.split('.').last;
+
 /// Serves the files of a web build. An address that is no file is a screen of the app: it gets index.html.
-AppHandler serveBuild(Directory build) {
+///
+/// The files are compressed, and each has an ETag, as from a real server: load times measured here mean something.
+AppHandler serveBuild(Directory build, {GzipFiles? files}) {
   final root = build.resolveSymbolicLinksSync();
+  final zipped = files ?? GzipFiles();
   return (request) async {
     final segments = request.uri.pathSegments;
     if (segments.any((s) => s == '..' || s.contains('/') || s.contains(r'\') || s.contains('\u0000'))) {
@@ -192,12 +230,30 @@ AppHandler serveBuild(Directory build) {
       }
       file = File('$root/index.html');
     }
+    final compressible = _compressed.contains(_extension(file));
+    final gzipped = compressible && _acceptsGzip(request);
+    final stat = file.statSync();
+    final etag = '"${stat.size}-${stat.modified.microsecondsSinceEpoch}${gzipped ? '-gzip' : ''}"';
     final response = request.response
-      ..headers.set(HttpHeaders.contentTypeHeader, _types[file.path.split('.').last] ?? 'application/octet-stream')
-      // The next build has the same file names.
+      ..headers.set(HttpHeaders.contentTypeHeader, _types[_extension(file)] ?? 'application/octet-stream')
+      // Ask each time: the next build has the same file names.
       ..headers.set(HttpHeaders.cacheControlHeader, 'no-cache')
-      ..contentLength = file.lengthSync();
-    if (request.method != 'HEAD') await response.addStream(file.openRead());
+      ..headers.set(HttpHeaders.etagHeader, etag);
+    if (compressible) response.headers.set(HttpHeaders.varyHeader, HttpHeaders.acceptEncodingHeader);
+    if (request.headers.value(HttpHeaders.ifNoneMatchHeader) == etag) {
+      response.statusCode = HttpStatus.notModified;
+      return response.close();
+    }
+    if (gzipped) {
+      final bytes = await zipped.of(file);
+      response
+        ..headers.set(HttpHeaders.contentEncodingHeader, 'gzip')
+        ..contentLength = bytes.length;
+      if (request.method != 'HEAD') response.add(bytes);
+    } else {
+      response.contentLength = stat.size;
+      if (request.method != 'HEAD') await response.addStream(file.openRead());
+    }
     return response.close();
   };
 }
