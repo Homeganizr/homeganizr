@@ -96,17 +96,18 @@ void main() {
     });
 
     screenTest('the filter follows between the lists of tasks, and nowhere else', size: phone, (core) async {
-      final router = await openApp(core, '/tasks?who=me&room=r%201&q=lamp', me: member());
+      const room = '0198b000-0000-7000-8000-000000000001';
+      final router = await openApp(core, '/tasks?who=me&room=$room&q=lamp', me: member());
       Future<void> press(String key) async {
         await core.tester.tap(byId(key));
         await core.wait();
       }
 
       await press('link.nav.upcoming');
-      expect(router.state.uri.queryParameters, {'who': 'me', 'room': 'r 1'});
+      expect(router.state.uri.queryParameters, {'who': 'me', 'room': room});
       expect(router.state.uri.path, '/upcoming');
       await press('link.logo');
-      expect(addressOf(router), '/now?who=me&room=r+1');
+      expect(addressOf(router), '/now?who=me&room=$room');
       await press('link.nav.things');
       expect(addressOf(router), '/things');
       await press('link.nav.now');
@@ -129,7 +130,7 @@ void main() {
         ) async {
           core.tester.platformDispatcher.textScaleFactorTestValue = scale;
           addTearDown(core.tester.platformDispatcher.clearTextScaleFactorTestValue);
-          await openApp(core, '/things', me: member(language: language));
+          await openApp(core, '/house', me: member(language: language));
           expect(core.tester.takeException(), isNull);
           expectWordsApart(core.tester);
         });
@@ -165,7 +166,7 @@ void main() {
 
   group('the keyboard', () {
     screenTest('its order on a computer: skip link, head, page, menu', (core) async {
-      await openApp(core, '/things', me: member());
+      await openApp(core, '/house', me: member());
       expect(await stops(core.tester, 9), [
         'link.skip',
         'link.logo',
@@ -176,7 +177,7 @@ void main() {
     });
 
     screenTest('its order on a phone', size: phone, (core) async {
-      await openApp(core, '/things', me: member());
+      await openApp(core, '/house', me: member());
       expect(await stops(core.tester, 8), [
         'link.skip',
         'link.logo',
@@ -249,13 +250,17 @@ void main() {
     });
 
     screenTest('also between two places, which are the same route', (core) async {
+      core.server.handlers['GET /api/v1/places'] = (_) => json(200, [
+        {'id': 'home', 'name': 'Home'},
+        for (final id in ['p1', 'p2']) {'id': id, 'name': id, 'parent_id': 'home'},
+      ]);
       final router = await openApp(core, '/things/p1', me: member());
       await core.tester.tap(byId('link.nav.things'));
       await core.wait();
       router.go('/things/p1');
       await core.wait();
       await tab(core.tester);
-      expect(focused(core.tester), 'link.nav.now');
+      expect(focused(core.tester), isNot('heading.page'));
       router.go('/things/p2');
       await core.wait();
       expect(focused(core.tester), 'heading.page');

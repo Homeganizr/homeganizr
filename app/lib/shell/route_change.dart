@@ -70,8 +70,13 @@ class _RouteChangeState extends State<RouteChange> {
     if ((before.context?.mounted ?? false) && before.canRequestFocus) return;
     final heading = _headings.where((heading) => heading.isOnTop).lastOrNull;
     if (_wanted || heading == null || PageFocus.of(heading.context) != now) return;
+    heading.takeFocus(scroll: false);
     // With a mouse, the page stays where it is.
-    heading.takeFocus(scroll: InputModality.instance.keyboard.value);
+    if (!InputModality.instance.keyboard.value) return;
+    // A list that knows a better place takes the focus after this frame. The page must not jump to the top before that.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => scheduleMicrotask(heading.showIfFocused))
+      ..ensureVisualUpdate();
   }
 
   /// Another part of the same address (a filter) is the same screen.
@@ -134,6 +139,15 @@ class ScreenHeading extends StatefulWidget {
   final String title;
   final Widget child;
 
+  /// Moves the focus to the heading of the screen that is open, for when the control that had it has gone.
+  static void focusOn(BuildContext context) => context
+      .getInheritedWidgetOfExactType<_RouteChangeScope>()
+      ?.state
+      ._headings
+      .where((heading) => heading.isOnTop)
+      .lastOrNull
+      ?.takeFocus();
+
   @override
   State<ScreenHeading> createState() => _ScreenHeadingState();
 }
@@ -148,6 +162,10 @@ class _ScreenHeadingState extends State<ScreenHeading> {
   void takeFocus({bool scroll = true}) {
     _node.requestFocus();
     if (scroll) context.findRenderObject()?.showOnScreen();
+  }
+
+  void showIfFocused() {
+    if (mounted && _node.hasPrimaryFocus) context.findRenderObject()?.showOnScreen();
   }
 
   @override

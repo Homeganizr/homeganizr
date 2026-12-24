@@ -9,8 +9,8 @@ part 'before_sign_out.g.dart';
 
 /// What a feature has to send before the session ends: counts, pictures.
 abstract class BeforeSignOut {
-  /// What the sign-in screen says when some of it was possibly not saved.
-  NotSaved get kind;
+  /// What the sign-in screen says when some of it was possibly not saved. Null: it says nothing.
+  NotSaved? get kind;
 
   /// Sends what waits, at once. The answer is false when something was not saved. Null: nothing waits and nothing is on
   /// its way. It is asked again until it gives null, so what the member adds during the wait is waited for too.
@@ -40,13 +40,13 @@ class SignOutJobs {
 
   Set<NotSaved> get lost => {
     for (final job in _jobs)
-      if (job.lost) job.kind,
+      if (job.lost) ?job.kind,
   };
 
   /// Gives up what can be given up. Answers the kinds of what there was.
   Set<NotSaved> stop() => {
     for (final job in _jobs.toList())
-      if (job.stop()) job.kind,
+      if (job.stop()) ?job.kind,
   };
 
   /// Sends what waits. Null when there is nothing to wait for.
@@ -88,7 +88,7 @@ class SignOutWait {
         for (final MapEntry(key: job, value: answer) in round.entries)
           answer.then((saved) => saved, onError: (Object _) => false).then((saved) {
             _waiting.remove(job);
-            if (!saved) _unsaved.add(job.kind);
+            if (job.kind case final kind? when !saved) _unsaved.add(kind);
           }),
       ]);
       if (_over.isCompleted) return;
@@ -108,7 +108,7 @@ class SignOutWait {
 
   /// The session ended by itself: there is nothing left to wait for.
   void stop() {
-    _unsaved.addAll(_waiting.map((job) => job.kind));
+    _unsaved.addAll(_waiting.map((job) => job.kind).nonNulls);
     _end();
   }
 

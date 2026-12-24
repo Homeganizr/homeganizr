@@ -29,6 +29,7 @@ class ArcadeRow extends StatelessWidget {
     this.dashed = false,
     this.lit = false,
     this.dense = false,
+    this.edge,
   });
 
   /// Its name for tests: `row.<id>`, and `link.<id>` for a name that is a link.
@@ -55,6 +56,9 @@ class ArcadeRow extends StatelessWidget {
 
   /// The rows of the tree of places: 56px high, with less room around.
   final bool dense;
+
+  /// Another colour for its edge: Home at the top of the tree, a row that is dragged.
+  final Color? edge;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +97,7 @@ class ArcadeRow extends StatelessWidget {
         minHeight: dense ? 56 : 64,
         look: FaceLook(
           face: colors.surfacePage,
-          edge: lit ? colors.stateLit : colors.borderLine,
+          edge: edge ?? (lit ? colors.stateLit : colors.borderLine),
           dashed: dashed,
           shadows: [if (lit) CssShadow.glow(colors.stateGlow)],
         ),
@@ -207,9 +211,9 @@ class MemberMark extends StatelessWidget {
   }
 }
 
-enum TagTint { state, role, dim }
+enum TagTint { state, role, dim, accent }
 
-/// A small outlined word beside a name: "Owner" is a role, "Invited" a state, "You" is dim.
+/// A small outlined word beside a name: "Owner" is a role, "Invited" a state, "You" is dim, "Paused" has the accent.
 class Tag extends StatelessWidget {
   const Tag(this.text, {super.key, this.tint = TagTint.state});
 
@@ -223,6 +227,7 @@ class Tag extends StatelessWidget {
       TagTint.state => colors.stateLit,
       TagTint.role => colors.tagRole,
       TagTint.dim => colors.textDim,
+      TagTint.accent => colors.labelAccent,
     };
     return Face(
       look: FaceLook(face: colors.none, edge: color),
@@ -239,7 +244,15 @@ class Tag extends StatelessWidget {
 
 /// The small key with a grip on it, at the start of a row that can be moved. The arrow keys move the row.
 class HandleKey extends StatelessWidget {
-  const HandleKey({super.key, required this.id, required this.label, required this.onMove});
+  const HandleKey({
+    super.key,
+    required this.id,
+    required this.label,
+    required this.onMove,
+    this.onMoveToEnd,
+    this.hint,
+    this.held = false,
+  });
 
   /// Its name for tests: `handle.<id>`.
   final String id;
@@ -250,34 +263,51 @@ class HandleKey extends StatelessWidget {
   /// -1: one up. 1: one down.
   final ValueChanged<int> onMove;
 
+  /// The Home key (-1) and the End key (1): to the first or the last position.
+  final ValueChanged<int>? onMoveToEnd;
+
+  /// How to use it, for a screen reader.
+  final String? hint;
+
+  /// A pointer drags it: it stays down, wherever the pointer is.
+  final bool held;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Pressable(
       onPressed: () {},
-      cursor: SystemMouseCursors.grab,
+      cursor: held ? SystemMouseCursors.grabbing : SystemMouseCursors.grab,
       onKey: (event) {
-        final step = switch (event.logicalKey) {
-          LogicalKeyboardKey.arrowUp => -1,
-          LogicalKeyboardKey.arrowDown => 1,
-          _ => 0,
+        final (move, step) = switch (event.logicalKey) {
+          LogicalKeyboardKey.arrowUp => (onMove, -1),
+          LogicalKeyboardKey.arrowDown => (onMove, 1),
+          LogicalKeyboardKey.home => (onMoveToEnd, -1),
+          LogicalKeyboardKey.end => (onMoveToEnd, 1),
+          _ => (null, 0),
         };
-        if (step == 0) return KeyEventResult.ignored;
-        if (event is! KeyUpEvent) onMove(step);
+        if (move == null) return KeyEventResult.ignored;
+        if (event is! KeyUpEvent) move(step);
         return KeyEventResult.handled;
       },
-      semantics: (onTap) =>
-          SemanticsProperties(identifier: 'handle.$id', label: label, button: true, enabled: true, onTap: onTap),
+      semantics: (onTap) => SemanticsProperties(
+        identifier: 'handle.$id',
+        label: label,
+        hint: hint,
+        button: true,
+        enabled: true,
+        onTap: onTap,
+      ),
       builder: (context, state) => Face(
         look: FaceLook(
           face: colors.surfaceKey,
           edge: colors.borderKey,
-          shift: state.pressed
+          shift: held || state.pressed
               ? const Offset(ArcadeDepth.sm, ArcadeDepth.sm)
               : state.hovered
               ? const Offset(-1, -1)
               : Offset.zero,
-          shadows: state.pressed
+          shadows: held || state.pressed
               ? const []
               : [
                   CssShadow.bevel(colors.keyBevel),

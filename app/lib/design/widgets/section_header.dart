@@ -7,7 +7,7 @@ import 'type.dart';
 
 /// A cyan heading over a rule, with an optional small note on the right.
 class SectionHeader extends StatelessWidget {
-  const SectionHeader(this.title, {super.key, this.note, this.level = 2, this.id});
+  const SectionHeader(this.title, {super.key, this.note, this.level = 2, this.id, this.aroundTitle});
 
   final String title;
 
@@ -18,11 +18,15 @@ class SectionHeader extends StatelessWidget {
   /// Its name for tests: `heading.<id>`.
   final String? id;
 
+  /// Wraps the heading alone, for a screen that moves the focus to it.
+  final Widget Function(Widget heading)? aroundTitle;
+
   @override
   Widget build(BuildContext context) {
     // Both keep their width while they fit. When they do not, each gives up a share of its own width.
     final titleWidth = naturalWidth(context, title, context.type.h2);
     final noteWidth = naturalWidth(context, (note ?? '').toUpperCase(), context.type.label);
+    final heading = Heading(title, look: HeadingLook.h2, level: level, tint: Tint.cyan, id: id);
     return Container(
       margin: const EdgeInsets.only(bottom: ArcadeSpace.s3),
       padding: const EdgeInsets.only(bottom: 8),
@@ -35,10 +39,7 @@ class SectionHeader extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         spacing: ArcadeSpace.s3,
         children: [
-          Flexible(
-            flex: titleWidth.ceil() + 1,
-            child: Heading(title, look: HeadingLook.h2, level: level, tint: Tint.cyan, id: id),
-          ),
+          Flexible(flex: titleWidth.ceil() + 1, child: aroundTitle?.call(heading) ?? heading),
           if (note case final note?)
             Flexible(
               flex: noteWidth.ceil() + 1,

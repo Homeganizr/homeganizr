@@ -31,4 +31,7 @@ List<InlineSpan> richText(String message, Map<String, TagBuilder> tags) {
   return [for (final (_, children) in stack) ...children];
 }
 
+/// A text with tags as plain words, for a place that takes no spans.
+String plainText(String message) => message.replaceAll(_mark, '');
+
 final _mark = RegExp('([\uE000\uE002])(\\w+)\uE001');

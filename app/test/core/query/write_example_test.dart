@@ -65,6 +65,35 @@ void main() {
       expect(core.server.count(_list), reads + 1);
     });
 
+    coreTest('one that the app gives up is refused without words, and is no fault', (core) async {
+      await open(core);
+      final messages = <String?>[];
+      final print = debugPrint;
+      debugPrint = (message, {wrapWidth}) => messages.add(message);
+      try {
+        final cancel = CancelToken();
+        core.server.handlers[_rename] = Held().call;
+        final giveUp = Provider(
+          (ref) => write(
+            ref,
+            (api) => api.places.renamePlace(
+              placeId: 'a',
+              body: RenamePlaceRequest(name: PlaceName('New')),
+              cancelToken: cancel,
+            ),
+            after: (_) {},
+          ),
+        );
+        final outcome = core.container.read(giveUp);
+        await core.wait();
+        cancel.cancel();
+        expect((await core.done(outcome) as Refused<Place>).words, isNull);
+        expect(messages, isEmpty);
+      } finally {
+        debugPrint = print;
+      }
+    });
+
     coreTest('a failure of the server or of the connection has no words', (core) async {
       final writes = await open(core);
       core.server.handlers[_rename] = (_) => refusal(500, 'internal');
@@ -144,6 +173,20 @@ void main() {
       expect(shown(core), 'New');
       await core.done(outcome);
       expect(shown(core), 'Old');
+    });
+
+    coreTest('one that is not sent yet lies over each read, until its owner takes it back', (core) async {
+      await open(core);
+      final changes = core.container.read(placeChangesProvider.notifier);
+      final laid = changes.lay('a', (tree) => PlaceTree([for (final p in tree.all) p.copyWith(name: '${p.name}!')]));
+      expect(shown(core), 'Old!');
+      core.server.handlers[_list] = (_) => _places('Newer');
+      core.socket.say('places.changed');
+      await core.wait();
+      expect(shown(core), 'Newer!');
+      laid.takeBack();
+      expect(shown(core), 'Newer');
+      expect(changes.lay('a', (tree) => tree).turn, isNull);
     });
 
     coreTest('a second one takes the place of the first, and is sent after it', (core) async {

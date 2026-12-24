@@ -257,7 +257,8 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                     keyboardType: widget.keyboardType ?? (widget.multiline ? TextInputType.multiline : null),
                     // In a browser, any action that sends makes Flutter open the text connection again after Enter. The
                     // engine then takes the browser's focus away: the ring stays, and typing goes nowhere.
-                    textInputAction: kIsWeb && widget.onSubmitted != null
+                    textInputAction:
+                        kIsWeb && !widget.multiline && (widget.onSubmitted != null || widget.textInputAction == null)
                         ? TextInputAction.unspecified
                         : widget.textInputAction,
                     textCapitalization: widget.textCapitalization,

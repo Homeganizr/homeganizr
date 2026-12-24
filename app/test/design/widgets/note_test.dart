@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/design/design.dart';
@@ -45,6 +46,42 @@ void main() {
     await pumpDesign(tester, const NoteRegion(id: 'sign-out', alert: true, child: Note('Try again.')));
     expect(find.text('Try again.'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an empty region is in the semantics tree, takes no room, and fills without a change of place', (
+    tester,
+  ) async {
+    Future<List<(String, int)>> read({String? first, String? second}) async {
+      Widget region(String id, String? words) => NoteRegion(id: id, child: words == null ? null : Note(words));
+      await pumpDesign(
+        tester,
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          identifier: 'page',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Heading('Now', look: HeadingLook.h1, id: 'above'),
+              region('first', first),
+              region('second', second),
+              const Heading('Today', look: HeadingLook.h2, id: 'below'),
+            ],
+          ),
+        ),
+      );
+      return [
+        for (final node
+            in tester.getSemantics(byId('page')).debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder))
+          (node.identifier, node.id),
+      ];
+    }
+
+    final empty = await read();
+    expect([for (final (name, _) in empty) name], ['heading.above', 'note.first', 'note.second', 'heading.below']);
+    expect(tester.getSize(find.byType(NoteRegion).first).height, 0);
+    expect(await read(first: 'It was not saved.'), empty);
+    expect(await read(second: 'It was not saved.'), empty);
   });
 
   testWidgets('two presses on Refresh reload once', (tester) async {

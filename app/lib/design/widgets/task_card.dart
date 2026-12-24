@@ -281,6 +281,9 @@ class _Leaving extends StatefulWidget {
 }
 
 class _LeavingState extends State<_Leaving> with SingleTickerProviderStateMixin {
+  /// The row that begins to fold away is the same one: its controls keep the focus, and its bar stays empty.
+  final _child = GlobalKey();
+
   late final _left = AnimationController(vsync: this, duration: ArcadeMotion.leave, value: 1)
     ..addStatusListener((status) {
       if (status.isDismissed) widget.onGone?.call();
@@ -322,10 +325,11 @@ class _LeavingState extends State<_Leaving> with SingleTickerProviderStateMixin 
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.leaving) return widget.child;
+    final child = KeyedSubtree(key: _child, child: widget.child);
+    if (!widget.leaving) return child;
     return FadeTransition(
       opacity: _curved,
-      child: SizeTransition(sizeFactor: _curved, alignment: Alignment.topCenter, child: widget.child),
+      child: SizeTransition(sizeFactor: _curved, alignment: Alignment.topCenter, child: child),
     );
   }
 }
