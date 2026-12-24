@@ -449,7 +449,7 @@ void main() {
   _test('Enter held down goes on counting, and is one change, sent after the release', (core) async {
     await open(core);
     core.server.handlers[_bulbs] = (_) => counted(6);
-    await tabTo(core, 'button.more.bulbs');
+    await tabTo(core.tester, 'button.more.bulbs');
     await core.tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
     for (var n = 0; n < 3; n++) {
       await core.tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
@@ -466,7 +466,7 @@ void main() {
   _test('a key that is held when the focus leaves ends its run', (core) async {
     await open(core);
     core.server.handlers[_bulbs] = (_) => counted(4);
-    await tabTo(core, 'button.more.bulbs');
+    await tabTo(core.tester, 'button.more.bulbs');
     await core.tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
     await core.tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
     await core.tester.sendKeyEvent(LogicalKeyboardKey.tab);

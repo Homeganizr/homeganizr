@@ -68,10 +68,8 @@ class TaskFilter {
     return query['who'] == (who == all ? null : who) && query['room'] == (room == all ? null : room);
   }
 
-  static final _id = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', caseSensitive: false);
-
   static String? _known(String? id, Iterable<String>? list) {
-    if (id == null || !_id.hasMatch(id)) return null;
+    if (id == null || !isId(id)) return null;
     final lower = id.toLowerCase();
     if (list == null) return lower;
     return list.where((known) => known.toLowerCase() == lower).firstOrNull;
@@ -83,6 +81,11 @@ class TaskFilter {
   @override
   int get hashCode => Object.hash(who, room);
 }
+
+final _id = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', caseSensitive: false);
+
+/// Whether [text] can be the id of something on the server. An address opened by hand can hold anything.
+bool isId(String text) => _id.hasMatch(text);
 
 /// The path of [address] with another query. An empty one leaves no `?`.
 Uri withQuery(Uri address, Map<String, String> query) =>

@@ -78,6 +78,33 @@ void main() {
     }
   });
 
+  test('a schedule with a part that this build does not know goes back as it came', () {
+    for (final schedule in [
+      {'kind': 'moonPhase', 'phase': 'full'},
+      {
+        'kind': 'oneOff',
+        'when': {'mode': 'someday', 'by': 'summer'},
+      },
+      sent.afterCompletion(2, 'moons'),
+      for (final rule in [
+        {'pattern': 'tides', 'high': true},
+        {'pattern': 'interval', 'every': 2, 'unit': 'moons'},
+        {
+          'pattern': 'weekdays',
+          'every': 1,
+          'weekdays': ['monday', 'eighthDay'],
+        },
+        {'pattern': 'nthWeekday', 'every': 3, 'ordinal': 'fifth', 'weekday': 'friday'},
+        {'pattern': 'nthWeekday', 'every': 3, 'ordinal': 'last', 'weekday': 'eighthDay'},
+      ])
+        {'kind': 'calendar', 'from': '2026-03-01', 'end': '2028-12-31', 'rule': rule},
+    ]) {
+      final draft = opened(sent.task('A', schedule: schedule, time: '20:30', policy: 'autoDiscard'));
+      expect(body(draft), {'title': 'A', 'schedule': schedule, 'time_of_day': '20:30', 'miss_policy': 'autoDiscard'});
+      expect(draft.refusedPart(today, null), null);
+    }
+  });
+
   test('the fields of another kind start as for a new task and are kept while it is not chosen', () {
     final draft = opened(sent.task('A', schedule: sent.afterCompletion(2, 'weeks')));
     final oneOff = draft.copyWith(kind: Kind.oneOff);

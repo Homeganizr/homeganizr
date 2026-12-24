@@ -7,9 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/query/answer.dart';
 import 'package:homeganizr/features/house/agent_queries.dart';
 
+import '../password_field.dart';
 import '../support.dart';
 import 'agents_entries.dart' as sent;
-import 'password_field.dart';
 
 const _create = 'POST /api/v1/agent-tokens';
 const _tokens = 'GET /api/v1/agent-tokens';
@@ -172,6 +172,50 @@ void main() {
       expect(fieldOf(core, 'token.name').text, ' Pantry ');
       expect(core.tester.getSemantics(byId('field.token.password')), isSemantics(isFocused: true));
     }
+  });
+
+  for (final (what, code) in [('the password', 'wrong_password'), ('the name', 'invalid_name')]) {
+    formTest('a late refusal about $what leaves the focus in the field that is being typed in', (core) async {
+      await openApp(core, '/house', me: member());
+      final held = Held();
+      core.server.handlers[_create] = held.call;
+      await type(core);
+      await press(core, 'button.token.create');
+      await core.tester.enterText(byId('field.member.name'), 'No');
+      held.answer(refusal(422, code));
+      await core.wait(const Duration(seconds: 1));
+      expect(byId('button.token.create'), findsOneWidget);
+      expect(isFocused(core.tester, 'field.member.name'), isTrue);
+      expect(await typedOnIn(core, 'member.name', 'Noah'), 'Noah');
+    });
+  }
+
+  formTest('a token that is made late does not close the field that is being typed in', (core) async {
+    final router = await openApp(core, '/house', me: member());
+    final held = Held();
+    core.server.handlers[_create] = held.call;
+    await type(core);
+    await press(core, 'button.token.create');
+    await core.tester.enterText(byId('field.member.name'), 'No');
+    core.tester.testTextInput.log.clear();
+    held.answer(_created());
+    await core.wait(const Duration(seconds: 1));
+    expect(byId('field.token.secret'), findsOneWidget);
+    // The browser answers this by closing the text field in use, whichever it is.
+    bool ended() => core.tester.testTextInput.log.any((call) => call.method == 'TextInput.finishAutofillContext');
+    expect(ended(), isFalse);
+    expect(await typedOnIn(core, 'member.name', 'Noah'), 'Noah');
+    router.go('/upcoming');
+    await core.wait(const Duration(seconds: 1));
+    expect(ended(), isTrue, reason: 'the browser forgets the password when the form goes');
+  });
+
+  formTest('a name with a tab goes to the server as it is, which says what is wrong', (core) async {
+    await openApp(core, '/house', me: member());
+    core.server.handlers[_create] = (_) => refusal(422, 'invalid_name');
+    await type(core, name: ' Pantry\t ');
+    await press(core, 'button.token.create');
+    expect(bodyOf(core.server.sent.lastWhere((r) => r.method == 'POST')), containsPair('name', 'Pantry\t'));
   });
 
   for (final (status, code) in [(422, 'wrong_password'), (429, 'too_many_attempts')]) {

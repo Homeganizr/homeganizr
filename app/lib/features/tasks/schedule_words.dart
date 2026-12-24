@@ -41,12 +41,12 @@ class ScheduleWords {
     IntervalRule(:final every, unit: IntervalUnit.weeks) => _texts.screensNowMetaCalEveryWeeks(count: every.value),
     IntervalRule(:final every, unit: IntervalUnit.months) => _texts.screensNowMetaCalEveryMonths(count: every.value),
     IntervalRule(:final every, unit: IntervalUnit.years) => _texts.screensNowMetaCalEveryYears(count: every.value),
-    WeekdaysRule(:final every, :final weekdays) => _texts.screensNowMetaCalWeekdays(
+    WeekdaysRule(:final every, weekdays: final chosen) => _texts.screensNowMetaCalWeekdays(
       count: every.value,
       // In the order of the week, whatever the order in the answer.
       weekdays: _format.list([
-        for (final (index, day) in _week.indexed)
-          if (weekdays.contains(day)) _format.weekdayAt(index),
+        for (final (index, day) in weekdays.indexed)
+          if (chosen.contains(day)) _format.weekdayAt(index),
       ]),
     ),
     DayOfMonthRule(:final every, :final day) => _texts.screensNowMetaCalDay(
@@ -55,7 +55,7 @@ class ScheduleWords {
     ),
     NthWeekdayRule(:final every, :final ordinal, :final weekday) => switch ((
       _ordinal(ordinal),
-      _week.indexOf(weekday),
+      weekdays.indexOf(weekday),
     )) {
       (final nth?, final index) when index >= 0 => _texts.screensNowMetaCalNth(
         count: every.value,
@@ -75,14 +75,15 @@ class ScheduleWords {
     NthWeekdayRuleOrdinal.last => _texts.calendarOrdinalLast,
     _ => null,
   };
-
-  static const _week = <Weekday>[
-    Weekday.monday,
-    Weekday.tuesday,
-    Weekday.wednesday,
-    Weekday.thursday,
-    Weekday.friday,
-    Weekday.saturday,
-    Weekday.sunday,
-  ];
 }
+
+/// The week as the contract lists it and the app shows it: Monday first.
+const weekdays = <Weekday>[
+  Weekday.monday,
+  Weekday.tuesday,
+  Weekday.wednesday,
+  Weekday.thursday,
+  Weekday.friday,
+  Weekday.saturday,
+  Weekday.sunday,
+];

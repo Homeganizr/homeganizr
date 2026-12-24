@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,11 +11,11 @@ import '../../core/query/confirm_write.dart';
 import '../../core/query/write.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
+import 'gone.dart';
 import 'items/items_section.dart';
 import 'pictures/place_picture.dart';
 import 'place_picker/place_picker.dart';
 import 'places/place_board.dart';
-import 'places/place_gone.dart';
 import 'places/place_list.dart';
 import 'places/place_path.dart';
 import 'places/place_row.dart';
@@ -68,7 +67,7 @@ class _PlaceScreenState extends ConsumerState<PlaceScreen> {
           else if (answer.reading && answer.failure == null)
             LoadingLine(context.l10n.placesLoading, id: 'places')
           else
-            const PlaceGone(),
+            Gone(id: 'things', title: context.l10n.placesGone, action: context.l10n.placesGoneAction),
         ],
       ),
     );
@@ -153,12 +152,8 @@ class _HeadState extends ConsumerState<_Head> {
 
   void _closeRename() {
     setState(() => _renaming = false);
-    // Once the key is back in the page, and the field that went away has handed the focus to the page.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => scheduleMicrotask(() {
-        if (mounted) _renameKey.requestFocus();
-      }),
-    );
+    // The key comes back in this frame, and the field that has the focus goes.
+    moveKeyboard(_renameKey, scope: _renameKey);
   }
 
   Future<void> _move() async {
@@ -315,11 +310,8 @@ class _Inside extends StatelessWidget {
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final inside = places.childrenOf(place.id);
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      identifier: 'section.inside',
-      role: SemanticsRole.region,
+    return PageSection(
+      id: 'inside',
       label: texts.placesInsideTitle,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

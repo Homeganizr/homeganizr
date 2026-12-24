@@ -74,9 +74,9 @@ class _World {
 
   TaskActions get actions => core.container.read(taskActionsProvider.notifier);
   AskedTasks get asked => core.container.read(taskActionsProvider);
-  TaskLists get lists => asked.overNow(core.container.read(nowTasksProvider))!;
+  RowGroups get lists => asked.overNow(core.container.read(nowTasksProvider))!;
   String get rows => lists.groups[_any]!.map((row) => row.title).join(' ');
-  TaskRow get a => TaskLists.ofNow(core.container.read(nowTasksProvider).data!).groups[_any]![1];
+  TaskRow get a => RowGroups.ofNow(core.container.read(nowTasksProvider).data!).groups[_any]![1];
 
   Future<void> start() async {
     await core.open(me: member());
@@ -276,7 +276,7 @@ void main() {
       final window = undoWindowProvider(TaskSurface.upcoming);
       core.show(window);
       await core.wait();
-      TaskLists lists() => world.asked.overUpcoming(core.container.read(upcomingTasksProvider))!;
+      RowGroups lists() => world.asked.overUpcoming(core.container.read(upcomingTasksProvider))!;
       List<String> shown() => [
         for (final MapEntry(key: date, value: items) in core.container.read(window).over(lists()).entries)
           for (final item in items)

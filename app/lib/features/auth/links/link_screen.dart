@@ -7,6 +7,7 @@ import '../../../core/routing/gates.dart';
 import '../../../core/session/session.dart';
 import '../../../design/design.dart';
 import '../auth_layout.dart';
+import '../leave_at_once.dart';
 import 'email_links.dart';
 import 'link_form.dart';
 import 'link_page.dart';
@@ -51,7 +52,10 @@ class _LinkScreenState extends ConsumerState<LinkScreen> {
           ),
           LinkState.ready => _AlreadySignedIn(page),
           LinkState.refused => _Unusable(page, signedIn: signedIn),
-          LinkState.absent when signedIn && page != LinkPage.reset => const _ToNow(),
+          // A member without a link: there is nothing to say.
+          LinkState.absent when signedIn && page != LinkPage.reset => LeaveAtOnce(
+            (context) => openNow(GoRouter.of(context)),
+          ),
           LinkState.absent => _Unusable(page, signedIn: signedIn),
         };
       },
@@ -136,25 +140,4 @@ class _WayOn extends StatelessWidget {
       onPressed: () => context.go(url),
     ),
   );
-}
-
-/// A member at the page of a link without a link: there is nothing to say, so it leads to Now.
-class _ToNow extends StatefulWidget {
-  const _ToNow();
-
-  @override
-  State<_ToNow> createState() => _ToNowState();
-}
-
-class _ToNowState extends State<_ToNow> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) openNow(GoRouter.of(context));
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
 }

@@ -69,3 +69,66 @@ abstract class _$TaskLists extends $Notifier<Answer<TaskList>> {
     return element.handleCreate(ref, build);
   }
 }
+
+/// What this window changed in [TaskLists] and no read has brought back yet: the deleted tasks.
+
+@ProviderFor(TaskListChanges)
+final taskListChangesProvider = TaskListChangesProvider._();
+
+/// What this window changed in [TaskLists] and no read has brought back yet: the deleted tasks.
+final class TaskListChangesProvider
+    extends $NotifierProvider<TaskListChanges, List<LaidChange<TaskList>>> {
+  /// What this window changed in [TaskLists] and no read has brought back yet: the deleted tasks.
+  TaskListChangesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'taskListChangesProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$taskListChangesHash();
+
+  @$internal
+  @override
+  TaskListChanges create() => TaskListChanges();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<LaidChange<TaskList>> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<LaidChange<TaskList>>>(value),
+    );
+  }
+}
+
+String _$taskListChangesHash() => r'6b376647f3d60ed5108b1c3009ec518675613247';
+
+/// What this window changed in [TaskLists] and no read has brought back yet: the deleted tasks.
+
+abstract class _$TaskListChanges extends $Notifier<List<LaidChange<TaskList>>> {
+  List<LaidChange<TaskList>> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref
+            as $Ref<List<LaidChange<TaskList>>, List<LaidChange<TaskList>>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<
+                List<LaidChange<TaskList>>,
+                List<LaidChange<TaskList>>
+              >,
+              List<LaidChange<TaskList>>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}

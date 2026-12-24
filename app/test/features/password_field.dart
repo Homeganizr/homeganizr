@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support.dart';
+import 'support.dart';
 
 Finder _editor(String id) => find.descendant(of: byId('field.$id'), matching: find.byType(EditableText));
 

@@ -3,7 +3,7 @@ import 'package:homeganizr/core/api/gen/homeganizr_api.dart';
 import 'package:homeganizr/core/household/place_tree.dart';
 import 'package:homeganizr/features/things/places/place_rules.dart';
 
-import 'house.dart';
+import 'entries.dart';
 
 PlaceTree tree(List<Map<String, Object?>> places) => PlaceTree([for (final place in places) Place.fromJson(place)]);
 

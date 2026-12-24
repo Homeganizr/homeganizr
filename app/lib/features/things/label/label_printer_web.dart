@@ -28,9 +28,8 @@ class _Browser implements LabelPrinter {
   @override
   Future<void> print(Uint8List pdf, {required String fileName}) async {
     if (!_printsInside) return save(pdf, fileName: fileName);
-    // The last label stays until the next one: nobody tells when the print dialog has closed.
-    _frame?.remove();
-    if (_printed case final printed?) web.URL.revokeObjectURL(printed);
+    // The last label stays until the next one, or until the screen goes: nobody tells when the print dialog has closed.
+    forget();
     final address = _printed = _address(pdf);
     final frame = _frame = web.HTMLIFrameElement()
       ..tabIndex = -1
@@ -46,9 +45,20 @@ class _Browser implements LabelPrinter {
     if (!web.window.navigator.userAgent.contains('Chrome')) {
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
+    // The screen has gone meanwhile.
+    if (frame != _frame) return;
+    final focused = web.document.activeElement;
     frame.contentWindow!
       ..focus()
       ..print();
+    if (focused.isA<web.HTMLElement>()) (focused! as web.HTMLElement).focus(web.FocusOptions(preventScroll: true));
+  }
+
+  @override
+  void forget() {
+    _frame?.remove();
+    if (_printed case final printed?) web.URL.revokeObjectURL(printed);
+    _frame = _printed = null;
   }
 
   @override

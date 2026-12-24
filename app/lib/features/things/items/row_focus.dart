@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../../shell/shell.dart';
+
 /// Keeps the keyboard on a list when the row that had the focus is taken away (deleted or moved elsewhere). The same
 /// control of a neighbouring row takes the focus. When there is none, the heading of the screen has it, as after any
 /// control that goes away (`RouteChange`).
@@ -58,11 +60,7 @@ class RowFocusState extends State<RowFocus> {
     final last = _last;
     if (last == null || widget.rows.contains(last.$1)) return;
     _last = null;
-    final at = oldWidget.rows.indexOf(last.$1);
-    final near = at < 0
-        ? const <String>[]
-        : [...oldWidget.rows.skip(at + 1), ...oldWidget.rows.take(at).toList().reversed];
-    final neighbour = near.where(widget.rows.contains).firstOrNull;
+    final neighbour = neighboursOf(oldWidget.rows, last.$1).where(widget.rows.contains).firstOrNull;
     // After the control that went away has handed the focus to the page.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => scheduleMicrotask(() {

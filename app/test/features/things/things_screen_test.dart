@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support.dart';
-import 'places/house.dart';
+import 'places/entries.dart';
 
 void main() {
   setUpAll(loadFonts);
@@ -103,6 +103,18 @@ void main() {
     expect(names(core), all);
   });
 
+  screenTest('a name takes the room up to the keys, the same with a fold key and without', (core) async {
+    core.server.handlers[listPlaces] = (_) => json(200, house);
+    await openApp(core, '/things', me: member());
+    Rect at(String id) => core.tester.getRect(byId(id));
+    final row = at('row.place.garage');
+    // A key of 36px that ends 12px before the edge of the row, and 8px between it and the name.
+    expect(row.right - at('button.fold.garage').right, closeTo(12, 1));
+    for (final id in ['garage', 'attic']) {
+      expect(row.right - at('link.place.$id').right, closeTo(56, 1), reason: id);
+    }
+  });
+
   screenTest('a name opens its place', (core) async {
     core.server.handlers[listPlaces] = (_) => json(200, house);
     final router = await openApp(core, '/things', me: member());
@@ -121,7 +133,7 @@ void main() {
   screenTest('a read that failed: "Try again" pressed twice reads once', (core) async {
     core.server.handlers[listPlaces] = (_) => refusal(403, 'no');
     await openApp(core, '/things', me: member());
-    expect(find.text('The places could not be loaded.'), findsOneWidget);
+    expect(find.text('Server words.'), findsOneWidget);
     final held = Held();
     core.server.handlers[listPlaces] = held.call;
     final before = core.server.count(listPlaces);

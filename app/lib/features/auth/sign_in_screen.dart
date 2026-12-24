@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/server_message.dart';
+import '../../core/form/form_problem.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/session/not_saved.dart';
 import '../../core/session/session.dart';
@@ -57,12 +58,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       _note = note;
       _paused = paused;
     });
-    _nodes[note.field]!.requestFocus();
+    focusWhenAnswered(_nodes[note.field]!);
   }
 
-  /// Enter in a field. Flutter takes the focus away from the field at that key; a browser does not.
   void _submitFrom(_Field field) {
-    _nodes[field]!.requestFocus();
+    focusAtEnter(_nodes[field]!);
     _submit();
   }
 
@@ -129,6 +129,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
     return AuthLayout(
       compact: false,
+      focusOnOpen: false,
       title: texts.screensSignInTitle,
       heading: texts.screensSignInWelcome,
       look: HeadingLook.h1,
@@ -137,44 +138,40 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       children: [
         const _NotSavedLines(),
         FormNoteRegion(id: 'signin', note: note, more: wayOut, above: gaps.form, below: gaps.field),
-        ListenableBuilder(
-          listenable: _sending,
-          builder: (context, _) => AutofillGroup(
-            // Only a password that was right is worth keeping: see _send.
-            onDisposeAction: AutofillContextAction.cancel,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ArcadeTextInput(
-                  busy: _sending.busy,
-                  id: 'email',
-                  label: texts.screensSignInEmail,
-                  placeholder: texts.screensSignInEmailPlaceholder,
-                  controller: _email,
-                  focusNode: _nodes[_Field.email],
-                  invalidBecause: switch (note.about(_Field.email, texts)) {
-                    final words? when _paused => '$words ${_plain(texts.screensSignInPausedWayOut)}',
-                    final words => words,
-                  },
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  autofillHints: const [AutofillHints.username, AutofillHints.email],
-                  textInputAction: TextInputAction.go,
-                  onSubmitted: (_) => _submitFrom(_Field.email),
-                ),
-                SizedBox(height: gaps.field),
-                PasswordField(
-                  busy: _sending.busy,
-                  label: texts.screensSignInPassword,
-                  words: texts.showHidePassword,
-                  controller: _password,
-                  focusNode: _nodes[_Field.password],
-                  invalidBecause: note.about(_Field.password, texts),
-                  textInputAction: TextInputAction.go,
-                  onSubmitted: (_) => _submitFrom(_Field.password),
-                ),
-              ],
-            ),
+        // Open while the request is on its way, as in the React app: what is typed after Enter is not lost.
+        AutofillGroup(
+          // Only a password that was right is worth keeping: see _send.
+          onDisposeAction: AutofillContextAction.cancel,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ArcadeTextInput(
+                id: 'email',
+                label: texts.screensSignInEmail,
+                placeholder: texts.screensSignInEmailPlaceholder,
+                controller: _email,
+                focusNode: _nodes[_Field.email],
+                invalidBecause: switch (note.about(_Field.email, texts)) {
+                  final words? when _paused => '$words ${plainText(texts.screensSignInPausedWayOut)}',
+                  final words => words,
+                },
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                autofillHints: const [AutofillHints.username, AutofillHints.email],
+                textInputAction: TextInputAction.go,
+                onSubmitted: (_) => _submitFrom(_Field.email),
+              ),
+              SizedBox(height: gaps.field),
+              PasswordField(
+                label: texts.screensSignInPassword,
+                words: texts.showHidePassword,
+                controller: _password,
+                focusNode: _nodes[_Field.password],
+                invalidBecause: note.about(_Field.password, texts),
+                textInputAction: TextInputAction.go,
+                onSubmitted: (_) => _submitFrom(_Field.password),
+              ),
+            ],
           ),
         ),
         SizedBox(height: gaps.start),
@@ -226,9 +223,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     );
   }
 }
-
-/// A text with tags, without them.
-String _plain(String message) => TextSpan(children: richText(message, const {})).toPlainText();
 
 /// What the last sign-out possibly left unsaved. The region is empty in the first frame, so that a screen reader is
 /// already listening when it fills.

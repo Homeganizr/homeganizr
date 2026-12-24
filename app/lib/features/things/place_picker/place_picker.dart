@@ -438,15 +438,28 @@ class _Top extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FocusTraversalGroup(
     child: Container(
-      padding: low ? const EdgeInsets.fromLTRB(14, 8, 14, 6) : const EdgeInsets.fromLTRB(14, 14, 14, 10),
+      padding: EdgeInsets.fromLTRB(
+        14 - _Path.around,
+        low ? 8 : 14,
+        14,
+        (low ? 6 : 10) - (path == null ? 0 : _Path.below),
+      ),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(width: 2, color: context.colors.borderLine)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: low ? ArcadeSpace.s2 : ArcadeSpace.s3,
-        children: [search, ?path],
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: _Path.around),
+            child: search,
+          ),
+          if (path case final path?) ...[
+            SizedBox(height: (low ? ArcadeSpace.s2 : ArcadeSpace.s3) - _Path.around),
+            path,
+          ],
+        ],
       ),
     ),
   );
@@ -455,6 +468,11 @@ class _Top extends StatelessWidget {
 /// The way from Home to the level on show, as keys that go back up. A long one scrolls and shows its end first.
 class _Path extends StatelessWidget {
   const _Path({required this.maxHeight, required this.chain, required this.nodeOf, required this.onGo});
+
+  /// The room for the slab and the focus ring of its keys, which it cuts at its edges: above and at the left, and below.
+  /// It stands that much closer to what is around it, so that the keys do not move.
+  static const double around = 4;
+  static const double below = ArcadeDepth.sm + 2;
 
   final double maxHeight;
   final List<Place> chain;
@@ -474,8 +492,7 @@ class _Path extends StatelessWidget {
         constraints: BoxConstraints(maxHeight: maxHeight),
         child: SingleChildScrollView(
           reverse: true,
-          // Room for the slab and the focus ring of the keys.
-          padding: const EdgeInsets.fromLTRB(4, 4, ArcadeDepth.sm, ArcadeDepth.sm + 2),
+          padding: const EdgeInsets.fromLTRB(around, around, ArcadeDepth.sm, below),
           child: Wrap(
             spacing: 6,
             runSpacing: 8,
@@ -586,6 +603,8 @@ class _Places extends StatelessWidget {
   Widget _row(BuildContext context, Place place) {
     final type = context.type;
     final sub = subOf(place);
+    // The one of a key with letters of 16px.
+    const spacing = 16 * 0.03;
     return Semantics(
       key: ValueKey(place.id),
       container: true,
@@ -603,8 +622,17 @@ class _Places extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ArcadeText(place.name, style: type.text(16, height: 1.25, bold: true, color: color)),
-                  if (sub != null) ArcadeText(sub, style: type.text(14, height: 1.25, color: context.colors.textDim)),
+                  ArcadeText(
+                    place.name,
+                    style: type.text(16, height: 1.25, bold: true, color: color).copyWith(letterSpacing: spacing),
+                  ),
+                  if (sub != null)
+                    ArcadeText(
+                      sub,
+                      style: type
+                          .text(14, height: 1.25, color: context.colors.textDim)
+                          .copyWith(letterSpacing: spacing),
+                    ),
                 ],
               ),
             ),
@@ -740,9 +768,9 @@ class _Foot extends StatelessWidget {
                       ),
                     ),
                   ),
+                const SizedBox(height: ArcadeSpace.s2),
                 NoteRegion(
                   id: 'picker',
-                  gap: ArcadeSpace.s2,
                   child: note == null
                       ? null
                       : ConstrainedBox(

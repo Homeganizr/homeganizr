@@ -67,10 +67,13 @@ void main() {
 
   testWidgets('"Copy" puts the token on the clipboard and says "Copied"', (tester) async {
     await show(tester, allowed: true);
+    final before = tester.getTopLeft(byId('field.token.address')).dy;
     await tester.tap(byId('button.token.copy'));
     await tester.pumpAndSettle();
     expect(copied, [_secret]);
     expect(find.text('Copied'), findsOneWidget);
+    // Its own line, and no more room around it.
+    expect(tester.getTopLeft(byId('field.token.address')).dy - before, 24);
   });
 
   testWidgets('when the browser refuses, the token is selected and a note says to copy by hand', (tester) async {

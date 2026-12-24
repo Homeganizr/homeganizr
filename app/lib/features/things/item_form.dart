@@ -293,26 +293,29 @@ class _ItemFormState extends ConsumerState<ItemForm> {
   Future<void> _choosePlace() async {
     final texts = context.l10n;
     final stored = widget.stored;
+    Item? moved;
     final chosen = await showPlacePicker(
       context,
       title: stored == null ? texts.itemChooseTitle : texts.pickerMoveTitle(name: stored.name),
       start: _placeId,
       confirmLabel: (_) => stored == null ? texts.itemChooseKey : texts.pickerMoveHere,
       current: stored == null ? null : () => widget.stored?.placeId,
-      send: stored == null ? null : (to) => _move(stored.id, to, texts),
+      send: stored == null ? null : (to) => _move(stored.id, to, texts, onMoved: (item) => moved = item),
     );
-    if (chosen == null || stored != null || !mounted) return;
+    if (chosen == null || !mounted) return;
+    if (moved case final moved?) announce(texts.itemMoved(name: moved.name, place: chosen.name));
+    if (stored != null) return;
     setState(() => _chosen = chosen.id);
     _problem.clear();
   }
 
   /// Moves the item at once: this is no part of Save.
-  Future<String?> _move(String itemId, Place to, AppLocalizations texts) async {
+  Future<String?> _move(String itemId, Place to, AppLocalizations texts, {required ValueChanged<Item> onMoved}) async {
     final outcome = await ref.read(itemWritesProvider).moveItem(itemId, placeId: to.id);
     if (!mounted) return null;
     switch (outcome) {
       case Done(data: final moved):
-        announce(texts.itemMoved(name: moved.name, place: to.name));
+        onMoved(moved);
       case Refused() when _isItemGone(outcome):
         widget.onGone();
       case Refused():
@@ -365,12 +368,13 @@ class _ItemFormState extends ConsumerState<ItemForm> {
       id: 'item.cancel',
       label: texts.placesCancelKey,
       url: back,
+      block: !context.isComputer,
       onPressed: () => context.go(back),
     );
     final said = _problem.general;
     return ShellPage(
       menuOnPhone: false,
-      formKeys: FormKeys(main: save, others: [cancel]),
+      formKeys: FormKeys(main: save, others: [cancel], equal: true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -555,19 +559,14 @@ class _ItemFormState extends ConsumerState<ItemForm> {
       columnGap: 20,
       rowGap: ArcadeSpace.s3,
       children: [
-        ArcadeText(texts.itemDeleteHint, style: context.type.bodyDim),
-        FlexItem(
-          pushToEnd: true,
-          child: Padding(
-            padding: const EdgeInsets.only(right: ArcadeDepth.md, bottom: ArcadeDepth.md),
-            child: ArcadeButton(
-              id: 'item.delete',
-              label: texts.itemDeleteKey,
-              variant: ButtonVariant.discard,
-              busy: busy,
-              onPressed: () => unawaited(_delete(stored)),
-            ),
-          ),
+        // It takes the room that is left: the key stands at the end of its line, or under it at the start.
+        FlexItem(grow: true, child: ArcadeText(texts.itemDeleteHint, style: context.type.bodyDim)),
+        ArcadeButton(
+          id: 'item.delete',
+          label: texts.itemDeleteKey,
+          variant: ButtonVariant.discard,
+          busy: busy,
+          onPressed: () => unawaited(_delete(stored)),
         ),
       ],
     ),
@@ -600,24 +599,34 @@ class _Where extends StatelessWidget {
             columnGap: ArcadeSpace.s3,
             rowGap: ArcadeSpace.s3,
             children: [
-              ArcadeText(
-                path.isEmpty ? texts.itemNoPlace : pathText(path.map((place) => place.name)),
-                style: context.type.body,
-              ),
               FlexItem(
-                pushToEnd: true,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
-                  child: ArcadeButton(
-                    id: 'item.place',
-                    label: isStored ? texts.itemMoveKey : texts.itemChangePlace,
-                    semanticLabel: isStored ? texts.itemMoveName : null,
-                    variant: ButtonVariant.secondary,
-                    size: ButtonSize.sm,
-                    busy: busy,
-                    onPressed: onChange,
-                  ),
+                grow: true,
+                child: ArcadeText.rich(
+                  path.isEmpty
+                      ? TextSpan(text: texts.itemNoPlace)
+                      : TextSpan(
+                          children: [
+                            for (final (index, place) in path.indexed) ...[
+                              if (index > 0)
+                                TextSpan(
+                                  text: ' › ',
+                                  style: TextStyle(color: colors.textFaint),
+                                ),
+                              TextSpan(text: place.name),
+                            ],
+                          ],
+                        ),
+                  style: context.type.body,
                 ),
+              ),
+              ArcadeButton(
+                id: 'item.place',
+                label: isStored ? texts.itemMoveKey : texts.itemChangePlace,
+                semanticLabel: isStored ? texts.itemMoveName : null,
+                variant: ButtonVariant.secondary,
+                size: ButtonSize.sm,
+                busy: busy,
+                onPressed: onChange,
               ),
             ],
           ),

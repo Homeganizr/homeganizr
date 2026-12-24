@@ -44,6 +44,13 @@ void main() {
     });
   }
 
+  itemsTest('the name of an item takes all the room of its row', (core) async {
+    core.server.handlers[_items] = (_) => json(200, sent.page([sent.item('Drill')]));
+    await openApp(core, '/things/garage', me: member());
+    final row = core.tester.getRect(byId('row.drill'));
+    expect(row.right - core.tester.getRect(byId('link.drill')).right, closeTo(14, 1));
+  });
+
   itemsTest('a name opens its item, and "Add item" a new one in this place', (core) async {
     core.server.handlers[_items] = (_) => json(200, sent.page([sent.item('Drill')]));
     final router = await openApp(core, '/things/garage', me: member());
@@ -117,7 +124,7 @@ void main() {
     router.go('/things/garage?mark=box4');
     await core.wait();
     await core.wait();
-    expect(isFocused(core, 'link.box4'), isTrue);
+    expect(isFocused(core.tester, 'link.box4'), isTrue);
   });
 
   itemsTest('a marked item that is not here any more does not read the whole list', (core) async {
@@ -132,15 +139,15 @@ void main() {
   itemsTest('when the row with the focus leaves, its neighbour takes it, and the heading after the last', (core) async {
     core.server.handlers[_items] = (_) => json(200, sent.page([sent.item('Drill'), sent.item('Saw')]));
     await openApp(core, '/things/garage', me: member());
-    await tabTo(core, 'link.drill');
+    await tabTo(core.tester, 'link.drill');
     core.server.handlers[_items] = (_) => json(200, sent.page([sent.item('Saw')]));
     core.socket.say('items.changed');
     await core.wait();
-    expect(isFocused(core, 'link.saw'), isTrue);
+    expect(isFocused(core.tester, 'link.saw'), isTrue);
     core.server.handlers[_items] = (_) => json(200, sent.page([]));
     core.socket.say('items.changed');
     await core.wait();
-    expect(isFocused(core, 'heading.page'), isTrue);
+    expect(isFocused(core.tester, 'heading.page'), isTrue);
   });
 
   itemsTest('"Show more" reads the next page once for two presses, and gives the focus to its first row', (core) async {
@@ -157,11 +164,11 @@ void main() {
     core.socket.say('items.changed');
     await core.wait();
     expect(find.text('Box4'), findsOneWidget);
-    await tabTo(core, 'button.items.more');
+    await tabTo(core.tester, 'button.items.more');
     await core.tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await core.wait();
     expect(byId('button.items.more'), findsNothing);
-    expect(isFocused(core, 'link.box5'), isTrue);
+    expect(isFocused(core.tester, 'link.box5'), isTrue);
   });
 
   itemsTest('when "Show more" is not the place of the keyboard any more, the focus stays', (core) async {
@@ -171,13 +178,13 @@ void main() {
     core.server.handlers[_items] = held.call;
     await core.tester.tap(byId('button.items.more'));
     await core.wait();
-    await tabTo(core, 'link.items.add');
+    await tabTo(core.tester, 'link.items.add');
     held.answer(json(200, sent.page([sent.item('Box1')], next: '1')));
     await core.wait();
     held.answer(json(200, sent.page([sent.item('Box2')])));
     await core.wait();
     expect(find.text('Box2'), findsOneWidget);
-    expect(isFocused(core, 'link.items.add'), isTrue);
+    expect(isFocused(core.tester, 'link.items.add'), isTrue);
   });
 
   itemsTest('a page that could not be read is said beside "Show more", which tries again', (core) async {

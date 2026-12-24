@@ -4,53 +4,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/household/places.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/query.dart';
-import '../../../design/design.dart';
+import '../../../shell/shell.dart';
 
-/// In the place of the places while there are none to show: they are being read, or the read failed.
-class PlacesNotRead extends StatelessWidget {
+/// [NotRead] for the places.
+class PlacesNotRead extends ConsumerWidget {
   const PlacesNotRead(this.answer, {super.key});
 
   final Answer<PlaceTree> answer;
 
   @override
-  Widget build(BuildContext context) => answer.failure == null
-      ? LoadingLine(context.l10n.placesLoading, id: 'places')
-      : EmptyState(context.l10n.placesLoadFailed, action: _TryAgain(busy: answer.reading));
+  Widget build(BuildContext context, WidgetRef ref) => NotRead(
+    id: 'places',
+    answer: answer,
+    loading: context.l10n.placesLoading,
+    failed: context.l10n.placesLoadFailed,
+    tryAgain: () => ref.read(householdPlacesProvider.notifier).tryAgain(),
+  );
 }
 
-/// Above the places on screen, when a later read failed.
-class PlacesNote extends StatelessWidget {
+/// [ReadFailedNote] for the places.
+class PlacesNote extends ConsumerWidget {
   const PlacesNote(this.answer, {super.key});
 
   final Answer<PlaceTree> answer;
 
   @override
-  Widget build(BuildContext context) => NoteRegion(
+  Widget build(BuildContext context, WidgetRef ref) => ReadFailedNote(
     id: 'places',
-    child: answer.data == null || answer.failure == null
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(bottom: ArcadeSpace.s4),
-            child: Note(
-              context.l10n.placesLoadFailed,
-              look: NoteLook.field,
-              action: _TryAgain(busy: answer.reading),
-            ),
-          ),
-  );
-}
-
-class _TryAgain extends ConsumerWidget {
-  const _TryAgain({required this.busy});
-
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => ArcadeButton(
-    id: 'places.retry',
-    label: context.l10n.placesRetry,
-    size: ButtonSize.sm,
-    busy: busy,
-    onPressed: () => ref.read(householdPlacesProvider.notifier).tryAgain(),
+    answer: answer,
+    failed: context.l10n.placesLoadFailed,
+    tryAgain: () => ref.read(householdPlacesProvider.notifier).tryAgain(),
   );
 }

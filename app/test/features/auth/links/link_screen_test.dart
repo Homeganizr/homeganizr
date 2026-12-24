@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/session/session.dart';
@@ -7,6 +5,7 @@ import 'package:homeganizr/features/auth/links/email_links.dart';
 import 'package:homeganizr/features/auth/links/link_page.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
 
+import '../../password_field.dart';
 import '../../support.dart';
 
 const _requests = {
@@ -43,7 +42,7 @@ void main() {
     await core.wait();
   }
 
-  Object? bodyOf(Core core) => jsonDecode(core.server.sent.lastWhere((r) => r.method == 'POST').data as String);
+  Object? sent(Core core) => bodyOf(core.server.sent.lastWhere((r) => r.method == 'POST'));
   EditableText field(Core core) => core.tester.widget(find.byType(EditableText));
 
   for (final page in LinkPage.values) {
@@ -55,7 +54,7 @@ void main() {
       expect(core.server.count(request), 0);
       expect(core.tester.getSemantics(heading), isSemantics(isFocused: true));
       await send(core);
-      expect(bodyOf(core), {'token': 'secret', 'password': _password});
+      expect(sent(core), {'token': 'secret', 'password': _password});
       expect(address(), '/now');
       expect(core.state, isA<SignedIn>());
       expect(core.server.sent.map((r) => '${r.uri} ${r.headers}').join(), isNot(contains('secret')));
@@ -84,10 +83,26 @@ void main() {
       expect(core.tester.getSemantics(byId('field.password')), isSemantics(isFocused: true, isReadOnly: false));
       await send(core);
       expect(core.server.count(request), 2);
-      expect(bodyOf(core), {'token': 'secret', 'password': _password});
+      expect(sent(core), {'token': 'secret', 'password': _password});
       held.answer(refusal(429, 'too_many_attempts'));
       await core.wait();
       expect(key, findsOneWidget);
+    });
+
+    screenTest('${page.name}: after a refused password, undo does not bring it back, and the next one can be typed', (
+      core,
+    ) async {
+      core.server.handlers[request] = (_) => refusal(422, page.passwordCode);
+      await openLink(core, page);
+      await typePassword(core, 'password', _password);
+      await core.tester.testTextInput.receiveAction(TextInputAction.go);
+      await core.wait();
+      expect(core.server.count(request), 1);
+      expect(await typedOnIn(core, 'password', 'the next one'), 'the next one');
+      await core.tester.tap(key);
+      await core.wait();
+      expect(core.server.count(request), 2);
+      expect(await undoneIn(core, 'password'), isEmpty);
     });
 
     screenTest('${page.name}: a link that the server refuses, and no link, show the plain screen', (core) async {
@@ -218,11 +233,11 @@ void main() {
     linksOf(core).open(joinPath, '#token=second');
     await core.wait();
     await send(core);
-    expect(bodyOf(core), containsPair('token', 'second'));
+    expect(sent(core), containsPair('token', 'second'));
     linksOf(core).show(joinPath, first);
     await core.wait();
     expect(find.text('Server words.'), findsNothing);
     await send(core);
-    expect(bodyOf(core), containsPair('token', 'first'));
+    expect(sent(core), containsPair('token', 'first'));
   });
 }

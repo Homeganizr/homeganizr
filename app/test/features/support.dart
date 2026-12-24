@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show Tristate;
 
 import 'package:dio/dio.dart' show RequestOptions;
 import 'package:flutter/semantics.dart';
@@ -11,6 +12,7 @@ import 'package:homeganizr/app.dart';
 import 'package:homeganizr/core/routing/router.dart';
 
 import '../core/support.dart';
+import '../design/support.dart' show byId, tab;
 
 export '../core/support.dart';
 export '../design/support.dart' show byId, colors, expectWordsApart, hasRing, loadFonts, lookOf, tab;
@@ -63,6 +65,19 @@ List<String> linksIn(WidgetTester tester, Finder part) {
 
   visit(tester.getSemantics(part));
   return labels;
+}
+
+/// Whether a screen reader finds the focus on the control [id].
+bool isFocused(WidgetTester tester, String id) =>
+    tester.getSemantics(byId(id)).getSemanticsData().flagsCollection.isFocused == Tristate.isTrue;
+
+/// Goes to the control [id] with the Tab key.
+Future<void> tabTo(WidgetTester tester, String id) async {
+  for (var stops = 0; stops < 80; stops++) {
+    if (isFocused(tester, id)) return;
+    await tab(tester);
+  }
+  fail('the Tab key does not reach $id');
 }
 
 /// What a screen reader was told with `announce` since the last call.

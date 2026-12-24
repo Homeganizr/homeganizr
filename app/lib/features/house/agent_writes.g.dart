@@ -47,7 +47,7 @@ final class AgentLimitChangesProvider
   }
 }
 
-String _$agentLimitChangesHash() => r'4f2e6639fce1073f03ebd6831d51011c81f8e5f2';
+String _$agentLimitChangesHash() => r'2f4157a368e5231dd8aa8fda1c926c5c36bc38aa';
 
 /// The changes of the switches that wait for their answer.
 
@@ -90,7 +90,7 @@ final class AgentWritesProvider
         argument: null,
         retry: null,
         name: r'agentWritesProvider',
-        isAutoDispose: true,
+        isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
@@ -117,4 +117,4 @@ final class AgentWritesProvider
   }
 }
 
-String _$agentWritesHash() => r'e94c40a1633f923e55f6dbc675f9a72c4e3e0351';
+String _$agentWritesHash() => r'ccbe8aa60f110ea27b3032fe67f718fd09fd2906';

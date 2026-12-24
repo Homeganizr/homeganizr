@@ -99,11 +99,8 @@ class _Tree extends ConsumerWidget {
     final closed = ref.watch(closedBranchesProvider);
     final places = answer.data;
     final home = places?.home;
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      identifier: 'section.tree',
-      role: SemanticsRole.region,
+    return PageSection(
+      id: 'tree',
       label: texts.placesTreeTitle,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

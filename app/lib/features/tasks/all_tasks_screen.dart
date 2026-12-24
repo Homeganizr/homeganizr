@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/l10n/language.dart';
+import '../../core/query/changes.dart';
 import '../../core/query/query.dart';
 import '../../design/design.dart';
 import '../../shell/places.dart';
@@ -88,32 +87,21 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
 
   /// The "Try again" key goes when the list has been read. Its focus goes to what stays.
   void _onAnswer(Answer<TaskList>? before, Answer<TaskList> after) {
-    if (before?.failure == null || after.failure != null || after.data == null || !_retry.hasFocus) return;
-    // A key that goes gives its focus to the page just after the frame. This comes after that.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => scheduleMicrotask(() {
-        if (mounted) (_find.context == null ? _add : _find).requestFocus();
-      }),
-    );
+    final lists = after.data;
+    if (before?.failure == null || after.failure != null || lists == null || !_retry.hasFocus) return;
+    moveKeyboard(_isEmpty(lists) ? _add : _find, scope: _retry);
   }
+
+  static bool _isEmpty(TaskList lists) => lists.running.isEmpty && lists.paused.isEmpty;
 
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final language = ref.watch(currentLanguageProvider);
-    final answer = ref.watch(taskListsProvider);
+    final answer = ref.watch(taskListsProvider).withChanges(ref.watch(taskListChangesProvider));
     ref.listen(taskListsProvider, _onAnswer);
     final lists = answer.data;
-    final error = errorView(answer, language);
-    final problem = error == null ? null : error.words ?? texts.screensTasksLoadFailed;
-    final tryAgain = ArcadeButton(
-      id: 'tasks.retry',
-      label: texts.screensNowRetry,
-      size: ButtonSize.sm,
-      busy: answer.reading,
-      focusNode: _retry,
-      onPressed: () => ref.read(taskListsProvider.notifier).tryAgain(),
-    );
+    void tryAgain() => ref.read(taskListsProvider.notifier).tryAgain();
 
     // The filter is there from the start: the people and the rooms are read together with the tasks.
     return TaskFilters(
@@ -122,21 +110,24 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ShellHead(texts.screensTasksTitle, sub: texts.screensTasksSub),
-            NoteRegion(
+            ReadFailedNote(
               id: 'tasks',
-              child: problem == null || lists == null
-                  ? null
-                  : Padding(
-                      padding: const EdgeInsets.only(bottom: ArcadeSpace.s4),
-                      child: Note(problem, look: NoteLook.field, action: tryAgain),
-                    ),
+              answer: answer,
+              failed: texts.screensTasksLoadFailed,
+              tryAgain: tryAgain,
+              retryNode: _retry,
             ),
             if (lists != null)
               _lists(context, lists, filters, language.languageCode)
-            else if (problem != null)
-              EmptyState(problem, action: tryAgain)
             else
-              LoadingLine(texts.screensTasksLoading, id: 'tasks'),
+              NotRead(
+                id: 'tasks',
+                answer: answer,
+                loading: texts.screensTasksLoading,
+                failed: texts.screensTasksLoadFailed,
+                tryAgain: tryAgain,
+                retryNode: _retry,
+              ),
           ],
         ),
       ),
@@ -156,7 +147,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       for (final task in lists.paused)
         if (titleMatches(task.title, search) && filters.matches(assignee: task.assignee?.id, room: task.room?.id)) task,
     ];
-    final none = lists.running.isEmpty && lists.paused.isEmpty;
+    final none = _isEmpty(lists);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

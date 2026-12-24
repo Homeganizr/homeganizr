@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +12,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/language.dart';
 import '../../../core/query/paged_query.dart';
 import '../../../design/design.dart';
+import '../../../shell/shell.dart';
 import 'count_note.dart';
 import 'counting.dart';
 import 'expiry.dart';
@@ -117,40 +117,25 @@ class _ItemsSectionState extends ConsumerState<ItemsSection> {
     final answer = ref.watch(provider);
     final list = answer.data;
     final error = errorView(answer, ref.watch(currentLanguageProvider));
-    // What "Show more" could not read is said beside its key.
-    final problem = error == null || answer.moreFailed ? null : error.words ?? texts.itemsLoadFailed;
-    final tryAgain = ArcadeButton(
-      id: 'items.retry',
-      label: texts.itemsRetry,
-      size: ButtonSize.sm,
-      busy: answer.reading,
-      onPressed: () => _items.tryAgain(),
-    );
     final addUrl = '/things/items/new?place=${widget.placeId}';
 
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      identifier: 'section.items',
-      role: SemanticsRole.region,
+    return PageSection(
+      id: 'items',
       label: widget.title,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionHeader(widget.title, id: 'items', note: widget.note),
-          NoteRegion(
-            id: 'items',
-            child: problem == null || list == null
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.only(bottom: ArcadeSpace.s4),
-                    child: Note(problem, look: NoteLook.field, action: tryAgain),
-                  ),
-          ),
+          ReadFailedNote(id: 'items', answer: answer, failed: texts.itemsLoadFailed, tryAgain: () => _items.tryAgain()),
           if (list == null)
-            problem == null
-                ? LoadingLine(texts.itemsLoading, id: 'items')
-                : EmptyState(problem, icon: ArcadeIcons.things, action: tryAgain)
+            NotRead(
+              id: 'items',
+              answer: answer,
+              loading: texts.itemsLoading,
+              failed: texts.itemsLoadFailed,
+              tryAgain: () => _items.tryAgain(),
+              icon: ArcadeIcons.things,
+            )
           else
             RowFocus(
               key: _rows,

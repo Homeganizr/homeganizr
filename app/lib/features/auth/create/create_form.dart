@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/device/time_zones.dart';
+import '../../../core/form/form_problem.dart';
 import '../../../core/form/trim_spaces.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/language.dart';
@@ -81,7 +81,7 @@ class _CreateFormState extends ConsumerState<CreateForm> {
     if (note.field == _Field.timeZone) {
       _zoneRow.focusInside();
     } else {
-      _nodes[note.field]?.requestFocus();
+      if (_nodes[note.field] case final node?) focusWhenAnswered(node);
     }
   }
 
@@ -90,9 +90,8 @@ class _CreateFormState extends ConsumerState<CreateForm> {
     row.open ? row.focusInside() : row.key.requestFocus();
   }
 
-  /// Enter in a field. Flutter takes the focus away from the field at that key; a browser does not.
   void _submitFrom(_Field field) {
-    _nodes[field]!.requestFocus();
+    focusAtEnter(_nodes[field]!);
     _submit();
   }
 
@@ -156,11 +155,8 @@ class _CreateFormState extends ConsumerState<CreateForm> {
       intro: texts.screensCreateIntro,
       children: [
         SizedBox(height: gaps.aside),
-        Semantics(
-          container: true,
-          explicitChildNodes: true,
-          role: SemanticsRole.region,
-          identifier: 'section.join',
+        PageSection(
+          id: 'join',
           label: texts.screensCreateJoinTitle,
           child: Note(
             texts.screensCreateJoinText,
@@ -339,7 +335,7 @@ class _OpenRow {
 }
 
 /// A line such as "Your days follow <b>Paris</b>" up to its strong part, which ends it in every language.
-String _before(String line) => TextSpan(children: richText(line, const {})).toPlainText().trimRight();
+String _before(String line) => plainText(line).trimRight();
 
 /// Something other than white space and characters that nobody sees. The server has the last word.
 final _visible = RegExp(r'[^\s\p{Cf}]', unicode: true);

@@ -9,8 +9,9 @@ import '../../core/form/trim_spaces.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../design/design.dart';
-import 'members_writes.dart';
-import 'parts/keep_focus.dart';
+import '../../shell/password_controller.dart';
+import '../../shell/shell.dart';
+import 'member_writes.dart';
 import 'password_again.dart';
 
 enum AddMemberField { name, email, password }
@@ -67,9 +68,9 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
       final password = _password.text;
       if (name.isEmpty) return _problem.show(texts.membersNoteInvalidName, AddMemberField.name);
       if (email.isEmpty) return _problem.show(texts.membersNoteInvalidEmail, AddMemberField.email);
-      if (passwordProblem(texts, password) case final wrong?) return _problem.show(wrong, AddMemberField.password);
+      if (passwordAgainProblem(texts, password) case final wrong?) return _problem.show(wrong, AddMemberField.password);
       widget.onSend();
-      final outcome = await ref.read(membersWritesProvider).invite(name: name, email: email, password: password);
+      final outcome = await ref.read(memberWritesProvider).invite(name: name, email: email, password: password);
       if (!mounted) return;
       switch (outcome) {
         case Done():
@@ -98,7 +99,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
     _problem.show(inviteRefusal(texts, refused), field, isHere);
   }
 
-  /// Enter in a field. Flutter takes the focus away from the field at that key; a browser does not.
+  /// Enter in a field.
   void _submitFrom(AddMemberField field) {
     _problem.focus(field);
     _submit(field);
@@ -149,14 +150,17 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
               onSubmitted: (_) => _submitFrom(AddMemberField.email),
             ),
             const SizedBox(height: 10),
-            PasswordAgain(
-              id: 'member.password',
-              controller: _password,
-              focusNode: _problem.node(AddMemberField.password),
-              error: _problem.at(AddMemberField.password),
-              busy: _sending.busy,
-              onChanged: () => _problem.changed(AddMemberField.password),
-              onSubmitted: () => _submit(AddMemberField.password),
+            AutofillGroup(
+              onDisposeAction: AutofillContextAction.cancel,
+              child: PasswordAgainField(
+                id: 'member.password',
+                controller: _password,
+                focusNode: _problem.node(AddMemberField.password),
+                error: _problem.at(AddMemberField.password),
+                busy: _sending.busy,
+                onChanged: () => _problem.changed(AddMemberField.password),
+                onSubmitted: () => _submit(AddMemberField.password),
+              ),
             ),
             const SizedBox(height: 10),
             Align(

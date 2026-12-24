@@ -1,4 +1,3 @@
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart' show TextCapitalization;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -81,7 +80,8 @@ class EditorForm extends ConsumerWidget {
                 spacing: context.isComputer ? 22 : 18,
                 children: [
                   _Section('what', 1, texts.screensEditorWhatPanel, const _What()),
-                  _Section('when', 2, texts.screensEditorWhenPanel, const ScheduleFields()),
+                  // A schedule that this build cannot show is not to be edited. The box in plain words says it all the same.
+                  if (draft.kept == null) _Section('when', 2, texts.screensEditorWhenPanel, const ScheduleFields()),
                   if (draft.hasDay) _Section('policy', 3, texts.screensEditorPolicyPanel, const _Policy()),
                   _Section('who', who, texts.screensEditorWhoPanel, _Who(members: members, places: places)),
                 ],
@@ -131,11 +131,8 @@ class _Section extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    explicitChildNodes: true,
-    identifier: 'section.$id',
-    role: SemanticsRole.region,
+  Widget build(BuildContext context) => PageSection(
+    id: id,
     label: title,
     child: Panel(id: id, number: number, title: title, child: child),
   );
@@ -211,10 +208,11 @@ class _Policy extends StatelessWidget {
           onChanged: (policy) =>
               form.change((draft) => draft.copyWith(missPolicy: MissPolicy.fromJson(policy), policyTouched: true)),
         ),
-        ArcadeText(
-          draft.kind == Kind.calendar ? texts.screensEditorPolicyHintCalendar : texts.screensEditorPolicyHintOther,
-          style: context.type.small,
-        ),
+        if (draft.kept == null)
+          ArcadeText(
+            draft.kind == Kind.calendar ? texts.screensEditorPolicyHintCalendar : texts.screensEditorPolicyHintOther,
+            style: context.type.small,
+          ),
       ],
     );
   }

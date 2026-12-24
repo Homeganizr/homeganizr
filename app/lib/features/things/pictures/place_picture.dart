@@ -1,4 +1,3 @@
-import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -22,11 +21,8 @@ class PlacePicture extends ConsumerWidget {
     final heading = title ?? context.l10n.pictureTitle;
     return Padding(
       padding: const EdgeInsets.only(top: 32),
-      child: Semantics(
-        container: true,
-        explicitChildNodes: true,
-        identifier: 'section.picture',
-        role: SemanticsRole.region,
+      child: PageSection(
+        id: 'picture',
         label: heading,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

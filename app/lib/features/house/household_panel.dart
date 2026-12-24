@@ -9,8 +9,8 @@ import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
+import '../../shell/shell.dart';
 import 'agent_limits.dart';
-import 'parts/keep_focus.dart';
 import 'settings_writes.dart';
 
 /// "Household": what belongs to the household as a whole. The owner has the controls; every other member reads the same
@@ -42,8 +42,6 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
   final _change = FocusNode(debugLabel: 'change the time zone');
   final _select = FocusNode(debugLabel: 'time zones');
 
-  final _asking = OnceGuard();
-
   /// The zone in the open picker, or null while it is closed.
   String? _chosen;
 
@@ -55,7 +53,6 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
     _place.dispose();
     _change.dispose();
     _select.dispose();
-    _asking.dispose();
     super.dispose();
   }
 
@@ -130,7 +127,7 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
         children: [
           TimeZoneRow(
             // The city ends the line in every language.
-            TextSpan(children: richText(texts.householdZoneLine(zone: ''), const {})).toPlainText().trimRight(),
+            plainText(texts.householdZoneLine(zone: '')).trimRight(),
             strong: city,
             action: me.member.owner
                 ? ArcadeButton(
@@ -170,7 +167,7 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
                           label: texts.householdSaveKey,
                           variant: ButtonVariant.primary,
                           size: ButtonSize.sm,
-                          onPressed: () => unawaited(_asking.run(() => _save(current))),
+                          onPressed: () => unawaited(_save(current)),
                         ),
                         ArcadeButton(
                           id: 'time-zone.cancel',
