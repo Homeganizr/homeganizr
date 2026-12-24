@@ -1,6 +1,10 @@
 backend/internal/api/gen/** linguist-generated=true
 backend/internal/store/postgres/gen/** linguist-generated=true
 web/src/api/gen/** linguist-generated=true
+app/lib/core/api/gen/** linguist-generated=true
+app/lib/core/l10n/gen/** linguist-generated=true
+app/lib/**/*.g.dart linguist-generated=true
+app/lib/**/*.freezed.dart linguist-generated=true
 backend/internal/store/postgres/*_gen.go linguist-generated=true
 backend/internal/store/cache/*_gen.go linguist-generated=true
 backend/internal/store/querymetrics/*_gen.go linguist-generated=true

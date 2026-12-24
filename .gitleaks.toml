@@ -11,6 +11,8 @@ paths = [
   '''(^|/)node_modules/''',
   '''^web/dist/''',
   '''^bin/''',
+  '''^app/build/''',
+  '''^app/\.dart_tool/''',
 ]
 
 # Only image references shaped like name:tag, and only in compose.yaml.
