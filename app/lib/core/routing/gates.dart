@@ -11,13 +11,12 @@ SessionState _session(BuildContext context) => ProviderScope.containerOf(context
 
 /// For the routes that only a member may see. Nobody is signed in: the sign-in screen, which keeps the address that the
 /// person asked for in `from`. After "Sign out" it keeps nothing, so the next sign-in opens Now.
-String? requireMember(BuildContext context, GoRouterState state) => switch (_session(context)) {
-  SignedOut(:final onPurpose) => Uri(
-    path: '/signin',
-    queryParameters: onPurpose || '${state.uri}' == '/now' ? null : {'from': '${state.uri}'},
-  ).toString(),
-  _ => null,
-};
+String? requireMember(BuildContext context, GoRouterState state) {
+  final session = _session(context);
+  if (session is! SignedOut) return null;
+  final from = '${withoutToken(state.uri)}';
+  return Uri(path: '/signin', queryParameters: session.onPurpose || from == '/now' ? null : {'from': from}).toString();
+}
 
 /// For sign-in and "create a household". A member who is signed in goes to the address in `from`, or to Now. A sign-in
 /// ends here too: the session changes, and the router asks again.

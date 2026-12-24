@@ -376,7 +376,8 @@ void _save() => unawaited(
 ```
 
 - **One problem at a time.** `show(words, field)` puts the words at the field and moves the focus there; `changed(field)` in `onChanged` takes them away. Give the field `error: _problem.at(field)` and `focusNode: _problem.node(field)`. One function maps the server's `code` or `field` to a field. What maps to nothing is `_problem.general`: show it in a `NoteRegion` by the Save key, or above the fields when the form is short, as sign-in does.
-- **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves.
+- **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. On a phone, Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves.
+- **Enter in a browser.** `ArcadeTextInput` keeps the focus by itself. Use it for every field, never a `TextField` with an action such as `go`: when the form refuses the text, Flutter's web engine leaves the ring but takes the browser's focus, and typing goes nowhere. A widget test cannot see this: press Enter on a refused field in Chromium and go on typing.
 - **Save and Cancel** are one `FormKeys`. Give it to `ShellPage(menuOnPhone: false, formKeys: …)`, which pins it on a phone, and put the same widget in the page on a computer.
 - **After a save** the screen goes where it was opened from. `Done` and `mounted` are the only checks: with another session the outcome is `Dropped`. A small form in a page (add a place) empties itself instead, puts the focus on its first field and announces the result.
 - **Leaving with unsaved text asks nothing**, as in the React app: neither its task editor nor its item screen asks. It asks before the page closes only while a picture is on its way.

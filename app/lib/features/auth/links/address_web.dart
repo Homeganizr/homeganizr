@@ -2,11 +2,12 @@ import 'dart:ui' show VoidCallback;
 
 import 'package:flutter_web_plugins/url_strategy.dart';
 
+import '../../../core/routing/return_path.dart';
 import 'email_links.dart';
 
 void takeEmailLinks(EmailLinks links) => setUrlStrategy(_LinkAddresses(links).._take());
 
-/// The addresses of the app: paths, as `/now`, without a fragment.
+/// The addresses of the app: paths, as `/now`, with the search and the hash.
 ///
 /// Flutter's engine reads and writes the browser's history only through this object. So a token is off the address
 /// before Flutter sees the address, and what Flutter writes later keeps the id of the link's entry (never the token).
@@ -21,6 +22,14 @@ class _LinkAddresses extends PathUrlStrategy {
   String get _path => _pathOf(getPath());
 
   static String _pathOf(String address) => Uri.parse(address).path;
+
+  /// Never the hash of a link from an email, nor any other that may hold a token.
+  @override
+  String getPath() {
+    final address = readableAddress(super.getPath());
+    final hash = _browser.hash;
+    return hash.isEmpty || EmailLinks.isLinkPage(_pathOf(address)) ? address : readableAddress('$address$hash');
+  }
 
   String? get _entry => switch (super.getState()) {
     {_key: final String entry} => entry,

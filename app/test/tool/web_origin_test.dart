@@ -128,6 +128,7 @@ void main() {
     expect((await send('GET', '/')).$2, 'the app');
     expect((await send('GET', '/things/place/abc')).$2, 'the app');
     expect((await send('GET', '/missing.js')).$1.statusCode, 404);
+    expect((await send('GET', '/things/%FF')).$2, 'the app');
     // Only a path of its own is the server's.
     expect((await send('GET', '/apiary')).$2, 'the app');
   });

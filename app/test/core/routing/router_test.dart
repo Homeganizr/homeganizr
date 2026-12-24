@@ -112,6 +112,24 @@ void main() {
     expect(at(router), '/now');
   });
 
+  screenTest('a sign-in comes back to the search and the hash of the address', (core) async {
+    final router = await openApp(core, '/house?x=1#frag');
+    expect(at(router), '/signin?from=%2Fhouse%3Fx%3D1%23frag');
+    await core.done(core.session.signIn(email: 'a', password: 'b'));
+    await core.wait();
+    expect(at(router), '/house?x=1#frag');
+  });
+
+  screenTest('a hash that holds a token does not get into the return address', (core) async {
+    expect(at(await openApp(core, '/house?x=1#token=secret')), '/signin?from=%2Fhouse%3Fx%3D1');
+  });
+
+  screenTest('a member at a return address that cannot be decoded goes to Now', (core) async {
+    final router = await openApp(core, '/signin?from=/%25FF', me: member());
+    expect(at(router), '/now');
+    expect(find.byType(ShellPage), findsOneWidget);
+  });
+
   screenTest('after "Sign out" the next sign-in opens Now', (core) async {
     final router = await openApp(core, '/house', me: member());
     await core.done(core.session.signOut());

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -254,7 +255,11 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                     strutStyle: StrutStyle.disabled,
                     textAlign: widget.look == TextInputLook.number ? TextAlign.center : TextAlign.start,
                     keyboardType: widget.keyboardType ?? (widget.multiline ? TextInputType.multiline : null),
-                    textInputAction: widget.textInputAction,
+                    // In a browser, any action that sends makes Flutter open the text connection again after Enter. The
+                    // engine then takes the browser's focus away: the ring stays, and typing goes nowhere.
+                    textInputAction: kIsWeb && widget.onSubmitted != null
+                        ? TextInputAction.unspecified
+                        : widget.textInputAction,
                     textCapitalization: widget.textCapitalization,
                     autofillHints: widget.autofillHints,
                     inputFormatters: widget.inputFormatters,

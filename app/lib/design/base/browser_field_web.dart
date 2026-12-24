@@ -6,9 +6,6 @@ import 'package:flutter/widgets.dart';
 @JS('window.addEventListener')
 external void _listen(String type, JSFunction listener, bool capture);
 
-@JS('document.querySelector')
-external _Input? _find(String selector);
-
 @JS('document.querySelectorAll')
 external _Inputs _findAll(String selector);
 
@@ -111,10 +108,19 @@ class BrowserField {
 
   _Input? get _input {
     if (_own?.isConnected ?? false) return _own;
-    return _own = _find('[flt-semantics-identifier="${_escape(id)}"] input');
+    // While one screen takes the place of another, the page can hold two inputs of this name. The other screen's text
+    // must not come into this field.
+    final found = _findAll('[flt-semantics-identifier="${_escape(id)}"] input');
+    for (var i = 0; i < found.length; i++) {
+      final input = found.item(i);
+      if (!_fields.any((field) => field != this && field._own == input)) return _own = input;
+    }
+    return _own = null;
   }
 
   List<_Input> get _inputs {
+    // Until the last screen has gone, the copies are of its form.
+    if (_fields.any((field) => field != this && field._kind == _kind)) return [?_input];
     final copies = _findAll('$_forms input[name="$_kind"]');
     return [?_input, for (var i = 0; i < copies.length; i++) copies.item(i)];
   }
@@ -153,12 +159,13 @@ class BrowserField {
     controller.removeListener(_write);
     // Nothing that was typed stays in the page.
     _own?.value = '';
-    // The next screen can have a field of the same name, whose input this one had found.
+    _own = null;
+    // The next screen can have a field of the same name: now it finds its input.
     for (final field in _fields) {
       if (field.id == id) field.prepare();
     }
-    if (_fields.isNotEmpty) return;
-    final left = _findAll('$_forms, $_forms input');
+    // The copies are of this form: the next one has none before a field of it has the focus.
+    final left = _findAll(_fields.isEmpty ? '$_forms, $_forms input' : '$_forms input[name="$_kind"]');
     for (var i = 0; i < left.length; i++) {
       left.item(i)
         ..value = ''
