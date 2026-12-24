@@ -90,12 +90,14 @@ String dayOnDevice(DateTime at) {
 class Format {
   /// Without a [timeFormat], the one of the language: 12-hour in English, 24-hour in the others.
   Format(this.language, {TimeFormat? timeFormat})
-    : _is12Hour = (timeFormat ?? (language == 'en' ? TimeFormat.h12 : TimeFormat.h24)) == TimeFormat.h12,
+    : is12Hour = (timeFormat ?? (language == 'en' ? TimeFormat.h12 : TimeFormat.h24)) == TimeFormat.h12,
       _w = _words[language]!,
       _texts = lookupAppLocalizations(supportedLanguages.firstWhere((l) => l.languageCode == language));
 
   final String language;
-  final bool _is12Hour;
+
+  /// Times are written with AM and PM.
+  final bool is12Hour;
   final _Words _w;
   final AppLocalizations _texts;
 
@@ -119,6 +121,9 @@ class Format {
 
   /// "Wed 2 Dec 2026"
   String shortDayWithYear(String day) => '${shortDay(day)} ${yearOf(day)}';
+
+  /// "December 2026"
+  String monthYear(String day) => '${_month(day)}${_w.of}${yearOf(day)}';
 
   /// "2 December", with the year when it is not the year of [today].
   String dayMonth(String day, {String? today}) => '${_date(day)}${_w.of}${_month(day)}${_year(day, today, _w.of)}';
@@ -162,7 +167,7 @@ class Format {
 
   /// "8:00 PM" or "20:00", for a time as the server writes it (`20:00`).
   String time(String time) {
-    if (!_is12Hour) return time;
+    if (!is12Hour) return time;
     final hour = int.parse(time.substring(0, 2));
     final minute = time.substring(3);
     final shown = '${(hour + 11) % 12 + 1}';
