@@ -20,6 +20,7 @@ class UndoRow extends StatelessWidget {
     required this.onUndo,
     this.semanticLabel,
     this.next,
+    this.focusNode,
     this.frozenAt,
   });
 
@@ -39,6 +40,9 @@ class UndoRow extends StatelessWidget {
 
   /// When the next one is, for a task that repeats ("Next one on Mon 4 Jan.").
   final String? next;
+
+  /// For its key.
+  final FocusNode? focusNode;
 
   /// Only for the component sheet: stops the bar at this share left, 0 to 1.
   final double? frozenAt;
@@ -82,6 +86,7 @@ class UndoRow extends StatelessWidget {
                   variant: ButtonVariant.secondary,
                   size: ButtonSize.sm,
                   ignoreSecondClick: true,
+                  focusNode: focusNode,
                   onPressed: onUndo,
                 ),
               ),

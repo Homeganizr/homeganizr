@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support.dart';
 import 'entries.dart' as sent;
+import 'household.dart' as home;
 
 const _now = 'GET /api/v1/now';
 
@@ -39,7 +40,7 @@ void main() {
       core,
     ) async {
       core.server.handlers[_now] = (_) => json(200, _sample);
-      await openApp(core, '/now', me: member());
+      await home.openList(core, '/now', me: member());
       expect(find.text('WEDNESDAY 2 DECEMBER 2026'), findsOneWidget);
       expect(find.text('WEDNESDAY'), findsOneWidget);
       for (final (id, label, level) in [('page', 'Now', 1), ('today', 'Today', 2), ('open', 'Still open', 2)]) {
@@ -60,7 +61,7 @@ void main() {
 
   screenTest('a row says when, how often, who and where, and never how many days ago', (core) async {
     core.server.handlers[_now] = (_) => json(200, _sample);
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     for (final (row, line) in [
       ('Recycling', 'One-off'),
       ('Bins', "Every 2 weeks after it's done"),
@@ -77,16 +78,11 @@ void main() {
     expect(find.textContaining(RegExp(r'late|overdue|missed|expired|days? ago', caseSensitive: false)), findsNothing);
   });
 
-  screenTest('it can only be read: no check and no Discard', (core) async {
-    core.server.handlers[_now] = (_) => json(200, _sample);
-    await openApp(core, '/now', me: member());
-    expect(byId('checkbox.done.o-Recycling'), findsNothing);
-    expect(byId('button.discard.o-Recycling'), findsNothing);
-  });
-
   screenTest('a title opens its task', (core) async {
     core.server.handlers[_now] = (_) => json(200, _sample);
-    final router = await openApp(core, '/now', me: member());
+    final router = await home.openList(core, '/now', me: member());
+    await core.tester.ensureVisible(byId('link.task.o-Plants'));
+    await core.wait();
     await core.tester.tap(byId('link.task.o-Plants'));
     await core.wait();
     expect(addressOf(router), '/tasks/t-Plants');
@@ -94,7 +90,7 @@ void main() {
 
   screenTest('nothing for today: Today stays and says so, the empty sections go', (core) async {
     core.server.handlers[_now] = (_) => json(200, sent.now());
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     expect(find.text('Nothing planned for today'), findsOneWidget);
     expect(byId('heading.today'), findsOneWidget);
     expect(byId('heading.open'), findsNothing);
@@ -104,7 +100,7 @@ void main() {
   screenTest('it follows the live events, and keeps the list meanwhile', (core) async {
     final held = Held();
     core.server.handlers[_now] = held.call;
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     expect(byId('loading.now'), findsOneWidget);
     held.answer(json(200, _sample));
     await core.wait();
@@ -123,7 +119,7 @@ void main() {
 
   screenTest('a first read that failed: "Try again" keeps the focus, and two presses send one request', (core) async {
     core.server.handlers[_now] = (_) => refusal(403, 'no');
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     expect(find.text('Server words.'), findsOneWidget);
 
     final held = Held();
@@ -146,7 +142,7 @@ void main() {
 
   screenTest('a later read that failed: the list stays, and a note above it says why', (core) async {
     core.server.handlers[_now] = (_) => json(200, _sample);
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     core.server.handlers[_now] = (_) => refusal(409, 'not_ready');
     core.socket.say('tasks.changed');
     await core.wait();
@@ -160,7 +156,7 @@ void main() {
 
   screenTest('coming back from another screen shows the last list at once and reads again', (core) async {
     core.server.handlers[_now] = (_) => json(200, _sample);
-    final router = await openApp(core, '/now', me: member());
+    final router = await home.openList(core, '/now', me: member());
     router.go('/upcoming');
     await core.wait();
     final held = Held();
@@ -177,7 +173,7 @@ void main() {
 
   screenTest('each section is a named region that holds a list of rows', (core) async {
     core.server.handlers[_now] = (_) => json(200, _sample);
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     final section = core.tester.getSemantics(byId('section.open'));
     expect(section.getSemanticsData().role, SemanticsRole.region);
     expect(section.label, 'Still open');

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -219,7 +220,10 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                     strutStyle: StrutStyle.disabled,
                     textAlign: widget.look == TextInputLook.number ? TextAlign.center : TextAlign.start,
                     keyboardType: widget.keyboardType ?? (widget.multiline ? TextInputType.multiline : null),
-                    textInputAction: widget.textInputAction,
+                    // In a browser, any named action closes the field at Enter and takes the focus away, and what is
+                    // typed next is lost, also when the field takes the focus back.
+                    textInputAction:
+                        widget.textInputAction ?? (kIsWeb && !widget.multiline ? TextInputAction.unspecified : null),
                     textCapitalization: widget.textCapitalization,
                     autofillHints: widget.autofillHints,
                     inputFormatters: widget.inputFormatters,

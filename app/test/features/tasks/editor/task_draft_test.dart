@@ -1,0 +1,195 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/core/api/gen/homeganizr_api.dart';
+import 'package:homeganizr/features/tasks/editor/task_draft.dart';
+
+import '../entries.dart' as sent;
+
+const today = '2026-12-02';
+final blank = Draft.blank(today);
+final repeating = blank.copyWith(kind: Kind.afterCompletion);
+final calendar = blank.copyWith(kind: Kind.calendar);
+
+Draft opened(Map<String, Object?> task) => Draft.of(TaskDetail.fromJson(task), today);
+Map<String, Object?>? body(Draft draft, {bool? placeChosen}) => draft.input(today, placeChosen: placeChosen)?.toJson();
+Object? schedule(Draft draft) => draft.schedule(today)?.toJson();
+
+void main() {
+  test('a new task leaves out what is empty, and nothing that was typed is cut or cleaned', () {
+    final draft = blank.copyWith(title: '  spaced title  ', notes: '  \n ', mode: DateMode.noDate);
+    expect(body(draft), {
+      'title': '  spaced title  ',
+      'schedule': {
+        'kind': 'oneOff',
+        'when': {'mode': 'noDate'},
+      },
+      'miss_policy': 'staysUntilHandled',
+    });
+    expect(body(draft.copyWith(notes: ' a\n\nb '))!['notes'], ' a\n\nb ');
+    // The server refuses these: they must reach it.
+    for (final notes in ['\t', ' \t ', '\u000b', '\t\n\t']) {
+      expect(body(draft.copyWith(notes: notes))!['notes'], notes);
+    }
+  });
+
+  test('every task opens as itself and goes back as it was', () {
+    final schedules = [
+      sent.oneOff,
+      {
+        'kind': 'oneOff',
+        'when': {'mode': 'scheduledDay', 'date': '2026-11-01'},
+      },
+      {
+        'kind': 'oneOff',
+        'when': {'mode': 'deadline', 'date': '2026-12-20'},
+      },
+      {'kind': 'afterCompletion', 'every': 2, 'unit': 'weeks', 'firstDue': '2026-11-20', 'end': '2027-06-30'},
+      for (final rule in [
+        {'pattern': 'interval', 'every': 2, 'unit': 'days'},
+        {
+          'pattern': 'weekdays',
+          'every': 1,
+          'weekdays': ['monday', 'thursday'],
+        },
+        {'pattern': 'dayOfMonth', 'every': 6, 'day': 31},
+        {'pattern': 'nthWeekday', 'every': 3, 'ordinal': 'last', 'weekday': 'friday'},
+      ])
+        {'kind': 'calendar', 'from': '2026-03-01', 'end': '2028-12-31', 'rule': rule},
+    ];
+    for (final schedule in schedules) {
+      final undated = schedule == sent.oneOff;
+      final task = sent.task(
+        'Bulk',
+        notes: 'n',
+        schedule: schedule,
+        time: undated ? null : '20:30',
+        policy: undated ? 'staysUntilHandled' : 'autoDiscard',
+        assignee: 'vera',
+        place: 'shelf',
+      );
+      expect(body(opened(task), placeChosen: true), {
+        'title': 'Bulk',
+        'notes': 'n',
+        'schedule': schedule,
+        'time_of_day': ?(undated ? null : '20:30'),
+        'miss_policy': undated ? 'staysUntilHandled' : 'autoDiscard',
+        'assignee_id': 'vera',
+        'place_id': 'shelf',
+      });
+    }
+  });
+
+  test('the fields of another kind start as for a new task and are kept while it is not chosen', () {
+    final draft = opened(sent.task('A', schedule: sent.afterCompletion(2, 'weeks')));
+    final oneOff = draft.copyWith(kind: Kind.oneOff);
+    expect(schedule(oneOff), {
+      'kind': 'oneOff',
+      'when': {'mode': 'scheduledDay', 'date': today},
+    });
+    expect(schedule(oneOff.copyWith(kind: Kind.afterCompletion)), sent.afterCompletion(2, 'weeks'));
+  });
+
+  test('the weekdays go Monday first, and the end only while its switch is on', () {
+    final draft = calendar.copyWith(
+      pattern: Pattern.weekdays,
+      chosenDays: {Weekday.sunday, Weekday.monday},
+      endDate: '2027-01-01',
+    );
+    expect(schedule(draft), {
+      'kind': 'calendar',
+      'from': today,
+      'rule': {
+        'pattern': 'weekdays',
+        'every': 1,
+        'weekdays': ['monday', 'sunday'],
+      },
+    });
+    expect(schedule(draft.copyWith(hasEnd: true)), containsPair('end', '2027-01-01'));
+  });
+
+  test('"Last done" takes the place of the first due date, and must be before today', () {
+    final draft = repeating.copyWith(afterStart: AfterStart.lastDone);
+    expect(draft.problem(today), ScheduleProblem.lastDone);
+    expect(draft.copyWith(lastDone: today).problem(today), ScheduleProblem.lastDone);
+    expect(draft.copyWith(lastDone: today).isLastDoneLate(today), true);
+    expect(schedule(draft.copyWith(lastDone: '2026-12-01')), {
+      'kind': 'afterCompletion',
+      'every': 1,
+      'unit': 'months',
+      'lastDone': '2026-12-01',
+    });
+  });
+
+  test('what is missing is told in the order of the form, and only for what is chosen', () {
+    for (final (draft, problem) in [
+      (blank, null),
+      (blank.copyWith(date: ''), ScheduleProblem.date),
+      (blank.copyWith(date: '', mode: DateMode.noDate, every: '', firstDue: ''), null),
+      (repeating, null),
+      (repeating.copyWith(every: '', firstDue: ''), ScheduleProblem.every),
+      (repeating.copyWith(firstDue: '', hasEnd: true), ScheduleProblem.firstDue),
+      (repeating.copyWith(hasEnd: true), ScheduleProblem.end),
+      (calendar, null),
+      (calendar.copyWith(pattern: Pattern.weekdays, calEvery: ''), ScheduleProblem.weekdays),
+      (calendar.copyWith(pattern: Pattern.dayOfMonth, day: '32'), ScheduleProblem.day),
+      (calendar.copyWith(pattern: Pattern.dayOfMonth, day: '15', calEvery: '1000'), ScheduleProblem.every),
+      (calendar.copyWith(day: '99', calFrom: ''), ScheduleProblem.from),
+      (calendar.copyWith(hasEnd: true), ScheduleProblem.end),
+    ]) {
+      expect(draft.problem(today), problem, reason: '$draft');
+      expect(draft.schedule(today) == null, problem != null);
+    }
+    for (final bad in ['', '0', '1000', '-1', '1.5', 'abc', ' 2']) {
+      expect(isEvery(bad), false, reason: bad);
+    }
+    expect(['1', '12', '999'].every(isEvery), true);
+    expect(['', '0', '32', '1.5'].any(isDayOfMonth), false);
+  });
+
+  test('the policy follows the kind until the member chooses one', () {
+    Draft change(Draft from, Draft to) => to.after(from);
+    final toCalendar = change(blank, blank.copyWith(kind: Kind.calendar));
+    expect(toCalendar.policy, MissPolicy.autoDiscard);
+    expect(change(toCalendar, toCalendar.copyWith(kind: Kind.oneOff)).policy, MissPolicy.staysUntilHandled);
+
+    // The card that is already chosen counts as a choice too.
+    final chosen = change(toCalendar, toCalendar.copyWith(policyTouched: true));
+    expect(change(chosen, chosen.copyWith(kind: Kind.oneOff)).policy, MissPolicy.autoDiscard);
+
+    final stored = opened(sent.task('T', policy: 'autoDiscard', schedule: sent.afterCompletion(1, 'days')));
+    expect(change(stored, stored.copyWith(kind: Kind.oneOff)).policy, MissPolicy.autoDiscard);
+  });
+
+  test('"No date" takes the time and the policy away', () {
+    final timed = blank.copyWith(hasTime: true, timeOfDay: '20:30', missPolicy: MissPolicy.autoDiscard);
+    final undated = timed.copyWith(mode: DateMode.noDate).after(timed);
+    expect((undated.hasTime, undated.timeOfDay, undated.policy), (false, '', MissPolicy.staysUntilHandled));
+    expect(undated.copyWith(mode: DateMode.deadline).after(undated).policy, MissPolicy.autoDiscard);
+  });
+
+  test('an edit sends the place only when the member chose it', () {
+    final placed = blank.copyWith(placeId: 'shelf');
+    expect(body(blank), isNot(anyOf(contains('no_place'), contains('place_id'))));
+    expect(body(placed), containsPair('place_id', 'shelf'));
+    expect(body(placed, placeChosen: false), isNot(contains('place_id')));
+    expect(body(blank, placeChosen: false), isNot(contains('no_place')));
+    expect(body(blank, placeChosen: true), containsPair('no_place', true));
+  });
+
+  test("the server's refusal of a schedule is put at the part that it is about", () {
+    final ending = repeating.copyWith(hasEnd: true, endDate: '2027-01-01');
+    final seeded = ending.copyWith(afterStart: AfterStart.lastDone, lastDone: '2026-11-01');
+    for (final (draft, field, part) in [
+      (blank, null, RefusedPart.date),
+      (calendar, null, RefusedPart.rule),
+      (calendar.copyWith(hasEnd: true, endDate: '2027-01-01'), null, RefusedPart.end),
+      (ending, null, RefusedPart.firstDue),
+      (ending.copyWith(endDate: '2026-12-01'), null, RefusedPart.end),
+      (ending.copyWith(firstDue: '2026-12-10', endDate: '2026-12-05'), null, RefusedPart.end),
+      (ending.copyWith(endDate: '2026-12-01'), 'afterCompletion.firstDue', RefusedPart.firstDue),
+      (seeded, null, RefusedPart.lastDone),
+      (seeded, 'afterCompletion.end', RefusedPart.end),
+    ]) {
+      expect(draft.refusedPart(today, field), part, reason: '$draft $field');
+    }
+  });
+}

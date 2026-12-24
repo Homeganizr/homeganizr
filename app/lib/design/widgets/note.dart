@@ -144,7 +144,7 @@ class _NotePainter extends CustomPainter {
 
 /// Where a note appears. It is always in the page, empty at first, so that a screen reader is already listening when
 /// it fills.
-class NoteRegion extends StatelessWidget {
+class NoteRegion extends StatefulWidget {
   const NoteRegion({super.key, required this.id, this.alert = false, this.gap = 0, this.child});
 
   /// Its name for tests: `note.<id>`.
@@ -158,19 +158,41 @@ class NoteRegion extends StatelessWidget {
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    explicitChildNodes: true,
-    identifier: 'note.$id',
-    // A browser announces the change of a status or an alert by itself. A phone needs the live region.
-    role: alert ? SemanticsRole.alert : SemanticsRole.status,
-    child: child == null
-        ? const SizedBox.shrink()
-        : Padding(
-            padding: EdgeInsets.only(top: gap),
-            child: Semantics(liveRegion: !kIsWeb, container: true, child: child),
-          ),
-  );
+  State<NoteRegion> createState() => _NoteRegionState();
+}
+
+class _NoteRegionState extends State<NoteRegion> {
+  static int _made = 0;
+
+  /// Regions side by side are read in the order in which they were made. Empty, they stand in one place, and Flutter
+  /// would order them anew when one fills: the browser then takes it out of the page and puts it back, and a screen
+  /// reader can miss its first note.
+  final _order = OrdinalSortKey((_made++).toDouble(), name: 'note');
+
+  @override
+  Widget build(BuildContext context) {
+    final child = widget.child;
+    return Align(
+      // Flutter leaves a node without a size out of the semantics tree. An empty region is a sliver there, and nothing in
+      // the layout. It is thin enough to overlap neither what stands above nor what stands below, for the reading order.
+      alignment: Alignment.centerLeft,
+      heightFactor: child == null ? 0 : 1,
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        identifier: 'note.${widget.id}',
+        sortKey: _order,
+        // A browser announces the change of a status or an alert by itself. A phone needs the live region.
+        role: widget.alert ? SemanticsRole.alert : SemanticsRole.status,
+        child: child == null
+            ? const SizedBox(width: 1, height: 0.25)
+            : Padding(
+                padding: EdgeInsets.only(top: widget.gap),
+                child: Semantics(liveRegion: !kIsWeb, container: true, child: child),
+              ),
+      ),
+    );
+  }
 }
 
 /// "A new version is ready." with a Refresh key. Calm information: nothing closes it and nothing reloads by itself, so
