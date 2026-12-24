@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support.dart';
@@ -21,7 +22,7 @@ final _mow = sent.task(
 void main() {
   setUpAll(loadFonts);
 
-  for (final (size, name) in [(phone, 'phone'), (computer, 'computer')]) {
+  for (final (size, name) in [(tallPhone, 'phone'), (tall, 'computer')]) {
     for (final language in ['en', 'fr', 'es']) {
       screenTest('a task fits on the $name, in $language', size: size, (core) async {
         await core.openEditor(task: _mow, language: language);
@@ -34,7 +35,7 @@ void main() {
   screenTest('it opens as it is, and goes back as it was when nothing is touched', size: tall, (core) async {
     core.server.handlers[putTask] = (_) => json(200, saved());
     await core.openEditor(task: _mow);
-    expect(core.tester.getSemantics(byId('heading.page')).label, 'Mow');
+    expect(core.heading, 'Mow');
     expect((core.typed('title'), core.typed('notes'), core.typed('every')), ('Mow', 'Front', '2'));
     expect(core.words('section.history', 'Sam'), findsOneWidget);
     expect(core.words('section.history', 'Former member'), findsOneWidget);
@@ -48,15 +49,28 @@ void main() {
     }, reason: 'an untouched place is not sent');
   });
 
+  screenTest('on a phone the heading keeps the focus when the keys come with the form', size: phone, (core) async {
+    final answer = Held();
+    core.server.handlers[readTask] = answer.call;
+    await core.openEditor(id: taskId);
+    final focused = FocusManager.instance.primaryFocus;
+    expect(focused?.debugLabel, 'heading of the screen');
+    answer.answer(json(200, _mow));
+    await core.settle();
+    expect(byId('button.save'), findsOneWidget);
+    expect(FocusManager.instance.primaryFocus, focused);
+  });
+
   screenTest('what is typed is never replaced by a change from elsewhere', size: tall, (core) async {
     core.server.handlers[putTask] = (_) => json(200, saved());
     await core.openEditor(task: _mow);
     await core.type('title', 'Mow the lawn');
     core.server.handlers[readTask] = (_) => json(200, {..._mow, 'title': 'Elsewhere', 'notes': 'Theirs'});
     core.socket.say('tasks.changed');
-    await core.wait();
+    await core.settle();
     expect(core.server.count(readTask), 2);
-    expect(core.tester.getSemantics(byId('heading.page')).label, 'Elsewhere');
+    expect(core.heading, 'Elsewhere');
+    expect(core.hasFocus('title'), isTrue);
     expect((core.typed('title'), core.typed('notes')), ('Mow the lawn', 'Front'));
     await core.press('button.save');
     expect((core.body(putTask)['title'], core.body(putTask)['notes']), ('Mow the lawn', 'Front'));
@@ -68,16 +82,27 @@ void main() {
       await core.openEditor(task: _mow);
       core.server.handlers[readTask] = (_) => json(200, {..._mow, 'place_id': 'garage'});
       core.socket.say('tasks.changed');
-      await core.wait();
+      await core.settle();
       expect(core.words('select.place', 'Garage'), findsOneWidget);
       await core.press('select.place');
       await core.press('select.place.sink');
       core.server.handlers[readTask] = (_) => json(200, _mow);
       core.socket.say('tasks.changed');
-      await core.wait();
+      await core.settle();
       expect(core.words('select.place', 'Kitchen › Under the sink'), findsOneWidget);
       await core.press('button.save');
       expect(core.body(putTask)['place_id'], 'sink');
+    });
+
+    screenTest('that is deleted elsewhere is No place', size: tall, (core) async {
+      core.server.handlers[putTask] = (_) => json(200, saved());
+      await core.openEditor(task: _mow);
+      core.server.handlers[readPlaces] = (_) => json(200, [places.first, places.last]);
+      core.socket.say('places.changed');
+      await core.settle();
+      expect(core.words('select.place', 'No place'), findsOneWidget);
+      await core.press('button.save');
+      expect(core.body(putTask).containsKey('place_id'), isFalse);
     });
 
     screenTest('No place is said to the server', size: tall, (core) async {
@@ -95,7 +120,7 @@ void main() {
     await core.openEditor(task: _mow);
     core.server.handlers[readMembers] = (_) => json(200, [members.first]);
     core.socket.say('members.changed');
-    await core.wait();
+    await core.settle();
     expect(core.chosen('choice.person.'), isTrue);
     await core.press('button.save');
     expect(core.body(putTask).containsKey('assignee_id'), isFalse);
@@ -121,6 +146,7 @@ void main() {
   screenTest('a failed read: two presses on Try again read once, and only what failed', size: tall, (core) async {
     core.server.handlers[readTask] = (_) => refusal(500, 'internal');
     await core.openEditor(id: taskId);
+    await core.giveUp();
     expect(find.text('The task could not be loaded.'), findsOneWidget);
     final (tasks, lists) = (core.server.count(readTask), core.server.count(readPlaces));
     final answer = Held();
@@ -128,7 +154,7 @@ void main() {
     await core.pressTwice('button.editor.retry');
     expect((core.server.count(readTask), core.server.count(readPlaces)), (tasks + 1, lists));
     answer.answer(json(200, _mow));
-    await core.wait();
+    await core.settle();
     expect(core.typed('title'), 'Mow');
   });
 
@@ -146,10 +172,10 @@ void main() {
       final read = Held();
       core.server.handlers[readTask] = read.call;
       answer.answer(json(200, saved(paused: true)));
-      await core.wait();
+      await core.settle();
       expect(core.chosen('toggle.paused'), isTrue, reason: 'before the next read has landed');
       read.answer(json(200, {..._mow, 'paused': true}));
-      await core.wait();
+      await core.settle();
       expect(core.chosen('toggle.paused'), isTrue);
       expect(core.typed('title'), 'Typed');
       expect(core.server.count(putTask), 0);
@@ -167,7 +193,7 @@ void main() {
       await core.openEditor(task: _mow);
       core.server.handlers[readTask] = (_) => json(200, {..._mow, 'paused': true});
       core.socket.say('tasks.changed');
-      await core.wait();
+      await core.settle();
       expect(core.chosen('toggle.paused'), isTrue);
     });
 
@@ -188,7 +214,7 @@ void main() {
       await core.pressTwice('button.delete.confirm');
       core.server.handlers[readTask] = (_) => refusal(404, 'task_not_found');
       core.socket.say('tasks.changed');
-      await core.wait();
+      await core.settle();
       expect(find.text("This task isn't here any more."), findsNothing);
       answer.answer(noContent());
       await core.wait(const Duration(seconds: 1));

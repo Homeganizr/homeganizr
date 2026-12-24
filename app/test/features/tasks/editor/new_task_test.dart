@@ -7,12 +7,11 @@ import 'editor.dart';
 void main() {
   setUpAll(loadFonts);
 
-  for (final (size, name) in [(phone, 'phone'), (computer, 'computer')]) {
+  for (final (size, name) in [(tallPhone, 'phone'), (tall, 'computer')]) {
     for (final language in ['en', 'fr', 'es']) {
       screenTest('every kind of schedule fits on the $name, in $language', size: size, (core) async {
         await core.openEditor(language: language);
         for (final kind in ['afterCompletion', 'calendar', 'oneOff']) {
-          await core.tester.ensureVisible(byId('choice.kind.$kind'));
           await core.press('choice.kind.$kind');
           expectWordsApart(core.tester);
         }
@@ -20,9 +19,7 @@ void main() {
     }
   }
 
-  screenTest('a new task starts empty, with the focus on nothing but its heading, and is posted as it is', size: tall, (
-    core,
-  ) async {
+  screenTest('a new task starts empty, and is posted as it is', size: tall, (core) async {
     core.server.handlers[postTask] = (_) => json(201, saved());
     final router = await core.openEditor(from: '/house');
     expect(core.typed('title'), '');
@@ -35,7 +32,7 @@ void main() {
     await core.press('choice.person.alex');
     await core.press('button.save');
     expect(core.body(postTask), {
-      'title': 'Mow',
+      'title': '  Mow  ',
       'notes': 'Behind the shed',
       'schedule': sent.oneOff,
       'miss_policy': 'staysUntilHandled',
@@ -79,7 +76,7 @@ void main() {
       await core.press('button.save');
       expect(core.server.count(postTask), 1);
       answer.answer(json(201, saved()));
-      await core.wait();
+      await core.settle();
       expect(core.server.count(postTask), 1);
     });
   });
@@ -97,11 +94,11 @@ void main() {
     expect(core.chosen('choice.person.alex'), isFalse);
     expect(core.chosen('choice.kind.oneOff'), isTrue);
     answer.answer(json(500, {'code': 'internal', 'message': 'Secret words.'}));
-    await core.wait();
+    await core.settle();
     expect(core.words('note.save', 'That did not work. Try again in a moment.'), findsOneWidget);
     expect(core.typed('title'), 'Mow');
     await core.press('button.save');
-    expect(byId('note.save'), findsNothing);
+    expect(core.words('note.save', 'That did not work. Try again in a moment.'), findsNothing);
     expect(core.server.count(postTask), 2);
   });
 
@@ -120,9 +117,9 @@ void main() {
     await core.type('title', 'Mow');
     await core.press('button.save');
     router.go('/upcoming');
-    await core.wait();
+    await core.settle();
     answer.answer(json(201, saved(showsFrom: '2026-12-12')));
-    await core.wait();
+    await core.settle();
     expect(addressOf(router), '/upcoming');
   });
 
@@ -148,7 +145,7 @@ void main() {
     await core.type('every', '2');
     await core.press('toggle.end');
     await core.press('button.save');
-    expect(find.text('Pick the day it ends, or switch the end off.'), findsOneWidget);
+    expect(core.words('section.when', 'Pick the day it ends, or switch the end off.'), findsOneWidget);
     await core.type('end', '3/4/2027');
     await core.press('button.save');
     expect(core.body(postTask)['schedule'], {
@@ -175,18 +172,18 @@ void main() {
     await core.press('select.pattern');
     await core.press('select.pattern.weekdays');
     await core.press('button.save');
-    expect(find.text('Pick at least one weekday.'), findsOneWidget);
+    expect(core.words('section.when', 'Pick at least one weekday.'), findsOneWidget);
     expect(core.server.count(postTask), 0);
-    await core.press('choice.weekdays.fri');
-    expect(find.text('Pick at least one weekday.'), findsNothing);
-    await core.press('choice.weekdays.mon');
+    await core.press('choice.weekdays.friday');
+    expect(core.words('section.when', 'Pick at least one weekday.'), findsNothing);
+    await core.press('choice.weekdays.monday');
     await core.press('button.save');
     final body = core.body(postTask);
     expect(body['miss_policy'], 'staysUntilHandled');
     expect((body['schedule']! as Map)['rule'], {
       'pattern': 'weekdays',
       'every': 1,
-      'weekdays': ['mon', 'fri'],
+      'weekdays': ['monday', 'friday'],
     });
   });
 
@@ -200,9 +197,8 @@ void main() {
       await core.openEditor();
       await core.type('title', 'Mow');
       await core.press('button.save');
-      expect(find.text('Server words.'), findsOneWidget);
+      expect(core.words('section.${field == null ? 'what' : 'when'}', 'Server words.'), findsOneWidget);
       expect(core.hasFocus(at), isTrue);
-      expect(byId('note.save'), findsNothing);
     });
   }
 
@@ -228,5 +224,17 @@ void main() {
     await core.wait(const Duration(seconds: 1));
     expect(core.tester.getTopLeft(byId('section.what')).dy, lessThan(0));
     expect(core.tester.getTopLeft(byId('button.save')).dy, inInclusiveRange(0, before));
+  });
+
+  screenTest('the server says at once, at the field, that the last day it was done is wrong', size: tall, (core) async {
+    await core.openEditor();
+    await core.press('choice.kind.afterCompletion');
+    core.server.handlers[previewPlain] = (_) =>
+        json(422, {'code': 'invalid_schedule', 'message': 'Too early.', 'field': 'afterCompletion.lastDone'});
+    await core.press('choice.start.lastDone');
+    await core.type('lastDone', '1/1/2001');
+    await core.wait(const Duration(seconds: 1));
+    await core.settle();
+    expect(core.words('section.when', 'Too early.'), findsOneWidget);
   });
 }

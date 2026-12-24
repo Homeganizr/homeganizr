@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart' show EditableText, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -23,6 +22,7 @@ const previewPlain = 'POST /api/v1/schedule/preview';
 
 /// The whole editor of a computer is in the window: a test does not scroll.
 const tall = Size(1280, 2600);
+const tallPhone = Size(375, 3600);
 
 const places = [
   {'id': 'home', 'name': 'Home'},
@@ -62,7 +62,9 @@ extension Editor on Core {
     });
     final router = await openApp(this, from, me: member(language: language));
     openAt(router, id ?? (task == null ? 'new' : taskId), from: from);
+    // The lists, then the words that depend on them.
     await wait();
+    await settle();
     return router;
   }
 
@@ -73,6 +75,20 @@ extension Editor on Core {
   String typed(String id) => tester.widget<EditableText>(field(id)).controller.text;
   bool hasFocus(String id) => tester.widget<EditableText>(field(id)).focusNode.hasFocus;
 
+  /// Lets requests that follow each other arrive.
+  Future<void> settle() async {
+    for (var i = 0; i < 3; i++) {
+      await wait();
+    }
+  }
+
+  /// Until a read has stopped trying again.
+  Future<void> giveUp() async {
+    for (var i = 0; i < 10; i++) {
+      await wait(const Duration(seconds: 5));
+    }
+  }
+
   Future<void> type(String id, String text) async {
     await tester.enterText(field(id), text);
     await wait();
@@ -80,7 +96,7 @@ extension Editor on Core {
 
   Future<void> press(String id) async {
     await tester.tap(byId(id));
-    await wait();
+    await settle();
   }
 
   /// Presses again before the first press has shown anything.
@@ -88,13 +104,15 @@ extension Editor on Core {
     final at = tester.getCenter(byId(id));
     await tester.tapAt(at);
     await tester.tapAt(at);
-    await wait();
+    await settle();
   }
 
   Future<void> enter() async {
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await wait();
+    await settle();
   }
+
+  String get heading => tester.getSemantics(byId('heading.page')).getSemanticsData().label;
 
   Finder words(String part, String text) => find.descendant(of: byId(part), matching: find.text(text));
 

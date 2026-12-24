@@ -39,6 +39,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
 
   TaskForm? _form;
   final _saveNote = GlobalKey();
+
+  /// The heading keeps its focus when the pinned keys come and the frame puts its own widget around the page.
+  final _page = GlobalKey();
   bool _deleting = false;
 
   @override
@@ -175,6 +178,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           menuOnPhone: false,
           formKeys: keys,
           child: Column(
+            key: _page,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Align(
