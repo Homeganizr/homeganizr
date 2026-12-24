@@ -4740,5 +4740,53 @@
   "notFoundToNow": "Go to Now",
   "@notFoundToNow": {
     "description": "notFound.toNow"
+  },
+  "pickerDate": "Choose a date",
+  "@pickerDate": {
+    "description": "picker.date"
+  },
+  "pickerTime": "Choose a time",
+  "@pickerTime": {
+    "description": "picker.time"
+  },
+  "pickerDayFirst": "dd/mm/yyyy",
+  "@pickerDayFirst": {
+    "description": "picker.dayFirst"
+  },
+  "pickerMonthFirst": "mm/dd/yyyy",
+  "@pickerMonthFirst": {
+    "description": "picker.monthFirst"
+  },
+  "pickerTimeFormat24": "hh:mm",
+  "@pickerTimeFormat24": {
+    "description": "picker.timeFormat24"
+  },
+  "pickerTimeFormat12": "hh:mm AM",
+  "@pickerTimeFormat12": {
+    "description": "picker.timeFormat12"
+  },
+  "pickerPreviousMonth": "Previous month",
+  "@pickerPreviousMonth": {
+    "description": "picker.previousMonth"
+  },
+  "pickerNextMonth": "Next month",
+  "@pickerNextMonth": {
+    "description": "picker.nextMonth"
+  },
+  "pickerClear": "Clear",
+  "@pickerClear": {
+    "description": "picker.clear"
+  },
+  "pickerHour": "Hour",
+  "@pickerHour": {
+    "description": "picker.hour"
+  },
+  "pickerMinute": "Minute",
+  "@pickerMinute": {
+    "description": "picker.minute"
+  },
+  "pickerSet": "Set",
+  "@pickerSet": {
+    "description": "picker.set"
   }
 }

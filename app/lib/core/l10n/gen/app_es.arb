@@ -975,5 +975,17 @@
   "comingText": "Esta pantalla todavía no está en la aplicación.",
   "notFoundTitle": "Aquí no hay ninguna página",
   "notFoundText": "Esta dirección no lleva a ninguna página de Homeganizr.",
-  "notFoundToNow": "Ir a Ahora"
+  "notFoundToNow": "Ir a Ahora",
+  "pickerDate": "Elegir una fecha",
+  "pickerTime": "Elegir una hora",
+  "pickerDayFirst": "dd/mm/aaaa",
+  "pickerMonthFirst": "mm/dd/aaaa",
+  "pickerTimeFormat24": "hh:mm",
+  "pickerTimeFormat12": "hh:mm a. m.",
+  "pickerPreviousMonth": "Mes anterior",
+  "pickerNextMonth": "Mes siguiente",
+  "pickerClear": "Borrar",
+  "pickerHour": "Hora",
+  "pickerMinute": "Minuto",
+  "pickerSet": "Aceptar"
 }

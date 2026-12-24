@@ -5950,6 +5950,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Go to Now'**
   String get notFoundToNow;
+
+  /// picker.date
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a date'**
+  String get pickerDate;
+
+  /// picker.time
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a time'**
+  String get pickerTime;
+
+  /// picker.dayFirst
+  ///
+  /// In en, this message translates to:
+  /// **'dd/mm/yyyy'**
+  String get pickerDayFirst;
+
+  /// picker.monthFirst
+  ///
+  /// In en, this message translates to:
+  /// **'mm/dd/yyyy'**
+  String get pickerMonthFirst;
+
+  /// picker.timeFormat24
+  ///
+  /// In en, this message translates to:
+  /// **'hh:mm'**
+  String get pickerTimeFormat24;
+
+  /// picker.timeFormat12
+  ///
+  /// In en, this message translates to:
+  /// **'hh:mm AM'**
+  String get pickerTimeFormat12;
+
+  /// picker.previousMonth
+  ///
+  /// In en, this message translates to:
+  /// **'Previous month'**
+  String get pickerPreviousMonth;
+
+  /// picker.nextMonth
+  ///
+  /// In en, this message translates to:
+  /// **'Next month'**
+  String get pickerNextMonth;
+
+  /// picker.clear
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get pickerClear;
+
+  /// picker.hour
+  ///
+  /// In en, this message translates to:
+  /// **'Hour'**
+  String get pickerHour;
+
+  /// picker.minute
+  ///
+  /// In en, this message translates to:
+  /// **'Minute'**
+  String get pickerMinute;
+
+  /// picker.set
+  ///
+  /// In en, this message translates to:
+  /// **'Set'**
+  String get pickerSet;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

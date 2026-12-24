@@ -3393,4 +3393,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notFoundToNow => 'Go to Now';
+
+  @override
+  String get pickerDate => 'Choose a date';
+
+  @override
+  String get pickerTime => 'Choose a time';
+
+  @override
+  String get pickerDayFirst => 'dd/mm/yyyy';
+
+  @override
+  String get pickerMonthFirst => 'mm/dd/yyyy';
+
+  @override
+  String get pickerTimeFormat24 => 'hh:mm';
+
+  @override
+  String get pickerTimeFormat12 => 'hh:mm AM';
+
+  @override
+  String get pickerPreviousMonth => 'Previous month';
+
+  @override
+  String get pickerNextMonth => 'Next month';
+
+  @override
+  String get pickerClear => 'Clear';
+
+  @override
+  String get pickerHour => 'Hour';
+
+  @override
+  String get pickerMinute => 'Minute';
+
+  @override
+  String get pickerSet => 'Set';
 }
