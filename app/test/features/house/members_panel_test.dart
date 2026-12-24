@@ -424,6 +424,19 @@ void main() {
     expect(readOnly, isFalse, reason: 'a browser keeps a field read-only that had the focus too early');
   });
 
+  for (final (name, answer) in [('sent', json(201, kim)), ('refused', refusal(422, 'wrong_password'))]) {
+    screenTest('an invite that was $name leaves the focus in the field that the person went on to', (core) async {
+      final held = Held();
+      await _open(core, more: {_add: held.call});
+      await _fill(core);
+      await _press(core, 'member.add');
+      await core.tester.showKeyboard(_editor('member.email'));
+      held.answer(answer);
+      await core.wait(const Duration(seconds: 1));
+      expect(core.tester.widget<EditableText>(_editor('member.email')).focusNode.hasFocus, isTrue);
+    });
+  }
+
   screenTest('after an invite, nothing closes the field that is being typed in', (core) async {
     final held = Held();
     final router = await _open(core, more: {_add: held.call}).then((_) => core.container.read(routerProvider));

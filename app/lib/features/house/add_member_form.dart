@@ -50,7 +50,13 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
     super.dispose();
   }
 
-  void _submit() => unawaited(
+  /// Whether an answer may move the focus: the keyboard is still where the invite was sent from, a field or the key, or
+  /// nowhere. From another field, what is typed there would go on in the wrong one.
+  bool _mayMoveFocus(AddMemberField? from) =>
+      keyboardStillIn(_form) && !AddMemberField.values.any((field) => field != from && _problem.node(field).hasFocus);
+
+  /// [from] is the field where Enter was pressed, or null for the key.
+  void _submit([AddMemberField? from]) => unawaited(
     _sending.run(() async {
       final texts = context.l10n;
       _problem.clear();
@@ -70,17 +76,17 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
           }
           announce(context.l10n.membersInvited(name: name));
           // Ready for the next one.
-          if (keyboardStillIn(_form)) _problem.focusAfterAnswer(AddMemberField.name);
+          if (_mayMoveFocus(from)) _problem.focusAfterAnswer(AddMemberField.name);
         case Refused():
-          _refused(outcome);
+          _refused(outcome, from);
         case Dropped():
       }
     }),
   );
 
-  void _refused(Refused<Object?> refused) {
+  void _refused(Refused<Object?> refused, AddMemberField? from) {
     final texts = context.l10n;
-    final isHere = keyboardStillIn(_form);
+    final isHere = _mayMoveFocus(from);
     if (passwordRefusal(texts, refused, failed: texts.membersNoteFailed) case final words?) {
       _password.clear();
       return _problem.show(words, AddMemberField.password, isHere);
@@ -93,7 +99,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
   /// Enter in a field. Flutter takes the focus away from the field at that key; a browser does not.
   void _submitFrom(AddMemberField field) {
     _problem.focus(field);
-    _submit();
+    _submit(field);
   }
 
   @override
@@ -148,7 +154,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
               error: _problem.at(AddMemberField.password),
               busy: _sending.busy,
               onChanged: () => _problem.changed(AddMemberField.password),
-              onSubmitted: _submit,
+              onSubmitted: () => _submit(AddMemberField.password),
             ),
             const SizedBox(height: 10),
             Align(
