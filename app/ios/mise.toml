@@ -1,0 +1,12 @@
+# The tools that send the iOS app to TestFlight, apart from the root mise.toml so that only someone who ships an iOS
+# build installs them. The root app:ios:testflight tasks run fastlane from this folder. See app/README.md.
+[tools]
+ruby = "4.0.7"
+"gem:fastlane" = "2.243.0"
+
+[env]
+# fastlane sends no usage data, asks no server for a newer version, and needs a UTF-8 locale.
+FASTLANE_OPT_OUT_USAGE = "1"
+FASTLANE_SKIP_UPDATE_CHECK = "1"
+LANG = "en_US.UTF-8"
+LC_ALL = "en_US.UTF-8"

@@ -334,6 +334,21 @@ description = "Build the app for iPhone and iPad (release), without a signature:
 dir = "app"
 run = ["dart run tool/phones.dart ios", "flutter build ios --release --no-codesign"]
 
+[tasks."app:ios:testflight"]
+description = "Build a signed App Store IPA and upload it to TestFlight. Needs a Mac with Xcode and your own App Store Connect API key (app/README.md)"
+dir = "app"
+run = ["dart run tool/phones.dart ios", "cd ios && mise exec -- fastlane beta"]
+
+[tasks."app:ios:testflight:build"]
+description = "Build the same IPA, in app/build/testflight, without uploading it"
+dir = "app"
+run = ["dart run tool/phones.dart ios", "cd ios && mise exec -- fastlane build"]
+
+[tasks."app:ios:testflight:upload"]
+description = "Upload the IPA of the last build to TestFlight"
+dir = "app"
+run = "cd ios && mise exec -- fastlane upload"
+
 [tasks."app:android"]
 description = "Build the app for Android (debug): app/build/app/outputs/flutter-apk/app-debug.apk. --sheet builds the component sheet, --only builds for one processor type. Needs the Android SDK and Java"
 dir = "app"

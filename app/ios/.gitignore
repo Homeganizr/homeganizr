@@ -32,3 +32,9 @@ Runner/GeneratedPluginRegistrant.*
 !default.mode2v3
 !default.pbxuser
 !default.perspectivev3
+
+# What fastlane writes
+fastlane/report.xml
+fastlane/README.md
+*.ipa
+*.app.dSYM.zip

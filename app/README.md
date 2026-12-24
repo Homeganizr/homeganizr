@@ -19,6 +19,8 @@ Run everything through `mise`, from any folder of the repository. Flutter and Da
 | `mise run app:serve [folder]` | Serves a release build on `APP_PORT`, compressed with gzip and with an `ETag` for each file, as a real server does. The default folder is `build/web`. |
 | `mise run app:ios [simulator id]` | Debug build for the iOS simulator. With an id, it is also installed there. `--sheet` builds the component sheet. |
 | `mise run app:ios:release` | Release build for iPhone and iPad, without a signature. |
+| `mise run app:ios:testflight` | Builds a signed App Store IPA and uploads it to TestFlight. See "TestFlight". |
+| `mise run app:ios:testflight:build`, `…:upload` | The two halves of it: the IPA alone, in `build/testflight`; the upload of the last one. |
 | `mise run app:android` | Debug APK, in `build/app/outputs/flutter-apk`. `--sheet` builds the component sheet, `--only android-arm64` builds for one processor type alone. |
 | `mise run app:android:release` | Release APK, in the same folder. |
 
@@ -129,7 +131,7 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 
 ## Phones and tablets
 
-One code base serves iPhone, iPad, and Android phones and tablets. The identifier is `org.homeganizr.app` on both systems.
+One code base serves iPhone, iPad, and Android phones and tablets. The identifier is `com.usehomeganizr.app` on both systems.
 
 ### What a computer needs
 
@@ -144,6 +146,33 @@ CI builds the debug APK. No job builds for iOS, so run `app:ios` after a change 
 
 - **iPhone or iPad**: run `mise run app:setup`, open `ios/Runner.xcworkspace` in Xcode, choose the target Runner, then your own team in "Signing & Capabilities". If Apple says that the identifier is taken, write one of your own. Choose your device and the Release configuration, and run. Xcode writes the team and the identifier into the project file: do not commit them.
 - **Android**: make a key with `keytool`, which is part of Java. Write `android/key.properties` with `storeFile` (absolute, or relative to `android/`), `storePassword`, `keyAlias` and `keyPassword`, then run `mise run app:android:release`. Git ignores the file and the keystore. Without the file, the release has the debug key of the computer, and the build says so. Keep the key: Android takes an update only when it has the same one.
+
+### TestFlight
+
+This sends the iOS app to your own Apple account. You need a Mac with Xcode and a paid membership of the Apple Developer Program. The setup is in `ios/fastlane/Fastfile`; Ruby and fastlane come from `ios/mise.toml`, apart from the root file, so that only a person who ships installs them.
+
+Once, by hand:
+
+1. In the Apple developer portal, under "Certificates, Identifiers & Profiles", register the identifier of the app. It is `com.usehomeganizr.app`, or your own if Apple says that this one is taken (see below).
+2. In App Store Connect, add an app with that identifier.
+3. In App Store Connect, under "Users and Access", "Integrations", make an API key with the **Admin** role, which lets Xcode sign with Apple's cloud-managed certificate. Download the `.p8` file: Apple offers it once. Keep it outside the repository.
+4. Give the four values below. A file `mise.local.toml` at the root of the repository holds them, and git ignores it:
+
+   ```toml
+   [env]
+   ASC_KEY_ID = "the id of the key"
+   ASC_ISSUER_ID = "the issuer id, on the page of the keys"
+   ASC_KEY_PATH = "~/path/to/the/key.p8"
+   APPLE_TEAM_ID = "the team id, under Membership details in the developer portal"
+   ```
+
+Give `ASC_KEY_PATH` as an absolute path, or one that starts with `~`: a relative path is read from inside `ios/`. Then run `mise run app:ios:testflight`. The first run installs Ruby and fastlane. If `mise` says that a file is not trusted, run `mise trust` with its path.
+
+- No certificate or profile is made or kept on the Mac. Xcode signs the export with the key.
+- The name of the version comes from `pubspec.yaml`, the build number from the time in UTC. The app sends `git describe` to its server as its release, as the web build does; `HOMEGANIZR_VERSION` replaces it.
+- No server address goes into the build: each member types it in the app.
+- **Your own identifier**: set `HOMEGANIZR_IOS_BUNDLE_ID`, in the same file. No tracked file changes.
+- **Encryption**: `Info.plist` says `ITSAppUsesNonExemptEncryption` is false, so App Store Connect does not ask at each upload. The app uses HTTPS, through Dart's own TLS and not Apple's, and the Keychain. Apple asks for no document for this, except to sell the app on the App Store in France: before that, file the French encryption declaration, or leave France out. If your case differs, change the key: the statement is yours.
 
 ### The server
 
