@@ -12,7 +12,7 @@
 //
 // Naming: the Compose project is "homeganizr-<folder>-<hash>", with the folder name sanitised
 // and truncated and hash the first 8 hex digits of the SHA-256 of the resolved worktree path.
-// Ports: one block of ten consecutive ports starting at 20000 + 10*n, n in [0,1270), searched
+// Ports: one block of ten consecutive ports, not all of them used, starting at 20000 + 10*n, n in [0,1270), searched
 // from the CRC32 of the path; a block is skipped when another worktree's .env reserves any of
 // its ports or when any of them is already in use on 127.0.0.1, 0.0.0.0 or ::.
 //
@@ -52,10 +52,7 @@ const (
 )
 
 // portNames are the port variables of a block, in port order.
-var portNames = []string{"POSTGRES_PORT", "VALKEY_PORT", "BACKEND_PORT", "METRICS_PORT", "WEB_PORT", "E2E_PORT", "SCREENSHOT_PORT", "MAILPIT_SMTP_PORT", "MAILPIT_WEB_PORT", "S3_PORT"}
-
-// firstPorts is how many of them the oldest blocks have: the others were added since.
-const firstPorts = 7
+var portNames = []string{"POSTGRES_PORT", "VALKEY_PORT", "BACKEND_PORT", "METRICS_PORT", "APP_PORT", "E2E_PORT", "MAILPIT_SMTP_PORT", "MAILPIT_WEB_PORT", "S3_PORT"}
 
 // derivedKeys follow the ports; an assignment outside the managed block can override them.
 var derivedKeys = []string{"HOMEGANIZR_ADDR", metricsAddrKey, "HOMEGANIZR_VALKEY_URL", "HOMEGANIZR_DATABASE_URL", "HOMEGANIZR_MIGRATE_DATABASE_URL", "HOMEGANIZR_TEST_SUPERUSER_URL", "HOMEGANIZR_BACKEND_URL"}
@@ -251,49 +248,23 @@ func renderBlock(top string, first int) string {
 }
 
 // ensure returns the .env content with a valid block for top, the assignments it commented
-// out, and whether it generated a new block. A valid block is kept.
+// out, and whether it generated a new block. A valid block is kept; one that lacks a port (written
+// before the port existed) is replaced, on other ports if its services are running.
 func ensure(top, text string, reserved map[int]bool, busy func(int) bool) (out string, disabled []string, generated bool, err error) {
 	path, vars, found := parseBlock(text)
-	var first int
 	if !found || validBlock(top, path, vars) != nil {
-		if found && path == top && vars[nameKey] == projectName(top) {
-			first = extendPortBlock(vars, reserved, busy)
-		}
 		text, generated = removeBlocks(text), true
 	}
 	text = strings.TrimRight(text, "\n") + "\n"
 	if generated {
-		if first == 0 {
-			first, err = chooseBlock(top, reserved, busy)
-			if err != nil {
-				return "", nil, false, err
-			}
+		first, err := chooseBlock(top, reserved, busy)
+		if err != nil {
+			return "", nil, false, err
 		}
 		text += renderBlock(top, first)
 	}
 	text, disabled = syncOwnedAssignments(text)
 	return text, disabled, generated, nil
-}
-
-// extendPortBlock gives an older block the ports added since it was written, without moving
-// its services, if those ports are free.
-func extendPortBlock(vars map[string]string, reserved map[int]bool, busy func(int) bool) int {
-	first, err := strconv.Atoi(vars[portNames[0]])
-	if err != nil || first < baseBlock || first >= baseBlock+blockCount*blockSize || (first-baseBlock)%blockSize != 0 {
-		return 0
-	}
-	missing := false
-	for i, key := range portNames {
-		port := first + i
-		switch {
-		case !missing && vars[key] == strconv.Itoa(port):
-		case i >= firstPorts && vars[key] == "" && !reserved[port] && !busy(port):
-			missing = true
-		default:
-			return 0
-		}
-	}
-	return first
 }
 
 // guard fails in a linked worktree unless the block in text is complete, belongs to top and

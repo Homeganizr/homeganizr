@@ -26,8 +26,8 @@ POSTGRES_PORT = "{{ env.POSTGRES_PORT | default(value='5432') }}"
 # bypass row-level security).
 POSTGRES_APP_USER = "{{ env.POSTGRES_APP_USER | default(value='homeganizr_app') }}"
 POSTGRES_APP_PASSWORD = "{{ env.POSTGRES_APP_PASSWORD | default(value='homeganizr_app') }}"
-# The owner role: it owns and migrates the development database and every test database (also the browser tests' and
-# the screenshots' scratch database). Not a superuser and no BYPASSRLS, so forced row-level security binds it as it
+# The owner role: it owns and migrates the development database and every test database (also the browser tests'
+# scratch database). Not a superuser and no BYPASSRLS, so forced row-level security binds it as it
 # binds the migration role in production.
 POSTGRES_OWNER_USER = "{{ env.POSTGRES_OWNER_USER | default(value='homeganizr_owner') }}"
 POSTGRES_OWNER_PASSWORD = "{{ env.POSTGRES_OWNER_PASSWORD | default(value='homeganizr_owner') }}"
@@ -36,19 +36,16 @@ POSTGRES_OWNER_PASSWORD = "{{ env.POSTGRES_OWNER_PASSWORD | default(value='homeg
 VALKEY_PORT = "{{ env.VALKEY_PORT | default(value='6379') }}"
 BACKEND_PORT = "{{ env.BACKEND_PORT | default(value='8080') }}"
 METRICS_PORT = "{{ env.METRICS_PORT | default(value='9090') }}"
-# WEB_PORT has no default here: Vite uses 5173 and may fall back to a free port; set in a worktree it is strict.
-# The Flutter app (mise run app:run). The worktree's block of ten ports is full, so its port is WEB_PORT + 13000: unique
-# because WEB_PORT is, and above every block (they end at 32699). 5180 in the main checkout.
-APP_PORT = "{% if env.WEB_PORT %}{{ env.WEB_PORT | int + 13000 }}{% else %}{{ env.APP_PORT | default(value='5180') }}{% endif %}"
+# The app in development (mise run dev): the one address to open. The links of emails lead there too.
+APP_PORT = "{{ env.APP_PORT | default(value='5180') }}"
 E2E_PORT = "{{ env.E2E_PORT | default(value='5199') }}"
-SCREENSHOT_PORT = "{{ env.SCREENSHOT_PORT | default(value='5198') }}"
 MAILPIT_SMTP_PORT = "{{ env.MAILPIT_SMTP_PORT | default(value='1025') }}"
 MAILPIT_WEB_PORT = "{{ env.MAILPIT_WEB_PORT | default(value='8025') }}"
 S3_PORT = "{{ env.S3_PORT | default(value='7070') }}"
 HOMEGANIZR_ADDR = "{{ env.HOMEGANIZR_ADDR | default(value=':' ~ env.BACKEND_PORT) }}"
 HOMEGANIZR_METRICS_ADDR = "{{ env.HOMEGANIZR_METRICS_ADDR | default(value='127.0.0.1:' ~ env.METRICS_PORT) }}"
 HOMEGANIZR_VALKEY_URL = "{{ env.HOMEGANIZR_VALKEY_URL | default(value='redis://localhost:' ~ env.VALKEY_PORT ~ '/0') }}"
-# The Vite dev server proxies /api to the backend.
+# Where mise run dev and app:serve send /api.
 HOMEGANIZR_BACKEND_URL = "{{ env.HOMEGANIZR_BACKEND_URL | default(value='http://localhost:' ~ env.BACKEND_PORT) }}"
 # Built from the POSTGRES_* values above, so changing a password or the port in .env is enough.
 # serve connects as the application role; migrate as the owner role, which owns the development database.
@@ -78,6 +75,7 @@ run = [
   "git lfs install --local --skip-repo",
   "git lfs pull",
   "mise run setup:web",
+  "mise run setup:e2e",
   "mise run app:setup",
   "mise run worktree:env",
 ]
@@ -85,6 +83,10 @@ run = [
 [tasks."setup:web"]
 description = "Install the web dependencies (npm ci). The part of setup that CI jobs without Go and without hooks run on their own"
 run = "npm --prefix web ci"
+
+[tasks."setup:e2e"]
+description = "Install what the browser tests need (npm ci in e2e/)"
+run = "npm --prefix e2e ci"
 
 [tasks."worktree:env"]
 description = "In a linked git worktree, write or repair its block in .env (Compose project, ports); does nothing in the main checkout"
@@ -158,30 +160,33 @@ run = "cd backend && go run ./cmd/homeganizr migrate up"
 [tasks.dev]
 # Development serves plain HTTP on localhost, where some browsers drop a Secure
 # cookie: the session cookie's Secure attribute is off here, and on by default.
-description = "Run backend and web dev server"
+description = "Run the backend and the Flutter app together on APP_PORT, with hot reload (r) and hot restart (R). Arguments go on to flutter run"
 depends = ["worktree:guard"]
+dir = "app"
+raw = true
+usage = 'arg "[flutter_args]..." var=#true help="Passed to flutter run"'
 run = """
-export HOMEGANIZR_PUBLIC_WEB_ORIGIN="http://localhost:${WEB_PORT:-5173}"
+export HOMEGANIZR_PUBLIC_WEB_ORIGIN="http://localhost:$APP_PORT"
 export HOMEGANIZR_SMTP_ADDR="localhost:$MAILPIT_SMTP_PORT"
 export HOMEGANIZR_SMTP_MODE=mailpit HOMEGANIZR_SMTP_FROM=homeganizr@example.test
 export HOMEGANIZR_SMTP_USERNAME= HOMEGANIZR_SMTP_PASSWORD=
-sh -c 'trap "kill 0" EXIT INT TERM; npm --prefix web run dev -- --strictPort & (cd backend && HOMEGANIZR_LOG_LEVEL=${HOMEGANIZR_LOG_LEVEL:-debug} HOMEGANIZR_SESSION_COOKIE_SECURE=${HOMEGANIZR_SESSION_COOKIE_SECURE:-false} go run ./cmd/homeganizr serve) & wait'
+export HOMEGANIZR_LOG_LEVEL="${HOMEGANIZR_LOG_LEVEL:-debug}" HOMEGANIZR_SESSION_COOKIE_SECURE="${HOMEGANIZR_SESSION_COOKIE_SECURE:-false}"
+eval "exec dart run tool/run.dart $usage_flutter_args"
 """
 
 [tasks.build]
-description = "Build the web bundle, then the backend binary with the web app embedded (bin/homeganizr)"
+description = "Build the Flutter app, then the backend binary with the app and the version embedded (bin/homeganizr)"
 run = [
   { task = "build:web" },
-  "cd backend && go build -ldflags \"-X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)\" -o ../bin/homeganizr ./cmd/homeganizr",
+  "version=${HOMEGANIZR_VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}; cd backend && go build -ldflags \"-X main.version=$version\" -o ../bin/homeganizr ./cmd/homeganizr",
 ]
 
 [tasks."build:web"]
-description = "Bundle the web app and copy it into backend/internal/webui/dist, where go:embed reads it (git-ignored)"
-# No tsc here: mise run lint type-checks (npm run build still does, for anyone who calls it directly).
+description = "Build the Flutter app for the web, release mode (app/build/web), and copy it into backend/internal/webui/dist, where go:embed reads it (git-ignored)"
 run = [
-  "npm --prefix web run build:bundle",
+  { task = "app:build" },
   "find backend/internal/webui/dist -mindepth 1 ! -name .gitkeep -delete",
-  "cp -R web/dist/. backend/internal/webui/dist/",
+  "cp -R app/build/web/. backend/internal/webui/dist/",
 ]
 
 [tasks.test]
@@ -210,14 +215,16 @@ run = "node --test '.github/scripts/**/*.test.mjs'"
 description = "Format web sources and configuration with Prettier, and the Flutter app with dart format"
 run = [
   "npm --prefix web run prettier -- --write",
+  "npm --prefix e2e run prettier -- --write",
   { task = "app:fmt" },
 ]
 
 [tasks.lint]
-description = "Lint the backend, the web app and the Flutter app (lint:go, lint:web, then app:lint; the first failure stops the run)"
+description = "Lint the backend, the web app and the Flutter app (lint:go, lint:web, lint:e2e, then app:lint; the first failure stops the run)"
 run = [
   { task = "lint:go" },
   { task = "lint:web" },
+  { task = "lint:e2e" },
   { task = "app:lint" },
 ]
 
@@ -231,6 +238,13 @@ run = [
   "npm --prefix web run prettier -- --check",
   "npm --prefix web run lint",
   "npm --prefix web run typecheck",
+]
+
+[tasks."lint:e2e"]
+description = "Check the browser tests' formatting and types"
+run = [
+  "npm --prefix e2e run prettier -- --check",
+  "npm --prefix e2e run typecheck",
 ]
 
 [tasks."check-generated"]
@@ -273,13 +287,6 @@ run = [
   "dart run build_runner build",
 ]
 
-[tasks."app:run"]
-description = "Run the Flutter app in the browser on APP_PORT, with hot reload (r) and hot restart (R). The API comes from the backend that mise run dev starts"
-depends = ["worktree:guard"]
-dir = "app"
-raw = true
-run = "dart run tool/run.dart"
-
 [tasks."app:member"]
 description = "Create a household and its member (sam@example.test, or the email given) on the backend that mise run dev started, through Mailpit; prints the password"
 depends = ["worktree:guard"]
@@ -307,8 +314,8 @@ run = [
 
 [tasks."app:build"]
 description = "Build the Flutter app for the web, release mode (app/build/web)"
-dir = "app"
-run = "flutter build web --release --no-web-resources-cdn"
+# The version is the server's own (see build): the app compares the two to tell that a new version is out.
+run = "app/tool/release.sh \"${HOMEGANIZR_VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}\""
 
 [tasks."app:build:sheet"]
 description = "Build the same release with the component sheet, opened at start (app/build/web-sheet)"
@@ -345,25 +352,16 @@ dir = "backend"
 run = "govulncheck ./..."
 
 [tasks."e2e:install"]
-description = "Download the Playwright browser into web/node_modules (project-local, run once)"
-run = "npm --prefix web run e2e:install"
+description = "Download the browser of the browser tests into e2e/node_modules (project-local, run once)"
+run = "npm --prefix e2e run e2e:install"
 
 [tasks.e2e]
-description = "Run the Playwright end-to-end specs against the web dev server and a real backend on a scratch database (starts Docker services; the run creates, migrates and drops its own database and never touches the development one)"
+description = "Build the app and the server as they are released, and run the browser tests against them on a scratch database (starts Docker services; never touches the development data). E2E_SKIP_APP_BUILD=1 keeps the app of the last run, for when nothing changed in app/"
 depends = ["worktree:guard"]
-# Extra arguments go on to playwright test: mise run e2e -- --shard=1/6
+# Extra arguments go on to playwright test: mise run e2e -- tasks.spec --workers=2
 usage = 'arg "[playwright_args]..." var=#true help="Passed to playwright test"'
 run = [
   "mise run db:up",
   # mise hands the arguments over already shell-quoted, so eval gives back one word per argument.
-  "eval \"node web/scripts/e2e.mjs $usage_playwright_args\"",
-]
-
-[tasks.screenshots]
-description = "Screenshot /components and every shell route at 375px and 1280px into web/screenshots (git-ignored), on a scratch database"
-depends = ["worktree:guard"]
-# Signed-in screens need a backend: the script starts it, on a scratch database it creates, migrates and drops itself.
-run = [
-  "mise run db:up",
-  "npm --prefix web run screenshots",
+  "eval \"node e2e/scripts/e2e.mjs $usage_playwright_args\"",
 ]

@@ -1,13 +1,22 @@
-// Package webui serves the built web app from the same origin as the API.
+// Package webui serves the built web app (the Flutter app of app/) from the same origin as the API.
 //
 // The files are read once, when the handler is built, into a table of exact
 // names. A request is looked up in that table and nowhere else, so no path
 // can reach a file that is not in it: there is no directory to list and no
 // disk to climb out of.
 //
-// A GET or HEAD for a name that is not a file answers index.html, so that a
-// route of the web app still works after a reload. The caller decides which
-// paths belong to the API; they never reach this package.
+// A GET or HEAD for a path that is no file answers index.html, so that a
+// route of the web app still works after a reload. A path that looks like a
+// file (its last part has a dot, or it lies in a folder of the build) and is
+// none is not found: a page in the place of a script or a font would break the
+// app in ways that are hard to read. The caller decides which paths belong to
+// the API; they never reach this package.
+//
+// The names of the build carry no content hash, so a browser asks again for
+// each file and gets 304 while nothing changed. That holds for the page too:
+// after an upgrade nobody can run an old build.
+//
+// Nothing is compressed here. That is the reverse proxy's work.
 package webui
 
 import (
@@ -17,16 +26,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
-	"mime"
 	"net/http"
 	"path"
 	"strings"
 	"time"
 )
 
-// distFS holds the built web app. The build copies web/dist here (mise run
-// build:web, and the Dockerfile). Without a build only .gitkeep is here, and
+// distFS holds the built web app. The build copies app/build/web here (mise
+// run build:web, and the Dockerfile). Without a build only .gitkeep is here, and
 // Embedded reports ErrNoIndex.
 //
 //go:embed all:dist
@@ -36,26 +45,63 @@ var distFS embed.FS
 var ErrNoIndex = errors.New("webui: no index.html")
 
 const (
-	indexName = "index.html"
-	// Vite writes every file whose name carries a content hash under assets/.
-	assetsDir    = "assets"
-	assetsPrefix = assetsDir + "/"
+	indexName    = "index.html"
+	manifestName = "manifest.json"
+	// The names in this folder carry the version of the font and its hash.
+	hashedPrefix = "fallback_fonts/"
 
 	cacheImmutable  = "public, max-age=31536000, immutable"
 	cacheNever      = "no-store"
 	cacheRevalidate = "no-cache"
 )
 
+// pagePolicy is the Content-Security-Policy of the page: nothing loads from
+// another host, and no text that reaches the page can run as a script.
+var pagePolicy = strings.Join([]string{
+	"default-src 'none'",
+	// The app's compiled scripts, and the WebAssembly of its renderer.
+	"script-src 'self' 'wasm-unsafe-eval'",
+	// The browser refuses a plain text where a script or HTML is expected.
+	// Flutter's loader and its late parts go through policies of their own.
+	"require-trusted-types-for 'script'",
+	// Flutter writes style elements and style attributes at run time.
+	"style-src 'self' 'unsafe-inline'",
+	// 'self' is the tab's icon. Pictures are fetched with the session and
+	// shown from memory.
+	"img-src 'self' blob:",
+	// The API, the live connection, and the app's own files: the fonts too,
+	// which the renderer reads as bytes.
+	"connect-src 'self'",
+	"manifest-src 'self'",
+	// The PDF of a label, in a hidden frame, to print it.
+	"frame-src blob:",
+	// No service worker: it could keep an old build alive.
+	"worker-src 'none'",
+	"object-src 'none'",
+	"base-uri 'self'",
+	"form-action 'self'",
+	"frame-ancestors 'none'",
+}, "; ")
+
+// pageHeaders are sent with the page only: it is not to be framed by another
+// site, and does not tell another site which address it was opened at.
+var pageHeaders = [][2]string{
+	{"Content-Security-Policy", pagePolicy},
+	{"X-Frame-Options", "DENY"},
+	{"Referrer-Policy", "no-referrer"},
+}
+
 type file struct {
 	data         []byte
 	contentType  string
 	cacheControl string
-	etag         string // empty for index.html, which is never cached
+	etag         string
 }
 
 type handler struct {
 	files    map[string]*file
 	index    *file
+	folders  map[string]bool // the top folders of the build
 	notFound http.Handler
 }
 
@@ -72,13 +118,12 @@ func Embedded(notFound http.Handler) (http.Handler, error) {
 
 // New serves the regular files of fsys. Files and directories whose name
 // starts with a dot are left out. notFound answers a path that cannot name a
-// page or a file, and a missing file under assets/; nil means
-// http.NotFoundHandler.
+// page or a file, and a missing file; nil means http.NotFoundHandler.
 func New(fsys fs.FS, notFound http.Handler) (http.Handler, error) {
 	if notFound == nil {
 		notFound = http.NotFoundHandler()
 	}
-	h := &handler{files: map[string]*file{}, notFound: notFound}
+	h := &handler{files: map[string]*file{}, folders: map[string]bool{}, notFound: notFound}
 	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -100,6 +145,9 @@ func New(fsys fs.FS, notFound http.Handler) (http.Handler, error) {
 			return err
 		}
 		h.files[name] = newFile(name, data)
+		if folder, _, ok := strings.Cut(name, "/"); ok {
+			h.folders[folder] = true
+		}
 		return nil
 	})
 	if err != nil {
@@ -113,45 +161,49 @@ func New(fsys fs.FS, notFound http.Handler) (http.Handler, error) {
 }
 
 func newFile(name string, data []byte) *file {
-	f := &file{data: data, contentType: contentType(name)}
-	switch {
-	case name == indexName:
-		f.cacheControl = cacheNever
-	case strings.HasPrefix(name, assetsPrefix):
+	f := &file{data: data, contentType: contentType(name), cacheControl: cacheRevalidate}
+	if strings.HasPrefix(name, hashedPrefix) {
 		f.cacheControl = cacheImmutable
-	default:
-		f.cacheControl = cacheRevalidate
 	}
-	if name != indexName {
-		sum := sha256.Sum256(data)
-		f.etag = `"` + hex.EncodeToString(sum[:16]) + `"`
+	sum := sha256.New()
+	_, _ = sum.Write(data)
+	if name == indexName {
+		// A browser that gets 304 may keep the headers it has. New headers
+		// make a new page.
+		for _, h := range pageHeaders {
+			_, _ = io.WriteString(sum, "\n"+h[0]+": "+h[1])
+		}
 	}
+	f.etag = `"` + hex.EncodeToString(sum.Sum(nil)[:16]) + `"`
 	return f
 }
 
-// contentType is the type by extension. The standard table covers the
-// common web types; the ones added are fonts and icons it lacks on a minimal
-// system. An unknown extension is served as a download-safe octet stream.
+// contentTypes has every type that the build uses. The computer's own table is
+// never asked: it differs from one system to the next, and the image has none.
+var contentTypes = map[string]string{
+	".css":   "text/css; charset=utf-8",
+	".html":  "text/html; charset=utf-8",
+	".ico":   "image/x-icon",
+	".js":    "text/javascript; charset=utf-8",
+	".json":  "application/json",
+	".mjs":   "text/javascript; charset=utf-8",
+	".otf":   "font/otf",
+	".png":   "image/png",
+	".svg":   "image/svg+xml",
+	".ttf":   "font/ttf",
+	".txt":   "text/plain; charset=utf-8",
+	".wasm":  "application/wasm",
+	".woff":  "font/woff",
+	".woff2": "font/woff2",
+}
+
+// contentType is the type by extension. Any other file (.bin, .frag, a name
+// without an extension) is bytes that only the app reads.
 func contentType(name string) string {
-	switch path.Ext(name) {
-	case ".woff2":
-		return "font/woff2"
-	case ".woff":
-		return "font/woff"
-	case ".txt":
-		return "text/plain; charset=utf-8"
-	case ".ico":
-		return "image/x-icon"
-	case ".webmanifest":
+	if name == manifestName {
 		return "application/manifest+json"
-	case ".html", ".htm":
-		return "text/html; charset=utf-8"
-	case ".js", ".mjs":
-		return "text/javascript; charset=utf-8"
-	case ".css":
-		return "text/css; charset=utf-8"
 	}
-	if t := mime.TypeByExtension(path.Ext(name)); t != "" {
+	if t, ok := contentTypes[path.Ext(name)]; ok {
 		return t
 	}
 	return "application/octet-stream"
@@ -165,23 +217,27 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	name, ok := lookupName(r)
 	if !ok {
-		h.notFound.ServeHTTP(w, r)
+		h.missing(w, r)
 		return
 	}
 	if f, found := h.files[name]; found {
 		h.serve(w, r, f)
 		return
 	}
-	// A missing hashed asset is a missing file, and so is the directory
-	// itself. Answering with the page would hand HTML to a script tag, under
-	// a cache rule meant for scripts. No cache keeps the failure: the name
-	// may exist in the next version.
-	if name == assetsDir || strings.HasPrefix(name, assetsPrefix) {
-		w.Header().Set("Cache-Control", cacheNever)
-		h.notFound.ServeHTTP(w, r)
+	top, _, _ := strings.Cut(name, "/")
+	last := name[strings.LastIndex(name, "/")+1:]
+	if h.folders[top] || strings.Contains(last, ".") {
+		h.missing(w, r)
 		return
 	}
 	h.serve(w, r, h.index)
+}
+
+// missing answers for a file that is not there. No cache keeps the failure:
+// the name may exist in the next version.
+func (h *handler) missing(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", cacheNever)
+	h.notFound.ServeHTTP(w, r)
 }
 
 // lookupName turns the request path into a file name, or says it cannot be
@@ -220,15 +276,13 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, f *file) {
 	hd.Set("Cache-Control", f.cacheControl)
 	hd.Set("X-Content-Type-Options", "nosniff")
 	if f == h.index {
-		// The page that starts the app: not to be framed by another site,
-		// and not to tell another site which address it was opened at.
-		hd.Set("X-Frame-Options", "DENY")
-		hd.Set("Referrer-Policy", "no-referrer")
+		for _, p := range pageHeaders {
+			hd.Set(p[0], p[1])
+		}
 	}
-	if f.etag != "" {
-		hd.Set("ETag", f.etag)
-	}
-	// ServeContent answers HEAD, If-None-Match and Range. The zero time
-	// means no Last-Modified. The content type is already set.
+	hd.Set("ETag", f.etag)
+	// ServeContent answers HEAD, If-None-Match and Range. It takes the weak
+	// form of a tag too (W/"..."), which a proxy that compresses makes of
+	// ours. The zero time means no Last-Modified. The content type is already set.
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(f.data))
 }
