@@ -39,7 +39,7 @@ const gate = workflow
   .map((line) => line.slice(10))
   .join("\n");
 
-const green = { CHANGES: "success", DOCS_ONLY: "false", APP_AFFECTED: "true", SECRETS: "success", CHECKS: "success", GO_LINT: "success", GO_TEST: "success", SCRIPTS: "success", APP: "success" };
+const green = { CHANGES: "success", DOCS_ONLY: "false", APP_AFFECTED: "true", SECRETS: "success", CHECKS: "success", GO_LINT: "success", GO_TEST: "success", SCRIPTS: "success", APP: "success", APP_ANDROID: "success" };
 
 function passes(results) {
   const dir = mkdtempSync(path.join(tmpdir(), "gate-"));
@@ -51,20 +51,22 @@ function passes(results) {
   }
 }
 
-test("the gate accepts a skipped app job only when changes said that the app is not affected", () => {
-  assert.equal(passes({}), true);
-  assert.equal(passes({ APP: "skipped", APP_AFFECTED: "false" }), true);
-  assert.equal(passes({ APP: "skipped" }), false);
-  assert.equal(passes({ APP: "skipped", APP_AFFECTED: "" }), false);
-  assert.equal(passes({ APP: "skipped", APP_AFFECTED: "false", CHANGES: "failure" }), false);
-  for (const result of ["failure", "cancelled", ""]) {
-    assert.equal(passes({ APP: result, APP_AFFECTED: "false" }), false, `app ${result}`);
-  }
-});
+for (const job of ["APP", "APP_ANDROID"]) {
+  test(`the gate accepts a skipped ${job} only when changes said that the app is not affected`, () => {
+    assert.equal(passes({}), true);
+    assert.equal(passes({ [job]: "skipped", APP_AFFECTED: "false" }), true);
+    assert.equal(passes({ [job]: "skipped" }), false);
+    assert.equal(passes({ [job]: "skipped", APP_AFFECTED: "" }), false);
+    assert.equal(passes({ [job]: "skipped", APP_AFFECTED: "false", CHANGES: "failure" }), false);
+    for (const result of ["failure", "cancelled", ""]) {
+      assert.equal(passes({ [job]: result, APP_AFFECTED: "false" }), false, result);
+    }
+  });
+}
 
 test("a change that affects only the app does not excuse the other jobs", () => {
   assert.equal(passes({ SCRIPTS: "skipped" }), false);
   assert.equal(passes({ SCRIPTS: "skipped", APP: "skipped", APP_AFFECTED: "false" }), false);
   const skipped = { CHECKS: "skipped", GO_LINT: "skipped", GO_TEST: "skipped", SCRIPTS: "skipped" };
-  assert.equal(passes({ ...skipped, APP: "skipped", DOCS_ONLY: "true", APP_AFFECTED: "false" }), true);
+  assert.equal(passes({ ...skipped, APP: "skipped", APP_ANDROID: "skipped", DOCS_ONLY: "true", APP_AFFECTED: "false" }), true);
 });

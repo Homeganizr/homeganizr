@@ -56,7 +56,8 @@ class PictureWrites {
   }) async {
     var saved = false;
     try {
-      if (upload.stopped) return upload.sameSession() ? Refused<T>() : Dropped<T>();
+      if (!upload.sameSession()) return Dropped<T>();
+      if (upload.stopped) return Refused<T>();
       final outcome = await write(_ref, (api) => send(api, upload), after: after);
       saved = outcome is Done<T>;
       return outcome;

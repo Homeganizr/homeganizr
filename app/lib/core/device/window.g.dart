@@ -50,6 +50,55 @@ final class WatchWindowProvider
 
 String _$watchWindowHash() => r'37c8edcf677d5b619d16c27dd822413efd412cba';
 
+/// Whether the system stops the app while it is in the background, and lets its connections die without a word: on a
+/// phone. A test of the browser's behavior replaces it.
+
+@ProviderFor(stopsInBackground)
+final stopsInBackgroundProvider = StopsInBackgroundProvider._();
+
+/// Whether the system stops the app while it is in the background, and lets its connections die without a word: on a
+/// phone. A test of the browser's behavior replaces it.
+
+final class StopsInBackgroundProvider
+    extends $FunctionalProvider<bool, bool, bool>
+    with $Provider<bool> {
+  /// Whether the system stops the app while it is in the background, and lets its connections die without a word: on a
+  /// phone. A test of the browser's behavior replaces it.
+  StopsInBackgroundProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'stopsInBackgroundProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$stopsInBackgroundHash();
+
+  @$internal
+  @override
+  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  bool create(Ref ref) {
+    return stopsInBackground(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$stopsInBackgroundHash() => r'8f52ba5757ca5dc4332152783013e99f0064bcdf';
+
 @ProviderFor(browserPage)
 final browserPageProvider = BrowserPageProvider._();
 

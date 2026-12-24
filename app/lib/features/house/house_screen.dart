@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -63,40 +62,19 @@ class _ThingsLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = context.type.bodyDim;
-    final lit = context.colors.stateLit;
     return ArcadeText.rich(
       TextSpan(
         children: richText(context.l10n.screensHouseSub, {
-          'things': (children) {
-            final word = TextSpan(children: children).toPlainText();
-            return WidgetSpan(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: Pressable(
-                onPressed: () => context.go('/things'),
-                keys: PressKeys.link,
-                semantics: (onTap) => SemanticsProperties(
-                  identifier: 'link.house.things',
-                  label: word,
-                  link: true,
-                  linkUrl: Uri.parse('/things'),
-                  onTap: onTap,
-                ),
-                builder: (context, state) => LinkRing(
-                  focused: state.focused,
-                  child: ArcadeText(
-                    word,
-                    style: style.copyWith(color: lit),
-                    rule: TextRule(lit, fromBaseline: 0.12, width: 1),
-                  ),
-                ),
-              ),
-            );
-          },
+          'things': (children) => TextLink.span(
+            context,
+            TextSpan(children: children).toPlainText(),
+            id: 'house.things',
+            url: '/things',
+            onPressed: () => context.go('/things'),
+          ),
         }),
       ),
-      style: style,
+      style: context.type.bodyDim,
     );
   }
 }

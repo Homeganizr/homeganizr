@@ -93,6 +93,21 @@ void main() {
     expect(addressOf(router), '/house?tab=x');
   });
 
+  screenTest('the keyboard learns nothing of the password, and a password manager gets both fields', (core) async {
+    await openApp(core, '/signin');
+    await core.tester.showKeyboard(find.byType(TextField).last);
+    final told = core.tester.testTextInput.setClientArgs!;
+    expect(told['obscureText'], isTrue);
+    expect(told['enableIMEPersonalizedLearning'], isFalse);
+    expect(
+      [for (final field in told['fields'] as List<Object?>) ((field! as Map)['autofill'] as Map)['hints']],
+      [
+        ['username', 'email'],
+        ['password'],
+      ],
+    );
+  });
+
   screenTest('one press, one request: two presses, and Enter then a press', (core) async {
     await openApp(core, '/signin');
     final held = Held();

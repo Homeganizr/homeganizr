@@ -35,6 +35,7 @@ class ListsScreen extends StatelessWidget {
       ListTab.low => (texts.listsLow, texts.listsLowSub),
     };
     return ShellPage(
+      onBack: () => context.go('/things'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

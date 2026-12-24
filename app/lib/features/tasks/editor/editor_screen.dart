@@ -184,6 +184,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         ].where((read) => read.$1.failure != null);
 
         return ShellPage(
+          onBack: () => returnFromEditor(context, origin),
           menuOnPhone: false,
           formKeys: keys,
           child: Column(

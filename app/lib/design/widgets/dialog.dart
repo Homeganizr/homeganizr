@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart' show Material, MaterialType;
 
 import '../base/arcade_text.dart';
 import '../base/face.dart';
+import '../base/open_lists.dart';
 import '../once_guard.dart';
 import '../theme.dart';
 import '../tokens.dart';
@@ -285,7 +286,7 @@ class _DialogFrameState extends State<_DialogFrame> {
     final dialog = Builder(builder: widget.builder);
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (didPop, _) => didPop ? null : _close(),
+      onPopInvokedWithResult: (didPop, _) => didPop || OpenLists.closeLast() ? null : _close(),
       child: Padding(
         padding: MediaQuery.viewInsetsOf(context),
         child: SafeArea(

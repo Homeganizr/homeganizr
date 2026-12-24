@@ -31,7 +31,7 @@ String? passwordRefusal(AppLocalizations texts, Refused<Object?> refused, {requi
 /// It keeps nothing. The [controller] belongs to the form, which reads it when it sends, and empties it after a success
 /// and after a refused password.
 ///
-/// Put it in an `AutofillGroup` that cancels when it goes, and that stays as long as the form's place on the page. At the
+/// Put it in a `PasswordGroup` that cancels when it goes, and that stays as long as the form's place on the page. At the
 /// end of a group the browser closes whatever field is being typed in, in any form.
 class PasswordAgainField extends StatelessWidget {
   const PasswordAgainField({

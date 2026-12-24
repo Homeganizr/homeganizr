@@ -1,5 +1,5 @@
 #!/bin/sh
-# Decides whether a change can affect the Flutter app, so that the ci workflow runs the `app` job.
+# Decides whether a change can affect the Flutter app, so that the ci workflow runs the `app` and `app-android` jobs.
 #
 # Reads the changed paths, one per line, on standard input, as docs-only.sh does (`git diff --no-renames --name-only`).
 # Prints exactly one word on standard output: "app" or "not-app". The reason goes to standard error.

@@ -1,6 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../live/live_event.dart';
+import '../server/server_origin.dart';
 
 part 'query_hub.g.dart';
 
@@ -69,4 +70,8 @@ class QueryHub {
 }
 
 @Riverpod(keepAlive: true)
-QueryHub queryHub(Ref ref) => QueryHub();
+QueryHub queryHub(Ref ref) {
+  // What another server said is not read again: it is gone.
+  ref.watch(serverOriginProvider);
+  return QueryHub();
+}

@@ -109,6 +109,12 @@ func TestFamiliesAreWorkedOutFromTheUserAgent(t *testing.T) {
 		{"Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/121.0 Mobile/15E148 Safari/605.1.15", "firefox", "ios"},
 		{"Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.144 Mobile Safari/537.36", "chrome", "android"},
 		{"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 OPR/106.0.0.0", "other", "windows"},
+		{"Homeganizr/0.1.0 (iPhone)", "app", "ios"},
+		{"Homeganizr/0.1.0 (iPad)", "app", "ios"},
+		{"Homeganizr/0.1.0 (Android)", "app", "android"},
+		{"Homeganizr/0.1.0", "app", "other"},
+		// Only at the start: a browser that names the app is still that browser.
+		{"Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0 Homeganizr/0.1.0", "firefox", "linux"},
 		{"curl/8.4.0", "other", "other"},
 		{"", "other", "other"},
 	} {

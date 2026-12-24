@@ -755,7 +755,8 @@
       "firefox": "Firefox",
       "chrome": "Chrome",
       "safari": "Safari",
-      "edge": "Edge"
+      "edge": "Edge",
+      "app": "Appli Homeganizr"
     },
     "system": {
       "windows": "Windows",
@@ -897,6 +898,7 @@
     "code": "Code QR qui ouvre cet endroit",
     "print": "Imprimer",
     "download": "Télécharger",
+    "share": "Partager",
     "failed": "L'étiquette n'a pas pu être créée. Réessaie dans un instant."
   },
   "picture": {
@@ -936,5 +938,37 @@
     "title": "Il n'y a pas de page ici",
     "text": "Cette adresse ne mène à aucune page de Homeganizr.",
     "toNow": "Aller à « À faire »"
+  },
+  "server": {
+    "title": "Ton serveur",
+    "intro": "Chaque foyer a son propre serveur. Saisis l'adresse que tu ouvres dans un navigateur.",
+    "address": "Adresse du serveur",
+    "placeholder": "maison.exemple.fr",
+    "submit": "Continuer",
+    "back": "Retour",
+    "help": "Tu ne connais pas l'adresse ? Demande à la personne de ton foyer qui a installé Homeganizr.",
+    "missing": "Saisis l'adresse de ton serveur.",
+    "notAnAddress": "Ce n'est pas l'adresse d'un serveur. Saisis seulement son nom, par exemple maison.exemple.fr.",
+    "mustBeHttps": "L'adresse doit commencer par https, pour que personne d'autre ne puisse lire tes échanges.",
+    "none": "Rien ne répond à cette adresse. Vérifie comment elle est écrite, et vérifie ta connexion.",
+    "untrusted": "Cet appareil ne fait pas confiance au certificat du serveur. La connexion ne serait pas sûre.",
+    "elsewhere": "Cette adresse mène à une autre. Ouvre-la dans un navigateur, puis saisis l'adresse que tu y vois.",
+    "other": "Quelque chose répond à cette adresse, mais ce n'est pas Homeganizr.",
+    "notReady": "Le serveur est là, mais il n'est pas prêt. Réessaie dans un instant.",
+    "current": "Serveur : {{host}}.",
+    "change": "Changer de serveur"
+  },
+  "camera": {
+    "refused": "L'appareil photo n'est pas autorisé. Autorise-le pour Homeganizr dans les réglages de cet appareil.",
+    "none": "Aucun appareil photo n'a été trouvé sur cet appareil."
+  },
+  "scan": {
+    "key": "Scanner une étiquette",
+    "help": "Place le code d'une étiquette dans le cadre.",
+    "view": "Ce que voit l'appareil photo",
+    "otherServer": "Cette étiquette ne vient pas du serveur de ton foyer.",
+    "notALabel": "Ce n'est pas une étiquette Homeganizr.",
+    "failed": "L'appareil photo n'a pas démarré. Ferme cet écran et réessaie.",
+    "close": "Fermer"
   }
 }

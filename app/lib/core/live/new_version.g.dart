@@ -92,7 +92,7 @@ final class NewVersionProvider extends $NotifierProvider<NewVersion, bool> {
   }
 }
 
-String _$newVersionHash() => r'e33ce1e80c954d00b193c68347fb24ed5653a5a0';
+String _$newVersionHash() => r'ec3b3003829aeb38786aa62eb632e81e096a7287';
 
 /// Whether the server has said in a `hello` that it runs another release. Once it has, this stays true until the page is
 /// loaded again: a later `hello`, a closed connection and a sign-out do not take it back.

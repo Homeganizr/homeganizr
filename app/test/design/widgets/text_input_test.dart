@@ -32,6 +32,12 @@ void main() {
     expect(tester.getSemantics(byId('field.title')), isSemantics(label: 'Title', isTextField: true));
   });
 
+  testWidgets('a placeholder is no text of the page to select, and the label is', (tester) async {
+    await pumpDesign(tester, const ArcadeTextInput(id: 'title', label: 'Title', placeholder: 'What needs doing?'));
+    expect(SelectionContainer.maybeOf(tester.element(find.text('Title'))), isNotNull);
+    expect(SelectionContainer.maybeOf(tester.element(find.text('What needs doing?'))), isNull);
+  });
+
   testWidgets('it takes what is typed', (tester) async {
     var text = '';
     await pumpDesign(tester, ArcadeTextInput(id: 'title', label: 'Title', onChanged: (value) => text = value));

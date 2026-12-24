@@ -163,6 +163,11 @@ void main() {
     expect(password.flagsCollection.isObscured, isTrue);
   });
 
+  screenTest('the keyboard learns nothing of the password', (core) async {
+    await _open(core);
+    expect(await isLearnedFrom(core, 'member.password'), isFalse);
+  });
+
   screenTest('another member sees the list only, and the invites are never asked for', (core) async {
     await _open(core, me: notTheOwner());
     expect(_rows(core.tester), ['sam', 'noor']);

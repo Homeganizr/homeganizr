@@ -6,11 +6,13 @@ import '../../design/design.dart';
 /// Stands in the place of a screen while the app asks who is signed in, and, with an [action], when it could not find
 /// out.
 class PlaceholderPage extends StatelessWidget {
-  const PlaceholderPage(this.text, {super.key, this.action, this.onAction});
+  const PlaceholderPage(this.text, {super.key, this.action, this.onAction, this.other, this.onOther});
 
   final String text;
   final String? action;
   final VoidCallback? onAction;
+  final String? other;
+  final VoidCallback? onOther;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -34,6 +36,7 @@ class PlaceholderPage extends StatelessWidget {
                         variant: ButtonVariant.primary,
                         onPressed: onAction,
                       ),
+                      if (other case final other?) ArcadeButton(id: 'session.server', label: other, onPressed: onOther),
                     ],
                   ),
           ),

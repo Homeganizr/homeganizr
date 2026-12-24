@@ -374,6 +374,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     final said = _problem.general;
     return ShellPage(
       menuOnPhone: false,
+      onBack: () => context.go(back),
       formKeys: FormKeys(main: save, others: [cancel], equal: true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

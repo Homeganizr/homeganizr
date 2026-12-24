@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// The key that signs a release (README.md, "Sign a build for your own phone"). Git ignores the file.
+val keyFile = rootProject.file("key.properties")
+val key = Properties().apply { if (keyFile.exists()) keyFile.inputStream().use { load(it) } }
+
+fun keyValue(name: String): String =
+    requireNotNull(key.getProperty(name)) { "android/key.properties has no $name" }
 
 android {
     namespace = "org.homeganizr.app"
@@ -26,10 +35,28 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (keyFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keyValue("storeFile"))
+                storePassword = keyValue("storePassword")
+                keyAlias = keyValue("keyAlias")
+                keyPassword = keyValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Debug keys, so that `flutter run --release` works. A release for phones needs its own signing.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+}
+
+if (!keyFile.exists()) {
+    gradle.taskGraph.whenReady {
+        if (hasTask(":app:packageRelease")) {
+            println("No android/key.properties: this release has the debug key of this computer.")
         }
     }
 }

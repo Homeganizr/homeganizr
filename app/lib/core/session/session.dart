@@ -15,6 +15,8 @@ import '../device/window.dart';
 import '../l10n/language.dart';
 import '../query/query_hub.dart';
 import '../report_error.dart';
+import '../server/server_origin.dart';
+import '../server/server_record.dart';
 import 'before_sign_out.dart';
 import 'not_saved.dart';
 import 'pending_language.dart';
@@ -54,7 +56,8 @@ final class SignedIn extends SessionState {
   final int epoch;
 }
 
-/// The one place that knows who is signed in. The browser keeps the session cookie; this code never sees it.
+/// The one place that knows who is signed in. The browser, or on a phone the [ServerRecord], keeps the session cookie;
+/// this code never sees it.
 ///
 /// Two rules decide what reaches the state:
 ///
@@ -88,7 +91,9 @@ class Session extends _$Session {
   /// The request alone. It can still be on its way in the next session.
   Future<void>? _signOutRequest;
   bool _leaving = false;
-  bool _entering = false;
+
+  /// The request of [enter] that is on its way.
+  Object? _entering;
 
   SessionEpoch get _epoch => ref.read(sessionEpochProvider);
   QueryHub get _queries => ref.read(queryHubProvider);
@@ -97,20 +102,34 @@ class Session extends _$Session {
   SignOutJobs get _jobs => ref.read(signOutJobsProvider);
   NotSavedKinds get _notSaved => ref.read(notSavedProvider.notifier);
   SessionClient get _server => ref.read(apiProvider).session;
+  ServerRecord get _record => ref.read(serverRecordProvider);
 
   @override
   SessionState build() {
+    // Another server is another session, and nobody is known there yet.
+    final origin = ref.watch(serverOriginProvider);
+    _held = null;
+    _reading = null;
+    _check = null;
+    _signingOut = null;
+    _signOutRequest = null;
+    _entering = null;
+    _leaving = false;
+    _wait?.stop();
+    _wait = null;
+    _jobs.stop();
     final epoch = _epoch;
-    epoch.onNotSignedIn = (sentIn) {
-      if (sentIn == epoch.number && state is! SignedOut) _notSignedIn();
+    epoch.onNotSignedIn = (sentIn, {required replaced}) {
+      if (sentIn == epoch.number && state is! SignedOut) _notSignedIn(replaced: replaced);
     };
     final others = _others = SigningOutOthers(ref.read(tabLineProvider));
     ref.onDispose(() {
       epoch.onNotSignedIn = null;
       others.close();
       _reading?.cancel();
+      epoch.next();
     });
-    scheduleMicrotask(() => unawaited(refresh()));
+    if (origin != null) scheduleMicrotask(() => unawaited(refresh()));
     return const SessionUnknown();
   }
 
@@ -143,6 +162,8 @@ class Session extends _$Session {
 
   /// Asks the server who the browser is signed in as, never a cache. Without an answer, neither is known.
   Future<({Me? me, bool nobody})> _ask(CancelToken cancel) async {
+    final record = _record;
+    final turn = record.turn;
     try {
       final me = await _server.getMe(
         cancelToken: cancel,
@@ -150,16 +171,18 @@ class Session extends _$Session {
       );
       return (me: me, nobody: false);
     } on ServerMessage catch (refusal) {
-      return (me: null, nobody: refusal.code == 'not_signed_in');
+      // The question can have carried a session that was replaced meanwhile.
+      return (me: null, nobody: refusal.code == 'not_signed_in' && record.turn == turn);
     } on Object {
       return (me: null, nobody: false);
     }
   }
 
   /// A request of this session was answered "not signed in". That ends the session at once, unless "Sign out everywhere
-  /// else" is replacing it: then the request may only have carried the old cookie, and the server is asked again.
-  void _notSignedIn() {
-    if (!_others.onItsWay) return _end();
+  /// else" is replacing it, or has just done so: then the request may only have carried the old cookie, and the server is
+  /// asked again.
+  void _notSignedIn({required bool replaced}) {
+    if (!_others.onItsWay && !replaced) return _end();
     // The first read asks again by itself.
     if (state is SessionUnknown) return;
     unawaited(
@@ -215,7 +238,7 @@ class Session extends _$Session {
 
   /// The window came back to the front. Another tab may have signed in or out meanwhile.
   void windowShown() {
-    if (_reading != null || _entering || _signingOut != null || _signOutRequest != null) return;
+    if (_reading != null || _entering != null || _signingOut != null || _signOutRequest != null) return;
     if (state is SessionUnknown || _elapsed - _readAt >= _staleAfter) unawaited(refresh());
   }
 
@@ -229,19 +252,25 @@ class Session extends _$Session {
   /// Starts a session with the answer to [send]: a sign-in, a confirmed household, an accepted invite, a new password.
   /// These requests all set the session cookie, so they share one slot. While one is on its way, this answers false and
   /// sends nothing. A failure of [send] goes to the caller. When [send] gives null, no session starts.
+  ///
+  /// What was typed is for the server of this moment. When the member goes to another one meanwhile, this answers false:
+  /// nothing more is sent, and an answer that still comes starts no session.
   Future<bool> enter(Future<Me?> Function() send) async {
-    if (_entering) return false;
-    _entering = true;
+    if (_entering != null) return false;
+    final entering = _entering = Object();
+    final sameServer = _record.mark();
     try {
       // The answer to a sign-out clears the cookie. It may not come after the answer that sets the new one.
       while (_signOutRequest != null) {
         await _signOutRequest!.catchError((Object _) {});
+        if (!sameServer()) return false;
       }
       final me = await send();
+      if (!sameServer()) return false;
       if (me != null && ref.mounted) _start(me);
       return true;
     } finally {
-      _entering = false;
+      if (identical(_entering, entering)) _entering = null;
     }
   }
 
@@ -322,7 +351,7 @@ class Session extends _$Session {
     final request = sendAtOnce(ref, 'DELETE', '/api/v1/session', cancelToken: cancel);
     void over() {
       timer.cancel();
-      _signOutRequest = null;
+      if (identical(_signOutRequest, request)) _signOutRequest = null;
     }
 
     unawaited(request.then((_) => over(), onError: (Object _) => over()));
@@ -436,6 +465,7 @@ class Session extends _$Session {
     } else {
       stopped.forEach(_notSaved.add);
     }
+    if (!takenOver) _record.endSession();
     state = SignedOut(onPurpose: onPurpose);
   }
 

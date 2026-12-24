@@ -81,6 +81,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
     if (_sent) {
       return AuthLayout(
+        onBack: toSignIn,
         id: 'sent',
         title: texts.screensForgotSentTitle,
         children: [
@@ -113,6 +114,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     }
 
     return AuthLayout(
+      onBack: toSignIn,
       id: 'form',
       title: texts.screensForgotTitle,
       intro: texts.screensForgotIntro,

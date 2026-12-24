@@ -150,7 +150,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
               onSubmitted: (_) => _submitFrom(AddMemberField.email),
             ),
             const SizedBox(height: 10),
-            AutofillGroup(
+            PasswordGroup(
               onDisposeAction: AutofillContextAction.cancel,
               child: PasswordAgainField(
                 id: 'member.password',

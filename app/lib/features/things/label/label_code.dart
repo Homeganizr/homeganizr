@@ -1,12 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:qr/qr.dart';
 
-import '../../../core/api/api.dart';
 import '../../../design/design.dart';
 
-/// The address of a place's own screen, which its label holds: the app's own address, as this browser knows it, and the
-/// id of the place. Labels are on boxes for years: keep this address working.
-String labelAddress(String placeId, {String? origin}) => '${origin ?? apiOrigin}/things/$placeId';
+/// The address of a place's own screen, which its label holds: the address of the server ([origin]) and the id of the
+/// place. Labels are on boxes for years: keep this address working.
+String labelAddress(String placeId, {required String origin}) => '$origin/things/$placeId';
 
 /// The QR code of a text, made on the device: nothing is fetched, and nobody else sees the text.
 class LabelCode {

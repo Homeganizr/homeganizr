@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../base/arcade_text.dart';
 import '../base/face.dart';
+import '../base/open_lists.dart';
 import '../base/pressable.dart';
 import '../icons.dart';
 import '../theme.dart';
@@ -87,6 +88,7 @@ class _ArcadeSelectState extends State<ArcadeSelect> {
   @override
   void dispose() {
     _typedEnds?.cancel();
+    OpenLists.remove(_hide);
     _list.dispose();
     super.dispose();
   }
@@ -95,11 +97,14 @@ class _ArcadeSelectState extends State<ArcadeSelect> {
     if (_open || widget.options.isEmpty) return;
     setState(() => _at = math.max(0, _chosen));
     _portal.show();
+    OpenLists.add(_hide);
     WidgetsBinding.instance.addPostFrameCallback((_) => _bringIntoView(centred: true));
   }
 
   void _hide() {
-    if (_open) setState(_portal.hide);
+    if (!_open) return;
+    OpenLists.remove(_hide);
+    setState(_portal.hide);
   }
 
   void _choose(int index) {
@@ -190,7 +195,7 @@ class _ArcadeSelectState extends State<ArcadeSelect> {
         ? null
         : widget.options.fold(0.0, (widest, option) => math.max(widest, naturalWidth(context, option.label, style)));
 
-    return OverlayPortal.overlayChildLayoutBuilder(
+    final select = OverlayPortal.overlayChildLayoutBuilder(
       controller: _portal,
       overlayChildBuilder: _buildList,
       child: TapRegion(
@@ -271,6 +276,8 @@ class _ArcadeSelectState extends State<ArcadeSelect> {
         ),
       ),
     );
+    // The screen or the dialog closes the list ([OpenLists]).
+    return PopScope(canPop: !_open, child: select);
   }
 
   static const _arrow = 'M0 0h4v2h2v2h2V2h2V0h4v2h-2v2h-2v2H8v2H6V6H4V4H2V2H0z';

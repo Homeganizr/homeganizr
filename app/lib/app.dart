@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +9,14 @@ import 'core/live/live.dart';
 import 'core/routing/router.dart';
 import 'design/design.dart';
 import 'shell/route_change.dart';
+import 'shell/system_back.dart';
+
+/// The clock and the signs of the system stand on a dark page, also when the phone itself is light.
+const _onDark = SystemUiOverlayStyle(
+  statusBarBrightness: Brightness.dark,
+  statusBarIconBrightness: Brightness.light,
+  systemNavigationBarIconBrightness: Brightness.light,
+);
 
 class HomeganizrApp extends ConsumerWidget {
   const HomeganizrApp({super.key});
@@ -24,7 +33,14 @@ class HomeganizrApp extends ConsumerWidget {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: router,
-      builder: (context, child) => RouteChange(router: router, child: child!),
+      onNavigationNotification: (told) => tellSystemBack(router, told),
+      builder: (context, child) => RouteChange(
+        router: router,
+        child: AnnotatedRegion(
+          value: _onDark,
+          child: EdgeSwipe(router: router, child: child!),
+        ),
+      ),
     );
   }
 }

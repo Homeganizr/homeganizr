@@ -148,6 +148,7 @@ class _CreateFormState extends ConsumerState<CreateForm> {
     final language = ref.watch(currentLanguageProvider).languageCode;
 
     return AuthLayout(
+      onBack: () => context.go('/signin'),
       id: 'form',
       title: texts.screensCreateTitle,
       look: HeadingLook.h1,
@@ -168,7 +169,7 @@ class _CreateFormState extends ConsumerState<CreateForm> {
         FormNoteRegion(id: 'create', note: _note, above: gaps.form, below: gaps.field),
         ListenableBuilder(
           listenable: _sending,
-          builder: (context, _) => AutofillGroup(
+          builder: (context, _) => PasswordGroup(
             // Only a password that was accepted is worth keeping: see _send.
             onDisposeAction: AutofillContextAction.cancel,
             child: Column(

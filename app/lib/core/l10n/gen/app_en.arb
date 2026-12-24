@@ -3120,6 +3120,10 @@
   "@devicesBrowserEdge": {
     "description": "devices.browser.edge"
   },
+  "devicesBrowserApp": "Homeganizr app",
+  "@devicesBrowserApp": {
+    "description": "devices.browser.app"
+  },
   "devicesSystemWindows": "Windows",
   "@devicesSystemWindows": {
     "description": "devices.system.windows"
@@ -3758,6 +3762,10 @@
   "@labelDownload": {
     "description": "label.download"
   },
+  "labelShare": "Share",
+  "@labelShare": {
+    "description": "label.share"
+  },
   "labelFailed": "The label could not be made. Try again in a moment.",
   "@labelFailed": {
     "description": "label.failed"
@@ -3917,5 +3925,114 @@
   "notFoundToNow": "Go to Now",
   "@notFoundToNow": {
     "description": "notFound.toNow"
+  },
+  "serverTitle": "Your server",
+  "@serverTitle": {
+    "description": "server.title"
+  },
+  "serverIntro": "Every household has its own server. Type the address that you open in a browser.",
+  "@serverIntro": {
+    "description": "server.intro"
+  },
+  "serverAddress": "Server address",
+  "@serverAddress": {
+    "description": "server.address"
+  },
+  "serverPlaceholder": "home.example.org",
+  "@serverPlaceholder": {
+    "description": "server.placeholder"
+  },
+  "serverSubmit": "Continue",
+  "@serverSubmit": {
+    "description": "server.submit"
+  },
+  "serverBack": "Back",
+  "@serverBack": {
+    "description": "server.back"
+  },
+  "serverHelp": "You do not know the address? Ask the person in your household who set up Homeganizr.",
+  "@serverHelp": {
+    "description": "server.help"
+  },
+  "serverMissing": "Type the address of your server.",
+  "@serverMissing": {
+    "description": "server.missing"
+  },
+  "serverNotAnAddress": "This is not the address of a server. Type only its name, such as home.example.org.",
+  "@serverNotAnAddress": {
+    "description": "server.notAnAddress"
+  },
+  "serverMustBeHttps": "The address must start with https, so that nobody else can read what you send.",
+  "@serverMustBeHttps": {
+    "description": "server.mustBeHttps"
+  },
+  "serverNone": "Nothing answers at this address. Check how it is written, and check your connection.",
+  "@serverNone": {
+    "description": "server.none"
+  },
+  "serverUntrusted": "This device does not trust the certificate of the server. The connection would not be safe.",
+  "@serverUntrusted": {
+    "description": "server.untrusted"
+  },
+  "serverElsewhere": "This address leads to another one. Open it in a browser, and type the address that you see there.",
+  "@serverElsewhere": {
+    "description": "server.elsewhere"
+  },
+  "serverOther": "Something answers at this address, but it is not Homeganizr.",
+  "@serverOther": {
+    "description": "server.other"
+  },
+  "serverNotReady": "The server is there, but it is not ready. Try again in a moment.",
+  "@serverNotReady": {
+    "description": "server.notReady"
+  },
+  "serverCurrent": "Server: {host}.",
+  "@serverCurrent": {
+    "description": "server.current",
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "serverChange": "Change the server",
+  "@serverChange": {
+    "description": "server.change"
+  },
+  "cameraRefused": "The camera is not allowed. Allow it for Homeganizr in the settings of this device.",
+  "@cameraRefused": {
+    "description": "camera.refused"
+  },
+  "cameraNone": "No camera was found on this device.",
+  "@cameraNone": {
+    "description": "camera.none"
+  },
+  "scanKey": "Scan a label",
+  "@scanKey": {
+    "description": "scan.key"
+  },
+  "scanHelp": "Hold the code of a label inside the frame.",
+  "@scanHelp": {
+    "description": "scan.help"
+  },
+  "scanView": "What the camera sees",
+  "@scanView": {
+    "description": "scan.view"
+  },
+  "scanOtherServer": "This label is not from your household's server.",
+  "@scanOtherServer": {
+    "description": "scan.otherServer"
+  },
+  "scanNotALabel": "This is not a Homeganizr label.",
+  "@scanNotALabel": {
+    "description": "scan.notALabel"
+  },
+  "scanFailed": "The camera did not start. Close this screen and try again.",
+  "@scanFailed": {
+    "description": "scan.failed"
+  },
+  "scanClose": "Close",
+  "@scanClose": {
+    "description": "scan.close"
   }
 }

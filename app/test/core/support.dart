@@ -7,9 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/api/api.dart';
+import 'package:homeganizr/core/api/session_adapter.dart';
 import 'package:homeganizr/core/device/device.dart';
 import 'package:homeganizr/core/live/live.dart';
 import 'package:homeganizr/core/live/live_socket.dart';
+import 'package:homeganizr/core/server/server_origin.dart';
+import 'package:homeganizr/core/server/server_record.dart';
 import 'package:homeganizr/core/session/session.dart';
 
 /// The answer to a request, now or later.
@@ -149,18 +152,35 @@ class _TestTime implements DeviceTime {
   DateTime now() => _tester.binding.clock.now().add(error);
   @override
   Duration elapsed() => _tester.binding.clock.now().difference(_start);
+  @override
+  void away() {}
+  @override
+  void back() {}
 }
+
+/// The server of every test that names no other.
+const homeOrigin = 'https://home.example.test';
 
 /// The parts of core/ with a server, a socket and a clock that the test holds.
 class Core {
-  Core(this.tester, {Map<String, String>? stored, List<Override> overrides = const []})
-    : time = _TestTime(tester),
-      storage = FakeStorage(stored) {
+  /// With a [record], the app is a phone that keeps its cookies there, and the address comes from it too.
+  Core(
+    this.tester, {
+    Map<String, String>? stored,
+    List<Override> overrides = const [],
+    String? origin = homeOrigin,
+    ServerRecord? record,
+  }) : time = _TestTime(tester),
+       storage = FakeStorage(stored) {
     container = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
         deviceTimeProvider.overrideWithValue(time),
         deviceStorageProvider.overrideWithValue(storage),
+        if (record != null)
+          serverRecordProvider.overrideWithValue(record)
+        else if (origin != null)
+          serverOriginProvider.overrideWithValue(origin),
         liveSocketProvider.overrideWithValue(({required onFrame, required onLost}) {
           final socket = FakeSocket(onFrame, onLost);
           sockets.add(socket);
@@ -169,11 +189,19 @@ class Core {
         ...overrides,
       ],
     );
-    container.read(dioProvider).httpClientAdapter = server;
+    // Another address makes another client, for the same server.
+    container.listen(
+      dioProvider,
+      (_, dio) => dio.httpClientAdapter = record == null ? server : SessionAdapter(server, record),
+      fireImmediately: true,
+    );
   }
 
   final WidgetTester tester;
   final DeviceTime time;
+
+  /// The phone sleeps: the time goes on, and no timer runs.
+  void sleep(Duration duration) => (time as _TestTime).error += duration;
   final FakeStorage storage;
   final server = FakeServer();
   final sockets = <FakeSocket>[];
@@ -227,9 +255,11 @@ void coreTest(
   Future<void> Function(Core core) body, {
   Map<String, String>? stored,
   List<Override> overrides = const [],
+  String? origin = homeOrigin,
+  ServerRecord Function()? record,
 }) {
   testWidgets(name, (tester) async {
-    final core = Core(tester, stored: stored, overrides: overrides);
+    final core = Core(tester, stored: stored, overrides: overrides, origin: origin, record: record?.call());
     try {
       await body(core);
     } finally {

@@ -11,6 +11,11 @@ typedef WatchWindow = void Function() Function(void Function() gone);
 @Riverpod(keepAlive: true)
 WatchWindow watchWindow(Ref ref) => window.watchWindow;
 
+/// Whether the system stops the app while it is in the background, and lets its connections die without a word: on a
+/// phone. A test of the browser's behavior replaces it.
+@Riverpod(keepAlive: true)
+bool stopsInBackground(Ref ref) => window.stopsInBackground;
+
 /// The page in the browser. All answer false where there is none: on a phone.
 class BrowserPage {
   const BrowserPage();

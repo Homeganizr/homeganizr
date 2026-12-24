@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show ResponseBody;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:go_router/go_router.dart';
@@ -11,7 +9,6 @@ import 'package:homeganizr/core/routing/screen_route.dart';
 import 'package:homeganizr/features/things/pictures/picture_device.dart';
 import 'package:homeganizr/features/things/pictures/pictures.dart';
 import 'package:homeganizr/shell/shell.dart';
-import 'package:mocktail/mocktail.dart';
 
 /// One white dot.
 final png = base64Decode(
@@ -28,9 +25,13 @@ class FakePictureDevice implements PictureDevice {
   final opened = <String>[];
   bool asks = false;
 
+  /// What [choose] throws.
+  Object? problem;
+
   @override
   Future<OfferedFile?> choose({required bool camera}) async {
     opened.add(camera ? 'camera' : 'file');
+    if (problem case final problem?) throw problem;
     return next;
   }
 
@@ -58,38 +59,11 @@ Override onlyScreen(WidgetBuilder part) => routerProvider.overrideWith(
   ),
 );
 
-class _Client extends Mock implements HttpClient {}
-
-class _Request extends Mock implements HttpClientRequest {}
-
-class _Answer extends Mock implements HttpClientResponse {}
-
-/// Answers every picture with [png], and notes its address in [asked].
-HttpClient pictureServer(List<Uri> asked) {
-  registerFallbackValue(Uri());
-  final client = _Client();
-  when(() => client.getUrl(any())).thenAnswer((call) async {
-    asked.add(call.positionalArguments.first as Uri);
-    final request = _Request();
-    final answer = _Answer();
-    when(() => answer.statusCode).thenReturn(200);
-    when(() => answer.contentLength).thenReturn(png.length);
-    when(() => answer.compressionState).thenReturn(HttpClientResponseCompressionState.notCompressed);
-    when(
-      () => answer.listen(
-        any(),
-        onDone: any(named: 'onDone'),
-        onError: any(named: 'onError'),
-        cancelOnError: any(named: 'cancelOnError'),
-      ),
-    ).thenAnswer(
-      (listen) => Stream<List<int>>.value(Uint8List.fromList(png)).listen(
-        listen.positionalArguments.first as void Function(List<int>)?,
-        onDone: listen.namedArguments[#onDone] as void Function()?,
-      ),
-    );
-    when(request.close).thenAnswer((_) async => answer);
-    return request;
-  });
-  return client;
-}
+/// The server's answer with [png].
+ResponseBody pictureAnswer([Object? _]) => ResponseBody.fromBytes(
+  png,
+  200,
+  headers: {
+    'content-type': ['image/png'],
+  },
+);

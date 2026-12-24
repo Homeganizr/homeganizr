@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tool/icons.dart. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <group android:translateX="16" android:translateY="16">
+        <path android:fillColor="#ffffff" android:pathData="M22.4,20.7h4.2v22.6h-4.2zM37.4,20.7h4.2v22.6h-4.2zM26.6,30h10.8v3.5h-10.8z" />
+    </group>
+</vector>

@@ -1,4 +1,3 @@
-import '../api/api.dart';
 import 'live_socket_other.dart' if (dart.library.js_interop) 'live_socket_web.dart' as platform;
 
 /// One WebSocket. Nothing is ever sent through it: the server closes a connection that sends.
@@ -16,5 +15,9 @@ typedef OpenLiveSocket = LiveSocket Function({
 /// The address of the live connection on the server at [origin]: `wss` for `https`, `ws` for `http`.
 Uri liveAddress(String origin) => Uri.parse('${origin.replaceFirst('http', 'ws')}/api/v1/live');
 
-LiveSocket openLiveSocket({required void Function(Object? frame) onFrame, required void Function() onLost}) =>
-    platform.connect(liveAddress(apiOrigin), onFrame: onFrame, onLost: onLost);
+/// Opens sockets on the server at [origin]. [cookies] gives the `Cookie` header for an address: a browser has its own.
+OpenLiveSocket openLiveSocket(String origin, {required String? Function(Uri address) cookies}) =>
+    ({required onFrame, required onLost}) {
+      final address = liveAddress(origin);
+      return platform.connect(address, cookies: cookies(address), onFrame: onFrame, onLost: onLost);
+    };

@@ -1,13 +1,24 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../l10n/l10n.dart';
+import '../server/server_origin.dart';
 import '../session/session.dart';
 import 'placeholder.dart';
 import 'return_path.dart';
 
 SessionState _session(BuildContext context) => ProviderScope.containerOf(context, listen: false).read(sessionProvider);
+
+/// The screen that asks a phone for the address of its server.
+const serverPath = '/server';
+
+/// Before every route. Without a server there is nothing to show but the question for its address.
+String? requireServer(BuildContext context, GoRouterState state) =>
+    ProviderScope.containerOf(context, listen: false).read(serverOriginProvider) == null && state.uri.path != serverPath
+    ? serverPath
+    : null;
 
 /// For the routes that only a member may see. Nobody is signed in: the sign-in screen, which keeps the address that the
 /// person asked for in `from`. After "Sign out" it keeps nothing, so the next sign-in opens Now.
@@ -76,6 +87,9 @@ class _SessionGateState extends ConsumerState<SessionGate> {
       context.l10n.sessionUnavailable,
       action: context.l10n.sessionRetry,
       onAction: () => ref.read(sessionProvider.notifier).refresh(),
+      // The server may have moved. In a browser the member opens the new address.
+      other: kIsWeb ? null : context.l10n.serverChange,
+      onOther: () => context.go(serverPath),
     );
   }
 }

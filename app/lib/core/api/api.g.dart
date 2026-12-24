@@ -10,20 +10,23 @@ part of 'api.dart';
 // ignore_for_file: type=lint, type=warning
 /// The one HTTP client. It logs nothing.
 ///
-/// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session.
+/// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session. On a
+/// phone it also carries the session ([SessionAdapter]); a browser does that by itself.
 
 @ProviderFor(dio)
 final dioProvider = DioProvider._();
 
 /// The one HTTP client. It logs nothing.
 ///
-/// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session.
+/// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session. On a
+/// phone it also carries the session ([SessionAdapter]); a browser does that by itself.
 
 final class DioProvider extends $FunctionalProvider<Dio, Dio, Dio>
     with $Provider<Dio> {
   /// The one HTTP client. It logs nothing.
   ///
-  /// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session.
+  /// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session. On a
+  /// phone it also carries the session ([SessionAdapter]); a browser does that by itself.
   DioProvider._()
     : super(
         from: null,
@@ -57,7 +60,7 @@ final class DioProvider extends $FunctionalProvider<Dio, Dio, Dio>
   }
 }
 
-String _$dioHash() => r'bcfc0cada56edd9889703a1ce9e28722b342482a';
+String _$dioHash() => r'7cff33598b172bf8a483a4751cd872f8395b6da5';
 
 /// The client made from api/openapi.yaml. A call throws a [RequestFailure].
 

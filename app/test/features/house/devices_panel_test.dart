@@ -76,6 +76,20 @@ void main() {
     });
   }
 
+  for (final (language, expected) in [
+    ('en', ['Homeganizr app on iOS', 'Homeganizr app on Android']),
+    ('fr', ['Appli Homeganizr sur iOS', 'Appli Homeganizr sur Android']),
+    ('es', ['App de Homeganizr en iOS', 'App de Homeganizr en Android']),
+  ]) {
+    screenTest('the app on a phone has its own name in $language', size: const Size(320, 3600), (core) async {
+      core.server.handlers[_devices] = (_) =>
+          json(200, [device('a', browser: 'app', system: 'ios'), device('b', browser: 'app', system: 'android')]);
+      await openApp(core, '/house', me: member(language: language));
+      expect(names(core.tester), expected);
+      expectWordsApart(core.tester, within: panel);
+    });
+  }
+
   screenTest('what the server cannot tell is left out of the name', size: const Size(1280, 3000), (core) async {
     core.server.handlers[_devices] = (_) => json(200, [
       device('a', system: 'other'),

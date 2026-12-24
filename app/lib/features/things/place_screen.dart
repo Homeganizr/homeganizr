@@ -54,7 +54,13 @@ class _PlaceScreenState extends ConsumerState<PlaceScreen> {
     final answer = ref.watch(householdPlacesProvider).withChanges(ref.watch(placeChangesProvider));
     final places = _held ?? answer.data;
     final place = places?.find(widget.placeId);
+    // One level up, as in the path above the name. Things has the rooms, and Home itself.
+    final parent = switch (place?.parentId) {
+      final id? => places?.find(id),
+      null => null,
+    };
     return ShellPage(
+      onBack: () => context.go(parent?.parentId == null ? '/things' : '/things/${parent!.id}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

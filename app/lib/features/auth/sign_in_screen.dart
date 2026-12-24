@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +17,7 @@ import 'form_note.dart';
 import 'household_creation.dart';
 import 'password.dart';
 import 'press_start.dart';
+import 'server/server_line.dart';
 import 'typed_email.dart';
 
 enum _Field { email, password }
@@ -139,7 +141,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         const _NotSavedLines(),
         FormNoteRegion(id: 'signin', note: note, more: wayOut, above: gaps.form, below: gaps.field),
         // Open while the request is on its way: what is typed after Enter is not lost.
-        AutofillGroup(
+        PasswordGroup(
           // Only a password that was right is worth keeping: see _send.
           onDisposeAction: AutofillContextAction.cancel,
           child: Column(
@@ -219,6 +221,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             style: type.small,
           ),
         ],
+        if (!kIsWeb) ...[const SizedBox(height: 14), const ServerLine()],
       ],
     );
   }

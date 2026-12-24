@@ -7,6 +7,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/session/session_epoch.dart';
 import '../../../design/design.dart';
 import '../../../shell/shell.dart';
+import '../camera_problem.dart';
 import 'picture_device.dart';
 import 'pictures.dart';
 
@@ -103,8 +104,22 @@ class _PictureFieldState extends ConsumerState<PictureField> {
     if (_off) return;
     // Behind the camera or the files no frame is drawn: this page can still be there when the session has changed.
     final sameSession = ref.read(sessionEpochProvider).mark();
-    final file = await ref.read(pictureDeviceProvider).choose(camera: camera);
+    final OfferedFile? file;
+    try {
+      file = await ref.read(pictureDeviceProvider).choose(camera: camera);
+    } on Object catch (problem) {
+      if (!mounted) return;
+      final texts = context.l10n;
+      return setState(
+        () => _refusal = switch (problem) {
+          CameraProblem.refused => texts.cameraRefused,
+          CameraProblem.none => texts.cameraNone,
+          _ => texts.pictureFailed,
+        },
+      );
+    }
     if (file == null || !mounted || _off) return;
+    final read = file.read;
     final texts = context.l10n;
     switch (pictureProblem(file)) {
       case PictureProblem.type:
@@ -116,7 +131,7 @@ class _PictureFieldState extends ConsumerState<PictureField> {
     }
     await _read.run(() async {
       try {
-        final picked = PickedPicture(await file.read());
+        final picked = PickedPicture(await read());
         if (mounted && sameSession() && !widget.locked) widget.onChosen(picked);
       } on Object {
         // The file is gone, or the device refuses it.

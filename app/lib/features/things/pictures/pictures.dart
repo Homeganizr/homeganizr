@@ -1,10 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/api/api.dart';
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/write.dart';
+import 'stored_image_other.dart' if (dart.library.js_interop) 'stored_image_web.dart' as device;
 
 /// What the server takes (the contract's limit).
 const pictureBytes = 10000000;
@@ -41,12 +42,22 @@ PictureProblem? pictureProblem(OfferedFile file) {
   return file.size > pictureBytes ? PictureProblem.size : null;
 }
 
-/// A stored picture. The browser sends the session cookie with the request, and asks the server each time whether its
-/// own copy may still be shown. A changed picture has another id, so no old copy shows.
-///
-/// The phone apps need the session in the request; the work on them brings it.
-ImageProvider storedPicture(Picture picture, {required bool large}) =>
-    NetworkImage('$apiOrigin/api/v1/pictures/${picture.id}?size=${large ? 'large' : 'small'}');
+/// The type of a picture by its first bytes, for a device whose files have no type that can be believed. Another content
+/// has a type that [pictureProblem] refuses.
+String pictureTypeOf(List<int> bytes) {
+  bool has(int at, List<int> sign) =>
+      bytes.length >= at + sign.length &&
+      [for (var i = 0; i < sign.length; i++) bytes[at + i] == sign[i]].every((ok) => ok);
+  if (has(0, const [0xFF, 0xD8, 0xFF])) return 'image/jpeg';
+  if (has(0, const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) return 'image/png';
+  // "RIFF", the size, "WEBP".
+  if (has(0, const [0x52, 0x49, 0x46, 0x46]) && has(8, const [0x57, 0x45, 0x42, 0x50])) return 'image/webp';
+  return 'application/octet-stream';
+}
+
+/// A stored picture, as the member who is signed in may see it. A changed picture has another id, so no old copy shows.
+ImageProvider storedPicture(WidgetRef ref, Picture picture, {required bool large}) =>
+    device.storedImage(ref, '/api/v1/pictures/${picture.id}', size: large ? 'large' : 'small');
 
 /// A picture that is chosen and not sent. A photo of a phone is far larger than the room it is shown in.
 ImageProvider chosenPicture(PickedPicture picture) => ResizeImage(MemoryImage(picture.bytes), width: 1000);

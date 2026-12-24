@@ -1,20 +1,53 @@
-/// What only the browser has. A phone has none of it yet, and everything in the app works without.
+/// What a phone has in place of a browser's own storage and history.
 library;
 
-final _kept = <String, String>{};
+import 'dart:async';
 
-/// Kept until the app stops: the phone apps bring the storage of the device.
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// The values, read once at the start. A test has these alone.
+final _kept = <String, String>{};
+SharedPreferencesAsync? _stored;
+Future<void> _written = Future.value();
+
+/// Reads what the phone has stored. Without it, a value lasts until the app stops.
+Future<void> loadStored() async {
+  final stored = SharedPreferencesAsync();
+  _kept.addAll({
+    for (final MapEntry(:key, :value) in (await stored.getAll()).entries)
+      if (value is String) key: value,
+  });
+  _stored = stored;
+}
+
 String? readStored(String key) => _kept[key];
 
-void writeStored(String key, String value) => _kept[key] = value;
+void writeStored(String key, String value) {
+  _kept[key] = value;
+  unawaited(_store((stored) => stored.setString(key, value)));
+}
 
-void removeStored(String key) => _kept.remove(key);
+void removeStored(String key) {
+  _kept.remove(key);
+  unawaited(_store((stored) => stored.remove(key)));
+}
+
+/// Writes that may not be lost: ends when this value and all before it are stored, and fails when they cannot be.
+Future<void> storeNow(String key, String value) async {
+  _kept[key] = value;
+  await _written;
+  await _stored?.setString(key, value);
+}
+
+/// One after the other. A phone that refuses keeps the value until the app stops.
+Future<void> _store(Future<void> Function(SharedPreferencesAsync stored) work) {
+  final stored = _stored;
+  if (stored == null) return _written;
+  return _written = _written.then((_) => work(stored)).then((_) {}, onError: (Object _) {});
+}
 
 /// There is no other tab.
 void Function() watchStored(String key, void Function(String? value) changed) => () {};
-
-/// Null: the device cannot tell. The phone apps bring a list of time zones.
-Duration? zoneOffset(String timeZone, DateTime at) => null;
 
 /// Only a browser can load the app again on the screen that was open.
 Object? readRouteExtra() => null;

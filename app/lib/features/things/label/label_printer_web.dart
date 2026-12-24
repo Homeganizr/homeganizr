@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:web/web.dart' as web;
 
@@ -62,7 +63,10 @@ class _Browser implements LabelPrinter {
   }
 
   @override
-  void save(Uint8List pdf, {required String fileName}) {
+  bool get shares => false;
+
+  @override
+  Future<void> save(Uint8List pdf, {required String fileName, Rect? from}) async {
     final address = _address(pdf);
     final link = web.HTMLAnchorElement()
       ..href = address

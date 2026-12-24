@@ -131,6 +131,7 @@ const (
 	BrowserChrome  = "chrome"
 	BrowserSafari  = "safari"
 	BrowserEdge    = "edge"
+	BrowserApp     = "app" // the Homeganizr app on a phone or a tablet
 	SystemWindows  = "windows"
 	SystemMac      = "mac"
 	SystemLinux    = "linux"
@@ -141,6 +142,10 @@ const (
 
 // maxUserAgentChars bounds what is looked at of a User-Agent header.
 const maxUserAgentChars = 512
+
+// appPrefix starts the User-Agent of the Homeganizr app on a phone or a
+// tablet: "Homeganizr/<version> (iPhone)", "(iPad)" or "(Android)".
+const appPrefix = "Homeganizr/"
 
 // Classify names the family of browser and of system a User-Agent describes,
 // "other" for what it cannot tell. The header itself is never kept.
@@ -158,6 +163,8 @@ func Classify(userAgent string) (browser, system string) {
 		return false
 	}
 	switch {
+	case strings.HasPrefix(ua, appPrefix):
+		browser = BrowserApp
 	// Edge and Opera say "Chrome" too, so they are looked for first; every
 	// browser on iOS is WebKit and says so with its own token.
 	case has("Edg/", "EdgA/", "EdgiOS/", "Edge/"):

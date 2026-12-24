@@ -3869,6 +3869,12 @@ abstract class AppLocalizations {
   /// **'Edge'**
   String get devicesBrowserEdge;
 
+  /// devices.browser.app
+  ///
+  /// In en, this message translates to:
+  /// **'Homeganizr app'**
+  String get devicesBrowserApp;
+
   /// devices.system.windows
   ///
   /// In en, this message translates to:
@@ -4601,6 +4607,12 @@ abstract class AppLocalizations {
   /// **'Download'**
   String get labelDownload;
 
+  /// label.share
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get labelShare;
+
   /// label.failed
   ///
   /// In en, this message translates to:
@@ -4810,6 +4822,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Go to Now'**
   String get notFoundToNow;
+
+  /// server.title
+  ///
+  /// In en, this message translates to:
+  /// **'Your server'**
+  String get serverTitle;
+
+  /// server.intro
+  ///
+  /// In en, this message translates to:
+  /// **'Every household has its own server. Type the address that you open in a browser.'**
+  String get serverIntro;
+
+  /// server.address
+  ///
+  /// In en, this message translates to:
+  /// **'Server address'**
+  String get serverAddress;
+
+  /// server.placeholder
+  ///
+  /// In en, this message translates to:
+  /// **'home.example.org'**
+  String get serverPlaceholder;
+
+  /// server.submit
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get serverSubmit;
+
+  /// server.back
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get serverBack;
+
+  /// server.help
+  ///
+  /// In en, this message translates to:
+  /// **'You do not know the address? Ask the person in your household who set up Homeganizr.'**
+  String get serverHelp;
+
+  /// server.missing
+  ///
+  /// In en, this message translates to:
+  /// **'Type the address of your server.'**
+  String get serverMissing;
+
+  /// server.notAnAddress
+  ///
+  /// In en, this message translates to:
+  /// **'This is not the address of a server. Type only its name, such as home.example.org.'**
+  String get serverNotAnAddress;
+
+  /// server.mustBeHttps
+  ///
+  /// In en, this message translates to:
+  /// **'The address must start with https, so that nobody else can read what you send.'**
+  String get serverMustBeHttps;
+
+  /// server.none
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing answers at this address. Check how it is written, and check your connection.'**
+  String get serverNone;
+
+  /// server.untrusted
+  ///
+  /// In en, this message translates to:
+  /// **'This device does not trust the certificate of the server. The connection would not be safe.'**
+  String get serverUntrusted;
+
+  /// server.elsewhere
+  ///
+  /// In en, this message translates to:
+  /// **'This address leads to another one. Open it in a browser, and type the address that you see there.'**
+  String get serverElsewhere;
+
+  /// server.other
+  ///
+  /// In en, this message translates to:
+  /// **'Something answers at this address, but it is not Homeganizr.'**
+  String get serverOther;
+
+  /// server.notReady
+  ///
+  /// In en, this message translates to:
+  /// **'The server is there, but it is not ready. Try again in a moment.'**
+  String get serverNotReady;
+
+  /// server.current
+  ///
+  /// In en, this message translates to:
+  /// **'Server: {host}.'**
+  String serverCurrent({required String host});
+
+  /// server.change
+  ///
+  /// In en, this message translates to:
+  /// **'Change the server'**
+  String get serverChange;
+
+  /// camera.refused
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is not allowed. Allow it for Homeganizr in the settings of this device.'**
+  String get cameraRefused;
+
+  /// camera.none
+  ///
+  /// In en, this message translates to:
+  /// **'No camera was found on this device.'**
+  String get cameraNone;
+
+  /// scan.key
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a label'**
+  String get scanKey;
+
+  /// scan.help
+  ///
+  /// In en, this message translates to:
+  /// **'Hold the code of a label inside the frame.'**
+  String get scanHelp;
+
+  /// scan.view
+  ///
+  /// In en, this message translates to:
+  /// **'What the camera sees'**
+  String get scanView;
+
+  /// scan.otherServer
+  ///
+  /// In en, this message translates to:
+  /// **'This label is not from your household\'s server.'**
+  String get scanOtherServer;
+
+  /// scan.notALabel
+  ///
+  /// In en, this message translates to:
+  /// **'This is not a Homeganizr label.'**
+  String get scanNotALabel;
+
+  /// scan.failed
+  ///
+  /// In en, this message translates to:
+  /// **'The camera did not start. Close this screen and try again.'**
+  String get scanFailed;
+
+  /// scan.close
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get scanClose;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -1,0 +1,101 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/design/tokens.dart';
+
+String _android(String path) => File('android/app/src/main/$path').readAsStringSync();
+String _ios(String path) => File('ios/$path').readAsStringSync();
+
+void main() {
+  test('nothing of the app goes into a backup or to another device of Android', () {
+    final manifest = _android('AndroidManifest.xml');
+    expect(manifest, contains('android:allowBackup="false"'));
+    expect(manifest, contains('android:dataExtractionRules="@xml/data_extraction_rules"'));
+    expect(manifest, contains('android:fullBackupContent="@xml/backup_rules"'));
+
+    final rules = _android('res/xml/data_extraction_rules.xml');
+    final sections = [
+      _android('res/xml/backup_rules.xml'),
+      for (final name in ['cloud-backup', 'device-transfer']) rules.split('<$name>')[1].split('</$name>')[0],
+    ];
+    for (final section in sections) {
+      expect(section, isNot(contains('<include')));
+      for (final place in ['root', 'file', 'database', 'sharedpref', 'external']) {
+        expect(section, contains('<exclude domain="$place" path="." />'));
+        if (place != 'external') expect(section, contains('<exclude domain="device_$place" path="." />'));
+      }
+    }
+  });
+
+  test('Android gets the internet and the camera, and gives back what a package adds', () {
+    final manifest = _android('AndroidManifest.xml');
+    final asked = RegExp(r'<uses-permission android:name="android\.permission\.(\w+)"( tools:node="remove")?');
+    expect(
+      {for (final match in asked.allMatches(manifest)) match[1]!: match[2] == null},
+      {
+        'INTERNET': true,
+        'CAMERA': true,
+        'RECORD_AUDIO': false,
+        'WRITE_EXTERNAL_STORAGE': false,
+        'READ_EXTERNAL_STORAGE': false,
+        'ACCESS_NETWORK_STATE': false,
+      },
+    );
+    expect(manifest, isNot(contains('android:required="true"')));
+    expect(manifest, contains('android:usesCleartextTraffic="false"'));
+  });
+
+  test('iOS explains the camera, the photos and the local network, and nothing else, in the three languages', () {
+    const keys = {'NSCameraUsageDescription', 'NSPhotoLibraryUsageDescription', 'NSLocalNetworkUsageDescription'};
+    final info = _ios('Runner/Info.plist');
+    expect({for (final match in RegExp(r'<key>(NS\w+UsageDescription)</key>').allMatches(info)) match[1]}, keys);
+
+    final seen = <String>{};
+    for (final language in ['en', 'fr', 'es']) {
+      expect(info, contains('<string>$language</string>'));
+      final texts = {
+        for (final match in RegExp(
+          r'^"(\w+)" = "([^"]+)";$',
+          multiLine: true,
+        ).allMatches(_ios('Runner/$language.lproj/InfoPlist.strings')))
+          match[1]!: match[2]!,
+      };
+      expect(texts.keys.toSet(), keys);
+      seen.addAll(texts.values);
+      if (language == 'en') {
+        expect(texts.values, everyElement(predicate((text) => info.contains('<string>$text</string>'))));
+      }
+      expect(_ios('Runner.xcodeproj/project.pbxproj'), contains('path = $language.lproj/InfoPlist.strings'));
+    }
+    expect(seen, hasLength(9));
+  });
+
+  test('the iOS project names no team', () {
+    expect(_ios('Runner.xcodeproj/project.pbxproj'), isNot(contains('DEVELOPMENT_TEAM')));
+  });
+
+  test('git ignores the keys that sign a release', () {
+    final ignored = File('android/.gitignore').readAsLinesSync();
+    expect(ignored, containsAll(['key.properties', '**/*.keystore', '**/*.jks']));
+  });
+
+  test('the launch screens have the colour of the page, so nothing flashes', () {
+    final page = const ArcadeColors().surfacePage;
+    final hex = '#${(page.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    expect(_android('res/values/colors.xml'), contains('<color name="surface_page">$hex</color>'));
+    expect(_android('res/drawable/launch_background.xml'), contains('@color/surface_page'));
+    expect(_android('res/values/styles.xml'), contains('"android:windowBackground">@color/surface_page'));
+    expect(
+      _android('res/values-v31/styles.xml'),
+      contains('"android:windowSplashScreenBackground">@color/surface_page'),
+    );
+
+    for (final screen in ['LaunchScreen', 'Main']) {
+      final colour = RegExp(r'key="backgroundColor" red="([\d.]+)" green="([\d.]+)" blue="([\d.]+)"')
+          .firstMatch(_ios('Runner/Base.lproj/$screen.storyboard'))!;
+      expect(double.parse(colour[1]!), closeTo(page.r, 0.001), reason: screen);
+      expect(double.parse(colour[2]!), closeTo(page.g, 0.001), reason: screen);
+      expect(double.parse(colour[3]!), closeTo(page.b, 0.001), reason: screen);
+    }
+  });
+}

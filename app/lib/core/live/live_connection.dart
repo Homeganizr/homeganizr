@@ -74,6 +74,12 @@ class LiveConnection {
     _connect();
   }
 
+  /// The app was away: the socket may be dead without a word, and a pause may be running. Opens a new one now.
+  void wake() {
+    _failures = 0;
+    reconnect();
+  }
+
   void _release() {
     _deadline?.cancel();
     _stable?.cancel();

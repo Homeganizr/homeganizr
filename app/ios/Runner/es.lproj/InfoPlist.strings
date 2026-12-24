@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "Homeganizr usa la cámara para hacer fotos de tus lugares y tus cosas, y para leer el código de una etiqueta.";
+"NSLocalNetworkUsageDescription" = "Si el servidor de tu hogar está en la red de casa, la app necesita este acceso para conectarse a él.";
+"NSPhotoLibraryUsageDescription" = "Homeganizr abre tus fotos para que elijas la de un lugar o una cosa.";

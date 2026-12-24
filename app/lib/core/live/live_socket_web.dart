@@ -16,7 +16,12 @@ extension type _Message._(JSObject _) implements JSObject {
   external JSAny? get data;
 }
 
-LiveSocket connect(Uri address, {required void Function(Object? frame) onFrame, required void Function() onLost}) {
+LiveSocket connect(
+  Uri address, {
+  required String? cookies,
+  required void Function(Object? frame) onFrame,
+  required void Function() onLost,
+}) {
   final socket = _WebSocket(address.toString());
   socket.onmessage = ((_Message message) => onFrame(message.data.dartify())).toJS;
   // A refused handshake and a lost connection both end here.

@@ -731,7 +731,8 @@
       "firefox": "Firefox",
       "chrome": "Chrome",
       "safari": "Safari",
-      "edge": "Edge"
+      "edge": "Edge",
+      "app": "Homeganizr app"
     },
     "system": {
       "windows": "Windows",
@@ -872,6 +873,7 @@
     "code": "QR code that opens this place",
     "print": "Print",
     "download": "Download",
+    "share": "Share",
     "failed": "The label could not be made. Try again in a moment."
   },
   "picture": {
@@ -911,5 +913,37 @@
     "title": "There is no page here",
     "text": "This address does not lead to a page of Homeganizr.",
     "toNow": "Go to Now"
+  },
+  "server": {
+    "title": "Your server",
+    "intro": "Every household has its own server. Type the address that you open in a browser.",
+    "address": "Server address",
+    "placeholder": "home.example.org",
+    "submit": "Continue",
+    "back": "Back",
+    "help": "You do not know the address? Ask the person in your household who set up Homeganizr.",
+    "missing": "Type the address of your server.",
+    "notAnAddress": "This is not the address of a server. Type only its name, such as home.example.org.",
+    "mustBeHttps": "The address must start with https, so that nobody else can read what you send.",
+    "none": "Nothing answers at this address. Check how it is written, and check your connection.",
+    "untrusted": "This device does not trust the certificate of the server. The connection would not be safe.",
+    "elsewhere": "This address leads to another one. Open it in a browser, and type the address that you see there.",
+    "other": "Something answers at this address, but it is not Homeganizr.",
+    "notReady": "The server is there, but it is not ready. Try again in a moment.",
+    "current": "Server: {{host}}.",
+    "change": "Change the server"
+  },
+  "camera": {
+    "refused": "The camera is not allowed. Allow it for Homeganizr in the settings of this device.",
+    "none": "No camera was found on this device."
+  },
+  "scan": {
+    "key": "Scan a label",
+    "help": "Hold the code of a label inside the frame.",
+    "view": "What the camera sees",
+    "otherServer": "This label is not from your household's server.",
+    "notALabel": "This is not a Homeganizr label.",
+    "failed": "The camera did not start. Close this screen and try again.",
+    "close": "Close"
   }
 }

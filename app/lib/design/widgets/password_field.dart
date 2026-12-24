@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../base/secret_on_screen.dart';
 import 'button.dart';
 import 'text_input.dart';
 
@@ -53,11 +54,20 @@ class PasswordField extends StatefulWidget {
 
 class _PasswordFieldState extends State<PasswordField> {
   bool _shown = false;
+  final _secret = SecretOnScreen();
+
+  void _show(bool shown) => _secret.shows = _shown = shown;
+
+  @override
+  void dispose() {
+    _secret.shows = false;
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(PasswordField old) {
     super.didUpdateWidget(old);
-    if (widget.busy && !old.busy) _shown = false;
+    if (widget.busy && !old.busy) _show(false);
   }
 
   @override
@@ -71,8 +81,8 @@ class _PasswordFieldState extends State<PasswordField> {
     error: widget.error,
     invalidBecause: widget.invalidBecause,
     busy: widget.busy,
-    password: !_shown,
-    autocorrect: false,
+    password: true,
+    revealed: _shown,
     autofillHints: [widget.isNew ? AutofillHints.newPassword : AutofillHints.password],
     textInputAction: widget.textInputAction,
     onChanged: widget.onChanged,
@@ -82,7 +92,7 @@ class _PasswordFieldState extends State<PasswordField> {
       label: _shown ? widget.words.hide : widget.words.show,
       semanticLabel: _shown ? widget.words.hideName : widget.words.showName,
       size: ButtonSize.sm,
-      onPressed: () => setState(() => _shown = !_shown),
+      onPressed: () => setState(() => _show(!_shown)),
     ),
   );
 }

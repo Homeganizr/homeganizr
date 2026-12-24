@@ -755,7 +755,8 @@
       "firefox": "Firefox",
       "chrome": "Chrome",
       "safari": "Safari",
-      "edge": "Edge"
+      "edge": "Edge",
+      "app": "App de Homeganizr"
     },
     "system": {
       "windows": "Windows",
@@ -897,6 +898,7 @@
     "code": "Código QR que abre este lugar",
     "print": "Imprimir",
     "download": "Descargar",
+    "share": "Compartir",
     "failed": "No se pudo crear la etiqueta. Inténtalo de nuevo en un momento."
   },
   "picture": {
@@ -936,5 +938,37 @@
     "title": "Aquí no hay ninguna página",
     "text": "Esta dirección no lleva a ninguna página de Homeganizr.",
     "toNow": "Ir a Ahora"
+  },
+  "server": {
+    "title": "Tu servidor",
+    "intro": "Cada hogar tiene su propio servidor. Escribe la dirección que abres en un navegador.",
+    "address": "Dirección del servidor",
+    "placeholder": "casa.ejemplo.com",
+    "submit": "Continuar",
+    "back": "Volver",
+    "help": "¿No sabes la dirección? Pregunta a la persona de tu hogar que instaló Homeganizr.",
+    "missing": "Escribe la dirección de tu servidor.",
+    "notAnAddress": "Esta no es la dirección de un servidor. Escribe solo su nombre, por ejemplo casa.ejemplo.com.",
+    "mustBeHttps": "La dirección debe empezar por https, para que nadie más pueda leer lo que envías.",
+    "none": "Nada responde en esta dirección. Comprueba cómo está escrita y comprueba tu conexión.",
+    "untrusted": "Este dispositivo no confía en el certificado del servidor. La conexión no sería segura.",
+    "elsewhere": "Esta dirección lleva a otra. Ábrela en un navegador y escribe la dirección que veas allí.",
+    "other": "Algo responde en esta dirección, pero no es Homeganizr.",
+    "notReady": "El servidor está ahí, pero no está listo. Inténtalo de nuevo en un momento.",
+    "current": "Servidor: {{host}}.",
+    "change": "Cambiar de servidor"
+  },
+  "camera": {
+    "refused": "La cámara no está permitida. Permítela para Homeganizr en los ajustes de este dispositivo.",
+    "none": "No se encontró ninguna cámara en este dispositivo."
+  },
+  "scan": {
+    "key": "Escanear una etiqueta",
+    "help": "Coloca el código de una etiqueta dentro del marco.",
+    "view": "Lo que ve la cámara",
+    "otherServer": "Esta etiqueta no es del servidor de tu hogar.",
+    "notALabel": "Esto no es una etiqueta de Homeganizr.",
+    "failed": "La cámara no se inició. Cierra esta pantalla e inténtalo de nuevo.",
+    "close": "Cerrar"
   }
 }

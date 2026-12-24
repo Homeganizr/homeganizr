@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/routing/gates.dart';
@@ -6,10 +7,13 @@ import 'create/create_household_screen.dart';
 import 'links/forgot_password_screen.dart';
 import 'links/link_page.dart';
 import 'links/link_screen.dart';
+import 'server/server_address_screen.dart';
 import 'sign_in_screen.dart';
 
 /// The screens for a person who is not signed in.
 List<RouteBase> get authRoutes => [
+  // The page in a browser belongs to its server.
+  if (!kIsWeb) screenRoute(serverPath, (context, state) => const ServerAddressScreen(), redirect: redirectIfMember),
   screenRoute(
     '/signin',
     (context, state) => const SessionGate(member: false, child: SignInScreen()),

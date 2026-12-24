@@ -159,7 +159,7 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
       place: _place,
       children: [
         // The group of the password stays when the token takes the place of the form: see [PasswordAgainField].
-        AutofillGroup(
+        PasswordGroup(
           onDisposeAction: AutofillContextAction.cancel,
           child: goodUntil != null
               ? NewTokenOnce(

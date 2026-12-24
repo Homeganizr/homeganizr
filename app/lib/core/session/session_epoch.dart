@@ -9,11 +9,12 @@ class SessionEpoch {
 
   int get number => _number;
 
-  /// Only the session calls this.
+  /// Only the session calls this, and a change of server.
   void next() => _number += 1;
 
-  /// Told when a request is answered "not signed in", with the epoch in which it was sent. The session sets it.
-  void Function(int sentIn)? onNotSignedIn;
+  /// Told when a request is answered "not signed in", with the epoch in which it was sent. The request was `replaced` when
+  /// it carried the session from before "Sign out everywhere else": only a phone can tell. The session sets it.
+  void Function(int sentIn, {required bool replaced})? onNotSignedIn;
 
   /// For a write: call this before you send, and ask the function that it returns before you use the answer. It says
   /// whether the session is still the same.

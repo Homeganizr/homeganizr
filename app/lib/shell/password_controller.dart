@@ -19,7 +19,7 @@ class PasswordController extends TextEditingController {
 /// Around a password field whose [controller] is emptied while the form stays, for example after a refused password.
 ///
 /// ```dart
-/// AutofillGroup(
+/// PasswordGroup(
 ///   child: FreshPasswordField(
 ///     controller: _password,
 ///     focusNode: _node,
@@ -28,7 +28,7 @@ class PasswordController extends TextEditingController {
 /// )
 /// ```
 ///
-/// Put it inside the `AutofillGroup`, which must stay when the field is replaced: at the end of a group the browser
+/// Put it inside the `PasswordGroup`, which must stay when the field is replaced: at the end of a group the browser
 /// closes whatever field is being typed in.
 class FreshPasswordField extends StatelessWidget {
   const FreshPasswordField({super.key, required this.controller, required this.focusNode, required this.builder});

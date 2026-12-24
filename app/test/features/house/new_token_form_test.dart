@@ -116,6 +116,11 @@ void main() {
     expect(saidIn(core.tester), ['Token Pantry created. It is shown once, below.']);
   });
 
+  formTest('the keyboard learns nothing of the password', (core) async {
+    await openApp(core, '/house', me: member());
+    expect(await isLearnedFrom(core, 'token.password'), isFalse);
+  });
+
   formTest('two presses, or Enter and a press, send one request; the form is read-only meanwhile', (core) async {
     await openApp(core, '/house', me: member());
     await type(core);

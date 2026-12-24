@@ -28,3 +28,9 @@ Future<String> typedOnIn(Core core, String id, String text) async {
   await core.wait();
   return core.tester.widget<EditableText>(_editor(id)).controller.text;
 }
+
+/// Whether the keyboard of a phone may learn what is typed in the field [id].
+Future<bool> isLearnedFrom(Core core, String id) async {
+  await core.tester.showKeyboard(_editor(id));
+  return core.tester.testTextInput.setClientArgs!['enableIMEPersonalizedLearning']! as bool;
+}

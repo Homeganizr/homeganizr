@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/core/device/time_zones.dart';
 
+import '../../core/device/device_zones.dart';
 import '../support.dart';
 import 'frame_entries.dart';
 
@@ -46,6 +48,8 @@ void main() {
   });
 
   const patch = 'PATCH /api/v1/household';
+  // A short list, so that each choice is on the screen.
+  final zones = [deviceTimeZonesProvider.overrideWithValue(const DeviceZones('Europe/Paris'))];
   Future<void> chooseTokyo(Core core) async {
     await press(core, 'button.time-zone.change');
     await press(core, 'select.time-zone');
@@ -79,7 +83,7 @@ void main() {
     expect(hasFocus(core, 'button.time-zone.change'), isTrue);
     await core.wait(const Duration(milliseconds: 100));
     expect(saidIn(core.tester), ['Time zone changed to Tokyo.']);
-  });
+  }, overrides: zones);
 
   screenTest('the new city shows at once, before the member is read again', (core) async {
     core.server.handlers[patch] = (_) => json(200, {'id': 'home', 'time_zone': 'Asia/Tokyo'});
@@ -94,7 +98,7 @@ void main() {
     read.answer(json(200, me(version: 2, timeZone: 'Asia/Tokyo')));
     await core.wait();
     expect(line('Time zone: Tokyo'), findsOneWidget);
-  });
+  }, overrides: zones);
 
   screenTest('Keep sends nothing and leaves the picker with the choice', (core) async {
     await openApp(core, '/house', me: me());
@@ -102,7 +106,7 @@ void main() {
     await press(core, 'button.time-zone.keep');
     expect(core.tester.getSemantics(byId('select.time-zone')).value, 'Asia/Tokyo');
     expect(core.server.count(patch), 0);
-  });
+  }, overrides: zones);
 
   for (final (name, answer, words) in [
     ('a refusal', () => refusal(422, 'invalid_time_zone'), 'Server words.'),
@@ -117,7 +121,7 @@ void main() {
       expect(find.descendant(of: byId('note.time-zone'), matching: find.text(words)), findsOneWidget);
       expect(core.tester.getSemantics(byId('select.time-zone')).value, 'Asia/Tokyo');
       expect(line('Time zone: Paris'), findsOneWidget);
-    });
+    }, overrides: zones);
   }
 
   screenTest('a time zone changed in another window shows here', (core) async {
