@@ -16,3 +16,6 @@ Duration? zoneOffset(String timeZone, DateTime at) => null;
 
 /// An app on a phone is no page: its shop brings the new version.
 const void Function()? reloadPage = null;
+
+/// Only a browser can load the app again on the screen that was open.
+Object? readRouteExtra() => null;

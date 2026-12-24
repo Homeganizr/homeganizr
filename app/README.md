@@ -2,7 +2,7 @@
 
 The Flutter app that replaces the React app in `web/` once it has every feature. It targets the web first, then phones and tablets. It is online only: no local database.
 
-Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, the sign-in screen, Now (read-only) and House are in place.
+Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, the sign-in screen, Now and House are in place.
 
 ## Commands
 
@@ -160,7 +160,7 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 - `FocusTarget` (`base/focus_target.dart`) is for a text that the app moves the focus to. It is no stop for the Tab key.
 - A symbol is a shape in `icons.dart`, not a letter: a letter that no font has shows as an empty box.
 - `announce('…')` says a sentence to a screen reader for a change that no note shows. `alert: true` interrupts. The same sentence asked for twice is said twice.
-- `base/web_press_web.dart` works round Flutter's web engine, which holds back a press for up to 200 ms while the semantics tree is on. Read its comment before a change of Flutter version, and try a quick click on the sheet after it.
+- `base/web_press_web.dart` works round Flutter's web engine, which holds back a press for up to 200 ms while the semantics tree is on. Read its comment before a change of Flutter version, and try a quick click on the sheet after it. It also keeps the focus on a control whose row moves up a list: try a held arrow key on the handle of a place too.
 
 ### Names for tests
 
@@ -236,10 +236,11 @@ Below 1000px the page pins them to the foot of the window, above the on-screen k
 - **A control that goes away** with the focus, or is disabled, leaves it to the heading of the screen. A list that knows a better place, such as the next row, asks for the focus itself after the frame.
 - **A crash.** `CrashBoundary` (`crash.dart`) shows an apology in the place of the app when a widget fails to build. Errors go to `reportError` (`core/report_error.dart`): the kind only, in development only.
 - **The menu** is the list in `places.dart`. Now, Upcoming and All tasks carry the filters `who` and `room` to each other. Every "Add task" key calls `goToNewTask`, also there.
+- **The way back.** Every link to the editor of a task calls `openEditor(context, address)` (`way_back.dart`), which tells it the address to return to. The editor reads it with `EditorOrigin.of(state)` and leaves with `returnFromEditor(context, origin)`. It holds after a reload and with the browser's Back, because it is in the `extra` of the route. Put only plain JSON in an `extra`.
 - **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `picture_slot.dart` is empty: the work that knows when to speak fills its own file, and changes no other. `new_version_slot.dart` speaks when the server's `hello` names another release than the build's own, which comes from `--dart-define=HOMEGANIZR_VERSION=v1.2.0`. Without it the note never shows. Give a note 16px below it, as `sign_out_slot.dart` does.
 - **"Sign out"** keys share `signOutProvider`: one request, one note on a failure.
 - An address that no route has shows `NotFoundScreen`: in the frame for a member, alone for anybody else.
-- In a test, `openApp` (`test/features/support.dart`) opens the whole app at an address, with the frame.
+- In a test, `openApp` (`test/features/support.dart`) opens the whole app at an address, with the frame. `FakeBrowser` (`test/features/browser.dart`) is the browser's history: what an action added to it, and Back.
 
 ## How a screen is built
 
@@ -249,6 +250,10 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 |---|---|
 | `now_query.dart` | The read: one class with `Query`, and one line that names the live events it follows. No widget. |
 | `now_screen.dart` | `NowScreen`, and private widgets for its parts. No request. |
+| `task_row.dart` | `TaskRow` and `TaskLists`: what the server sends for Now and Upcoming, in one shape. |
+| `task_actions.dart` | The writes about a row, and what they change on both screens before the server has answered. |
+| `undo_window.dart` | What one screen does with a row: done, discard, undo, the 6 seconds, the note and what is announced. |
+| `row_focus.dart` | Where the focus goes when a row changes or leaves. |
 | `schedule_words.dart` | Words that more than one screen shows. Plain Dart, with a plain test. |
 | `routes.dart` | The addresses of the feature. |
 
@@ -267,6 +272,8 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 5. **Texts** come from `context.l10n`, dates and times from `formatProvider`. An unknown value of the contract shows nothing, rather than something wrong.
 6. **Semantics.** A part with a heading is a `Semantics` region with the heading's words as its label and `section.<id>` as its identifier. `SectionHeader` makes the heading, `RowList` the list, and each row gets a `ValueKey` with the id of its data.
 7. **Navigation** is `context.go(address)`. Give the same address to the widget's `url`, so that the browser has a real link.
+
+**The Who and Room filter** of the lists of tasks is `TaskFilters` (`lib/features/tasks/task_filters.dart`). Its builder gets the filter: `FilterPanel(filters, label: …)` draws the keys, `filters.matches(assignee: …, room: …)` tests a row, and `EmptyByFilter(filters, …)` stands in place of a list that the filter emptied. The address holds the filter: one entry in the history for each choice. All tasks (`all_tasks_screen.dart`) is the example. Call `ref.watch` in the `build` of the screen, never in this builder: it also runs alone, and the screen would then lose and restart its reads.
 
 **A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store. To empty that controller is not enough while its field stays on the screen, because undo and the browser's own field keep the password: replace the field, as `PasswordController` does (`features/house/password_again.dart`). Replace it inside its `AutofillGroup`: a group that ends closes whatever field is being typed in.
 
@@ -306,6 +313,8 @@ class PlaceWrites {
 
 - `write` never throws for what the server or the connection does, and it reports what nobody expected. `writeDelete` counts a 404 as done.
 - `after` brings the queries up to date, also after a refusal (its data is then null): `put(data)` when the answer holds the query's new content, `reread()` otherwise. To reread two lists whatever the outcome, reread both in it. When several lists follow the same event, `ref.read(queryHubProvider).event(LiveEvent.items)` rereads them all. Do not wait for the live event of this window's own write. Do not reread the query of the thing that you deleted: its answer is a 404.
+- **A write that can be given up** (a picture) hands its own `CancelToken` to the request. Cancelled, it is `Refused` without words, and it is not reported as a fault.
+- **A write that starts after an `await`** checks the session marked at the press: `final sameSession = ref.read(sessionEpochProvider).mark();`, then `if (!sameSession()) return;` before the write.
 - **Busy** is an `OnceGuard` in the state of the widget that has the key. Only when a write must stay busy after its screen is left, keep the busy ids in a `keepAlive` provider that watches the session's epoch, as `shell/sign_out.dart` does.
 - **A refusal** shows in the `NoteRegion` nearest to the control: the section, the row when only the row is concerned, the dialog when it is open. It goes at the next action.
 - **Several rows or switches that save at the same time** each have their own `OnceGuard`, in the state of the row. They share one `SharedNote` (`core/form/shared_note.dart`) in the state of the panel: `start()` at each press gives back what sets the words, and only the latest request can set them.
@@ -318,7 +327,10 @@ A `Changes` provider holds the changes, and the screen lays them over the query'
 @Riverpod(keepAlive: true)
 class PlaceChanges extends _$PlaceChanges with Changes<PlaceTree> {
   @override
-  List<LaidChange<PlaceTree>> build() => const [];
+  List<LaidChange<PlaceTree>> build() {
+    ref.watch(sessionNumberProvider);
+    return const [];
+  }
 }
 
 // In the write:
@@ -330,8 +342,27 @@ final places = ref.watch(householdPlacesProvider).withChanges(ref.watch(placeCha
 
 - A change stays while its request is on its way, and then until a read that started after the answer has landed. A failed read removes nothing. A refusal takes the change away at once. Another session never sees it.
 - The key names what is changed. A new change with the same key takes the place of the earlier one, so it must say the whole result ("the quantity is 4", not "one more"). Its request waits until the earlier one is answered.
+- A change that waits to be sent (a run of presses on "+") is laid without a write and must be taken back by its owner: when its write starts, or before the next one is laid. Until it is sent, it may be relative ("two more"), because no read can hold it yet. On its way it says the whole result. `features/things/items/counting.dart` does this.
 - When one write shows in several queries, give `shown` one change for each.
-- Done, discard and undo of tasks have their own richer layer in `features/tasks/`, with the same rule.
+- Done, discard and undo of tasks have their own richer layer in `features/tasks/`, with the same rule. See the next part.
+
+### Rows that are done, discarded and undone
+
+Now and Upcoming share this. A screen does four things, as `now_screen.dart` shows:
+
+1. It lays what this window asked for over the query, and then the rows in their undo time over that:
+
+   ```dart
+   final lists = ref.watch(taskActionsProvider).overNow(ref.watch(nowTasksProvider)); // or overUpcoming(...)
+   final window = ref.watch(undoWindowProvider(TaskSurface.now));
+   final items = window.over(lists); // by group: a section of Now, or a date of Upcoming
+   ```
+
+2. It filters the items after that, and only the open ones: `item.waiting != null || matches(item.row)`, so a filter never hides a row in its undo time.
+3. The keys of a row call `done(row, group)`, `discard(row, group)` and `undo(occurrenceId)` on `undoWindowProvider(...).notifier`. One press, one request is theirs to keep. `TaskCard.onGone` calls `gone(occurrenceId)`. A row is busy when it does not wait and `taskActionsProvider` says `isBusy(occurrenceId)`.
+4. It owns a `RowFocus`, tells it in each build what it draws, and gives its nodes to the row and to the heading of each group. A row's name there is the screen's own: `<date>/<name>` on Upcoming.
+
+`window.note` is the line above the list. The screen listens to `window.said`, and gives each new one to `announce`.
 
 ### A create or edit form
 
@@ -366,6 +397,7 @@ void _save() => unawaited(
 );
 ```
 
+- **Read the fields at the press**, inside the save: `_name.text`, or the form's own object. Never send a value that `build` worked out: what was typed since the last frame is not in it.
 - **One problem at a time.** `show(words, field)` puts the words at the field and moves the focus there; `changed(field)` in `onChanged` takes them away. When the person has left the form before the answer comes, `show(words, field, false)` leaves the focus where it is. Give the field `error: _problem.at(field)` and `focusNode: _problem.node(field)`. One function maps the server's `code` or `field` to a field. What maps to nothing is `_problem.general`: show it in a `NoteRegion` by the Save key, or above the fields when the form is short, as sign-in does.
 - **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves.
 - **Save and Cancel** are one `FormKeys`. Give it to `ShellPage(menuOnPhone: false, formKeys: …)`, which pins it on a phone, and put the same widget in the page on a computer.
@@ -443,10 +475,10 @@ Work that must reach the server before the session ends is a `BeforeSignOut` job
 
 - `send()` sends what waits at once and gives a future: false when something was not saved. It gives null when nothing is on its way. It is asked again until then, so work added during the wait counts too. All jobs together get 3 seconds.
 - `stop()` gives up what is still on its way, right before the request, and also when the session ends by another road. `lost` tells of an earlier loss that the member has not seen.
-- `kind` is what the sign-in screen says was possibly not saved (`notSavedProvider`).
+- `kind` is what the sign-in screen says was possibly not saved (`notSavedProvider`). Null: it says nothing, as for a new order of places.
 - While `Session.isSigningOut` is true, start nothing new. Add the kind to `notSavedProvider` instead.
 
-`sendAtOnce` (`core/api/api.dart`) is for a request that must survive a closing page: the generated client sends from a timer, which a closing page does not run. `watchWindowProvider` tells when the window is hidden or closed.
+`sendAtOnce` (`core/api/api.dart`) is for a request that must survive a closing page: the generated client sends from a timer, which a closing page does not run. `watchWindowProvider` tells when the window is hidden or closed. `write` carries such a request too, with `(_) async => Item.fromJson(await sendAtOnce(…) as Map<String, Object?>)`: without a change that waits for its turn, it leaves in the moment of the call.
 
 ### Another member
 

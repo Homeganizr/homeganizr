@@ -20,8 +20,9 @@ import 'answer.dart';
 ///
 /// Keep the provider alive: a change must outlast the screen while its request is on its way.
 mixin Changes<T extends Object> on AnyNotifier<List<LaidChange<T>>, List<LaidChange<T>>> {
-  /// Lays [change] over the data at once, and gives back what `write` takes in `shown`. Give it to one write, always:
-  /// the next change with this key waits for that write to end.
+  /// Lays [change] over the data at once, and gives back what `write` takes in `shown`. Give it to one write: the
+  /// next change with this key waits for that write to end. A change that waits to be sent, as a run of presses does,
+  /// has no write yet: take it back yourself when its write starts, or when another one takes its place.
   ///
   /// [key] names what is changed. A new change takes the place of the earlier one with the same key, so it must say the
   /// whole of what is now to be seen ("the quantity is 4", not "one more").
@@ -46,7 +47,7 @@ mixin Changes<T extends Object> on AnyNotifier<List<LaidChange<T>>, List<LaidCha
   }
 }
 
-/// One change of [Changes]. Only `write` calls its methods.
+/// One change of [Changes]. `write` calls its methods. Only a change that no write was given is taken back by its owner.
 final class LaidChange<T extends Object> {
   LaidChange._(this.key, this._change, this._same, this._earlier, this._onEnd);
 

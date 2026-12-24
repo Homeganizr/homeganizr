@@ -21,9 +21,9 @@ const _member = {
   '/tasks/new': 'New task',
   '/tasks/t1': 'Edit task',
   '/things': 'Things',
-  '/things/items/i1': 'Things',
+  '/things/items/i1': 'Edit item',
   '/things/lists': 'Expiring soon',
-  '/things/p1': 'Things',
+  '/things/p1': 'Garage',
   '/things/p1/label': 'Print label',
   '/house': 'House',
 };
@@ -36,6 +36,14 @@ void main() {
     core.server.handlers['GET /api/v1/me'] = answer ?? (_) => me == null ? notSignedIn() : json(200, me);
     core.server.handlers['POST /api/v1/session'] = (_) => json(200, member());
     core.server.handlers['DELETE /api/v1/session'] = (_) => noContent();
+    core.server.handlers['GET /api/v1/places'] = (_) => json(200, [
+      {'id': 'home', 'name': 'Home'},
+      {'id': 'p1', 'name': 'Garage', 'parent_id': 'home'},
+    ]);
+    core.server.handlers['GET /api/v1/items/i1'] = (_) => json(200, {'id': 'i1', 'place_id': 'p1', 'name': 'Drill'});
+    for (final place in ['home', 'p1']) {
+      core.server.handlers['GET /api/v1/places/$place/items'] = (_) => json(200, {'items': <Object>[]});
+    }
     final router = core.container.read(routerProvider)..go(path);
     await core.tester.pumpWidget(UncontrolledProviderScope(container: core.container, child: const HomeganizrApp()));
     await core.wait();

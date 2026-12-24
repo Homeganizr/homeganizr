@@ -70,7 +70,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
           }
           announce(context.l10n.membersInvited(name: name));
           // Ready for the next one.
-          if (keyboardStillIn(_form)) _problem.focus(AddMemberField.name);
+          if (keyboardStillIn(_form)) _problem.focusAfterAnswer(AddMemberField.name);
         case Refused():
           _refused(outcome);
         case Dropped():

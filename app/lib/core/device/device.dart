@@ -38,5 +38,10 @@ DeviceTime deviceTime(Ref ref) => DeviceTime();
 @Riverpod(keepAlive: true)
 void Function()? reloadPage(Ref ref) => device.reloadPage;
 
+/// What the route that the app opens on carried before a reload. Flutter gives the router the address only: without this,
+/// the `extra` of the route would be lost.
+@Riverpod(keepAlive: true)
+Object? openedWith(Ref ref) => device.readRouteExtra();
+
 @Riverpod(keepAlive: true)
 ZoneOffset zoneOffset(Ref ref) => device.zoneOffset;

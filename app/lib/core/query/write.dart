@@ -86,7 +86,13 @@ Future<Outcome<T>> write<T>(
       data = await send(ref.read(apiProvider));
     } on Object catch (error) {
       if (isDropped()) return Dropped<T>();
-      if (error is! ServerMessage || !error.isExpectedRefusal) reportError(error, 'write');
+      final expected = switch (error) {
+        ServerMessage(:final isExpectedRefusal) => isExpectedRefusal,
+        // The app gave the request up itself.
+        NoAnswer(:final isCancelled) => isCancelled,
+        _ => false,
+      };
+      if (!expected) reportError(error, 'write');
       for (final laid in shown) {
         laid.takeBack();
       }

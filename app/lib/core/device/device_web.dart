@@ -1,6 +1,7 @@
-/// What only the browser has: its storage and its list of time zones.
+/// What only the browser has: its storage, its history and its list of time zones.
 library;
 
+import 'dart:convert';
 import 'dart:js_interop';
 
 @JS('localStorage')
@@ -38,6 +39,22 @@ List<String> timeZoneNames() {
     return [for (final name in _supportedValuesOf('timeZone').toDart) name.toDart];
   } on Object {
     return const [];
+  }
+}
+
+@JS('history.state')
+external JSAny? get _historyState;
+
+/// The `extra` that go_router gave to the entry of the browser's history that is open, or null. Flutter's engine puts
+/// what go_router reports (`RouteMatchListCodec`) in `state` of its own object.
+Object? readRouteExtra() {
+  try {
+    return switch (_historyState.dartify()) {
+      {'state': {'state': {'codec': 'json', 'encoded': final String extra}}} => jsonDecode(extra),
+      _ => null,
+    };
+  } on Object {
+    return null;
   }
 }
 

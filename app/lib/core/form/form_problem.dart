@@ -32,7 +32,7 @@ class FormProblem<F extends Enum> extends ChangeNotifier {
     _words = words;
     _field = field;
     notifyListeners();
-    if (field != null && moveFocus) focus(field);
+    if (field != null && moveFocus) focusAfterAnswer(field);
   }
 
   /// The field was changed: what was said about it goes.
@@ -48,10 +48,17 @@ class FormProblem<F extends Enum> extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// At the end of the frame. While a form sends, its fields are read-only, and a field that has the focus before it is
-  /// built again as one to type in stays read-only in a browser.
-  void focus(F field) =>
-      unawaited(WidgetsBinding.instance.endOfFrame.then((_) => _disposed ? null : node(field).requestFocus()));
+  /// One turn of the event loop later. A browser takes the focus from a field that it has just left on such a turn, also
+  /// when the field has it back by then: after a quick press on Save, nothing could be typed in it.
+  void focus(F field) => Timer.run(() => _disposed ? null : node(field).requestFocus());
+
+  /// [focus] after an answer, at the end of a frame. While a form sends, its fields are read-only, and in a browser a
+  /// field that has the focus before it is built again stays read-only.
+  void focusAfterAnswer(F field) => Timer.run(() async {
+    if (_disposed) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!_disposed) node(field).requestFocus();
+  });
 
   @override
   void dispose() {
