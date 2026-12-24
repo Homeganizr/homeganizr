@@ -166,7 +166,7 @@ Once, by hand:
    APPLE_TEAM_ID = "the team id, under Membership details in the developer portal"
    ```
 
-Then run `mise run app:ios:testflight`. The first run installs Ruby and fastlane. If `mise` says that a file is not trusted, run `mise trust` with its path.
+Give `ASC_KEY_PATH` as an absolute path, or one that starts with `~`: a relative path is read from inside `ios/`. Then run `mise run app:ios:testflight`. The first run installs Ruby and fastlane. If `mise` says that a file is not trusted, run `mise trust` with its path.
 
 - No certificate or profile is made or kept on the Mac. Xcode signs the export with the key.
 - The name of the version comes from `pubspec.yaml`, the build number from the time in UTC. The app sends `git describe` to its server as its release, as the web build does; `HOMEGANIZR_VERSION` replaces it.
