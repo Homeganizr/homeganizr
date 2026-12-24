@@ -14,7 +14,6 @@ class ItemTile extends StatelessWidget {
     required this.id,
     required this.name,
     required this.url,
-    required this.nameFocus,
     this.picture,
     this.strong,
     this.lines = const [],
@@ -27,7 +26,6 @@ class ItemTile extends StatelessWidget {
 
   /// Where the name leads.
   final String url;
-  final FocusNode nameFocus;
   final Picture? picture;
 
   /// The line that the list is about: a date, or a count.
@@ -92,7 +90,6 @@ class ItemTile extends StatelessWidget {
     return Pressable(
       onPressed: () => context.go(url),
       keys: PressKeys.link,
-      focusNode: nameFocus,
       selectable: true,
       semantics: (onTap) => SemanticsProperties(
         identifier: 'link.$id',

@@ -164,7 +164,8 @@ void main() {
   labelTest('shows the name, the path and the code of the place', (core) async {
     await openApp(core, '/things/cupboard/label', me: member());
     expect(byId('heading.label'), findsOneWidget);
-    expect(find.text('Cupboard'), findsOneWidget);
+    // On the way back and on the label.
+    expect(find.text('Cupboard'), findsNWidgets(2));
     expect(find.text('Home › Garage › Cupboard'), findsOneWidget);
     expect(find.bySemanticsLabel('QR code that opens this place'), findsOneWidget);
     expect(read(core.tester.widget<LabelCodeView>(find.byType(LabelCodeView)).code), labelAddress('cupboard'));

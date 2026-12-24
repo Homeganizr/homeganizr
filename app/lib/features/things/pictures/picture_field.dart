@@ -22,6 +22,7 @@ class PictureField extends ConsumerStatefulWidget {
     this.locked = false,
     this.note,
     this.arriving = false,
+    this.fileKey,
   });
 
   /// What is pictured, for the words.
@@ -45,13 +46,17 @@ class PictureField extends ConsumerStatefulWidget {
   /// it is seen and read.
   final bool arriving;
 
+  /// The focus of the key that is always there.
+  final FocusNode? fileKey;
+
   @override
   ConsumerState<PictureField> createState() => _PictureFieldState();
 }
 
 class _PictureFieldState extends ConsumerState<PictureField> {
   final _field = FocusNode(debugLabel: 'picture', skipTraversal: true, canRequestFocus: false);
-  final _fileKey = FocusNode(debugLabel: 'choose a picture');
+  FocusNode? _ownKey;
+  FocusNode get _fileKey => widget.fileKey ?? (_ownKey ??= FocusNode(debugLabel: 'choose a picture'));
   final _noteNode = FocusNode(debugLabel: 'picture note', skipTraversal: true);
   final _read = OnceGuard();
 
@@ -72,6 +77,9 @@ class _PictureFieldState extends ConsumerState<PictureField> {
   @override
   void didUpdateWidget(PictureField old) {
     super.didUpdateWidget(old);
+    if (widget.note != old.note && widget.note != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _noteNode.context?.findRenderObject()?.showOnScreen());
+    }
     // "Remove" goes with the picture: the keyboard goes to the key that stays.
     if (old.image == null || widget.image != null || !_field.hasFocus) return;
     // After the key that went away has handed the focus to the page.
@@ -85,7 +93,7 @@ class _PictureFieldState extends ConsumerState<PictureField> {
   @override
   void dispose() {
     _field.dispose();
-    _fileKey.dispose();
+    _ownKey?.dispose();
     _noteNode.dispose();
     _read.dispose();
     super.dispose();

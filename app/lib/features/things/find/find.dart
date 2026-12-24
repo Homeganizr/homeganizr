@@ -8,9 +8,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/api/server_message.dart';
+import '../../../core/household/place_tree.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/query.dart';
 import '../../../design/design.dart';
+import '../pictures/thumb.dart';
 import '../say.dart';
 import 'search_query.dart';
 
@@ -246,25 +248,9 @@ class _ResultRow extends StatelessWidget {
       name: result.name,
       url: url,
       onOpen: () => context.go(url),
-      leading: isItem ? const _ThumbStandIn() : null,
+      leading: isItem ? Thumb(picture: result.picture) : null,
       tags: [if (result.kind == SearchResultKind.place) Tag(context.l10n.findPlaceTag, tint: TagTint.dim)],
-      lines: [result.path.map((place) => place.name).join(' › ')],
+      lines: [pathText(result.path.map((place) => place.name))],
     );
   }
-}
-
-// STAND-IN for `Thumb` of `pictures/thumb.dart`: the drawing for an item without a picture.
-class _ThumbStandIn extends StatelessWidget {
-  const _ThumbStandIn();
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: SizedBox.square(
-      dimension: 48,
-      child: ColoredBox(
-        color: context.colors.surfaceWell,
-        child: Center(child: ArcadeIcon(ArcadeIcons.things, size: 20, color: context.colors.textFaint)),
-      ),
-    ),
-  );
 }

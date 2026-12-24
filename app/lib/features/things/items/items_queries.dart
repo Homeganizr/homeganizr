@@ -1,15 +1,11 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../../core/api/api.dart';
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/api/server_message.dart';
-import '../../../core/query/query.dart';
-import '../../../core/query/query_hub.dart';
-import '../../../core/session/session_epoch.dart';
+import '../../../core/query/paged_query.dart';
 
 part 'items_queries.g.dart';
 
@@ -19,57 +15,42 @@ const itemEvents = {LiveEvent.items, LiveEvent.places, LiveEvent.household};
 
 const _stale = Duration(minutes: 1);
 
-/// The items of a place as far as they were read: the server gives them a page at a time, in the order of their names.
-@immutable
-class ItemsOfPlace {
-  const ItemsOfPlace({required this.items, required this.pages, required this.more, this.sought});
-
-  final List<ItemRow> items;
-  final int pages;
-
-  /// The place holds more than this.
-  final bool more;
-
-  /// The marked item that this read went looking for.
-  final String? sought;
-}
-
-/// The items of one place. Every read starts from the first page and follows the cursors, so that a change anywhere in
-/// the list is taken in. It reads the pages that were asked for, and on to the marked item when there is one.
+/// The items of one place, by name. A read goes on to the marked item when it is further down than what is shown.
 @Riverpod(keepAlive: true)
-class PlaceItems extends _$PlaceItems with Query<ItemsOfPlace> {
-  int _pages = 1;
+class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<ItemRow> {
   String? _mark;
-  String? _reachedFor;
+
+  /// The mark that the last read went looking for.
+  String? _sought;
 
   @override
-  Answer<ItemsOfPlace> build(String placeId) => query(rereadOn: itemEvents, staleAfter: _stale);
+  Answer<Pages<ItemRow>> build(String placeId) => query(rereadOn: itemEvents, staleAfter: _stale);
 
   @override
-  Future<ItemsOfPlace> read(HomeganizrApi api, CancelToken cancel) async {
-    final pages = _pages;
-    final mark = _mark;
-    final found = <String, ItemRow>{};
-    String? cursor;
-    var read = 0;
-    bool? isHere;
-    while (true) {
-      final page = await api.items.listItems(placeId: placeId, cursor: cursor, cancelToken: cancel);
-      for (final item in page.items) {
-        found[item.id] = item;
-      }
-      cursor = page.nextCursor;
-      read += 1;
-      if (cursor == null) break;
-      if (read < pages) continue;
-      if (mark == null || found.containsKey(mark)) break;
-      isHere ??= await _isHere(api, mark, cancel);
-      if (!isHere) break;
-    }
-    return ItemsOfPlace(items: [...found.values], pages: read, more: cursor != null, sought: mark);
+  Future<OnePage<ItemRow>> readPage(HomeganizrApi api, String? cursor, CancelToken cancel) async {
+    final page = await api.items.listItems(placeId: placeId, cursor: cursor, cancelToken: cancel);
+    return (rows: page.items, next: page.nextCursor);
   }
 
-  /// Whether the marked item is in this place, further down than what was read.
+  @override
+  Object idOf(ItemRow row) => row.id;
+
+  @override
+  Future<Pages<ItemRow>> read(HomeganizrApi api, CancelToken cancel) async {
+    final mark = _sought = _mark;
+    var pages = await super.read(api, cancel);
+    if (mark == null || _shows(pages, mark) || !pages.hasMore || !await _isHere(api, mark, cancel)) return pages;
+    while (pages.hasMore && !_shows(pages, mark)) {
+      final page = await readPage(api, pages.nextCursor, cancel);
+      final rows = {for (final row in pages.rows) row.id: row, for (final row in page.rows) row.id: row};
+      pages = Pages(rows: [...rows.values], count: pages.count + 1, nextCursor: page.next);
+    }
+    return pages;
+  }
+
+  static bool _shows(Pages<ItemRow> pages, String itemId) => pages.rows.any((row) => row.id == itemId);
+
+  /// Whether the marked item is in this place at all: without this, a wrong mark would read the whole list.
   Future<bool> _isHere(HomeganizrApi api, String itemId, CancelToken cancel) async {
     try {
       return (await api.items.getItem(itemId: itemId, cancelToken: cancel)).placeId == placeId;
@@ -80,37 +61,19 @@ class PlaceItems extends _$PlaceItems with Query<ItemsOfPlace> {
     }
   }
 
-  /// "Show more" was pressed, and what it asked for is not on screen yet.
-  bool get wantsMore => switch (state.data) {
-    final list? => _pages > list.pages,
-    null => false,
-  };
-
-  /// Reads one page further. It does nothing while that read is on its way.
-  void showMore() {
-    final list = state.data;
-    if (list == null || !list.more || (wantsMore && state.reading)) return;
-    _pages = list.pages + 1;
-    outdated();
-  }
-
   /// Names the item to mark, before the read or after it: a list that stops short of it is read again, further.
   void lookFor(String? itemId) {
     _mark = itemId;
-    final list = state.data;
-    if (itemId == null) _reachedFor = null;
-    if (itemId == null || itemId == _reachedFor || list == null) return;
-    if (!list.more || list.sought == itemId || list.items.any((item) => item.id == itemId)) return;
-    _reachedFor = itemId;
+    final pages = state.data;
+    if (itemId == null || itemId == _sought || pages == null || !pages.hasMore || _shows(pages, itemId)) return;
+    _sought = itemId;
     // Widgets call this while they are being built.
-    scheduleMicrotask(outdated);
+    scheduleMicrotask(reread);
   }
 
   @override
   void drop() {
-    _pages = 1;
-    _mark = null;
-    _reachedFor = null;
+    _mark = _sought = null;
     super.drop();
   }
 }
@@ -118,11 +81,21 @@ class PlaceItems extends _$PlaceItems with Query<ItemsOfPlace> {
 /// One item with its notes: what the item form shows.
 @riverpod
 class OneItem extends _$OneItem with Query<Item> {
+  bool _isDeleted = false;
+
   @override
   Answer<Item> build(String itemId) => query(rereadOn: itemEvents, staleAfter: _stale);
 
   @override
   Future<Item> read(HomeganizrApi api, CancelToken cancel) => api.items.getItem(itemId: itemId, cancelToken: cancel);
+
+  /// This window deleted it. It is not read again while its screen closes: the answer would be a 404.
+  void deleted() => _isDeleted = true;
+
+  @override
+  void outdated() {
+    if (!_isDeleted) super.outdated();
+  }
 }
 
 /// What expires in the next 7 days and what has expired, anywhere in the home. It depends on the household's day.
@@ -144,45 +117,3 @@ class ItemsLow extends _$ItemsLow with Query<LowItems> {
   @override
   Future<LowItems> read(HomeganizrApi api, CancelToken cancel) => api.items.listLowItems(cancelToken: cancel);
 }
-
-/// The writes about items. Each throws a [RequestFailure] when the server refuses it or does not answer. After each,
-/// whatever its outcome, everything that shows items is read again.
-///
-/// ```dart
-/// final sameSession = ref.read(sessionEpochProvider).mark();
-/// final saved = await ref.read(itemWritesProvider).createItem(request);
-/// if (!sameSession()) return;
-/// ```
-class ItemWrites {
-  const ItemWrites(this._ref);
-
-  final Ref _ref;
-
-  Future<Item> createItem(CreateItemRequest item) => _write((items) => items.createItem(body: item));
-
-  /// Sends only what [changes] holds: a field that is null there stays as it is. `noQuantity`, `noMinimum` and
-  /// `noExpiry` clear one.
-  Future<Item> updateItem(String itemId, UpdateItemRequest changes) =>
-      _write((items) => items.updateItem(itemId: itemId, body: changes));
-
-  Future<Item> moveItem(String itemId, {required String placeId}) => _write(
-    (items) => items.moveItem(
-      itemId: itemId,
-      body: MoveItemRequest(placeId: placeId),
-    ),
-  );
-
-  Future<void> deleteItem(String itemId) => _write((items) => items.deleteItem(itemId: itemId));
-
-  Future<T> _write<T>(Future<T> Function(ItemsClient items) send) async {
-    final sameSession = _ref.read(sessionEpochProvider).mark();
-    try {
-      return await send(_ref.read(apiProvider).items);
-    } finally {
-      if (sameSession()) _ref.read(queryHubProvider).event(LiveEvent.items);
-    }
-  }
-}
-
-@Riverpod(keepAlive: true)
-ItemWrites itemWrites(Ref ref) => ItemWrites(ref);

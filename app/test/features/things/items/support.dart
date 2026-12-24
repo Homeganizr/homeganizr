@@ -4,6 +4,7 @@ library;
 import 'package:dio/dio.dart' show ResponseBody;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:homeganizr/core/device/device.dart';
@@ -29,6 +30,7 @@ void itemsTest(
   Size size = computer,
   bool addOnPhoneOnly = false,
   Duration? zone = Duration.zero,
+  List<Override> overrides = const [],
 }) => coreTest(
   name,
   (core) async {
@@ -41,6 +43,7 @@ void itemsTest(
     await core.wait();
   },
   overrides: [
+    ...overrides,
     zoneOffsetProvider.overrideWithValue((_, _) => zone),
     routerProvider.overrideWith((ref) {
       final router = GoRouter(

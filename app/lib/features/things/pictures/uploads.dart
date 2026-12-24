@@ -6,16 +6,18 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../core/session/session_epoch.dart';
 import '../../../shell/sign_out.dart';
 import 'picture_device.dart';
-import 'pictures.dart';
 import 'session_end.dart';
 
 part 'uploads.g.dart';
 
 /// One picture on its way, from the press that started it to the server's answer.
 class Upload {
-  Upload._(this._end);
+  Upload._(this._end, this.sameSession);
 
   final void Function(Upload upload) _end;
+
+  /// Whether the session in which it started is still there.
+  final bool Function() sameSession;
   final _done = Completer<bool>();
 
   /// Give it to the request. It is cancelled when the upload is given up.
@@ -53,7 +55,7 @@ class Uploads {
   /// Starts to count a picture as on its way. Call it at the press, before the first `await`. While the session is being
   /// ended, the upload is stopped from the start.
   Upload start() {
-    final upload = Upload._(_ended);
+    final upload = Upload._(_ended, _ref.read(sessionEpochProvider).mark());
     if (_closed && _ref.read(signOutProvider) == SignOutState.leaving) {
       _gaveUp = true;
       return upload
@@ -113,13 +115,3 @@ Uploads uploads(Ref ref) {
   atSessionEnd(ref, uploads._sessionEnded);
   return uploads;
 }
-
-/// Sends the picture that the form of a new item held, once the item is saved. [upload] is from the press on "Save", so
-/// that signing out waits for the item and then for its picture.
-// WAITS for "How a write and a form are built" in app/README.md.
-Future<void> sendItemPicture(
-  Uploads uploads, {
-  required Upload upload,
-  required String itemId,
-  required PickedPicture picture,
-}) => throw UnimplementedError();

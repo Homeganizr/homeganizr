@@ -1,17 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/l10n/l10n.dart';
 import '../say.dart';
 import 'picture_field.dart';
+import 'picture_writes.dart';
 import 'pictures.dart';
+import 'stored_picture_field.dart';
 
 export 'pictures.dart' show PickedPicture;
 
 /// The picture of an item on its form. The one of a new item is held by the form until the first save.
-class ItemPicture extends StatefulWidget {
+class ItemPicture extends ConsumerStatefulWidget {
   const ItemPicture({
     super.key,
     this.stored,
@@ -39,10 +42,10 @@ class ItemPicture extends StatefulWidget {
   final bool locked;
 
   @override
-  State<ItemPicture> createState() => _ItemPictureState();
+  ConsumerState<ItemPicture> createState() => _ItemPictureState();
 }
 
-class _ItemPictureState extends State<ItemPicture> {
+class _ItemPictureState extends ConsumerState<ItemPicture> {
   ImageProvider? _preview;
 
   @override
@@ -80,17 +83,12 @@ class _ItemPictureState extends State<ItemPicture> {
     final texts = context.l10n;
     final stored = widget.stored;
     if (stored != null) {
-      return PictureField(
+      return StoredPictureField(
         name: stored.name,
-        image: switch (stored.picture) {
-          final picture? => storedPicture(picture, large: true),
-          null => null,
-        },
-        note: widget.firstNote,
-        arriving: widget.firstNote != null,
-        // WAITS for "How a write and a form are built" in app/README.md: sending and removing.
-        onChosen: (_) {},
-        onRemove: () {},
+        picture: stored.picture,
+        firstNote: widget.firstNote,
+        send: (picture) => ref.read(pictureWritesProvider).sendItemPicture(stored.id, picture),
+        remove: () => ref.read(pictureWritesProvider).removeItemPicture(stored),
       );
     }
     return Column(

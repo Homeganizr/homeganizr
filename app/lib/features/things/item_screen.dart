@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/api/server_message.dart';
 import '../../core/household/places.dart';
 import '../../core/l10n/l10n.dart';
@@ -13,10 +12,11 @@ import '../../core/query/query.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
 import 'item_form.dart';
+import 'items/counting.dart';
 import 'items/items_queries.dart';
 
 /// Adding an item, or editing, moving and deleting one.
-class ItemScreen extends StatelessWidget {
+class ItemScreen extends ConsumerStatefulWidget {
   const ItemScreen({super.key, this.itemId, this.placeId});
 
   /// Null for a new item.
@@ -26,32 +26,30 @@ class ItemScreen extends StatelessWidget {
   final String? placeId;
 
   @override
-  Widget build(BuildContext context) =>
-      // Each item is a page of its own: nothing typed for one may stay for the next.
-      _ItemPage(key: ValueKey(itemId), itemId: itemId, placeId: placeId);
+  ConsumerState<ItemScreen> createState() => _ItemScreenState();
 }
 
-class _ItemPage extends ConsumerWidget {
-  const _ItemPage({super.key, required this.itemId, required this.placeId});
+class _ItemScreenState extends ConsumerState<ItemScreen> {
+  /// This member's own delete is on its way: a read that finds nothing does not take the screen away.
+  bool _deleting = false;
 
-  final String? itemId;
-  final String? placeId;
-
-  static bool _isGone(Object? failure) => failure is ServerMessage && failure.status == 404;
+  /// A write was answered "not found". It is said at once, before a read says so too.
+  bool _gone = false;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final texts = context.l10n;
     final places = ref.watch(householdPlacesProvider);
-    final itemId = this.itemId;
+    final itemId = widget.itemId;
     final item = itemId == null ? null : ref.watch(oneItemProvider(itemId));
-    if (_isGone(item?.failure)) return const ShellPage(menuOnPhone: false, child: _Gone());
+    final notFound = switch (item?.failure) {
+      ServerMessage(status: 404) => true,
+      _ => false,
+    };
+    if (!_deleting && (_gone || notFound)) return const ShellPage(menuOnPhone: false, child: _Gone());
 
     final language = ref.watch(currentLanguageProvider);
-    final error = switch (item) {
-      final item? => errorView(item, language) ?? errorView(places, language),
-      null => errorView(places, language),
-    };
+    final error = (item == null || notFound ? null : errorView(item, language)) ?? errorView(places, language);
     final problem = error == null ? null : error.words ?? texts.itemLoadFailed;
     final tryAgain = ArcadeButton(
       id: 'item.retry',
@@ -66,58 +64,28 @@ class _ItemPage extends ConsumerWidget {
 
     final tree = places.data;
     final home = tree?.home;
-    final stored = item?.data;
-    final ready = tree != null && home != null && (itemId == null || stored != null);
-    final path = tree?.pathTo(stored?.placeId ?? placeId ?? home?.id ?? '') ?? const <Place>[];
-    final back = '/things/${path.lastOrNull?.id ?? home?.id}';
-
+    final read = item?.data;
+    // A count that is still on its way shows in the field as it does on the row.
+    final counts = ref.watch(itemCountsProvider);
+    final stored = read?.copyWith(
+      quantity: shownQuantity(counts, read.id, read.quantity, readNumber: item!.readNumber),
+    );
+    if (tree != null && home != null && (itemId == null || stored != null)) {
+      return ItemForm(
+        stored: stored,
+        places: tree,
+        home: home,
+        placeId: widget.placeId,
+        // A later read failed: the form stays, and the reason stands above it.
+        note: problem == null ? null : Note(problem, look: NoteLook.field, action: tryAgain),
+        onDeleting: (deleting) => mounted ? setState(() => _deleting = deleting) : null,
+        onGone: () => mounted ? setState(() => _gone = true) : null,
+      );
+    }
+    // No heading yet: the focus goes to the one of the form when it comes.
     return ShellPage(
       menuOnPhone: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (ready)
-            Padding(
-              key: const ValueKey('back'),
-              padding: const EdgeInsets.only(bottom: 18),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ArcadeButton.link(
-                  id: 'item.back',
-                  label: '◄ ${texts.itemBack}',
-                  semanticLabel: texts.itemBack,
-                  size: ButtonSize.sm,
-                  url: back,
-                  onPressed: () => context.go(back),
-                ),
-              ),
-            ),
-          ShellHead(
-            itemId == null ? texts.itemNewTitle : texts.itemEditTitle,
-            key: const ValueKey('head'),
-            eyebrow: texts.itemEyebrow,
-            look: HeadingLook.h1,
-            showAdd: false,
-          ),
-          // A later read failed: the form stays, and the reason stands above it.
-          NoteRegion(
-            key: const ValueKey('note'),
-            id: 'item.load',
-            child: problem == null || !ready
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.only(bottom: ArcadeSpace.s4),
-                    child: Note(problem, look: NoteLook.field, action: tryAgain),
-                  ),
-          ),
-          if (ready)
-            ItemForm(stored: stored, path: path, back: back)
-          else if (problem != null)
-            EmptyState(problem, action: tryAgain)
-          else
-            LoadingLine(texts.itemLoading, id: 'item'),
-        ],
-      ),
+      child: problem == null ? LoadingLine(texts.itemLoading, id: 'item') : EmptyState(problem, action: tryAgain),
     );
   }
 }

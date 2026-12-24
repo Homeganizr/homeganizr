@@ -80,14 +80,3 @@ class _Step extends StatelessWidget {
     );
   }
 }
-
-/// A path in one line: "Home › Garage › Left cupboard".
-class PlacePathText extends StatelessWidget {
-  const PlacePathText(this.names, {super.key});
-
-  /// From Home down.
-  final Iterable<String> names;
-
-  @override
-  Widget build(BuildContext context) => ArcadeText(names.join(' › '), style: context.type.small);
-}

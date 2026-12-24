@@ -8,18 +8,15 @@ part of 'items_queries.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The items of one place. Every read starts from the first page and follows the cursors, so that a change anywhere in
-/// the list is taken in. It reads the pages that were asked for, and on to the marked item when there is one.
+/// The items of one place, by name. A read goes on to the marked item when it is further down than what is shown.
 
 @ProviderFor(PlaceItems)
 final placeItemsProvider = PlaceItemsFamily._();
 
-/// The items of one place. Every read starts from the first page and follows the cursors, so that a change anywhere in
-/// the list is taken in. It reads the pages that were asked for, and on to the marked item when there is one.
+/// The items of one place, by name. A read goes on to the marked item when it is further down than what is shown.
 final class PlaceItemsProvider
-    extends $NotifierProvider<PlaceItems, Answer<ItemsOfPlace>> {
-  /// The items of one place. Every read starts from the first page and follows the cursors, so that a change anywhere in
-  /// the list is taken in. It reads the pages that were asked for, and on to the marked item when there is one.
+    extends $NotifierProvider<PlaceItems, Answer<Pages<ItemRow>>> {
+  /// The items of one place, by name. A read goes on to the marked item when it is further down than what is shown.
   PlaceItemsProvider._({
     required PlaceItemsFamily super.from,
     required String super.argument,
@@ -46,10 +43,10 @@ final class PlaceItemsProvider
   PlaceItems create() => PlaceItems();
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(Answer<ItemsOfPlace> value) {
+  Override overrideWithValue(Answer<Pages<ItemRow>> value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<Answer<ItemsOfPlace>>(value),
+      providerOverride: $SyncValueProvider<Answer<Pages<ItemRow>>>(value),
     );
   }
 
@@ -64,18 +61,17 @@ final class PlaceItemsProvider
   }
 }
 
-String _$placeItemsHash() => r'514ba0b403b42665a295dc839cd57d6ae5bca791';
+String _$placeItemsHash() => r'44613131f7a9941fce5bb0555ef56d0ee43c9e29';
 
-/// The items of one place. Every read starts from the first page and follows the cursors, so that a change anywhere in
-/// the list is taken in. It reads the pages that were asked for, and on to the marked item when there is one.
+/// The items of one place, by name. A read goes on to the marked item when it is further down than what is shown.
 
 final class PlaceItemsFamily extends $Family
     with
         $ClassFamilyOverride<
           PlaceItems,
-          Answer<ItemsOfPlace>,
-          Answer<ItemsOfPlace>,
-          Answer<ItemsOfPlace>,
+          Answer<Pages<ItemRow>>,
+          Answer<Pages<ItemRow>>,
+          Answer<Pages<ItemRow>>,
           String
         > {
   PlaceItemsFamily._()
@@ -87,8 +83,7 @@ final class PlaceItemsFamily extends $Family
         isAutoDispose: false,
       );
 
-  /// The items of one place. Every read starts from the first page and follows the cursors, so that a change anywhere in
-  /// the list is taken in. It reads the pages that were asked for, and on to the marked item when there is one.
+  /// The items of one place, by name. A read goes on to the marked item when it is further down than what is shown.
 
   PlaceItemsProvider call(String placeId) =>
       PlaceItemsProvider._(argument: placeId, from: this);
@@ -97,23 +92,23 @@ final class PlaceItemsFamily extends $Family
   String toString() => r'placeItemsProvider';
 }
 
-/// The items of one place. Every read starts from the first page and follows the cursors, so that a change anywhere in
-/// the list is taken in. It reads the pages that were asked for, and on to the marked item when there is one.
+/// The items of one place, by name. A read goes on to the marked item when it is further down than what is shown.
 
-abstract class _$PlaceItems extends $Notifier<Answer<ItemsOfPlace>> {
+abstract class _$PlaceItems extends $Notifier<Answer<Pages<ItemRow>>> {
   late final _$args = ref.$arg as String;
   String get placeId => _$args;
 
-  Answer<ItemsOfPlace> build(String placeId);
+  Answer<Pages<ItemRow>> build(String placeId);
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
-    final ref = this.ref as $Ref<Answer<ItemsOfPlace>, Answer<ItemsOfPlace>>;
+    final ref =
+        this.ref as $Ref<Answer<Pages<ItemRow>>, Answer<Pages<ItemRow>>>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<Answer<ItemsOfPlace>, Answer<ItemsOfPlace>>,
-              Answer<ItemsOfPlace>,
+              AnyNotifier<Answer<Pages<ItemRow>>, Answer<Pages<ItemRow>>>,
+              Answer<Pages<ItemRow>>,
               Object?,
               Object?
             >;
@@ -173,7 +168,7 @@ final class OneItemProvider extends $NotifierProvider<OneItem, Answer<Item>> {
   }
 }
 
-String _$oneItemHash() => r'9cae5e15281cf43f9e68d60a5ed4ccd6c482b4a5';
+String _$oneItemHash() => r'7b77cb27f68f9e87c3ad41dcf41a2f9927b0cc3a';
 
 /// One item with its notes: what the item form shows.
 
@@ -342,44 +337,3 @@ abstract class _$ItemsLow extends $Notifier<Answer<LowItems>> {
     return element.handleCreate(ref, build);
   }
 }
-
-@ProviderFor(itemWrites)
-final itemWritesProvider = ItemWritesProvider._();
-
-final class ItemWritesProvider
-    extends $FunctionalProvider<ItemWrites, ItemWrites, ItemWrites>
-    with $Provider<ItemWrites> {
-  ItemWritesProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'itemWritesProvider',
-        isAutoDispose: false,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$itemWritesHash();
-
-  @$internal
-  @override
-  $ProviderElement<ItemWrites> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
-
-  @override
-  ItemWrites create(Ref ref) {
-    return itemWrites(ref);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(ItemWrites value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<ItemWrites>(value),
-    );
-  }
-}
-
-String _$itemWritesHash() => r'0dc4c4ab23c140000ebbe104339a097c49ff98ce';

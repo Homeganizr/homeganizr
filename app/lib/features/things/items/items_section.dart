@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,8 +11,10 @@ import '../../../core/format/format.dart';
 import '../../../core/household/today.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/language.dart';
-import '../../../core/query/query.dart';
+import '../../../core/query/paged_query.dart';
 import '../../../design/design.dart';
+import 'count_note.dart';
+import 'counting.dart';
 import 'expiry.dart';
 import 'item_tile.dart';
 import 'items_queries.dart';
@@ -48,7 +52,8 @@ class ItemsSection extends ConsumerStatefulWidget {
 
 class _ItemsSectionState extends ConsumerState<ItemsSection> {
   final _add = FocusNode(debugLabel: 'Add item');
-  late final _focus = RowFocus(fallback: () => _add);
+  final _more = FocusNode(debugLabel: 'Show more');
+  final _rows = GlobalKey<RowFocusState>();
 
   /// The marked item that was brought into view, once.
   String? _shown;
@@ -72,32 +77,38 @@ class _ItemsSectionState extends ConsumerState<ItemsSection> {
 
   @override
   void dispose() {
-    _focus.dispose();
+    _more.dispose();
     _add.dispose();
     super.dispose();
   }
 
-  void _onAnswer(Answer<ItemsOfPlace>? before, Answer<ItemsOfPlace> now) {
+  void _onAnswer(Answer<Pages<ItemRow>>? before, Answer<Pages<ItemRow>> now) {
     if (identical(before?.data, now.data)) return;
-    _focus.changed(
-      [for (final item in before?.data?.items ?? const <ItemRow>[]) item.id],
-      [for (final item in now.data?.items ?? const <ItemRow>[]) item.id],
-    );
+    if (_more.hasFocus && !(now.data?.hasMore ?? false)) _focusFirstNew(before, now);
     // A read that started before the mark was known may stop short of it.
     _items.lookFor(widget.mark);
     _showMarked();
+  }
+
+  /// "Show more" goes with the last page. The focus moves to the first of what came.
+  void _focusFirstNew(Answer<Pages<ItemRow>>? before, Answer<Pages<ItemRow>> now) {
+    final known = {for (final row in before?.data?.rows ?? const <ItemRow>[]) row.id};
+    final first = now.data?.rows.where((row) => !known.contains(row.id)).firstOrNull;
+    // After the key that went away has handed the focus to the page.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(() => _rows.currentState?.focusRow(first?.id)),
+    );
   }
 
   /// Brings the marked item to the middle of the window and gives it the focus.
   void _showMarked() => WidgetsBinding.instance.addPostFrameCallback((_) {
     final mark = widget.mark;
     if (!mounted || mark == null || mark == _shown) return;
-    final node = _focus.name(mark);
-    final row = node.context;
+    final row = _rows.currentState?.contextOf(mark);
     if (row == null) return;
     _shown = mark;
-    Scrollable.ensureVisible(row, alignment: 0.5);
-    node.requestFocus();
+    _rows.currentState?.focusRow(mark);
+    unawaited(Scrollable.ensureVisible(row, alignment: 0.5));
   });
 
   @override
@@ -108,7 +119,8 @@ class _ItemsSectionState extends ConsumerState<ItemsSection> {
     final answer = ref.watch(provider);
     final list = answer.data;
     final error = errorView(answer, ref.watch(currentLanguageProvider));
-    final problem = error == null ? null : error.words ?? texts.itemsLoadFailed;
+    // What "Show more" could not read is said beside its key.
+    final problem = error == null || answer.moreFailed ? null : error.words ?? texts.itemsLoadFailed;
     final tryAgain = ArcadeButton(
       id: 'items.retry',
       label: texts.itemsRetry,
@@ -141,21 +153,47 @@ class _ItemsSectionState extends ConsumerState<ItemsSection> {
             problem == null
                 ? LoadingLine(texts.itemsLoading, id: 'items')
                 : EmptyState(problem, icon: ArcadeIcons.things, action: tryAgain)
-          else if (list.items.isEmpty)
-            EmptyState(widget.emptyTitle, text: widget.emptyText, icon: ArcadeIcons.things)
           else
-            RowList(
-              children: [
-                for (final item in list.items)
-                  KeyedSubtree(
-                    key: ValueKey(item.id),
-                    child: _focus.row(
-                      item.id,
-                      child: _ItemRow(item, focus: _focus, marked: item.id == widget.mark),
+            RowFocus(
+              key: _rows,
+              rows: [for (final item in list.rows) item.id],
+              onNone: () {
+                if (_add.context != null) _add.requestFocus();
+              },
+              child: list.rows.isEmpty
+                  ? EmptyState(widget.emptyTitle, text: widget.emptyText, icon: ArcadeIcons.things)
+                  : RowList(
+                      children: [
+                        for (final item in list.rows)
+                          RowFocusRow(
+                            key: ValueKey(item.id),
+                            id: item.id,
+                            child: _ItemRow(item, readNumber: answer.readNumber, marked: item.id == widget.mark),
+                          ),
+                      ],
                     ),
-                  ),
-              ],
             ),
+          if (list != null && list.hasMore)
+            Padding(
+              padding: const EdgeInsets.only(top: 14, right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ArcadeButton(
+                  id: 'items.more',
+                  label: texts.itemsShowMore,
+                  size: ButtonSize.sm,
+                  busy: answer.moreBusy,
+                  focusNode: _more,
+                  onPressed: () => _items.more(),
+                ),
+              ),
+            ),
+          NoteRegion(
+            id: 'items.more',
+            gap: ArcadeSpace.s3,
+            child: answer.moreFailed ? Note(error?.words ?? texts.itemsMoreFailed, look: NoteLook.field) : null,
+          ),
+          CountNote(key: ValueKey(widget.placeId)),
           if (list != null && !(widget.addOnPhoneOnly && context.isComputer))
             Padding(
               padding: const EdgeInsets.only(top: 14, right: ArcadeDepth.md, bottom: ArcadeDepth.md),
@@ -178,10 +216,12 @@ class _ItemsSectionState extends ConsumerState<ItemsSection> {
 }
 
 class _ItemRow extends ConsumerWidget {
-  const _ItemRow(this.item, {required this.focus, required this.marked});
+  const _ItemRow(this.item, {required this.readNumber, required this.marked});
 
   final ItemRow item;
-  final RowFocus focus;
+
+  /// The read that brought it.
+  final int readNumber;
   final bool marked;
 
   @override
@@ -198,11 +238,10 @@ class _ItemRow extends ConsumerWidget {
       id: item.id,
       name: item.name,
       url: '/things/items/${item.id}',
-      nameFocus: focus.name(item.id),
       picture: item.picture,
       lines: [if (details.isNotEmpty) details.join(' · ')],
       marked: marked ? texts.itemsMarked : null,
-      count: switch (item.quantity) {
+      count: switch (shownQuantity(ref.watch(itemCountsProvider), item.id, item.quantity, readNumber: readNumber)) {
         final quantity? => QuantityKeys(itemId: item.id, name: item.name, quantity: quantity),
         null => null,
       },

@@ -27,7 +27,7 @@ class PictureSlot extends ConsumerWidget {
           padding: const EdgeInsets.only(bottom: ArcadeSpace.s4),
           child: Note(
             switch (unsent.what) {
-              PictureChange.send => '${texts.pictureUnsent(name: unsent.name)}\n${unsentReason(texts, unsent.error)}',
+              PictureChange.send => '${texts.pictureUnsent(name: unsent.name)}\n${unsentReason(texts, unsent.refused)}',
               PictureChange.remove => texts.pictureUnremoved(name: unsent.name),
             },
             action: ArcadeButton(

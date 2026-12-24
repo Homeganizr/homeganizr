@@ -1,4 +1,6 @@
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'entries.dart' as sent;
@@ -139,6 +141,62 @@ void main() {
     core.socket.say('items.changed');
     await core.wait();
     expect(isFocused(core, 'link.items.add'), isTrue);
+  });
+
+  itemsTest('"Show more" reads the next page once for two presses, and gives the focus to its first row', (core) async {
+    final cursors = serveFive(core);
+    await openApp(core, '/things/garage', me: member());
+    expect(find.text('Box3'), findsNothing);
+    cursors.clear();
+    await core.tester.tap(byId('button.items.more'));
+    await core.tester.tap(byId('button.items.more'));
+    await core.wait();
+    expect(cursors, [null, '2']);
+    expect(find.text('Box4'), findsOneWidget);
+    // A live change does not shorten the list.
+    core.socket.say('items.changed');
+    await core.wait();
+    expect(find.text('Box4'), findsOneWidget);
+    await tabTo(core, 'button.items.more');
+    await core.tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await core.wait();
+    expect(byId('button.items.more'), findsNothing);
+    expect(isFocused(core, 'link.box5'), isTrue);
+  });
+
+  itemsTest('when "Show more" is not the place of the keyboard any more, the focus stays', (core) async {
+    final held = Held();
+    core.server.handlers[_items] = (_) => json(200, sent.page([sent.item('Box1')], next: '1'));
+    await openApp(core, '/things/garage', me: member());
+    core.server.handlers[_items] = held.call;
+    await core.tester.tap(byId('button.items.more'));
+    await core.wait();
+    await tabTo(core, 'link.items.add');
+    held.answer(json(200, sent.page([sent.item('Box1')], next: '1')));
+    await core.wait();
+    held.answer(json(200, sent.page([sent.item('Box2')])));
+    await core.wait();
+    expect(find.text('Box2'), findsOneWidget);
+    expect(isFocused(core, 'link.items.add'), isTrue);
+  });
+
+  itemsTest('a page that could not be read is said beside "Show more", which tries again', (core) async {
+    core.server.handlers[_items] = (request) => request.queryParameters['cursor'] == null
+        ? json(200, sent.page([sent.item('Box1')], next: '1'))
+        : throw DioException.connectionError(requestOptions: request, reason: 'offline');
+    await openApp(core, '/things/garage', me: member());
+    await core.tester.tap(byId('button.items.more'));
+    // The app tries twice more by itself.
+    await core.wait(const Duration(seconds: 1));
+    await core.wait(const Duration(seconds: 2));
+    const words = 'The list could not be read further. Try again in a moment.';
+    expect(find.descendant(of: byId('note.items.more'), matching: find.text(words)), findsOneWidget);
+    expect(byId('button.items.retry'), findsNothing);
+    serveFive(core);
+    await core.tester.tap(byId('button.items.more'));
+    await core.wait();
+    expect(find.text(words), findsNothing);
+    expect(find.text('Box4'), findsOneWidget);
   });
 
   itemsTest('the section is a named region that holds a list', (core) async {

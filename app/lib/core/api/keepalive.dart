@@ -6,7 +6,7 @@ import 'keepalive_other.dart' if (dart.library.js_interop) 'keepalive_web.dart' 
 /// lost:
 ///
 /// ```dart
-/// api.items.changeItemQuantity(itemId: id, body: change, extras: outlivesPage);
+/// api.items.changeItemQuantity(itemId: id, body: change, extra: outlivesPage);
 /// ```
 const outlivesPage = <String, Object>{'homeganizr.outlives-page': true};
 

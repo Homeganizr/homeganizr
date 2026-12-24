@@ -3,11 +3,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../design/design.dart';
-import 'kept_focus.dart';
+import '../items/row_focus.dart';
 
 /// The row of a place, in the tree and on the page of the place that holds it. Its name opens its page.
 class PlaceRow extends StatelessWidget {
-  const PlaceRow(this.place, {super.key, this.handle, this.fold, this.lifted = false});
+  const PlaceRow(this.place, {super.key, this.handle, this.fold, this.inTree = false, this.lifted = false});
 
   final Place place;
 
@@ -17,6 +17,9 @@ class PlaceRow extends StatelessWidget {
   /// The key that folds what is inside.
   final Widget? fold;
 
+  /// Without a [fold] key, the row leaves the room of one, so that the names in the tree all have the same width.
+  final bool inTree;
+
   /// It is being dragged.
   final bool lifted;
 
@@ -24,7 +27,7 @@ class PlaceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final address = '/things/${place.id}';
-    return KeptFocusRow(
+    return RowFocusRow(
       id: place.id,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -44,7 +47,7 @@ class PlaceRow extends StatelessWidget {
               ? colors.stateSlab
               : null,
           leading: handle,
-          keys: [?fold],
+          keys: [?fold ?? (inTree ? const SizedBox(width: 40) : null)],
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenableSelect;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../core/query/write.dart';
 import '../../../core/session/session.dart';
 import '../../../core/session/session_epoch.dart';
 
@@ -12,13 +13,13 @@ enum PictureChange { send, remove }
 /// A picture change that failed after the member had left the screen it was made on.
 @immutable
 class UnsentPicture {
-  const UnsentPicture(this.what, {required this.name, required this.error});
+  const UnsentPicture(this.what, {required this.name, required this.refused});
 
   final PictureChange what;
 
   /// What is pictured.
   final String name;
-  final Object error;
+  final Refused<Object?> refused;
 }
 
 /// What the note at the top of every screen says. It belongs to the session: the next member is told nothing of it.

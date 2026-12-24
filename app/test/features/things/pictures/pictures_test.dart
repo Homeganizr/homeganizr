@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/api/gen/homeganizr_api.dart';
+import 'package:homeganizr/core/query/write.dart';
 import 'package:homeganizr/core/session/session.dart';
 import 'package:homeganizr/design/design.dart';
 import 'package:homeganizr/features/things/pictures/item_picture.dart';
@@ -222,7 +223,7 @@ void main() {
   screenTest('a picture that failed after the member left is said on any screen, until it is dismissed', (core) async {
     await openApp(core, '/things', me: member());
     final report = core.container.read(unsentProvider.notifier).reporter();
-    report(const UnsentPicture(PictureChange.send, name: 'Garage', error: 'lost'));
+    report(const UnsentPicture(PictureChange.send, name: 'Garage', refused: Refused<Object?>()));
     await core.wait();
     expect(find.text('The picture of Garage was not saved.\nTry again in a moment.'), findsOneWidget);
     await core.tester.tap(byId('button.picture.dismiss'));
@@ -231,7 +232,7 @@ void main() {
     // The next member is told nothing.
     core.server.handlers['GET /api/v1/me'] = (_) => json(200, member(id: 'alex'));
     await core.done(core.session.refresh());
-    report(const UnsentPicture(PictureChange.send, name: 'Garage', error: 'lost'));
+    report(const UnsentPicture(PictureChange.send, name: 'Garage', refused: Refused<Object?>()));
     await core.wait();
     expect(find.textContaining('was not saved'), findsNothing);
   });

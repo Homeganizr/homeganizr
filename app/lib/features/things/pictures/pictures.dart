@@ -3,8 +3,8 @@ import 'package:flutter/widgets.dart';
 
 import '../../../core/api/api.dart';
 import '../../../core/api/gen/homeganizr_api.dart';
-import '../../../core/api/server_message.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/query/write.dart';
 
 /// What the server takes (the contract's limit).
 const pictureBytes = 10000000;
@@ -61,35 +61,18 @@ const _spoken = {
   'too_many_pictures',
   'too_many_requests',
   'upload_interrupted',
-  'unavailable',
 };
 
 /// What to say when a picture was not saved.
-String sendNote(AppLocalizations texts, Object error) => switch (error) {
-  ServerMessage(:final code, :final text) when _spoken.contains(code) => text,
-  _ when _tooLargeOnTheWay(error) => texts.pictureNotAccepted,
-  _ => texts.pictureFailed,
-};
+String sendNote(AppLocalizations texts, Refused<Object?> refused) =>
+    _spokenWords(refused) ?? (_tooLargeOnTheWay(refused) ? texts.pictureNotAccepted : texts.pictureFailed);
 
-/// The line under "The picture of … was not saved". The general line and a busy server's words say that again, so there
-/// only what to do is said.
-String unsentReason(AppLocalizations texts, Object error) => switch (error) {
-  ServerMessage(:final code, :final text) when code != 'unavailable' && _spoken.contains(code) => text,
-  _ when _tooLargeOnTheWay(error) => texts.pictureNotAccepted,
-  _ => texts.pictureRetry,
-};
+/// The line under "The picture of … was not saved". The general line says that again, so there only what to do is said.
+String unsentReason(AppLocalizations texts, Refused<Object?> refused) =>
+    _spokenWords(refused) ?? (_tooLargeOnTheWay(refused) ? texts.pictureNotAccepted : texts.pictureRetry);
 
-/// What to say when a picture was not removed. The server's words for these say how long to wait, or that it is not the
-/// picture's fault.
-String removeNote(AppLocalizations texts, Object error) => switch (error) {
-  ServerMessage(code: 'too_many_requests' || 'unavailable', :final text) => text,
-  _ => texts.pictureRemoveFailed,
-};
+String? _spokenWords(Refused<Object?> refused) => _spoken.contains(refused.code) ? refused.words : null;
 
 /// A 413 without the app's own code comes from something in front of the server, such as a proxy with a lower limit.
 /// Trying again can never work.
-bool _tooLargeOnTheWay(Object error) => switch (error) {
-  ServerMessage(status: 413, :final code) => !_spoken.contains(code),
-  UnexpectedAnswer(status: 413) => true,
-  _ => false,
-};
+bool _tooLargeOnTheWay(Refused<Object?> refused) => refused.status == 413 && !_spoken.contains(refused.code);

@@ -65,7 +65,7 @@ class _LabelState extends ConsumerState<_Label> {
     super.dispose();
   }
 
-  String get _path => widget.path.map((step) => step.name).join(' › ');
+  String get _path => pathText(widget.path.map((step) => step.name));
 
   /// Makes the file of the label as it is now, and hands it on.
   Future<void> _make(FutureOr<void> Function(Uint8List file, String fileName) then) => _work.run(() async {
@@ -95,8 +95,8 @@ class _LabelState extends ConsumerState<_Label> {
           padding: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeSpace.s4),
           child: ArcadeButton.link(
             id: 'label.back',
-            label: '◄ ${widget.place.name}',
-            semanticLabel: widget.place.name,
+            label: widget.place.name,
+            icon: ArcadeIcons.back,
             size: ButtonSize.sm,
             url: back,
             onPressed: () => context.go(back),

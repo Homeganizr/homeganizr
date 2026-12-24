@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/household/places.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/query/write.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
 import 'find/find.dart';
@@ -13,9 +14,10 @@ import 'items/items_section.dart';
 import 'items/list_keys.dart';
 import 'pictures/place_picture.dart';
 import 'places/closed_branches.dart';
-import 'places/kept_focus.dart';
 import 'places/place_board.dart';
+import 'places/place_list.dart';
 import 'places/place_row.dart';
+import 'places/place_writes.dart';
 import 'places/places_states.dart';
 import 'places/sortable_list.dart';
 
@@ -26,7 +28,7 @@ class ThingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = context.l10n;
-    final home = ref.watch(householdPlacesProvider).data?.home;
+    final home = ref.watch(householdPlacesProvider).withChanges(ref.watch(placeChangesProvider)).data?.home;
     return ShellPage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -93,7 +95,7 @@ class _Tree extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = context.l10n;
-    final answer = ref.watch(householdPlacesProvider);
+    final answer = ref.watch(householdPlacesProvider).withChanges(ref.watch(placeChangesProvider));
     final closed = ref.watch(closedBranchesProvider);
     final places = answer.data;
     final home = places?.home;
@@ -110,11 +112,12 @@ class _Tree extends ConsumerWidget {
           PlacesNote(answer),
           if (places == null || home == null)
             PlacesNotRead(answer)
-          else ...[
-            KeptFocus(
+          else
+            PlaceList(
+              places: places,
+              parent: home,
               rows: _shown(places, home, closed).toList(),
-              onNone: () {}, // STAND-IN: the field that adds a room takes the focus.
-              child: Semantics(
+              list: (onMove, onDrop) => Semantics(
                 container: true,
                 explicitChildNodes: true,
                 role: SemanticsRole.list,
@@ -124,18 +127,18 @@ class _Tree extends ConsumerWidget {
                   role: SemanticsRole.listItem,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [PlaceRow(home), if (places.rooms.isNotEmpty) _Branch(places, home, level: 1)],
+                    children: [
+                      PlaceRow(home, inTree: true),
+                      if (places.rooms.isNotEmpty) _Branch(places, home, level: 1, onMove: onMove, onDrop: onDrop),
+                    ],
                   ),
                 ),
               ),
-            ),
-            if (places.rooms.isEmpty)
-              Padding(
+              empty: Padding(
                 padding: const EdgeInsets.only(top: ArcadeSpace.s4),
                 child: EmptyState(texts.placesEmptyTitle, text: texts.placesEmptyText),
               ),
-            // STAND-IN: the note about an order that was not saved, then the form that adds a room.
-          ],
+            ),
         ],
       ),
     );
@@ -152,13 +155,15 @@ class _Tree extends ConsumerWidget {
 
 /// What is inside one place of the tree, and inside that.
 class _Branch extends ConsumerWidget {
-  const _Branch(this.places, this.parent, {required this.level});
+  const _Branch(this.places, this.parent, {required this.level, required this.onMove, required this.onDrop});
 
   final PlaceTree places;
   final Place parent;
 
   /// 1 for the rooms.
   final int level;
+  final void Function(Place place, PlaceMove move) onMove;
+  final void Function(List<String> seen, String moved, String target) onDrop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -168,13 +173,13 @@ class _Branch extends ConsumerWidget {
       padding: EdgeInsets.only(top: ArcadeSpace.s2, left: level <= _indented ? 14 : 0),
       child: SortableList(
         places: places.childrenOf(parent.id),
-        // STAND-IN: the order is sent by the queue that is not written yet.
-        onMove: (place, move) {},
-        onDrop: (seen, moved, target) {},
+        onMove: onMove,
+        onDrop: onDrop,
         row: (place, handle, {required lifted}) => PlaceRow(
           place,
           handle: handle,
           lifted: lifted,
+          inTree: true,
           fold: folds(place)
               ? ArcadeButton(
                   id: 'fold.${place.id}',
@@ -187,7 +192,9 @@ class _Branch extends ConsumerWidget {
                 )
               : null,
         ),
-        below: (place) => folds(place) && !closed.contains(place.id) ? _Branch(places, place, level: level + 1) : null,
+        below: (place) => folds(place) && !closed.contains(place.id)
+            ? _Branch(places, place, level: level + 1, onMove: onMove, onDrop: onDrop)
+            : null,
       ),
     );
   }

@@ -235,8 +235,9 @@ class _PlacePickerState extends ConsumerState<PlacePicker> {
   /// The level on show, as the path down to it: if it is deleted elsewhere, the nearest place above it takes over.
   List<String>? _trail;
 
-  /// The places came after the sheet opened: the focus then goes to the level on show, as when they are there at once.
-  bool _waited = false;
+  /// The focus is to go to the level on show as soon as there is one: as the sheet opens, or once the places are read.
+  /// Not `autofocus`: the dialog would give the focus to its first control before that.
+  bool _takesFocus = true;
 
   /// The focus of each key of the path, by its place.
   final _pathNodes = <String, FocusNode>{};
@@ -265,8 +266,8 @@ class _PlacePickerState extends ConsumerState<PlacePicker> {
     final chain = places.pathTo(here);
     if (trail.isNotEmpty && trail.last != here && (_pathNodes[trail.last]?.hasFocus ?? false)) _focusOn(here);
     _trail = [for (final place in chain) place.id];
-    if (_waited) _focusOn(here);
-    _waited = false;
+    if (_takesFocus) _focusOn(here);
+    _takesFocus = false;
     return chain;
   }
 
@@ -315,7 +316,7 @@ class _PlacePickerState extends ConsumerState<PlacePicker> {
 
   /// The places are not there yet.
   Widget _notRead(Answer<PlaceTree> answer, double height, bool low) {
-    _waited = true;
+    _takesFocus = true;
     final texts = context.l10n;
     final error = errorView(answer, ref.watch(currentLanguageProvider));
     return Column(
@@ -498,7 +499,6 @@ class _Path extends StatelessWidget {
                         lit: place.id == chain.last.id,
                         small: true,
                         focusNode: nodeOf(place.id),
-                        autofocus: place.id == chain.last.id,
                         onPressed: () => onGo(place),
                         builder: (color) => ArcadeText(
                           place.name,
@@ -628,7 +628,6 @@ class _PlaceKey extends StatelessWidget {
     this.lit = false,
     this.small = false,
     this.focusNode,
-    this.autofocus = false,
   });
 
   final String id;
@@ -638,7 +637,6 @@ class _PlaceKey extends StatelessWidget {
   final bool lit;
   final bool small;
   final FocusNode? focusNode;
-  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -647,7 +645,6 @@ class _PlaceKey extends StatelessWidget {
     return Pressable(
       onPressed: onPressed,
       focusNode: focusNode,
-      autofocus: autofocus,
       semantics: (onTap) => SemanticsProperties(
         identifier: 'button.$id',
         label: label,

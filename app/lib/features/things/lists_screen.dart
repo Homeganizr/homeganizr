@@ -6,12 +6,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/gen/homeganizr_api.dart';
+import '../../core/device/device.dart';
 import '../../core/format/format.dart';
+import '../../core/household/place_tree.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/l10n/language.dart';
 import '../../core/query/query.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
+import 'items/count_note.dart';
+import 'items/counting.dart';
 import 'items/expiry.dart';
 import 'items/item_tile.dart';
 import 'items/items_queries.dart';
@@ -104,11 +108,10 @@ class _Expiring extends ConsumerWidget {
       emptyTitle: texts.listsExpiringEmptyTitle,
       emptyText: texts.listsExpiringEmptyText,
       fallback: fallback,
-      row: (item, focus) => ItemTile(
+      row: (item, resting) => ItemTile(
         id: item.id,
         name: item.name,
         url: _urlOf(item),
-        nameFocus: focus,
         picture: item.picture,
         strong: switch (item.expiresOn) {
           final day? => expiryText(texts, format, day, today: list!.today),
@@ -116,7 +119,7 @@ class _Expiring extends ConsumerWidget {
         },
         lines: [
           if (item.quantity case final quantity?) texts.listsQuantity(quantity: format.number(quantity)),
-          _pathOf(item),
+          pathText(item.path.map((place) => place.name)),
         ],
       ),
     );
@@ -134,6 +137,7 @@ class _Low extends ConsumerWidget {
     final texts = context.l10n;
     final format = ref.watch(formatProvider);
     final answer = ref.watch(itemsLowProvider);
+    final counts = ref.watch(itemCountsProvider);
     return _HomeList(
       title: title,
       answer: answer,
@@ -144,18 +148,17 @@ class _Low extends ConsumerWidget {
       emptyTitle: texts.listsLowEmptyTitle,
       emptyText: texts.listsLowEmptyText,
       fallback: fallback,
-      sayWhatLeaves: true,
-      row: (item, focus) {
-        final quantity = item.quantity ?? 0;
+      counted: true,
+      row: (item, resting) {
+        final quantity = shownQuantity(counts, item.id, item.quantity, readNumber: answer.readNumber) ?? 0;
         return ItemTile(
           id: item.id,
           name: item.name,
           url: _urlOf(item),
-          nameFocus: focus,
           picture: item.picture,
           strong: texts.listsLowLine(quantity: format.number(quantity), minimum: format.number(item.minimum ?? 0)),
-          lines: [_pathOf(item)],
-          count: QuantityKeys(itemId: item.id, name: item.name, quantity: quantity),
+          lines: [pathText(item.path.map((place) => place.name))],
+          count: QuantityKeys(itemId: item.id, name: item.name, quantity: quantity, ignore: resting),
         );
       },
     );
@@ -164,9 +167,6 @@ class _Low extends ConsumerWidget {
 
 /// The name opens the place, with the item marked there.
 String _urlOf(LocatedItem item) => '/things/${item.placeId}?mark=${item.id}';
-
-// STAND-IN for `pathText` of `core/household/place_tree.dart`.
-String _pathOf(LocatedItem item) => item.path.map((place) => place.name).join(' › ');
 
 /// The rows and the states that both lists share.
 class _HomeList extends ConsumerStatefulWidget {
@@ -181,7 +181,7 @@ class _HomeList extends ConsumerStatefulWidget {
     required this.emptyText,
     required this.fallback,
     required this.row,
-    this.sayWhatLeaves = false,
+    this.counted = false,
   });
 
   final String title;
@@ -199,17 +199,24 @@ class _HomeList extends ConsumerStatefulWidget {
 
   /// Takes the focus when the last row leaves.
   final FocusNode fallback;
-  final Widget Function(LocatedItem item, FocusNode nameFocus) row;
 
-  /// Tells a screen reader of each row that leaves while the list is on screen.
-  final bool sayWhatLeaves;
+  /// `resting` answers whether the keys of the rows are to ignore presses just now.
+  final Widget Function(LocatedItem item, bool Function() resting) row;
+
+  /// The rows have count keys, so a press can make one leave. A screen reader is told of each that leaves while the list
+  /// is on screen.
+  final bool counted;
 
   @override
   ConsumerState<_HomeList> createState() => _HomeListState();
 }
 
 class _HomeListState extends ConsumerState<_HomeList> {
-  late final _focus = RowFocus(fallback: () => widget.fallback);
+  /// A second tap just after a row left would hit the row that moved up.
+  static const _rest = Duration(milliseconds: 600);
+
+  /// When a row left.
+  Duration? _leftAt;
 
   /// The list was read while it was on screen. What an older one lost meanwhile is not news.
   bool _fresh = false;
@@ -225,6 +232,11 @@ class _HomeListState extends ConsumerState<_HomeList> {
     );
   }
 
+  bool _isResting() {
+    final leftAt = _leftAt;
+    return leftAt != null && ref.read(deviceTimeProvider).elapsed() - leftAt < _rest;
+  }
+
   @override
   void didUpdateWidget(_HomeList old) {
     super.didUpdateWidget(old);
@@ -232,20 +244,14 @@ class _HomeListState extends ConsumerState<_HomeList> {
     if (identical(before, now)) return;
     if (before != null && now != null) {
       final ids = [for (final item in now) item.id];
-      _focus.changed([for (final item in before) item.id], ids);
       final gone = before.where((item) => !ids.contains(item.id));
-      if (widget.sayWhatLeaves && _fresh && gone.isNotEmpty) {
+      if (gone.isNotEmpty) _leftAt = ref.read(deviceTimeProvider).elapsed();
+      if (widget.counted && _fresh && gone.isNotEmpty) {
         final words = [for (final item in gone) context.l10n.listsLeft(name: item.name)].join(' ');
         WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? say(context, words) : null);
       }
     }
     if (now != null) _fresh = true;
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
   }
 
   @override
@@ -283,23 +289,26 @@ class _HomeListState extends ConsumerState<_HomeList> {
             problem == null
                 ? LoadingLine(texts.itemsLoading, id: 'list')
                 : EmptyState(problem, icon: ArcadeIcons.things, action: tryAgain)
-          else if (items.isEmpty)
-            EmptyState(widget.emptyTitle, text: widget.emptyText, icon: ArcadeIcons.things)
           else
-            RowList(
-              children: [
-                for (final item in items)
-                  KeyedSubtree(
-                    key: ValueKey(item.id),
-                    child: _focus.row(item.id, child: widget.row(item, _focus.name(item.id))),
-                  ),
-              ],
+            RowFocus(
+              rows: [for (final item in items) item.id],
+              onNone: widget.fallback.requestFocus,
+              toFirst: true,
+              child: items.isEmpty
+                  ? EmptyState(widget.emptyTitle, text: widget.emptyText, icon: ArcadeIcons.things)
+                  : RowList(
+                      children: [
+                        for (final item in items)
+                          RowFocusRow(key: ValueKey(item.id), id: item.id, child: widget.row(item, _isResting)),
+                      ],
+                    ),
             ),
           NoteRegion(
             id: 'list.more',
             gap: ArcadeSpace.s3,
             child: widget.more ? Note(texts.listsMore, look: NoteLook.field) : null,
           ),
+          if (widget.counted) const CountNote(),
         ],
       ),
     );

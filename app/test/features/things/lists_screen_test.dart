@@ -1,10 +1,13 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/features/things/items/counting.dart';
 
 import 'items/entries.dart' as sent;
 import 'items/support.dart';
 
 const _expiring = 'GET /api/v1/expiring-items';
 const _low = 'GET /api/v1/low-items';
+const _countBulbs = 'POST /api/v1/items/bulbs/quantity-changes';
 const _lowUrl = '/things/lists?tab=low';
 
 final _milk = sent.located('Milk', expires: '2027-02-27', quantity: 1);
@@ -115,6 +118,71 @@ void main() {
     await core.wait();
     expect(heard(core), ['Bulbs is no longer on the list.']);
     expect(isFocused(core, 'link.fuses'), isTrue);
+  });
+
+  /// Counting "Bulbs" up takes it off the list: 2 of 3.
+  void serveCounts(Core core) {
+    serve(core);
+    core.server.handlers[_countBulbs] = (_) {
+      core.server.handlers[_low] = (_) => json(200, sent.low([_fuses]));
+      return json(200, sent.item('Bulbs', quantity: 3, minimum: 3));
+    };
+  }
+
+  itemsTest('"+" shows the new count, and the row leaves once the server has answered', (core) async {
+    serveCounts(core);
+    await openApp(core, _lowUrl, me: member());
+    await tabTo(core, 'button.more.bulbs');
+    heard(core);
+    await core.tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await core.wait();
+    expect(within('bulbs', '3 left, keep at least 3'), findsOneWidget);
+    await core.wait(countQuiet);
+    expect(byId('row.bulbs'), findsNothing);
+    expect(heard(core), ['Bulbs: 3', 'Bulbs is no longer on the list.']);
+    // The name, not the key: one more press must not count another item.
+    expect(isFocused(core, 'link.fuses'), isTrue);
+  });
+
+  itemsTest('a second tap just after a row left does not count the row that moved up', (core) async {
+    serveCounts(core);
+    await openApp(core, _lowUrl, me: member());
+    await core.tester.tap(byId('button.more.bulbs'));
+    await core.wait(countQuiet);
+    expect(byId('row.bulbs'), findsNothing);
+    await core.tester.tap(byId('button.more.fuses'));
+    await core.wait(const Duration(milliseconds: 590));
+    expect(within('fuses', '1 left, keep at least 5'), findsOneWidget);
+    await core.wait(const Duration(milliseconds: 20));
+    await core.tester.tap(byId('button.more.fuses'));
+    await core.wait();
+    expect(within('fuses', '2 left, keep at least 5'), findsOneWidget);
+  });
+
+  itemsTest('a key held on a row that leaves is released, so its presses are still sent', (core) async {
+    serveCounts(core);
+    await openApp(core, _lowUrl, me: member());
+    await tabTo(core, 'button.more.bulbs');
+    await core.tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await core.tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+    await core.wait();
+    core.server.handlers[_low] = (_) => json(200, sent.low([_fuses]));
+    core.socket.say('items.changed');
+    await core.wait();
+    expect(core.server.count(_countBulbs), 0);
+    await core.wait(countQuiet);
+    expect(core.server.count(_countBulbs), 1);
+    await core.tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+  });
+
+  itemsTest('a refused count shows its note on running low', (core) async {
+    serve(core);
+    core.server.handlers[_countBulbs] = (_) => refusal(404, 'item_not_found');
+    await openApp(core, _lowUrl, me: member());
+    await core.tester.tap(byId('button.more.bulbs'));
+    await core.wait(countQuiet);
+    expect(find.descendant(of: byId('note.count'), matching: find.textContaining('Bulbs')), findsOneWidget);
+    expect(within('bulbs', '2 left, keep at least 3'), findsOneWidget);
   });
 
   itemsTest('what left while the list was closed is not announced on the way back', (core) async {
