@@ -12,7 +12,6 @@ import 'agent_queries.dart';
 import 'agent_section.dart';
 import 'agent_writes.dart';
 import 'new_token_once.dart';
-import 'parts/announcer.dart';
 import 'parts/day_label.dart';
 import 'parts/keep_focus.dart';
 import 'password_again.dart' as house;
@@ -26,9 +25,7 @@ enum _Field { name, password }
 /// in this state, and is emptied as soon as a token is made. The secret lives in [_NewTokenFormState._secret] only:
 /// "Done", leaving the screen and another session empty it.
 class NewTokenForm extends ConsumerStatefulWidget {
-  const NewTokenForm({super.key, required this.announcer});
-
-  final Announcer announcer;
+  const NewTokenForm({super.key});
 
   @override
   ConsumerState<NewTokenForm> createState() => _NewTokenFormState();
@@ -136,14 +133,14 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
       _open = false;
     });
     moveKeyboard(_onceHeading, scope: _place);
-    widget.announcer.say(context.l10n.agentsFormCreated(name: created.token.name));
+    announce(context.l10n.agentsFormCreated(name: created.token.name));
   }
 
   void _done() {
     _secret.clear();
     setState(() => _goodUntil = null);
     moveKeyboard(_problem.node(_Field.name), scope: _place);
-    widget.announcer.say(context.l10n.agentsOnceDoneSaid);
+    announce(context.l10n.agentsOnceDoneSaid);
   }
 
   @override

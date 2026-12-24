@@ -19,13 +19,10 @@ enum AddMemberField { name, email, password }
 /// What is typed belongs to this form, so a list that changes above it loses nothing. The password lives in its field
 /// until the request goes, and is emptied after a success and after a refused password.
 class AddMemberForm extends ConsumerStatefulWidget {
-  const AddMemberForm({super.key, required this.problem, required this.say, required this.onSend});
+  const AddMemberForm({super.key, required this.problem, required this.onSend});
 
   /// The panel keeps it, because it moves the focus to the name when a row goes and no other is left.
   final FormProblem<AddMemberField> problem;
-
-  /// Says something to a screen reader.
-  final ValueChanged<String> say;
 
   /// An invite goes out: a note about an earlier request does not stay beside it.
   final VoidCallback onSend;
@@ -71,7 +68,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
           for (final field in [_name, _email, _password]) {
             field.clear();
           }
-          widget.say(context.l10n.membersInvited(name: name));
+          announce(context.l10n.membersInvited(name: name));
           // Ready for the next one.
           if (keyboardStillIn(_form)) _problem.focus(AddMemberField.name);
         case Refused():

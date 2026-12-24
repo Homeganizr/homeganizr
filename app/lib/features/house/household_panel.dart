@@ -9,7 +9,6 @@ import '../../core/query/write.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
 import 'agent_limits.dart';
-import 'parts/announcer.dart';
 import 'parts/keep_focus.dart';
 import 'settings_writes.dart';
 import 'time_zones.dart';
@@ -43,7 +42,6 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
   final _change = FocusNode(debugLabel: 'change the time zone');
   final _select = FocusNode(debugLabel: 'time zones');
 
-  final _announcer = Announcer();
   final _asking = OnceGuard();
 
   /// The zone in the open picker, or null while it is closed.
@@ -57,7 +55,6 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
     _place.dispose();
     _change.dispose();
     _select.dispose();
-    _announcer.dispose();
     _asking.dispose();
     super.dispose();
   }
@@ -102,7 +99,7 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
     if (!mounted) return;
     switch (outcome) {
       case Done():
-        _announcer.say(context.l10n.householdChanged(zone: city));
+        announce(context.l10n.householdChanged(zone: city));
         _close();
       case Refused(:final words):
         setState(() => _problem = words ?? context.l10n.householdNoteFailed);
@@ -193,7 +190,6 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
             id: 'time-zone',
             child: _problem == null ? null : Note(_problem!, look: NoteLook.field),
           ),
-          AnnouncerRegion(_announcer, id: 'time-zone'),
         ],
       ),
     );

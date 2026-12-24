@@ -13,7 +13,6 @@ import '../../design/design.dart';
 import 'agent_queries.dart';
 import 'agent_section.dart';
 import 'agent_writes.dart';
-import 'parts/announcer.dart';
 import 'parts/keep_focus.dart';
 import 'parts/list_read.dart';
 import 'tool_labels.dart';
@@ -29,14 +28,12 @@ class AgentLimits extends ConsumerStatefulWidget {
 
 class _AgentLimitsState extends ConsumerState<AgentLimits> {
   final _place = FocusPlace.placeNode('what agents may do');
-  final _announcer = Announcer();
   final _note = SharedNote();
   bool _open = false;
 
   @override
   void dispose() {
     _place.dispose();
-    _announcer.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -70,7 +67,6 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
                   child: _note.words == null ? null : Note(_note.words!, look: NoteLook.field),
                 ),
               ),
-              AnnouncerRegion(_announcer, id: 'agent-limits'),
             ],
           ),
         ),
@@ -94,7 +90,9 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
             value: settings.enabled,
             note: _note,
             send: (on) => ref.read(agentWritesProvider).switchAccess(on: on),
-            onDone: (on) => _announcer.say(on ? texts.agentsLimitsAnnounceOn : texts.agentsLimitsAnnounceOff),
+            onDone: (on) {
+              if (mounted) announce(on ? texts.agentsLimitsAnnounceOn : texts.agentsLimitsAnnounceOff);
+            },
           ),
           if (!settings.enabled) ArcadeText(texts.agentsLimitsOffLine, style: context.type.body),
         ] else ...[
@@ -134,8 +132,9 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
                                 note: _note,
                                 send: (on) => ref.read(agentWritesProvider).switchTool(tool.name, on: on),
                                 onDone: (on) {
+                                  if (!mounted) return;
                                   final name = toolLabel(texts, tool.name);
-                                  _announcer.say(
+                                  announce(
                                     on ? texts.agentsLimitsToolOn(tool: name) : texts.agentsLimitsToolOff(tool: name),
                                   );
                                 },

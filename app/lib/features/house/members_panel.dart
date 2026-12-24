@@ -18,7 +18,6 @@ import '../../design/design.dart';
 import 'add_member_form.dart';
 import 'invites_query.dart';
 import 'members_writes.dart';
-import 'parts/announcer.dart';
 import 'parts/day_label.dart';
 import 'parts/keep_focus.dart';
 import 'parts/list_read.dart';
@@ -38,7 +37,6 @@ class MembersPanel extends ConsumerStatefulWidget {
 }
 
 class _MembersPanelState extends ConsumerState<MembersPanel> {
-  final _announcer = Announcer();
   final _place = FocusPlace.placeNode('members');
   final _form = FormProblem(AddMemberField.values);
 
@@ -63,7 +61,6 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
   @override
   void dispose() {
     _minute.cancel();
-    _announcer.dispose();
     _form.dispose();
     _note.dispose();
     _removing.dispose();
@@ -119,7 +116,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
         if (invite.deliveryFailed && !failedBefore.contains(invite.id))
           context.l10n.membersDeliveryFailedName(name: invite.name),
     ];
-    if (said.isNotEmpty) _announcer.say(said.join(' '));
+    if (said.isNotEmpty) announce(said.join(' '));
   }
 
   Future<void> _sendAgain(Invite invite) async {
@@ -128,7 +125,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     if (!mounted) return;
     switch (outcome) {
       case Done():
-        _announcer.say(context.l10n.membersSendingAgain(name: invite.name));
+        announce(context.l10n.membersSendingAgain(name: invite.name));
       case Refused():
         note(inviteRefusal(context.l10n, outcome));
       case Dropped():
@@ -143,7 +140,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     if (!mounted) return;
     switch (outcome) {
       case Done():
-        _announcer.say(context.l10n.membersWithdrawn(name: invite.name));
+        announce(context.l10n.membersWithdrawn(name: invite.name));
         if (!keyboardStillIn(_node(invite.id, _Key.withdraw)) && !_node(invite.id, _Key.resend).hasFocus) return;
         final now = _invitesOf(ref.read(waitingInvitesProvider).data);
         _nextTo(invite.id, _Key.resend, was: was, now: now).requestFocus();
@@ -171,7 +168,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     if (!mounted) return;
     final now = _membersOf(ref.read(householdMembersProvider).data);
     if (removed) {
-      _announcer.say(texts.membersRemoved(name: member.name));
+      announce(texts.membersRemoved(name: member.name));
       _nextTo(member.id, _Key.remove, was: was, now: now).requestFocus();
     } else if (!now.contains(member.id)) {
       _name.requestFocus();
@@ -251,11 +248,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
                 child: _note.words == null ? null : Note(_note.words!, look: NoteLook.field),
               ),
             ),
-            if (owner) ...[
-              const SizedBox(height: ArcadeSpace.s4),
-              AddMemberForm(problem: _form, say: _announcer.say, onSend: _note.start),
-            ],
-            AnnouncerRegion(_announcer, id: 'members'),
+            if (owner) ...[const SizedBox(height: ArcadeSpace.s4), AddMemberForm(problem: _form, onSend: _note.start)],
           ],
         ),
       ),

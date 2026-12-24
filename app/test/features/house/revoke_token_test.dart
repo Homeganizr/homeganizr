@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show FocusManager;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/design/design.dart';
 
 import '../support.dart';
 import 'agents_entries.dart' as sent;
@@ -49,6 +50,50 @@ void main() {
     expect(core.server.requests.where((request) => request.startsWith('DELETE')), isEmpty);
   });
 
+  screenTest('another member takes over while a revoke is on its way: the dialog about the token goes', (core) async {
+    await open(core);
+    final held = Held();
+    core.server.handlers[_delete] = held.call;
+    await ask(core);
+    await confirm(core);
+    expect(dialog, findsOneWidget);
+    core.server.handlers[_tokens] = (_) => json(200, const <Object?>[]);
+    core.server.handlers['GET /api/v1/me'] = (_) => json(200, member(id: 'noor'));
+    await core.done(core.session.refresh());
+    await core.wait();
+    expect(dialog, findsNothing);
+    expect(key('Kitchen'), findsNothing);
+    held.answer(refusal(409, 'late'));
+    await core.wait();
+    expect(dialog, findsNothing);
+    expect(find.text('Server words.'), findsNothing);
+    expect(saidIn(core.tester), isEmpty);
+  });
+
+  screenTest('a removal with the keyboard does not move the page to its top', size: phone, (core) async {
+    await open(core);
+    core.server.handlers[_delete] = (_) {
+      serve(core, kitchen: 'revoked');
+      return noContent();
+    };
+    double offset() => core.tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+    final node = Focus.of(core.tester.element(find.descendant(of: key('Kitchen'), matching: find.byType(ArcadeText))));
+    await core.tester.ensureVisible(key('Kitchen'));
+    node.requestFocus();
+    await core.wait();
+    final before = offset();
+    expect(before, greaterThan(300));
+    await core.tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await core.wait();
+    await tab(core.tester);
+    await core.tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await core.wait();
+    await core.wait();
+    expect(dialog, findsNothing);
+    expectFocus(core, key('Study'));
+    expect((offset() - before).abs(), lessThan(300));
+  });
+
   screenTest('two presses revoke once; it is said, and the focus goes to the next key', (core) async {
     await open(core);
     final held = Held();
@@ -63,7 +108,7 @@ void main() {
     await core.wait(const Duration(milliseconds: 100));
     expect(dialog, findsNothing);
     expect(key('Kitchen'), findsNothing);
-    expect(core.tester.getSemantics(byId('said.agents')).label, 'Kitchen revoked.');
+    expect(saidIn(core.tester), ['Kitchen revoked.']);
     expectFocus(core, key('Study'));
   });
 

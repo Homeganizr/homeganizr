@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/query/query.dart';
 import 'package:homeganizr/design/design.dart';
-import 'package:homeganizr/features/house/parts/announcer.dart';
 import 'package:homeganizr/features/house/parts/day_label.dart';
 import 'package:homeganizr/features/house/parts/keep_focus.dart';
 import 'package:homeganizr/features/house/parts/list_read.dart';
@@ -13,29 +12,6 @@ import '../frame_entries.dart';
 
 void main() {
   setUpAll(loadFonts);
-
-  testWidgets('the same words twice are heard twice: the region is empty in between', (tester) async {
-    final announcer = Announcer();
-    addTearDown(announcer.dispose);
-    final heard = <String>[];
-    announcer.addListener(() => heard.add(announcer.said));
-    await pumpDesign(tester, AnnouncerRegion(announcer, id: 'test'));
-    for (var i = 0; i < 2; i++) {
-      announcer.say('Removed.');
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.pump();
-      expect(tester.getSemantics(byId('said.test')).label, 'Removed.');
-    }
-    expect(heard, ['Removed.', '', 'Removed.']);
-  });
-
-  testWidgets('words that still wait are not said after the panel has gone', (tester) async {
-    final announcer = Announcer()..say('Removed.');
-    announcer.dispose();
-    announcer.say('Late.');
-    await tester.pump(const Duration(seconds: 1));
-    expect(announcer.said, '');
-  });
 
   testWidgets('an answer moves the focus from its own form or from nowhere, never from another field', (tester) async {
     final form = FocusPlace.placeNode('form');

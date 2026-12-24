@@ -43,7 +43,7 @@ void main() {
     expect(isLit(core, 'choice.language.fr'), isTrue);
     expect(find.text('Langue'), findsOneWidget);
     expect(core.server.count(patch), 1);
-    expect(core.server.sent.lastWhere((request) => request.method == 'PATCH').data, {'language': 'fr'});
+    expect(bodyOf(core.server.sent.lastWhere((request) => request.method == 'PATCH')), {'language': 'fr'});
     held.answer(refusal(429, 'too_many_requests'));
     await core.wait();
     expect(isLit(core, 'choice.language.en'), isTrue);
@@ -68,7 +68,7 @@ void main() {
     core.server.handlers[patch] = (_) => json(200, me(version: 2, chosenTimeFormat: 'h12'));
     await openApp(core, '/house', me: me());
     await press(core, 'choice.time-format.h12');
-    expect(core.server.sent.lastWhere((request) => request.method == 'PATCH').data, {'time_format': 'h12'});
+    expect(bodyOf(core.server.sent.lastWhere((request) => request.method == 'PATCH')), {'time_format': 'h12'});
     await press(core, 'choice.time-format.h12');
     expect(core.server.count(patch), 1);
   });

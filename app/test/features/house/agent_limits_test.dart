@@ -159,36 +159,36 @@ void main() {
       await core.tester.tap(off);
       await core.wait();
       expect(core.server.count(patch), 1);
-      expect(sent.bodyOf(core.server.sent.last), {
+      expect(bodyOf(core.server.sent.last), {
         'switch_off': ['delete_task'],
       });
       expect(core.tester.getSemantics(off), isSemantics(isToggled: false, isEnabled: false));
       expect(core.tester.getSemantics(byId('toggle.agents')), isSemantics(isToggled: true, isEnabled: true));
 
       await press(core, toolSwitch('delete_place'));
-      expect(sent.bodyOf(core.server.sent.last), {
+      expect(bodyOf(core.server.sent.last), {
         'switch_on': ['delete_place'],
       });
       held.answerAt(0, saved(core, sent.limits(version: 2, off: ['delete_place', 'delete_task'])));
       await core.wait(const Duration(milliseconds: 100));
       expect(core.tester.getSemantics(off), isSemantics(isToggled: false, isEnabled: true));
       expect(core.tester.getSemantics(toolSwitch('delete_place')), isSemantics(isToggled: true, isEnabled: false));
-      expect(core.tester.getSemantics(byId('said.agent-limits')).label, 'Delete a task switched off.');
+      expect(saidIn(core.tester), ['Delete a task switched off.']);
 
       held.answerAt(1, saved(core, sent.limits(version: 3, off: ['delete_task'])));
       await core.wait(const Duration(milliseconds: 100));
       expect(core.tester.getSemantics(toolSwitch('delete_place')), isSemantics(isToggled: true, isEnabled: true));
-      expect(core.tester.getSemantics(byId('said.agent-limits')).label, 'Delete a place switched on.');
+      expect(saidIn(core.tester), ['Delete a place switched on.']);
     });
 
     screenTest('agent access goes off at once, with its line and its announcement', (core) async {
       final held = await open(core);
       await press(core, byId('toggle.agents'));
-      expect(sent.bodyOf(core.server.sent.last), {'enabled': false});
+      expect(bodyOf(core.server.sent.last), {'enabled': false});
       expect(inPart(_offLine), findsOneWidget);
       held.answer(saved(core, sent.limits(enabled: false, version: 2)));
       await core.wait(const Duration(milliseconds: 100));
-      expect(core.tester.getSemantics(byId('said.agent-limits')).label, 'Agent access switched off.');
+      expect(saidIn(core.tester), ['Agent access switched off.']);
     });
 
     screenTest('refused: the switch goes back with the server\'s words, which go at the next press', (core) async {
@@ -233,7 +233,7 @@ void main() {
       held.answer(json(200, sent.limits(enabled: false, version: 9)));
       await core.wait(const Duration(milliseconds: 100));
       expect(core.tester.getSemantics(byId('toggle.agents')), isSemantics(isToggled: true, isEnabled: true));
-      expect(core.tester.getSemantics(byId('said.agent-limits')).label, isEmpty);
+      expect(saidIn(core.tester), isEmpty);
       expect(core.server.count(_limits), reads);
     });
   });

@@ -2,32 +2,45 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../../shell/shell.dart';
+
 /// Whether the keyboard is still in [scope] (a row, a form), or nowhere because its control went away. An answer that
 /// comes late moves the focus only then: never from a field that the person has gone on to use.
-///
-/// A stand-in, with the rest of this file, for the focus rescue that the app will share.
 bool keyboardStillIn(FocusNode scope) {
   final focused = FocusManager.instance.primaryFocus;
   return keyboardIsNowhere || focused == scope || scope.descendants.contains(focused);
 }
 
-/// Whether no control has the keyboard. The page then holds it (`PageScroll`), or the part of it that the app itself
-/// moved the focus to (a [FocusPlace]).
+/// Whether no control has the keyboard. The heading of the screen then holds it, where the app puts it when a control
+/// goes away (`RouteChange`), or the page itself, or a [FocusPlace].
 bool get keyboardIsNowhere {
   final focused = FocusManager.instance.primaryFocus;
-  return focused == null || focused is FocusScopeNode || (focused.skipTraversal && focused.children.isNotEmpty);
+  return focused == null ||
+      focused is FocusScopeNode ||
+      (focused.skipTraversal && focused.children.isNotEmpty) ||
+      focused.context?.findAncestorWidgetOfExactType<ScreenHeading>() != null;
 }
 
 /// Moves the keyboard to [target] once the page has been drawn again, if it is then still in [scope] or nowhere.
 /// [target] can be a control that the next frame brings.
+///
+/// In between, the app gives the focus to the heading of the screen and scrolls to it. The page goes back to where the
+/// person was before [target] takes over.
 void moveKeyboard(FocusNode target, {required FocusNode scope}) {
   WidgetsBinding.instance
     ..addPostFrameCallback((_) {
+      final context = target.context;
+      final page = context == null || !context.mounted ? null : Scrollable.maybeOf(context)?.position;
+      final before = page?.pixels;
       // The page takes the focus of a control that went away in a microtask of its own, and Flutter carries that out in
       // the next one.
       scheduleMicrotask(
         () => scheduleMicrotask(() {
-          if (target.context != null && keyboardStillIn(scope)) target.requestFocus();
+          if (!(target.context?.mounted ?? false) || !keyboardStillIn(scope)) return;
+          if (page != null && before != null && page.pixels != before) {
+            page.jumpTo(before.clamp(page.minScrollExtent, page.maxScrollExtent));
+          }
+          target.requestFocus();
         }),
       );
     })

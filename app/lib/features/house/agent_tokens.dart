@@ -11,7 +11,6 @@ import '../../design/design.dart';
 import 'agent_queries.dart';
 import 'agent_section.dart';
 import 'agent_writes.dart';
-import 'parts/announcer.dart';
 import 'parts/day_label.dart';
 import 'parts/keep_focus.dart';
 import 'parts/list_read.dart';
@@ -19,9 +18,7 @@ import 'parts/list_read.dart';
 /// The member's own tokens. One that still works has a "Revoke" key; one that ended has a plain tag and no key. Nothing
 /// here counts the tokens that ended.
 class AgentTokensSection extends ConsumerStatefulWidget {
-  const AgentTokensSection({super.key, required this.announcer});
-
-  final Announcer announcer;
+  const AgentTokensSection({super.key});
 
   @override
   ConsumerState<AgentTokensSection> createState() => _AgentTokensSectionState();
@@ -99,7 +96,7 @@ class _AgentTokensSectionState extends ConsumerState<AgentTokensSection> {
     );
     _asking = null;
     if (!mounted) return;
-    if (revoked) widget.announcer.say(texts.agentsTokensRevokedSaid(name: token.name));
+    if (revoked) announce(texts.agentsTokensRevokedSaid(name: token.name));
     _moveOn();
   }
 

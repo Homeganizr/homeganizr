@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/core/session/before_sign_out.dart';
+import 'package:homeganizr/core/session/not_saved.dart';
 import 'package:homeganizr/design/design.dart';
 
 import '../support.dart';
@@ -46,6 +49,22 @@ void _fill(Core core, String name) {
   }
 }
 
+/// Something of a feature that must reach the server before the session ends.
+class _Job extends BeforeSignOut {
+  Completer<bool>? _sending = Completer();
+
+  void answer() {
+    _sending!.complete(true);
+    _sending = null;
+  }
+
+  @override
+  NotSaved get kind => NotSaved.count;
+
+  @override
+  Future<bool>? send() => _sending?.future;
+}
+
 void main() {
   setUpAll(loadFonts);
 
@@ -82,6 +101,21 @@ void main() {
     held.answer(noContent());
     await core.wait();
     expect(key, findsNothing);
+  }, size: phone);
+
+  screenTest('Sign out at the foot sends what waits first, as the key of the rail does', (core) async {
+    core.server.handlers['DELETE /api/v1/session'] = (_) => noContent();
+    await openApp(core, '/house', me: me());
+    final job = _Job();
+    core.container.read(signOutJobsProvider).add(job);
+    await core.tester.ensureVisible(byId('button.house.sign-out'));
+    await core.tester.pump();
+    await core.tester.tap(byId('button.house.sign-out'));
+    await core.wait();
+    expect(core.server.count('DELETE /api/v1/session'), 0);
+    job.answer();
+    await core.wait();
+    expect(core.server.count('DELETE /api/v1/session'), 1);
   }, size: phone);
 
   for (final size in [phone, computer]) {

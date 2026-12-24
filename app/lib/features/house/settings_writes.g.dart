@@ -86,7 +86,7 @@ final class TimeFormatSaveProvider
   }
 }
 
-String _$timeFormatSaveHash() => r'b2f85a56531df736326450d7a672cb58dd6c70e6';
+String _$timeFormatSaveHash() => r'12d4a0af402d2f759c7017770b46a8ecf9285c82';
 
 abstract class _$TimeFormatSave extends $Notifier<TimeFormatSaveState> {
   TimeFormatSaveState build();

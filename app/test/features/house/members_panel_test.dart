@@ -66,8 +66,6 @@ Future<void> _focus(Core core, String id) async {
   expect(_hasFocus(id), isTrue, reason: '$id takes the focus');
 }
 
-String _said(WidgetTester tester) => tester.getSemantics(byId('said.members')).label;
-
 Finder _editor(String id) => find.descendant(of: byId('field.$id'), matching: find.byType(EditableText));
 String _typed(WidgetTester tester, String id) => tester.widget<EditableText>(_editor(id)).controller.text;
 bool _isBusy(WidgetTester tester, String id) =>
@@ -107,8 +105,6 @@ const _again = 'POST /api/v1/invites/kim/resend';
 const _withdraw = 'DELETE /api/v1/invites/kim';
 const _remove = 'DELETE /api/v1/members/noor';
 const _wait = 'Too many invites sent just now. Wait a little and try again.';
-
-Future<void> _untilSaid(Core core) => core.wait(const Duration(milliseconds: 200));
 
 void main() {
   setUpAll(loadFonts);
@@ -233,7 +229,7 @@ void main() {
     expect(_inPanel(_failedLine), findsOneWidget);
     expect(core.tester.getSemantics(_keyOf('invite.resend.kim')).hint, _failedLine);
     expect(core.tester.getSemantics(_keyOf('invite.resend.robin')).hint, isEmpty);
-    expect(_said(core.tester), isEmpty);
+    expect(saidIn(core.tester), isEmpty);
   });
 
   screenTest('emails that fail live are said once, by name, and the line goes when the server says so', (core) async {
@@ -244,13 +240,13 @@ void main() {
     await core.wait(const Duration(milliseconds: 200));
     const said =
         'The email to Kim could not be sent. You can try again. The email to Robin could not be sent. You can try again.';
-    expect(_said(core.tester), said);
+    expect(saidIn(core.tester), [said]);
     expect(_inPanel(_failedLine), findsNWidgets(2));
     lists.invites = [invite('kim', 'Kim', deliveryFailed: true), robin];
     core.socket.say('invites.changed');
     await core.wait();
     await core.wait(const Duration(milliseconds: 200));
-    expect(_said(core.tester), said, reason: 'the failure that is still there is not said again');
+    expect(saidIn(core.tester), isEmpty, reason: 'the failure that is still there is not said again');
     expect(_inPanel(_failedLine), findsOneWidget);
   });
 
@@ -323,14 +319,13 @@ void main() {
     await _press(core, 'member.add');
     expect(core.server.sent.last.method, 'GET');
     final sent = core.server.sent.lastWhere((request) => request.method == 'POST');
-    expect(sent.data, {'name': 'Kim', 'email': 'kim@example.test', 'password': _secret});
+    expect(bodyOf(sent), {'name': 'Kim', 'email': 'kim@example.test', 'password': _secret});
     for (final id in ['member.name', 'member.email', 'member.password']) {
       expect(_typed(core.tester, id), isEmpty, reason: id);
     }
     expect(_hasFocus('field.member.name'), isTrue);
     expect(_rows(core.tester), ['sam', 'noor', 'kim']);
-    await _untilSaid(core);
-    expect(_said(core.tester), 'Kim invited. Sending the email with the link.');
+    expect(saidIn(core.tester), ['Kim invited. Sending the email with the link.']);
   });
 
   screenTest('adding with a field left empty, or a password too long, says so and sends nothing', (core) async {
@@ -451,7 +446,6 @@ void main() {
     final reads = core.server.requests.length;
     held.answer(json(201, kim));
     await core.wait();
-    await _untilSaid(core);
     expect(core.server.requests.length, reads);
     expect(find.textContaining('Kim invited'), findsNothing);
   });
@@ -466,8 +460,7 @@ void main() {
     expect(_isBusy(core.tester, 'invite.withdraw.kim'), isFalse);
     held.answer(json(200, kim));
     await core.wait();
-    await _untilSaid(core);
-    expect(_said(core.tester), 'Sending the invite to Kim again.');
+    expect(saidIn(core.tester), ['Sending the invite to Kim again.']);
     expect(_hasFocus('button.invite.resend.kim'), isTrue);
     expect(core.server.count(_again), 1);
   });
@@ -519,8 +512,7 @@ void main() {
     await core.wait();
     expect(_rows(core.tester), ['sam', 'noor', 'robin']);
     expect(_hasFocus('button.invite.resend.robin'), isTrue);
-    await _untilSaid(core);
-    expect(_said(core.tester), 'Invite for Kim withdrawn.');
+    expect(saidIn(core.tester), ['Invite for Kim withdrawn.']);
     lists.invites = [];
     await _press(core, 'invite.withdraw.robin');
     expect(_hasFocus('field.member.name'), isTrue);
@@ -574,8 +566,7 @@ void main() {
     expect(byId('dialog.member.remove'), findsNothing);
     expect(_rows(core.tester), ['sam', 'lee']);
     expect(_hasFocus('button.member.remove.lee'), isTrue);
-    await _untilSaid(core);
-    expect(_said(core.tester), 'Noor removed.');
+    expect(saidIn(core.tester), ['Noor removed.']);
   });
 
   screenTest('a refused removal keeps the dialog, with a note; one already gone counts as removed', (core) async {

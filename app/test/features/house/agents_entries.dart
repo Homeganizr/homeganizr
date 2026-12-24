@@ -1,10 +1,6 @@
 /// Agent access as the server writes it.
 library;
 
-import 'dart:convert';
-
-import 'package:dio/dio.dart';
-
 List<Map<String, Object?>> _tools(String group, List<String> names, {required bool changes}) => [
   for (final name in names) {'name': name, 'group': group, 'changes': changes},
 ];
@@ -40,10 +36,4 @@ Map<String, Object?> token(
   'expires_at': '${expires}T12:00:00Z',
   if (revoked != null) 'revoked_at': '${revoked}T12:00:00Z',
   if (lastUsed != null) 'last_used_at': '${lastUsed}T12:00:00Z',
-};
-
-/// What a request brought, as the server reads it.
-Object? bodyOf(RequestOptions request) => switch (request.data) {
-  final String text => jsonDecode(text),
-  final data => jsonDecode(jsonEncode(data)),
 };

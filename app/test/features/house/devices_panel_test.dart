@@ -163,12 +163,6 @@ void main() {
     await openApp(core, '/house', me: member());
   }
 
-  /// What a screen reader heard last from the panel.
-  Future<String> said(Core core) async {
-    await core.wait(const Duration(milliseconds: 100));
-    return core.tester.getSemantics(byId('said.devices')).label;
-  }
-
   group('"Remove"', () {
     screenTest('asks first with the name and the day, and "Keep it" sends nothing', size: tall, (core) async {
       final before = {...laptop, 'id': 'before', 'last_used_at': '2020-01-10T09:00:00Z'};
@@ -208,7 +202,7 @@ void main() {
       expect(byId('dialog.remove-device'), findsNothing);
       expect(names(core.tester), ['Chrome on Windows', 'Safari on iOS']);
       expect(focused(), 'remove phone');
-      expect(await said(core), 'Firefox on Mac removed.');
+      expect(saidIn(core.tester), ['Firefox on Mac removed.']);
     });
 
     screenTest('the list comes later than the answer; after the last key the panel has the focus', size: tall, (
@@ -259,7 +253,7 @@ void main() {
         expect(byId('dialog.remove-device'), findsNothing);
         expect(find.descendant(of: byId('note.devices.answer'), matching: find.text('Server words.')), findsOneWidget);
         expect(core.server.count(_devices), reads + 1);
-        expect(await said(core), isEmpty);
+        expect(saidIn(core.tester), isEmpty);
         // It goes at the next action.
         await press(core, 'device.laptop.remove');
         expect(find.text('Server words.'), findsNothing);
@@ -338,7 +332,7 @@ void main() {
       expect(byId('dialog.sign-out-others'), findsNothing);
       expect(names(core.tester), ['Chrome on Windows']);
       expect(find.text(result), findsOneWidget);
-      expect(await said(core), result);
+      expect(saidIn(core.tester), [result]);
       final key = core.tester.getSemantics(signOutOthers).getSemanticsData();
       expect(key.flagsCollection.isFocused.toBoolOrNull(), isTrue);
 

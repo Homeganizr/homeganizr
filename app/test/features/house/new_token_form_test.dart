@@ -97,7 +97,7 @@ void main() {
     core.server.handlers[_create] = (_) => _created();
     final reads = core.server.count(_tokens);
     await press(core, 'button.token.create');
-    expect(sent.bodyOf(core.server.sent.lastWhere((request) => request.method == 'POST')), {
+    expect(bodyOf(core.server.sent.lastWhere((request) => request.method == 'POST')), {
       'password': _password,
       'name': 'Pantry',
       'access': 'read',
@@ -112,7 +112,7 @@ void main() {
     expect(core.server.count(_tokens), reads + 1);
     expectNowhere(core, _password);
     await core.wait(const Duration(milliseconds: 100));
-    expect(core.tester.getSemantics(byId('said.agents')).label, 'Token Pantry created. It is shown once, below.');
+    expect(saidIn(core.tester), ['Token Pantry created. It is shown once, below.']);
   });
 
   formTest('two presses, or Enter and a press, send one request; the form is read-only meanwhile', (core) async {
@@ -199,6 +199,7 @@ void main() {
       final router = await openApp(core, '/house', me: member());
       final holder = await shown(core);
       expect(addressOf(router), '/house');
+      saidIn(core.tester);
       await press(core, 'button.token.done');
       expect(holder.text, isEmpty);
       expectNowhere(core, _secret, address: addressOf(router));
@@ -206,7 +207,7 @@ void main() {
       expect(fieldOf(core, 'token.name').text, isEmpty);
       expect(core.tester.getSemantics(byId('field.token.name')), isSemantics(isFocused: true));
       await core.wait(const Duration(milliseconds: 100));
-      expect(core.tester.getSemantics(byId('said.agents')).label, 'The token has been cleared from this screen.');
+      expect(saidIn(core.tester), ['The token has been cleared from this screen.']);
     });
 
     formTest('leaving the screen empties it, and coming back shows the form', (core) async {
@@ -251,7 +252,7 @@ void main() {
       held.answer(_created());
       await core.wait(const Duration(milliseconds: 100));
       expect(byId('field.token.secret'), findsNothing);
-      expect(core.tester.getSemantics(byId('said.agents')).label, isEmpty);
+      expect(saidIn(core.tester), isEmpty);
       expect(core.server.count(_tokens), reads);
       expectNowhere(core, _secret);
       expectNowhere(core, _password);

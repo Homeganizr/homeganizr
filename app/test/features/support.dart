@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart' show RequestOptions;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -56,3 +59,12 @@ List<String> linksIn(WidgetTester tester, Finder part) {
   visit(tester.getSemantics(part));
   return labels;
 }
+
+/// What a screen reader was told with `announce` since the last call.
+List<String> saidIn(WidgetTester tester) => [for (final one in tester.takeAnnouncements()) one.message];
+
+/// What a request brought, as the server reads it.
+Object? bodyOf(RequestOptions request) => switch (request.data) {
+  final String text => jsonDecode(text),
+  final data => jsonDecode(jsonEncode(data)),
+};

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenableSelect;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../core/api/gen/homeganizr_api.dart';
@@ -80,7 +79,7 @@ class TimeFormatSave extends _$TimeFormatSave {
 
   @override
   TimeFormatSaveState build() {
-    ref.watch(sessionProvider.select((session) => session is SignedIn ? session.epoch : null));
+    ref.watch(sessionNumberProvider);
     return _idle;
   }
 

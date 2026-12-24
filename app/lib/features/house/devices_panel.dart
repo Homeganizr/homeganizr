@@ -11,7 +11,6 @@ import '../../core/query/write.dart';
 import '../../design/design.dart';
 import 'devices_query.dart';
 import 'devices_writes.dart';
-import 'parts/announcer.dart';
 import 'parts/day_label.dart';
 import 'parts/keep_focus.dart';
 import 'parts/list_read.dart';
@@ -55,7 +54,6 @@ class DevicesPanel extends ConsumerStatefulWidget {
 
 class _DevicesPanelState extends ConsumerState<DevicesPanel> {
   final _place = FocusPlace.placeNode('devices');
-  final _announcer = Announcer();
 
   /// The "Remove" keys, by device.
   final _nodes = <String, FocusNode>{};
@@ -70,7 +68,6 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
   @override
   void dispose() {
     _place.dispose();
-    _announcer.dispose();
     for (final node in _nodes.values) {
       node.dispose();
     }
@@ -132,7 +129,7 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
         if (!mounted) return outcome;
         switch (outcome) {
           case Done():
-            _announcer.say(texts.devicesRemovedSaid(name: name));
+            announce(texts.devicesRemovedSaid(name: name));
           case Refused(code: 'current_device', :final words):
             // There is nothing more to ask: the list is read again and has no such key.
             setState(() => _note = words ?? texts.devicesNoteFailed);
@@ -166,7 +163,7 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
     );
     if (!done || !mounted) return;
     setState(() => _othersSignedOut = true);
-    _announcer.say(texts.devicesSignedOutOthers);
+    announce(texts.devicesSignedOutOthers);
   }
 
   @override
@@ -216,7 +213,6 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
                 padding: const EdgeInsets.only(top: ArcadeSpace.s2),
                 child: ArcadeText(texts.devicesSignedOutOthers, style: context.type.bodyDim),
               ),
-            AnnouncerRegion(_announcer, id: 'devices'),
           ],
         ),
       ),

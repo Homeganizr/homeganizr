@@ -72,7 +72,7 @@ void main() {
     await core.tester.tap(byId('button.time-zone.confirm'), warnIfMissed: false);
     await core.wait();
     expect(core.server.count(patch), 1);
-    expect(core.server.sent.last.data, {'time_zone': 'Asia/Tokyo'});
+    expect(bodyOf(core.server.sent.last), {'time_zone': 'Asia/Tokyo'});
 
     core.server.handlers['GET /api/v1/me'] = (_) => json(200, me(version: 2, timeZone: 'Asia/Tokyo'));
     held.answer(json(200, {'id': 'home', 'time_zone': 'Asia/Tokyo'}));
@@ -82,7 +82,7 @@ void main() {
     expect(line('Time zone: Tokyo'), findsOneWidget);
     expect(hasFocus(core, 'button.time-zone.change'), isTrue);
     await core.wait(const Duration(milliseconds: 100));
-    expect(core.tester.getSemantics(byId('said.time-zone')).label, 'Time zone changed to Tokyo.');
+    expect(saidIn(core.tester), ['Time zone changed to Tokyo.']);
   });
 
   screenTest('Keep sends nothing and leaves the picker with the choice', (core) async {
