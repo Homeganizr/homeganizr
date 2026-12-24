@@ -83,13 +83,20 @@ void main() {
       core.server.handlers[readTask] = (_) => json(200, {..._mow, 'place_id': 'garage'});
       core.socket.say('tasks.changed');
       await core.settle();
-      expect(core.words('select.place', 'Garage'), findsOneWidget);
-      await core.press('select.place');
-      await core.press('select.place.sink');
+      expect(core.words('button.place', 'Home › Garage'), findsOneWidget);
+      await core.pressTwice('button.place');
+      await core.wait(const Duration(seconds: 1));
+      await core.press('button.picker.path.home');
+      await core.press('button.picker.place.kitchen');
+      await core.press('button.picker.place.sink');
+      await core.press('button.picker.confirm');
+      await core.wait(const Duration(seconds: 1));
+      expect(byId('dialog.picker'), findsNothing, reason: 'two presses open one sheet');
+      expect(core.placeHasFocus, isTrue);
       core.server.handlers[readTask] = (_) => json(200, _mow);
       core.socket.say('tasks.changed');
       await core.settle();
-      expect(core.words('select.place', 'Kitchen › Under the sink'), findsOneWidget);
+      expect(core.words('button.place', 'Home › Kitchen › Under the sink'), findsOneWidget);
       await core.press('button.save');
       expect(core.body(putTask)['place_id'], 'sink');
     });
@@ -100,16 +107,32 @@ void main() {
       core.server.handlers[readPlaces] = (_) => json(200, [places.first, places.last]);
       core.socket.say('places.changed');
       await core.settle();
-      expect(core.words('select.place', 'No place'), findsOneWidget);
+      expect(core.words('button.place', 'No place'), findsOneWidget);
       await core.press('button.save');
       expect(core.body(putTask).containsKey('place_id'), isFalse);
+    });
+
+    screenTest('Cancel in the choice changes nothing, and nothing in it saves the task', size: tall, (core) async {
+      await core.openEditor(task: _mow);
+      await core.press('button.place');
+      await core.wait(const Duration(seconds: 1));
+      await core.type('picker.find', 'gar');
+      await core.enter();
+      await core.press('button.picker.cancel');
+      await core.wait(const Duration(seconds: 1));
+      expect(core.words('button.place', 'Home › Kitchen'), findsOneWidget);
+      expect(core.placeHasFocus, isTrue);
+      expect(core.server.count(putTask), 0);
     });
 
     screenTest('No place is said to the server', size: tall, (core) async {
       core.server.handlers[putTask] = (_) => json(200, saved());
       await core.openEditor(task: _mow);
-      await core.press('select.place');
-      await core.press('select.place.');
+      await core.press('button.place');
+      await core.wait(const Duration(seconds: 1));
+      await core.press('button.picker.path.home');
+      await core.press('button.picker.confirm');
+      await core.wait(const Duration(seconds: 1));
       await core.press('button.save');
       expect(core.body(putTask)['no_place'], isTrue);
     });
@@ -129,11 +152,11 @@ void main() {
   group('a task that is not here', () {
     screenTest('leads to Now, with the filter only', size: tall, (core) async {
       core.server.handlers[readTask] = (_) => refusal(404, 'task_not_found');
-      final router = await core.openEditor(id: taskId, from: '/tasks?who=alex&q=mow');
+      final router = await core.openEditor(id: taskId, from: '/tasks?who=none&q=mow');
       expect(find.text("This task isn't here any more."), findsOneWidget);
       expect(byId('button.save'), findsNothing);
       await core.press('link.now');
-      expect(addressOf(router), '/now?who=alex');
+      expect(addressOf(router), '/now?who=none');
     });
 
     screenTest('nothing is asked for an address that names none', size: tall, (core) async {

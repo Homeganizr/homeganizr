@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' show EditableText, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:homeganizr/features/tasks/editor/place_field.dart';
 import 'package:homeganizr/shell/shell.dart';
 
 import '../../support.dart';
@@ -93,6 +94,8 @@ extension Editor on Core {
     await tester.enterText(field(id), text);
     await wait();
   }
+
+  bool get placeHasFocus => tester.widget<PlaceField>(find.byType(PlaceField)).focusNode!.hasFocus;
 
   Future<void> press(String id) async {
     await tester.tap(byId(id));
