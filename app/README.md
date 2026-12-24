@@ -212,6 +212,7 @@ ShellPage(
 - **The menu** is the list in `places.dart`. Now, Upcoming and All tasks carry the filters `who` and `room` to each other. Every "Add task" key calls `goToNewTask`, also there.
 - **The way back.** Every link to the editor of a task calls `openEditor(context, address)` (`way_back.dart`), which tells it the address to return to. The editor reads it with `EditorOrigin.of(state)` and leaves with `returnFromEditor(context, origin)`. It holds after a reload and with the browser's Back, because it is in the `extra` of the route. Put only plain JSON in an `extra`.
 - **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `new_version_slot.dart` and `picture_slot.dart` are empty: the work that knows when to speak fills its own file, and changes no other. Give a note 16px below it, as `sign_out_slot.dart` does.
+- **`announce(context, text)`** (`announce.dart`) says something to a screen reader that shows nowhere. It is a stand-in for the shared announcer: keep every such call behind it.
 - **"Sign out"** keys share `signOutProvider`: one request, one note on a failure.
 - An address that no route has shows `NotFoundScreen`: in the frame for a member, alone for anybody else.
 - In a test, `openApp` (`test/features/support.dart`) opens the whole app at an address, with the frame. `FakeBrowser` (`test/features/browser.dart`) is the browser's history: what an action added to it, and Back.
@@ -246,6 +247,8 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 5. **Texts** come from `context.l10n`, dates and times from `formatProvider`. An unknown value of the contract shows nothing, rather than something wrong.
 6. **Semantics.** A part with a heading is a `Semantics` region with the heading's words as its label and `section.<id>` as its identifier. `SectionHeader` makes the heading, `RowList` the list, and each row gets a `ValueKey` with the id of its data.
 7. **Navigation** is `context.go(address)`. Give the same address to the widget's `url`, so that the browser has a real link.
+
+**The Who and Room filter** of the lists of tasks is `TaskFilters` (`lib/features/tasks/task_filters.dart`). Its builder gets the filter: `FilterPanel(filters, label: …)` draws the keys, `filters.matches(assignee: …, room: …)` tests a row, and `EmptyByFilter(filters, …)` stands in place of a list that the filter emptied. The address holds the filter: one entry in the history for each choice. All tasks (`all_tasks_screen.dart`) is the example. Call `ref.watch` in the `build` of the screen, never in this builder: it also runs alone, and the screen would then lose and restart its reads.
 
 **A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store.
 
@@ -324,11 +327,11 @@ Now and Upcoming share this. A screen does four things, as `now_screen.dart` sho
    final items = window.over(lists); // by group: a section of Now, or a date of Upcoming
    ```
 
-2. It filters the items after that, and only the open ones: `item.waiting != null || matches(item.row)`.
+2. It filters the items after that, and only the open ones: `item.waiting != null || matches(item.row)`, so a filter never hides a row in its undo time.
 3. The keys of a row call `done(row, group)`, `discard(row, group)` and `undo(occurrenceId)` on `undoWindowProvider(...).notifier`. One press, one request is theirs to keep. `TaskCard.onGone` calls `gone(occurrenceId)`. A row is busy when it does not wait and `taskActionsProvider` says `isBusy(occurrenceId)`.
 4. It owns a `RowFocus`, tells it in each build what it draws, and gives its nodes to the row, to the heading of each group and to "Try again". A row's name there is the screen's own: `<date>/<name>` on Upcoming.
 
-`SpokenRegion` around the page says `window.said`, and `window.note` is the line above the list.
+`window.note` is the line above the list. The screen listens to `window.said`, and gives each new one to `announce`.
 
 ### A create or edit form
 

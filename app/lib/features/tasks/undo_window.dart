@@ -36,18 +36,13 @@ class UndoWindow extends _$UndoWindow {
   /// The occurrence that the last announcement was about.
   String? _saidAbout;
 
-  /// What waits for a moment before it is announced.
-  String? _toSay;
-  Timer? _speak;
-
   @override
   UndoWindowState build(TaskSurface surface) {
     ref
       ..watch(openSession)
       ..onDispose(ref.watch(taskActionsProvider.notifier).onRefused(_refused))
       ..onDispose(() {
-        _speak?.cancel();
-        _toSay = _saidAbout = null;
+        _saidAbout = null;
         for (final timer in _timers.values) {
           timer.cancel();
         }
@@ -111,8 +106,7 @@ class UndoWindow extends _$UndoWindow {
     );
     // Something newer, about another row, stays.
     if (_saidAbout != id) return;
-    final words = nextOneWords(_texts, ref.read(formatProvider), next, today: _today);
-    _say(id, _toSay == null ? words : '$_toSay $words');
+    _say(id, nextOneWords(_texts, ref.read(formatProvider), next, today: _today));
   }
 
   void _leave(String id) {
@@ -121,13 +115,9 @@ class UndoWindow extends _$UndoWindow {
     _timers[id] = Timer(ArcadeMotion.leave * 2, () => _left(id));
   }
 
-  /// The row went, and what was announced about it goes too: a discarded task leaves no trace.
   void _left(String id) {
     _drop(id, note: state.note);
-    if (_saidAbout != id) return;
-    _speak?.cancel();
-    _toSay = _saidAbout = null;
-    state = state._with(said: '');
+    if (_saidAbout == id) _saidAbout = null;
   }
 
   void _drop(String id, {required TaskNote? note}) {
@@ -141,17 +131,9 @@ class UndoWindow extends _$UndoWindow {
     state = state._with(note: () => TaskNote._of(refused));
   }
 
-  /// Empties the region first, so that the same sentence is read twice when it is said twice. A second sentence about
-  /// the same row within that moment joins the first.
   void _say(String id, String words) {
     _saidAbout = id;
-    _toSay = words;
-    _speak?.cancel();
-    _speak = Timer(const Duration(milliseconds: 40), () {
-      _toSay = null;
-      state = state._with(said: words);
-    });
-    state = state._with(said: '');
+    state = state._with(said: Announcement(words));
   }
 
   AppLocalizations get _texts => lookupAppLocalizations(ref.read(currentLanguageProvider));
@@ -174,7 +156,7 @@ class UndoWindow extends _$UndoWindow {
 
 @immutable
 final class UndoWindowState {
-  const UndoWindowState({this.waiting = const {}, this.note, this.said = ''});
+  const UndoWindowState({this.waiting = const {}, this.note, this.said});
 
   /// The rows in their undo time, by occurrence.
   final Map<String, WaitingRow> waiting;
@@ -182,8 +164,8 @@ final class UndoWindowState {
   /// Shown above the list until the next action. [TaskNote.words] says it.
   final TaskNote? note;
 
-  /// For a screen reader. Give it to a `SpokenRegion`.
-  final String said;
+  /// The last words for a screen reader. The screen listens to it, and gives each new one to `announce`.
+  final Announcement? said;
 
   /// What the screen shows by group: [lists], with the rows that wait where they stood. A filter hides an open row and
   /// never one that waits, so that its Undo stays until the end.
@@ -206,12 +188,18 @@ final class UndoWindowState {
     return missing ? sortedDates(groups) : groups;
   }
 
-  UndoWindowState _with({Map<String, WaitingRow>? waiting, TaskNote? Function()? note, String? said}) =>
+  UndoWindowState _with({Map<String, WaitingRow>? waiting, TaskNote? Function()? note, Announcement? said}) =>
       UndoWindowState(
         waiting: waiting ?? this.waiting,
         note: note == null ? this.note : note(),
         said: said ?? this.said,
       );
+}
+
+/// Each one is new, so that the same sentence is said twice when it happens twice.
+final class Announcement {
+  Announcement(this.words);
+  final String words;
 }
 
 /// One row of the screen: open, or in its undo time.
