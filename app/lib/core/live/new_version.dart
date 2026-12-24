@@ -1,0 +1,31 @@
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import '../build_flags.dart';
+
+part 'new_version.g.dart';
+
+/// A release is a tag `vX.Y.Z` (or `X.Y.Z`). Anything else, like "dev", "v0.1.0-3-gabc123" or "abc123-dirty", is not.
+final _release = RegExp(r'^v?(\d+\.\d+\.\d+)$');
+
+/// Whether the server runs another release than this build. False unless both are releases.
+bool isNewVersion(String server, String own) {
+  final (theirs, ours) = (_release.firstMatch(server)?[1], _release.firstMatch(own)?[1]);
+  return theirs != null && ours != null && theirs != ours;
+}
+
+/// The version of this build. A test replaces it.
+@Riverpod(keepAlive: true)
+String ownVersion(Ref ref) => buildVersion;
+
+/// Whether the server has said in a `hello` that it runs another release. Once it has, this stays true until the page is
+/// loaded again: a later `hello`, a closed connection and a sign-out do not take it back.
+@Riverpod(keepAlive: true)
+class NewVersion extends _$NewVersion {
+  @override
+  bool build() => false;
+
+  /// Only the live connection calls this.
+  void heard(String serverVersion) {
+    if (isNewVersion(serverVersion, ref.read(ownVersionProvider))) state = true;
+  }
+}

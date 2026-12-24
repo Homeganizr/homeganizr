@@ -25,6 +25,7 @@ class ShellHead extends StatelessWidget {
     super.key,
     this.eyebrow,
     this.sub,
+    this.subLine,
     this.look = HeadingLook.mega,
     this.showAdd = true,
     this.action,
@@ -33,6 +34,9 @@ class ShellHead extends StatelessWidget {
   final String title;
   final String? eyebrow;
   final String? sub;
+
+  /// In the place of [sub]: a line with a link in it.
+  final Widget? subLine;
 
   /// Mega for the main screens, h1 for the editor and the other inner screens.
   final HeadingLook look;
@@ -46,6 +50,7 @@ class ShellHead extends StatelessWidget {
     title,
     eyebrow: eyebrow,
     sub: sub,
+    subLine: subLine,
     look: look,
     aroundTitle: (heading) => ScreenHeading(title: title, child: heading),
     action: switch (action) {

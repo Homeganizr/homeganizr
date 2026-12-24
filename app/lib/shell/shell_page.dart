@@ -105,13 +105,17 @@ class _ShellPageState extends State<ShellPage> {
           fit: StackFit.expand,
           children: [
             if (computer) ...[
-              PageScroll(
-                controller: _scroll,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(ArcadeLayout.railWidth + safe.left, safe.top, safe.right, safe.bottom),
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1240), child: page),
+              // Between the head of the frame and the menu, which are both in the rail.
+              _InReadingOrder(
+                order: 2,
+                child: PageScroll(
+                  controller: _scroll,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(ArcadeLayout.railWidth + safe.left, safe.top, safe.right, safe.bottom),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1240), child: page),
+                    ),
                   ),
                 ),
               ),
@@ -134,17 +138,24 @@ class _ShellPageState extends State<ShellPage> {
                     child: ColoredBox(color: context.colors.surfaceCard),
                   ),
                   Expanded(
-                    child: PageScroll(
-                      controller: _scroll,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ShellPart(order: 1, child: MenuTop(here: here)),
-                          Padding(
-                            padding: EdgeInsets.only(left: safe.left, right: safe.right, bottom: bar ? 0 : safe.bottom),
-                            child: page,
-                          ),
-                        ],
+                    child: _InReadingOrder(
+                      order: 1,
+                      child: PageScroll(
+                        controller: _scroll,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ShellPart(order: 1, child: MenuTop(here: here)),
+                            Padding(
+                              padding: EdgeInsets.only(
+                                left: safe.left,
+                                right: safe.right,
+                                bottom: bar ? 0 : safe.bottom,
+                              ),
+                              child: page,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -153,7 +164,10 @@ class _ShellPageState extends State<ShellPage> {
             Positioned(
               left: ArcadeSpace.s2 + safe.left,
               top: ArcadeSpace.s2 + safe.top,
-              child: ShellPart(order: 0, child: _SkipLink(onPressed: _skip)),
+              child: ShellPart(
+                order: 0,
+                child: _SkipLink(page: here, onPressed: _skip),
+              ),
             ),
           ],
         ),
@@ -162,10 +176,25 @@ class _ShellPageState extends State<ShellPage> {
   }
 }
 
+/// The place of a scrolling page among the parts of the frame. A page that scrolls is a node of its own for a screen
+/// reader, around the [ShellPart]s in it, and a node without a place is sorted by where it lies on the screen.
+class _InReadingOrder extends StatelessWidget {
+  const _InReadingOrder({required this.order, required this.child});
+
+  final double order;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(container: true, explicitChildNodes: true, sortKey: OrdinalSortKey(order), child: child);
+}
+
 /// The first stop of the Tab key. It stands above the window and comes in while it has the focus.
 class _SkipLink extends StatefulWidget {
-  const _SkipLink({required this.onPressed});
+  const _SkipLink({required this.page, required this.onPressed});
 
+  /// The address that is open.
+  final Uri page;
   final VoidCallback onPressed;
 
   @override
@@ -191,7 +220,14 @@ class _SkipLinkState extends State<_SkipLink> {
             onPressed: widget.onPressed,
             keys: PressKeys.link,
             onFocusChange: (focused) => setState(() => _focused = focused),
-            semantics: (onTap) => SemanticsProperties(identifier: 'link.skip', label: label, link: true, onTap: onTap),
+            semantics: (onTap) => SemanticsProperties(
+              identifier: 'link.skip',
+              label: label,
+              link: true,
+              // An `a` without an address is no link by the rules of HTML. Chromium only guesses that it is one.
+              linkUrl: widget.page.replace(fragment: 'main'),
+              onTap: onTap,
+            ),
             builder: (context, state) => Face(
               look: FaceLook(face: colors.surfaceKey, edge: colors.borderKey),
               ringed: state.focused,

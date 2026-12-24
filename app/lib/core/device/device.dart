@@ -22,6 +22,9 @@ class DeviceTime {
   Duration elapsed() => _running.elapsed;
 }
 
+/// The names of the time zones that the device knows ("Europe/Paris"). Empty when it has no such list.
+List<String> deviceTimeZones() => device.timeZoneNames();
+
 /// How far a time zone is ahead of UTC at a moment, or null when the device does not know the zone.
 typedef ZoneOffset = Duration? Function(String timeZone, DateTime at);
 
@@ -30,6 +33,10 @@ DeviceStorage deviceStorage(Ref ref) => const DeviceStorage();
 
 @Riverpod(keepAlive: true)
 DeviceTime deviceTime(Ref ref) => DeviceTime();
+
+/// Loads the page again, with the app that the server has now. Null on a device that cannot.
+@Riverpod(keepAlive: true)
+void Function()? reloadPage(Ref ref) => device.reloadPage;
 
 @Riverpod(keepAlive: true)
 ZoneOffset zoneOffset(Ref ref) => device.zoneOffset;

@@ -39,4 +39,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(lookOf(tester, toggle).edge, colors.actionFace);
   });
+
+  testWidgets('one without effect keeps its state and presses, but does not light', (tester) async {
+    final asked = <bool>[];
+    await pumpDesign(
+      tester,
+      ArcadeToggle(id: 'a', label: 'Read Now', value: true, dimmed: true, hint: 'Off', onChanged: asked.add),
+    );
+    expect(thumb(tester).shift, const Offset(29, 0));
+    expect(lookOf(tester, toggle).edge, colors.borderLine);
+    expect(tester.getSemantics(byId('toggle.a')), isSemantics(isToggled: true, isEnabled: true, hint: 'Off'));
+    await tester.tap(toggle);
+    expect(asked, [false]);
+  });
 }

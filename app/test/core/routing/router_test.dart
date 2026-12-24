@@ -45,7 +45,9 @@ void main() {
 
   void screenTest(String name, Future<void> Function(Core core) body) => coreTest(name, (core) async {
     await body(core);
+    // The screen lets go of its queries and timers before the test counts what is left.
     await core.tester.pumpWidget(const SizedBox());
+    await core.wait();
   });
 
   String at(GoRouter router) => router.routerDelegate.currentConfiguration.uri.toString();

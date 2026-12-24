@@ -91,6 +91,57 @@ final class DeviceTimeProvider
 
 String _$deviceTimeHash() => r'34d3e98334af02c5461da17b714db29756611357';
 
+/// Loads the page again, with the app that the server has now. Null on a device that cannot.
+
+@ProviderFor(reloadPage)
+final reloadPageProvider = ReloadPageProvider._();
+
+/// Loads the page again, with the app that the server has now. Null on a device that cannot.
+
+final class ReloadPageProvider
+    extends
+        $FunctionalProvider<
+          void Function()?,
+          void Function()?,
+          void Function()?
+        >
+    with $Provider<void Function()?> {
+  /// Loads the page again, with the app that the server has now. Null on a device that cannot.
+  ReloadPageProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'reloadPageProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$reloadPageHash();
+
+  @$internal
+  @override
+  $ProviderElement<void Function()?> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  void Function()? create(Ref ref) {
+    return reloadPage(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(void Function()? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<void Function()?>(value),
+    );
+  }
+}
+
+String _$reloadPageHash() => r'37d0b3456d1bbe4999ce7bc71ab41a1d4ef90e3d';
+
 @ProviderFor(zoneOffset)
 final zoneOffsetProvider = ZoneOffsetProvider._();
 

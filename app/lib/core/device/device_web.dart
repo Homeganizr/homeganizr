@@ -29,6 +29,18 @@ void writeStored(String key, String value) {
   }
 }
 
+@JS('Intl.supportedValuesOf')
+external JSArray<JSString> _supportedValuesOf(String key);
+
+/// Empty in a browser that has no list.
+List<String> timeZoneNames() {
+  try {
+    return [for (final name in _supportedValuesOf('timeZone').toDart) name.toDart];
+  } on Object {
+    return const [];
+  }
+}
+
 @JS('Intl.DateTimeFormat')
 extension type _Format._(JSObject _) implements JSObject {
   external _Format(String locale, _Options options);
@@ -73,3 +85,8 @@ Duration _offset(String name) {
   );
   return match[1] == '-' ? -size : size;
 }
+
+@JS('location.reload')
+external void _reload();
+
+void reloadPage() => _reload();

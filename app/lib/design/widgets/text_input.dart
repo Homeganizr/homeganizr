@@ -46,6 +46,7 @@ class ArcadeTextInput extends StatefulWidget {
     this.look = TextInputLook.plain,
     this.enabled = true,
     this.busy = false,
+    this.readOnly = false,
     this.focusNode,
     this.autofocus = false,
     this.keyboardType,
@@ -95,6 +96,9 @@ class ArcadeTextInput extends StatefulWidget {
 
   /// The request of the form is on its way: it can be read and keeps focus, but does not change.
   final bool busy;
+
+  /// A value to read, select and copy, never to change. It looks like any other field.
+  final bool readOnly;
   final FocusNode? focusNode;
   final bool autofocus;
   final TextInputType? keyboardType;
@@ -195,7 +199,7 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                     focusNode: _node,
                     autofocus: widget.autofocus,
                     enabled: widget.enabled,
-                    readOnly: widget.busy,
+                    readOnly: widget.busy || widget.readOnly,
                     canRequestFocus: widget.enabled && widget.preview == null,
                     onChanged: widget.onChanged,
                     onSubmitted: widget.onSubmitted,
