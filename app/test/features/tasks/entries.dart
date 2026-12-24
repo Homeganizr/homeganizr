@@ -25,6 +25,7 @@ Map<String, Object?> entry(
   String? date,
   String? time,
   Map<String, Object?>? assignee,
+  Map<String, Object?>? room,
   Map<String, Object?>? place,
 }) => {
   'occurrence_id': 'o-$title',
@@ -34,6 +35,7 @@ Map<String, Object?> entry(
   'date': ?date,
   'time_of_day': ?time,
   'assignee': ?assignee,
+  'room': ?room,
   'place': ?place,
 };
 
@@ -73,4 +75,46 @@ Map<String, Object?> preview(String sentence, {String? note, List<String> dates 
   'sentence': sentence,
   'note': ?note,
   'nextDates': dates,
+};
+
+/// A day of Upcoming: each entry is [upcomingEntry].
+Map<String, Object?> upcoming(
+  Map<String, List<Map<String, Object?>>> days, {
+  String today = '2026-12-02',
+  String from = '2026-12-03',
+  String to = '2027-01-06',
+}) {
+  final tasks = <Object?, Object?>{};
+  final sent = [
+    for (final MapEntry(key: date, value: entries) in days.entries)
+      {
+        'date': date,
+        'entries': [
+          for (final entry in entries)
+            () {
+              final task = entry['task']! as Map<String, Object?>;
+              tasks[task['id']] = task;
+              return entry['entry'];
+            }(),
+        ],
+      },
+  ];
+  return {'today': today, 'from': from, 'to': to, 'tasks': tasks.values.toList(), 'days': sent};
+}
+
+/// Its task is `t-<title>`, and its occurrence `o-<title>` unless [occurrence] names another. A date that can only be
+/// read has [plain].
+Map<String, Object?> upcomingEntry(
+  String title, {
+  Map<String, Object?> schedule = oneOff,
+  String? occurrence,
+  bool plain = false,
+}) => {
+  'task': {'id': 't-$title', 'title': title, 'schedule': schedule},
+  'entry': {
+    'task_id': 't-$title',
+    if (!plain) 'occurrence_id': occurrence ?? 'o-$title',
+    'actionable': !plain,
+    'deadline': false,
+  },
 };

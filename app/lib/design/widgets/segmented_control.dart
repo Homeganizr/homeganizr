@@ -1,5 +1,5 @@
 import 'package:flutter/semantics.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../base/arcade_text.dart';
 import '../base/bleed.dart';
@@ -19,6 +19,7 @@ class SegmentedOption {
     this.semanticLabel,
     this.example,
     this.disabled = false,
+    this.maxWidth = double.infinity,
     this.preview,
   });
 
@@ -33,6 +34,10 @@ class SegmentedOption {
   /// A short example under the label.
   final String? example;
   final bool disabled;
+
+  /// For a name that may be long. A longer [label] is cut with an ellipsis: the mouse and the keyboard focus show it
+  /// whole, and a screen reader says it whole.
+  final double maxWidth;
   final PreviewState? preview;
 }
 
@@ -64,6 +69,7 @@ class SegmentedControl extends StatefulWidget {
     this.scroll = false,
     this.busy = false,
     this.reselect = false,
+    this.keys,
   }) : values = const {},
        onValuesChanged = null;
 
@@ -81,7 +87,8 @@ class SegmentedControl extends StatefulWidget {
     this.busy = false,
   }) : value = null,
        onChanged = null,
-       reselect = false;
+       reselect = false,
+       keys = null;
 
   /// Its name for tests: `choice.<id>`, and `choice.<id>.<value>` for each key.
   final String id;
@@ -106,12 +113,16 @@ class SegmentedControl extends StatefulWidget {
   /// A press on the chosen key calls [onChanged] too.
   final bool reselect;
 
+  /// The focus of its keys, for a screen that moves the focus to one of them. Whoever makes it disposes of it.
+  final ChoiceKeys? keys;
+
   @override
   State<SegmentedControl> createState() => _SegmentedControlState();
 }
 
 class _SegmentedControlState extends State<SegmentedControl> {
-  final _keys = ChoiceKeys();
+  ChoiceKeys? _ownKeys;
+  ChoiceKeys get _keys => widget.keys ?? (_ownKeys ??= ChoiceKeys());
   final _scroll = ScrollController();
 
   bool get _multiple => widget.onValuesChanged != null;
@@ -119,7 +130,7 @@ class _SegmentedControlState extends State<SegmentedControl> {
 
   @override
   void dispose() {
-    _keys.dispose();
+    _ownKeys?.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -215,7 +226,7 @@ class _SegmentedControlState extends State<SegmentedControl> {
     final type = context.type;
     final on = _isOn(option.value);
     final off = option.disabled || (widget.busy && !on);
-    return Builder(
+    final key = Builder(
       builder: (context) => Pressable(
         onPressed: option.disabled ? null : () => _choose(option.value),
         busy: widget.busy,
@@ -242,7 +253,12 @@ class _SegmentedControlState extends State<SegmentedControl> {
           final style = widget.look == SegmentedLook.days
               ? type.display(13, height: 1.5, color: ink)
               : type.text(widget.small ? 14 : 15, bold: true, color: ink);
-          final label = ArcadeText(option.label, style: style, textAlign: TextAlign.center);
+          final label = option.maxWidth.isFinite
+              ? ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: option.maxWidth),
+                  child: ArcadeText(option.label, style: style, maxLines: 1),
+                )
+              : ArcadeText(option.label, style: style, textAlign: TextAlign.center);
           final EdgeInsets padding;
           if (widget.look == SegmentedLook.days) {
             padding = EdgeInsets.zero;
@@ -290,6 +306,27 @@ class _SegmentedControlState extends State<SegmentedControl> {
           );
         },
       ),
+    );
+    final cut =
+        option.maxWidth.isFinite &&
+        naturalWidth(context, option.label, type.text(widget.small ? 14 : 15, bold: true)) > option.maxWidth;
+    if (!cut) return key;
+    return Tooltip(
+      message: option.label,
+      excludeFromSemantics: true,
+      // A finger rests on a key to press it.
+      triggerMode: TooltipTriggerMode.manual,
+      showOnFocus: true,
+      waitDuration: const Duration(milliseconds: 500),
+      constraints: const BoxConstraints(maxWidth: 320),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: colors.surfaceWell,
+        border: Border.all(color: colors.borderKey, width: 2),
+        borderRadius: BorderRadius.circular(ArcadeRadius.sm),
+      ),
+      textStyle: type.text(14, color: colors.textStrong),
+      child: key,
     );
   }
 

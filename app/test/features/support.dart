@@ -1,6 +1,7 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:homeganizr/app.dart';
@@ -16,17 +17,21 @@ const phone = Size(375, 812);
 const computer = Size(1280, 800);
 
 /// A test of a screen inside the whole app: its theme, texts, routes and frame. Call [openApp] in [body].
-void screenTest(String name, Future<void> Function(Core core) body, {Size size = computer}) =>
-    coreTest(name, (core) async {
-      core.tester.view
-        ..physicalSize = size
-        ..devicePixelRatio = 1;
-      addTearDown(core.tester.view.reset);
-      await body(core);
-      // The screen lets go of its queries and timers before the test counts what is left.
-      await core.tester.pumpWidget(const SizedBox());
-      await core.wait();
-    });
+void screenTest(
+  String name,
+  Future<void> Function(Core core) body, {
+  Size size = computer,
+  List<Override> overrides = const [],
+}) => coreTest(name, (core) async {
+  core.tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(core.tester.view.reset);
+  await body(core);
+  // The screen lets go of its queries and timers before the test counts what is left.
+  await core.tester.pumpWidget(const SizedBox());
+  await core.wait();
+}, overrides: overrides);
 
 /// Opens the app at [path] with [me] signed in, or with nobody, and the live connection open.
 Future<GoRouter> openApp(Core core, String path, {Map<String, Object?>? me}) async {

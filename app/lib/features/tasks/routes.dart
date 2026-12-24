@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/routing/screen_route.dart';
 import '../../shell/shell.dart';
+import 'all_tasks_screen.dart';
 import 'editor/editor_screen.dart';
 import 'now_screen.dart';
 
@@ -10,7 +11,7 @@ import 'now_screen.dart';
 List<RouteBase> get tasksRoutes => [
   screenRoute('/now', (context, state) => const NowScreen()),
   screenRoute('/upcoming', (context, state) => ComingScreen(title: (texts) => texts.screensUpcomingTitle)),
-  screenRoute('/tasks', (context, state) => ComingScreen(title: (texts) => texts.screensTasksTitle)),
+  screenRoute('/tasks', (context, state) => const AllTasksScreen()),
   screenRoute(
     '/tasks/new',
     (context, state) => EditorScreen(key: const ValueKey('new'), origin: EditorOrigin.of(state)),
