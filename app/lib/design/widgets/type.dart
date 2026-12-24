@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../base/arcade_text.dart';
@@ -21,6 +23,8 @@ class Heading extends StatelessWidget {
   /// Its name for tests: `heading.<id>`.
   final String? id;
 
+  static const double _largest = 56;
+
   @override
   Widget build(BuildContext context) {
     final type = context.type;
@@ -37,7 +41,11 @@ class Heading extends StatelessWidget {
           HeadingLook.h2 => 2,
           HeadingLook.h3 => 3,
         };
-    final child = ArcadeText(text, style: _tinted(context, style, tint));
+    final child = MediaQuery.withClampedTextScaling(
+      // The large headings stop growing here. At the largest text of a phone their words would break into letters.
+      maxScaleFactor: math.max(1, _largest / style.fontSize!),
+      child: ArcadeText(text, style: _tinted(context, style, tint)),
+    );
     if (rank == 0) return child;
     return Semantics(
       identifier: id == null ? null : 'heading.$id',
@@ -81,21 +89,23 @@ class SmallLabel extends StatelessWidget {
   }
 }
 
-/// The HOMEGANIZR wordmark.
+/// The HOMEGANIZR wordmark. It is a picture and not a text to read, so it does not grow with the text of a phone.
 class Logo extends StatelessWidget {
   const Logo({super.key, this.size = 20});
 
   final double size;
 
   @override
-  Widget build(BuildContext context) => ArcadeText.rich(
-    TextSpan(
-      children: [
-        TextSpan(text: 'HOME', style: context.type.logo(size)),
-        TextSpan(text: 'GANIZR', style: context.type.logoLit(size)),
-      ],
+  Widget build(BuildContext context) => MediaQuery.withNoTextScaling(
+    child: ArcadeText.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: 'HOME', style: context.type.logo(size)),
+          TextSpan(text: 'GANIZR', style: context.type.logoLit(size)),
+        ],
+      ),
+      style: context.type.logo(size),
+      semanticsLabel: 'Homeganizr',
     ),
-    style: context.type.logo(size),
-    semanticsLabel: 'Homeganizr',
   );
 }

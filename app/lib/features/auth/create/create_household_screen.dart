@@ -45,6 +45,7 @@ class _CheckInbox extends StatelessWidget {
     title: context.l10n.screensConfirmationInboxTitle,
     intro: context.l10n.screensConfirmationInboxIntro,
     strongIntro: true,
+    onBack: () => context.go('/signin'),
     children: [
       const SizedBox(height: 24),
       Padding(

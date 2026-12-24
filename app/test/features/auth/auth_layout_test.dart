@@ -9,13 +9,14 @@ import '../../design/support.dart';
 void main() {
   setUpAll(loadFonts);
 
-  Future<void> show(WidgetTester tester, String id, String title) async {
+  Future<void> show(WidgetTester tester, String id, String title, {bool compact = true}) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: arcadeTheme(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: AuthLayout(
           id: id,
+          compact: compact,
           title: title,
           children: [ArcadeButton(id: 'send', label: 'Send', onPressed: () {})],
         ),
@@ -50,5 +51,16 @@ void main() {
     await tester.tap(skip);
     await tester.pump();
     expect(tester.getSemantics(byId('heading.page')), isSemantics(isFocused: true));
+  });
+
+  testWidgets('a phone held on its side shows the form, not only the stage', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(874, 402);
+    addTearDown(tester.view.reset);
+    for (final compact in [true, false]) {
+      await show(tester, 'form', 'Welcome home', compact: compact);
+      expect(tester.getBottomLeft(find.text('Send')).dy, lessThan(260));
+    }
   });
 }

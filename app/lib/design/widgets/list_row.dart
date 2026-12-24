@@ -202,11 +202,14 @@ class MemberMark extends StatelessWidget {
         child: SizedBox.square(
           dimension: size - 4,
           child: Center(
-            child: ArcadeText(
-              initialOf(name),
-              style: context.type.display(
-                (size * 0.45).ceilToDouble(),
-                color: color == null ? colors.textDim : colors.textOnLit,
+            // The square has a fixed size, and the name stands beside it.
+            child: MediaQuery.withNoTextScaling(
+              child: ArcadeText(
+                initialOf(name),
+                style: context.type.display(
+                  (size * 0.45).ceilToDouble(),
+                  color: color == null ? colors.textDim : colors.textOnLit,
+                ),
               ),
             ),
           ),

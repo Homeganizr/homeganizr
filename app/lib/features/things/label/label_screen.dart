@@ -29,6 +29,7 @@ class LabelScreen extends ConsumerWidget {
     final tree = places.data;
     final place = tree?.find(placeId);
     return ShellPage(
+      onBack: () => context.go(place == null ? '/things' : '/things/$placeId'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

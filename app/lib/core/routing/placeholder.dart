@@ -12,14 +12,21 @@ class PlaceholderPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(text),
-          if (action case final action?) TextButton(onPressed: onAction, child: Text(action)),
-          if (other case final other?) TextButton(onPressed: onOther, child: Text(other)),
-        ],
+    body: SafeArea(
+      child: Center(
+        // It scrolls in a low window with a large text.
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [
+              Text(text, textAlign: TextAlign.center),
+              if (action case final action?) TextButton(onPressed: onAction, child: Text(action)),
+              if (other case final other?) TextButton(onPressed: onOther, child: Text(other)),
+            ],
+          ),
+        ),
       ),
     ),
   );

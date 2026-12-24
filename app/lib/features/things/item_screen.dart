@@ -46,7 +46,10 @@ class _ItemScreenState extends ConsumerState<ItemScreen> {
       ServerMessage(status: 404) => true,
       _ => false,
     };
-    if (!_deleting && (_gone || notFound)) return const ShellPage(menuOnPhone: false, child: _Gone());
+    void toThings() => context.go('/things');
+    if (!_deleting && (_gone || notFound)) {
+      return ShellPage(menuOnPhone: false, onBack: toThings, child: const _Gone());
+    }
 
     final language = ref.watch(currentLanguageProvider);
     final error = (item == null || notFound ? null : errorView(item, language)) ?? errorView(places, language);
@@ -85,6 +88,7 @@ class _ItemScreenState extends ConsumerState<ItemScreen> {
     // No heading yet: the focus goes to the one of the form when it comes.
     return ShellPage(
       menuOnPhone: false,
+      onBack: toThings,
       child: problem == null ? LoadingLine(texts.itemLoading, id: 'item') : EmptyState(problem, action: tryAgain),
     );
   }

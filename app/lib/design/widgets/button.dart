@@ -161,13 +161,15 @@ class ArcadeButton extends StatelessWidget {
       ),
       builder: (context, state) {
         final (face, ink) = _look(colors, state);
-        final text = ArcadeText(
+        final words = ArcadeText(
           label,
           // The line height shows only when a label wraps: one line is centred in the key.
           style: context.type.display(_fontSize, height: 1.3, spacing: 0.03, color: ink),
           textAlign: TextAlign.center,
           centred: true,
         );
+        // The key of one sign keeps its width: beside a quantity there is no room for a wider one.
+        final text = square ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1.4, child: words) : words;
         final parts = [
           if (plus)
             ArcadeText('+', style: context.type.display(_fontSize * 1.25, height: 0.8, spacing: 0.024, color: ink)),

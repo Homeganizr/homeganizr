@@ -280,15 +280,18 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                       isDense: true,
                       border: InputBorder.none,
                       contentPadding: EdgeInsets.fromLTRB(widget.prefix == null ? 12 : 38, 9, 12, 9),
-                      // An example, not a part of the name.
+                      // An example, not a part of the name, and no text of the page to select: a long press beside the
+                      // field took it, and the field lost the focus.
                       hint: widget.placeholder == null
                           ? null
                           : ExcludeSemantics(
-                              child: Text(
-                                widget.placeholder!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.copyWith(color: colors.textFaint),
+                              child: SelectionContainer.disabled(
+                                child: Text(
+                                  widget.placeholder!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: text.copyWith(color: colors.textFaint),
+                                ),
                               ),
                             ),
                     ),

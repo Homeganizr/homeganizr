@@ -92,6 +92,7 @@ class _ServerAddressScreenState extends ConsumerState<ServerAddressScreen> {
     final texts = context.l10n;
     final gaps = AuthGaps.compact(context);
     return AuthLayout(
+      onBack: ref.watch(serverOriginProvider) == null ? null : () => context.go('/now'),
       title: texts.serverTitle,
       intro: texts.serverIntro,
       strongIntro: true,

@@ -83,6 +83,7 @@ class AuthLayout extends StatefulWidget {
     this.kicker,
     this.intro,
     this.strongIntro = false,
+    this.onBack,
     required this.children,
   });
 
@@ -111,6 +112,9 @@ class AuthLayout extends StatefulWidget {
   /// The [intro] is the message of the screen: it is not dim.
   final bool strongIntro;
 
+  /// What the link back does, for the system's own way back ([SystemBack]). Null: the system leaves the app.
+  final VoidCallback? onBack;
+
   /// What the panel holds under the heading, from top to bottom.
   final List<Widget> children;
 
@@ -120,6 +124,9 @@ class AuthLayout extends StatefulWidget {
 
 class _AuthLayoutState extends State<AuthLayout> {
   var _heading = GlobalKey<_ArrivalState>();
+
+  /// A window that turns gets the other layout, and the panel keeps what its fields hold.
+  final _panel = GlobalKey();
 
   @override
   void didUpdateWidget(AuthLayout old) {
@@ -139,6 +146,7 @@ class _AuthLayoutState extends State<AuthLayout> {
     final margin = math.max(0.0, (width - widest) / 2);
     final stage = AuthStage(compact: widget.compact);
     final panel = Align(
+      key: _panel,
       alignment: isComputer ? Alignment.center : Alignment.topCenter,
       child: Padding(
         // A widest size as padding, not as a constraint: the page below asks for the height at the full width.
@@ -183,33 +191,36 @@ class _AuthLayoutState extends State<AuthLayout> {
         ),
       ),
     );
-    return Scaffold(
-      body: Stack(
-        // The page is as tall as the window, however little it holds.
-        fit: StackFit.expand,
-        children: [
-          PageScroll(
-            child: isComputer
-                ? ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: MediaQuery.sizeOf(context).height),
-                    child: IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: stage),
-                          SizedBox(width: width, child: panel),
-                        ],
+    return SystemBack(
+      onBack: widget.onBack,
+      child: Scaffold(
+        body: Stack(
+          // The page is as tall as the window, however little it holds.
+          fit: StackFit.expand,
+          children: [
+            PageScroll(
+              child: isComputer
+                  ? ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: MediaQuery.sizeOf(context).height),
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: stage),
+                            SizedBox(width: width, child: panel),
+                          ],
+                        ),
                       ),
-                    ),
-                  )
-                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [stage, panel]),
-          ),
-          Positioned(
-            left: 12,
-            top: 12 + MediaQuery.paddingOf(context).top,
-            child: _SkipLink(onPressed: () => _heading.currentState?.takeFocus()),
-          ),
-        ],
+                    )
+                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [stage, panel]),
+            ),
+            Positioned(
+              left: 12,
+              top: 12 + MediaQuery.paddingOf(context).top,
+              child: _SkipLink(onPressed: () => _heading.currentState?.takeFocus()),
+            ),
+          ],
+        ),
       ),
     );
   }

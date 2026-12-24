@@ -2,7 +2,7 @@
 
 The Flutter app that replaces the React app in `web/` once it has every feature. It targets the web first, then phones and tablets. It is online only: no local database.
 
-Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, everything before and around the session (sign-in, a new household, the links from emails, sign-out), Now and House are in place.
+Status: sign-in and the links from emails, Now and the other task screens, Things with places, items, pictures and labels, and House work on the web, on iPhone and iPad, and on Android. `ComingScreen` stands in for a screen that is not built.
 
 ## Commands
 
@@ -62,7 +62,9 @@ tool/          Dart scripts
 final now = await ref.watch(apiProvider).now.getNow();
 ```
 
-- **The session** is an HttpOnly cookie that the browser keeps and sends. Dart code never sees it. Do not store a token.
+- **The session** is a cookie. In a browser it is HttpOnly: the browser keeps and sends it, and Dart code never sees it. On a phone, `ServerRecord` (`core/server/server_record.dart`) keeps it in the Keychain or the Keystore, and `SessionAdapter` gives it to a request that goes to the member's own server, and to no other. Do not store it anywhere else, and do not read it in a feature.
+- **The server** is `serverOriginProvider`: the page's own origin in a browser, the address that the member gave on a phone. Watch it, and write no address of your own.
+- **Bytes**, such as a picture, come from `fetchBytes(dio, path)`, which carries the session. Do not open a client of your own: it would lack the session, and could follow a redirect with it.
 - **Language.** Each request names `currentLanguageProvider` in `Accept-Language`.
 - **No secrets in a text.** The generated types have no `toString` of their own (`build.yaml`), because a request can hold a password. Path parameters are encoded by the client: give them as they are.
 - **Failures** are a `RequestFailure` (`server_message.dart`): `ServerMessage` for a refusal, with `text` already in the person's language, `status`, `code` and `field`; `UnexpectedAnswer` for an answer without the contract's error shape; `NoAnswer` for a lost connection. None of them holds a body. Do not log a request or an answer.
@@ -83,6 +85,8 @@ The catalogues of the React app, `web/src/locales/<language>.json`, are the sour
 1. If the React app has it, use its key.
 2. If not, add it to `lib/<folder>/l10n/en.json`, `fr.json` and `es.json` beside the code that shows it (for example `lib/features/tasks/l10n/en.json`), in the i18next format. A key may not exist in the shared catalogues too.
 3. Run `mise run app:generate`.
+
+A text that only phones show, such as those of the server address and of the scan, goes the second way: the React app has no use for it.
 
 The script fails when a language lacks a key, when the variables or tags differ between languages, and for i18next syntax that it cannot convert. Plurals use i18next's endings (`_one`, `_other`, and `_many` where the language has it).
 
@@ -135,6 +139,29 @@ CI builds the debug APK. No job builds for iOS, so run `app:ios` after a change 
 
 - The address of a server is `https`, and the phone must trust its certificate. A public certificate authority is the simple way. An iPhone also takes your own authority, when you install it and turn on full trust for it in Settings. An Android phone does not: Dart reads only the authorities that come with the system, not the ones that a person adds.
 - There are no universal links or app links. Each household has its own domain, and these links need the domain in the app at build time. A link in an email opens the web app.
+
+- The first screen of a phone asks for the address (`features/auth/server/`, `/server`). Until there is one, the router leads every address there. "Change the server" on the sign-in screen opens it again. Another address forgets the session of the server before.
+
+### Back
+
+Every address stands alone: the router keeps no history. So each inner screen says where back leads, with `onBack` of `ShellPage` or `AuthLayout`: the same place as its Back or Cancel key.
+
+- Android's key and gesture, and a swipe from the left edge on iOS, all do this (`shell/system_back.dart`). A dialog closes first, and an open `ArcadeSelect` before it. Something else that opens without a route adds itself to `OpenLists`.
+- Without `onBack`, Android leaves the app and iOS does nothing. That is for the main screens.
+
+### Away and back again
+
+`liveUpdatesProvider` does this for the whole app. While a phone app is out of sight, it can lose its connection and its timers. When it returns, the live connection is tested, what may have changed is read again, and the household's day is looked at again. A screen does nothing for it. `watchWindowProvider` tells when the app goes out of sight.
+
+### Turning and large text
+
+- A turned tablet goes from one layout to the other. A field keeps its text only when its widget keeps its key in both: `ShellPage` and `AuthLayout` do it for their page. A screen that builds two trees gives its parts a `GlobalKey` (`place_board.dart`).
+- Texts grow with the text size of the phone. Only the logo, a large heading, the letter of a member and the icon keys have a limit, each with its reason. `test/shell/large_text_test.dart` opens the main screens with the largest size.
+
+### The camera and files
+
+- `scanCameraProvider` (`features/things/scan/`) makes the camera of the scan screen, and is null in a browser. A test replaces it.
+- Some packages leave a private file behind: a photo, a shared label. `deleteLeftFiles()` deletes them at the start. When you add a package that writes files, add the pattern of their names to `features/things/left_files_other.dart`.
 
 ### Permissions and private data
 
@@ -503,7 +530,7 @@ class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<Ite
 | Call | When |
 |---|---|
 | `signIn(...)`, `signOut()` | The keys of those names. |
-| `enter(send)` | Any other request whose answer sets the session cookie: joining, confirming a household. |
+| `enter(send)` | Any other request whose answer brings a session: joining, confirming a household. |
 | `chooseLanguage(code)`, `signOutOthers(send)` | See "Language, and other tabs". |
 | `updated(me)` | A save brought back the member. An older version, or another member, is ignored. |
 
@@ -537,7 +564,7 @@ When another member takes over, or the session ends, these go by themselves: the
 - **`Session.chooseLanguage(code)`** is the one call of a language control for a member. It shows at once, saves on the account and survives a closing page. Until the server confirms it, the choice lies over every copy of the member (`pending_language.dart`); a refusal takes it back. Before sign-in, `currentLanguageProvider.notifier.choose` is enough. Other tabs follow both.
 - **`Session.signOutOthers(send)`** goes around the request of "Sign out everywhere else", and that request is sent in no other way. The server replaces the browser's own session in its answer, so meanwhile this window and the other tabs wait before they ask whether their session is over (`signing_out_others.dart`). What a tab says only delays the question: the server's answer decides.
 
-On phones, storage lasts only while the app runs, and the device does not know the household's time zone (`core/device/device_other.dart`). The work on the phone apps replaces both.
+On phones there is one window and no other tab. Storage is the app's own preferences (`core/device/device_other.dart`), which are not encrypted: no secret goes there. The time zones come from a package (`core/device/time_zones_other.dart`).
 
 ## Routes and queries
 
@@ -589,6 +616,7 @@ class TaskLists extends _$TaskLists with Query<TaskList> {
 | Search without accents | `fold` (`core/format/fold.dart`) |
 | Search without accents that forgives one typing mistake | `matches` (`core/format/search.dart`) |
 | A path in one line, two place names compared as the server does, the depth of a place | `pathText`, `sameName`, `cleanPlaceName`, `pathLimit`, `PlaceTree.heightOf` (`core/household/place_tree.dart`) |
+| A stored picture as an image, with the session on a phone | `storedPicture(ref, picture, large: …)` (`features/things/pictures/pictures.dart`) |
 | Choosing a place | `showPlacePicker`, `showPlaceMove` ([The place choice](#the-place-choice)) |
 | One press, one request | `OnceGuard` (`design/once_guard.dart`) |
 

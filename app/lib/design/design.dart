@@ -8,6 +8,7 @@ export 'base/browser_field.dart' show readBrowserFields;
 export 'base/face.dart';
 export 'base/flex_wrap.dart';
 export 'base/focus_target.dart';
+export 'base/open_lists.dart' show OpenLists;
 export 'base/pressable.dart';
 export 'icons.dart';
 export 'once_guard.dart';

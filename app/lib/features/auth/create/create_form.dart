@@ -149,6 +149,7 @@ class _CreateFormState extends ConsumerState<CreateForm> {
     final language = ref.watch(currentLanguageProvider).languageCode;
 
     return AuthLayout(
+      onBack: () => context.go('/signin'),
       id: 'form',
       title: texts.screensCreateTitle,
       look: HeadingLook.h1,

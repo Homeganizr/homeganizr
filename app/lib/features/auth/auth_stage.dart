@@ -7,16 +7,21 @@ import '../../design/design.dart';
 
 /// The stage of the screens before sign-in: the wordmark, the half-set sun and the synthwave floor, all decoration but
 /// for the words. On a phone it is a low band, so that the form reaches the first screen; it is lower still on a short
-/// phone. [compact] makes it a strip with the wordmark alone there.
+/// phone. [compact] makes it a strip with the wordmark alone there, and so does a phone held on its side: the full stage
+/// would fill its window and leave the form below, out of sight.
 class AuthStage extends StatelessWidget {
   const AuthStage({super.key, required this.compact});
 
   final bool compact;
 
+  /// No phone on its side is taller, and every tablet is.
+  static const _low = 480;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final isStrip = compact && !context.isWide;
+    final isLow = context.isWide && !context.isComputer && MediaQuery.sizeOf(context).height <= _low;
+    final isStrip = isLow || (compact && !context.isWide);
     final edge = BorderSide(color: colors.borderLine, width: 2);
     return Container(
       clipBehavior: Clip.hardEdge,
@@ -30,7 +35,12 @@ class AuthStage extends StatelessWidget {
       ),
       child: isStrip
           ? Padding(
-              padding: EdgeInsets.fromLTRB(20, 50 + MediaQuery.paddingOf(context).top, 20, 26),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                (isLow ? 16 : 50) + MediaQuery.paddingOf(context).top,
+                20,
+                isLow ? 18 : 26,
+              ),
               child: const _Wordmark(size: 28, near: 2, far: 4),
             )
           : CustomPaint(
@@ -127,7 +137,7 @@ class _SunsetBand extends StatelessWidget {
   }
 }
 
-/// HOMEGANIZR on two hard slabs.
+/// HOMEGANIZR on two hard slabs. As [Logo], it does not grow with the text of a phone.
 class _Wordmark extends StatelessWidget {
   const _Wordmark({required this.size, this.near = 3, double? far, this.overSun = false})
     : far = far ?? (overSun ? 5 : 6);
@@ -161,16 +171,18 @@ class _Wordmark extends StatelessWidget {
     final ganizr = overSun
         ? style(colors.stateLit, colors.surfaceWell, colors.stateSlab)
         : style(colors.stateLit, colors.stateSlab, colors.actionSlab);
-    return ArcadeText.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: 'HOME', style: home),
-          TextSpan(text: 'GANIZR', style: ganizr),
-        ],
+    return MediaQuery.withNoTextScaling(
+      child: ArcadeText.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: 'HOME', style: home),
+            TextSpan(text: 'GANIZR', style: ganizr),
+          ],
+        ),
+        style: home,
+        semanticsLabel: 'Homeganizr',
+        textAlign: TextAlign.center,
       ),
-      style: home,
-      semanticsLabel: 'Homeganizr',
-      textAlign: TextAlign.center,
     );
   }
 }
