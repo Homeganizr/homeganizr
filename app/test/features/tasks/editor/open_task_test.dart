@@ -129,11 +129,11 @@ void main() {
   group('a task that is not here', () {
     screenTest('leads to Now, with the filter only', size: tall, (core) async {
       core.server.handlers[readTask] = (_) => refusal(404, 'task_not_found');
-      final router = await core.openEditor(id: taskId, from: '/tasks?who=sam&q=mow');
+      final router = await core.openEditor(id: taskId, from: '/tasks?who=alex&q=mow');
       expect(find.text("This task isn't here any more."), findsOneWidget);
       expect(byId('button.save'), findsNothing);
       await core.press('link.now');
-      expect(addressOf(router), '/now?who=sam');
+      expect(addressOf(router), '/now?who=alex');
     });
 
     screenTest('nothing is asked for an address that names none', size: tall, (core) async {
