@@ -44,48 +44,56 @@ Map<String, Object?> now({
   List<Object?> anyTime = const [],
 }) => {'today': today, 'due_today': dueToday, 'still_open': stillOpen, 'any_time': anyTime};
 
-/// A task of Upcoming. Its id is `t-<title>`.
-Map<String, Object?> upcomingTask(
+/// A day of Upcoming: each entry is [upcomingEntry].
+Map<String, Object?> upcoming(
+  Map<String, List<Map<String, Object?>>> days, {
+  String today = '2026-12-02',
+  String from = '2026-12-03',
+  String to = '2027-01-06',
+}) {
+  final tasks = <Object?, Object?>{};
+  final sent = [
+    for (final MapEntry(key: date, value: entries) in days.entries)
+      {
+        'date': date,
+        'entries': [
+          for (final entry in entries)
+            () {
+              final task = entry['task']! as Map<String, Object?>;
+              tasks[task['id']] = task;
+              return entry['entry'];
+            }(),
+        ],
+      },
+  ];
+  return {'today': today, 'from': from, 'to': to, 'tasks': tasks.values.toList(), 'days': sent};
+}
+
+/// Its task is `t-<title>`, and its occurrence `o-<title>` unless [occurrence] names another. A date that can only be
+/// read has [plain].
+Map<String, Object?> upcomingEntry(
   String title, {
   Map<String, Object?> schedule = oneOff,
+  String? occurrence,
+  bool plain = false,
+  bool deadline = false,
   String? time,
   Map<String, Object?>? assignee,
   Map<String, Object?>? place,
 }) => {
-  'id': 't-$title',
-  'title': title,
-  'schedule': schedule,
-  'time_of_day': ?time,
-  'assignee': ?assignee,
-  'place': ?place,
+  'task': {
+    'id': 't-$title',
+    'title': title,
+    'schedule': schedule,
+    'time_of_day': ?time,
+    'assignee': ?assignee,
+    'place': ?place,
+    'room': ?place,
+  },
+  'entry': {
+    'task_id': 't-$title',
+    if (!plain) 'occurrence_id': occurrence ?? 'o-$title',
+    'actionable': !plain,
+    'deadline': deadline,
+  },
 };
-
-/// The open occurrence of a task on Upcoming. Its id is `o-<title>`.
-Map<String, Object?> openEntry(String title, {bool deadline = false}) => {
-  'task_id': 't-$title',
-  'occurrence_id': 'o-$title',
-  'actionable': true,
-  'deadline': deadline,
-};
-
-/// A later date of a calendar task: it can only be read.
-Map<String, Object?> laterEntry(String title) => {'task_id': 't-$title', 'actionable': false, 'deadline': false};
-
-/// Upcoming on Wednesday 2 December 2026. [tasks] may leave out one that is a plain one-off.
-Map<String, Object?> upcoming(
-  Map<String, List<Map<String, Object?>>> days, {
-  List<Map<String, Object?>> tasks = const [],
-}) {
-  final known = {for (final task in tasks) task['id']};
-  final others = {for (final entry in days.values.expand((entries) => entries)) entry['task_id']! as String}
-    ..removeWhere(known.contains);
-  return {
-    'today': '2026-12-02',
-    'from': '2026-12-03',
-    'to': '2027-01-06',
-    'tasks': [...tasks, for (final id in others) upcomingTask(id.substring(2))],
-    'days': [
-      for (final MapEntry(:key, :value) in days.entries) {'date': key, 'entries': value},
-    ],
-  };
-}

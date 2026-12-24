@@ -261,18 +261,22 @@ class FilterPanel extends StatelessWidget {
 
 /// In place of a list that is empty because of the filter: what it says, and the key that shows everything again.
 class EmptyByFilter extends StatelessWidget {
-  const EmptyByFilter(this.filters, {super.key, required this.title, required this.text, this.icon});
+  const EmptyByFilter(this.filters, {super.key, required this.title, required this.text, this.icon, this.page = false});
 
   final TaskFiltersState filters;
   final String title;
   final String text;
   final ArcadeIcons? icon;
 
+  /// The look for a whole page.
+  final bool page;
+
   @override
   Widget build(BuildContext context) => EmptyState(
     title,
     text: text,
     icon: icon,
+    page: page,
     action: ArcadeButton(
       id: 'filters.show-everything',
       label: context.l10n.filtersShowEverything,

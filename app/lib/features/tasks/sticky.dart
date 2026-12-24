@@ -97,8 +97,44 @@ class _RenderSticky extends RenderProxyBox {
   );
 }
 
+/// What stands under a head that stays at the top. A part of it that is brought into view comes clear of the head.
+class _UnderHead extends SingleChildRenderObjectWidget {
+  const _UnderHead({required this.head, required Widget super.child});
+
+  final GlobalKey head;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderUnderHead(head);
+}
+
+class _RenderUnderHead extends RenderProxyBox {
+  _RenderUnderHead(this._head);
+
+  final GlobalKey _head;
+
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {
+    final head = _head.currentContext?.findRenderObject();
+    if (descendant == null || head is! RenderBox || !head.hasSize) {
+      return super.showOnScreen(descendant: descendant, rect: rect, duration: duration, curve: curve);
+    }
+    final shown = MatrixUtils.transformRect(descendant.getTransformTo(this), rect ?? descendant.paintBounds);
+    super.showOnScreen(
+      descendant: this,
+      rect: Rect.fromLTRB(shown.left, shown.top - head.size.height, shown.right, shown.bottom),
+      duration: duration,
+      curve: curve,
+    );
+  }
+}
+
 /// A part of a page under a [head] that stays at the top of the window while the part is read. A control in [child]
-/// that Tab brings under the head moves clear of it.
+/// that Tab or `showOnScreen` brings into view comes clear of the head.
 class StickyPart extends StatefulWidget {
   const StickyPart({super.key, required this.head, required this.child});
 
@@ -113,9 +149,6 @@ class _StickyPartState extends State<StickyPart> {
   final _head = GlobalKey();
   final _body = GlobalKey();
 
-  /// The room of the focus ring.
-  static const double _ring = 6;
-
   @override
   void initState() {
     super.initState();
@@ -128,21 +161,18 @@ class _StickyPartState extends State<StickyPart> {
     super.dispose();
   }
 
-  /// Only for the Tab key: a page that moves under a pointer takes the control away from it.
+  /// Only for the Tab key, which scrolls without `showOnScreen`. A page that moves under a pointer takes the control
+  /// away from it.
   void _onFocus() {
     if (!mounted || !HardwareKeyboard.instance.logicalKeysPressed.contains(LogicalKeyboardKey.tab)) return;
     final focused = FocusManager.instance.primaryFocus?.context;
     if (focused == null) return;
     var inside = false;
     focused.visitAncestorElements((element) => !(inside = element == _body.currentContext));
-    if (!inside) return;
     final control = focused.findRenderObject();
-    final head = _head.currentContext?.findRenderObject();
-    if (control is! RenderBox || head is! RenderBox || !control.hasSize || !head.hasSize) return;
-    final covered = head.localToGlobal(Offset(0, head.size.height)).dy + _ring - control.localToGlobal(Offset.zero).dy;
-    if (covered <= 0) return;
-    final position = Scrollable.of(context).position;
-    position.jumpTo(math.max(position.minScrollExtent, position.pixels - covered));
+    if (!inside || control is! RenderBox || !control.hasSize) return;
+    // With the room of the focus ring.
+    control.showOnScreen(rect: (Offset.zero & control.size).inflate(6));
   }
 
   @override
@@ -157,7 +187,7 @@ class _StickyPartState extends State<StickyPart> {
           container: true,
           explicitChildNodes: true,
           sortKey: const OrdinalSortKey(1),
-          child: widget.child,
+          child: _UnderHead(head: _head, child: widget.child),
         ),
         Semantics(
           container: true,

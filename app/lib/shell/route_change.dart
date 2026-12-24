@@ -111,6 +111,15 @@ class ScreenHeading extends StatefulWidget {
   final String title;
   final Widget child;
 
+  /// Moves the focus to the heading of the screen that is open, for when the control that had it has gone.
+  static void focusOn(BuildContext context) => context
+      .getInheritedWidgetOfExactType<_RouteChangeScope>()
+      ?.state
+      ._headings
+      .where((heading) => heading.isOnTop)
+      .lastOrNull
+      ?.takeFocus();
+
   @override
   State<ScreenHeading> createState() => _ScreenHeadingState();
 }

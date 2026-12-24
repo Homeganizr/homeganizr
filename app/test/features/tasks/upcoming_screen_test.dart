@@ -9,39 +9,37 @@ import 'entries.dart' as sent;
 
 const _upcoming = 'GET /api/v1/upcoming';
 
-final _sample = sent.upcoming(
-  {
-    '2026-12-03': [sent.openEntry('Vacuum')],
-    '2026-12-05': [sent.openEntry('Lights')],
-    '2026-12-07': [sent.laterEntry('Recycling')],
-    '2026-12-11': [sent.openEntry('Boiler', deadline: true)],
-    '2026-12-19': [sent.openEntry('Oven')],
-    '2027-01-06': [sent.laterEntry('Recycling')],
-  },
-  tasks: [
-    sent.upcomingTask(
+Map<String, Object?> _recycling() => sent.upcomingEntry(
+  'Recycling',
+  plain: true,
+  assignee: sent.member('Vera'),
+  place: sent.place('Kitchen'),
+  schedule: sent.calendar({
+    'pattern': 'weekdays',
+    'every': 1,
+    'weekdays': ['monday', 'wednesday'],
+  }),
+);
+
+final _sample = sent.upcoming({
+  '2026-12-03': [
+    sent.upcomingEntry(
       'Vacuum',
       time: '12:30',
       schedule: sent.calendar({'pattern': 'interval', 'every': 2, 'unit': 'weeks'}),
     ),
-    sent.upcomingTask(
-      'Recycling',
-      assignee: sent.member('Vera'),
-      place: sent.place('Kitchen'),
-      schedule: sent.calendar({
-        'pattern': 'weekdays',
-        'every': 1,
-        'weekdays': ['monday', 'wednesday'],
-      }),
-    ),
-    sent.upcomingTask('Oven', schedule: sent.afterCompletion(3, 'months')),
   ],
-);
+  '2026-12-05': [sent.upcomingEntry('Lights')],
+  '2026-12-07': [_recycling()],
+  '2026-12-11': [sent.upcomingEntry('Boiler', deadline: true)],
+  '2026-12-19': [sent.upcomingEntry('Oven', schedule: sent.afterCompletion(3, 'months'))],
+  '2027-01-06': [_recycling()],
+});
 
 /// Ten rows on each of three dates.
 final _long = sent.upcoming({
   for (final date in ['2026-12-03', '2026-12-05', '2026-12-07'])
-    date: [for (var i = 0; i < 10; i++) sent.laterEntry('Task $i')],
+    date: [for (var i = 0; i < 10; i++) sent.upcomingEntry('Task $i', plain: true)],
 });
 
 void main() {
@@ -130,7 +128,7 @@ void main() {
 
   screenTest('a later date that becomes the open occurrence is the same row and keeps the focus', (core) async {
     Object? list({required bool open}) => sent.upcoming({
-      '2026-12-07': [open ? sent.openEntry('Bins') : sent.laterEntry('Bins')],
+      '2026-12-07': [sent.upcomingEntry('Bins', plain: !open)],
     });
     core.server.handlers[_upcoming] = (_) => json(200, list(open: false));
     await openApp(core, '/upcoming', me: member());
@@ -258,24 +256,28 @@ void main() {
   });
 
   group('the calendar', () {
-    screenTest('it has whole weeks; a planned day is a key, today a link to Now, the others are texts', (core) async {
-      core.server.handlers[_upcoming] = (_) => json(200, _sample);
-      final router = await openApp(core, '/upcoming?who=me', me: member());
-      final calendar = byId('section.calendar');
-      final data = core.tester.getSemantics(calendar).getSemanticsData();
-      expect((data.label, data.role), ('Calendar', SemanticsRole.navigation));
-      expect(find.text('30 NOV TO 10 JAN'), findsOneWidget);
-      expect(find.descendant(of: calendar, matching: find.text('DEC')), findsOneWidget);
-      expect(core.tester.getSemantics(byId('button.calendar.2027-01-06')).label, 'Wednesday 6 January 2027');
-      expect(byId('button.calendar.2026-12-04'), findsNothing);
-      expect(find.bySemanticsLabel('Friday 4 December 2026, nothing planned'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('Tuesday 1 December|Thursday 7 January')), findsNothing);
-      final today = byId('link.calendar.today');
-      expect(core.tester.getSemantics(today).label, 'Today, Wednesday 2 December: open Now');
-      await core.tester.tap(today);
-      await core.wait();
-      expect(addressOf(router), '/now?who=me');
-    });
+    screenTest(
+      'it has whole weeks; a planned day is a key, today a link to Now, the others are texts',
+      size: const Size(1280, 1200),
+      (core) async {
+        core.server.handlers[_upcoming] = (_) => json(200, _sample);
+        final router = await openApp(core, '/upcoming?who=none', me: member());
+        final calendar = byId('section.calendar');
+        final data = core.tester.getSemantics(calendar).getSemanticsData();
+        expect((data.label, data.role), ('Calendar', SemanticsRole.navigation));
+        expect(find.text('30 NOV TO 10 JAN'), findsOneWidget);
+        expect(find.descendant(of: calendar, matching: find.text('DEC')), findsOneWidget);
+        expect(core.tester.getSemantics(byId('button.calendar.2026-12-19')).label, 'Saturday 19 December 2026');
+        expect(byId('button.calendar.2026-12-04'), findsNothing);
+        expect(find.bySemanticsLabel('Friday 4 December 2026, nothing planned'), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('Tuesday 1 December|Thursday 7 January')), findsNothing);
+        final today = byId('link.calendar.today');
+        expect(core.tester.getSemantics(today).label, 'Today, Wednesday 2 December: open Now');
+        await core.tester.tap(today);
+        await core.wait();
+        expect(addressOf(router), '/now?who=none');
+      },
+    );
 
     for (final reduced in [false, true]) {
       screenTest('a key moves the list and the focus to its date${reduced ? ', at once with reduced motion' : ''}', (
@@ -289,16 +291,16 @@ void main() {
         }
         core.server.handlers[_upcoming] = (_) => json(200, _long);
         await openApp(core, '/upcoming', me: member());
-        final calendarTop = topOf(core, 'section.calendar');
+        final sideTop = topOf(core, 'filters');
         await core.tester.tap(byId('button.calendar.2026-12-05'));
         await core.wait();
         expect(core.tester.getSemantics(byId('heading.2026-12-05')), isSemantics(isFocused: true));
         expect(topOf(core, 'section.2026-12-05'), reduced ? closeTo(0, 1) : greaterThan(100));
         await core.wait(const Duration(milliseconds: 400));
         expect(topOf(core, 'section.2026-12-05'), closeTo(0, 1));
-        // The calendar stays in the window.
-        expect(calendarTop, greaterThan(28));
-        expect(topOf(core, 'section.calendar'), closeTo(28, 1));
+        // The filter and the calendar stay in the window.
+        expect(sideTop, greaterThan(28));
+        expect(topOf(core, 'filters'), closeTo(28, 1));
         // The next Tab goes on from the date, not to the calendar beside it.
         await tab(core.tester);
         await core.wait();
