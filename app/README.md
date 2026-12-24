@@ -131,6 +131,8 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 |---|---|
 | `button.dart` | `ArcadeButton`, and `ArcadeButton.link` for a link that looks like a key. `square: true` is for one sign, as the keys beside a quantity |
 | `text_input.dart`, `select.dart`, `time_zone.dart` | `ArcadeTextInput`, `ArcadeSelect`, `TimeZoneRow`, `TimeZonePicker` |
+| `number_field.dart`, `date_field.dart`, `time_field.dart` | `ArcadeNumberField`, `ArcadeDateField`, `ArcadeTimeField` |
+| `form_keys.dart`, `keep_clear.dart` | `FormKeys`: the keys at the end of a form. `KeepClear` scrolls a control clear of them; `ShellPage` puts it there |
 | `checkbox.dart`, `toggle.dart` | `ArcadeCheckbox`, `ArcadeToggle` |
 | `segmented_control.dart`, `option_cards.dart` | `SegmentedControl` (and `.multiple`), `OptionCards` |
 | `task_card.dart`, `undo_row.dart`, `list_row.dart` | `TaskCard`, `UndoRow`, `RowList` around the rows of a list, `ArcadeRow` with `MemberMark`, `Tag` and `HandleKey` |
@@ -150,6 +152,10 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 - `PageScroll` holds the focus while no control has it. So Page Down, Space, Home and End scroll from the start, a tap beside a field closes a phone's keyboard, and the page takes the focus of a control that goes away.
 - A note that comes and goes stands in a `NoteRegion` that is always there, so that a screen reader hears it. Its `gap` is the room above the note (none under a field): do not put the region in a column with a `spacing`, which counts while it is empty too.
 - `ArcadeTextInput.error` draws its note under the field. When one note above the form says it for all the fields, use `invalidBecause`: a screen reader still hears the reason with the field.
+- **Number, date and time fields** take a `value` and an `onChanged`, and correct nothing that is typed: the screen refuses it in its own words.
+  - `ArcadeNumberField` hands out the text. Read it with `wholeNumber(text, min: 1, max: 999)`, which gives null for an empty or bad number. `unitText` or `unit` (a select) stands beside it.
+  - `ArcadeDateField` (`2026-12-05`) and `ArcadeTimeField` (`20:00`) hand out null while the field is empty and while the text is no date or time yet. `onUnreadable` tells the two apart: an optional date needs it, or "31/02/2026" is saved as no date.
+  - Their words come from `dateWords(context, format)` and `timeWords(context, format)` in `shell/shell.dart`, with `ref.watch(formatProvider)`. `clearable: true` adds a key that empties the field to the dialog; `today` marks the household's day.
 - `FocusTarget` (`base/focus_target.dart`) is for a text that the app moves the focus to. It is no stop for the Tab key.
 - A symbol is a shape in `icons.dart`, not a letter: a letter that no font has shows as an empty box.
 - `base/web_press_web.dart` works round Flutter's web engine, which holds back a press for up to 200 ms while the semantics tree is on. Read its comment before a change of Flutter version, and try a quick click on the sheet after it.
@@ -163,6 +169,8 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `button.save`, `link.house` | A button, a link |
 | `field.email` | A text field. Its error is in `note.field.email` |
 | `checkbox.paused`, `toggle.agents` | A checkbox, a toggle |
+| `button.due.pick`, `dialog.due.pick`, `day.due.2026-12-05` | The key beside the date field `due`, its calendar, and a day. The keys of the dialog are `button.due.cancel`, `.clear`, `.today`, `.previous` and `.next` |
+| `select.at.hour`, `select.at.minute`, `button.at.set` | The dialog of the time field `at` |
 | `select.room`, `select.room.list`, `select.room.garage` | A select, its open list, an option (by its value) |
 | `choice.kind`, `choice.kind.one` | A segmented control or option cards, and an option |
 | `row.<id>`, `checkbox.done.<id>`, `link.task.<id>`, `button.discard.<id>`, `button.undo.<id>` | A task row and its controls |
@@ -207,6 +215,19 @@ ShellPage(
 | `ShellHead` | The title, its small label and its line. On the computer it draws "Add task" too. `showAdd: false` leaves the key out, `action: ShellAction(...)` puts another in its place, `look: HeadingLook.h1` is for the inner screens. |
 | `ScreenHeading` | Goes around the first heading of a page that has no `ShellHead`, such as sign-in. |
 | `ComingScreen` | Stands in for a screen that is not built yet. |
+
+**The keys of a form** (Save, Cancel) are one `FormKeys`. Give it to the page, and put the same widget in the content on a computer:
+
+```dart
+final keys = FormKeys(main: ArcadeButton(id: 'save', …), others: [ArcadeButton.link(id: 'cancel', …)]);
+return ShellPage(
+  menuOnPhone: false,
+  formKeys: keys,
+  child: Column(children: [ShellHead(…), …, if (context.isComputer) keys]),
+);
+```
+
+Below 1000px the page pins them to the foot of the window, above the on-screen keyboard and the safe area. The page ends above them, so nothing lies behind them. A control that takes the focus, or that was pressed while half hidden, scrolls into view by the smallest move. To bring something else into view, such as a note, call `showOnScreen()` on its render object.
 
 - **Title and focus.** On each change of screen, the title of the document follows the heading, and the focus moves to the heading (`route_change.dart`). A control of the new screen with `autofocus` keeps the focus. A change of filter in the same address moves nothing.
 - **The menu** is the list in `places.dart`. Now, Upcoming and All tasks carry the filters `who` and `room` to each other. Every "Add task" key calls `goToNewTask`, also there.

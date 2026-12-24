@@ -168,3 +168,32 @@ void expectWordsApart(WidgetTester tester, {Finder? within}) {
   expect(words, isNotEmpty);
   expect(problems, isEmpty);
 }
+
+final frenchDate = DateWords(
+  dayFirst: true,
+  placeholder: 'jj/mm/aaaa',
+  choose: 'Choisir une date',
+  previousMonth: 'Mois précédent',
+  nextMonth: 'Mois suivant',
+  today: 'Aujourd’hui',
+  clear: 'Effacer',
+  cancel: 'Annuler',
+  weekdays: const ['lu', 'ma', 'me', 'je', 've', 'sa', 'di'],
+  monthYear: (day) => 'Mois ${day.substring(0, 7)}',
+  longDay: (day) => 'Jour $day',
+);
+
+final frenchTime = TimeWords(
+  is12Hour: true,
+  placeholder: 'hh:mm AM',
+  choose: 'Choisir une heure',
+  hour: 'Heure',
+  minute: 'Minute',
+  set: 'Valider',
+  clear: 'Effacer',
+  cancel: 'Annuler',
+  show: (time) {
+    final hour = int.parse(time.substring(0, 2));
+    return '${(hour + 11) % 12 + 1}${time.substring(2)} ${hour < 12 ? 'AM' : 'PM'}';
+  },
+);

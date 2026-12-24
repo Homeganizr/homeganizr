@@ -34,6 +34,7 @@ class ArcadeTextInput extends StatefulWidget {
     this.onSubmitted,
     this.hint,
     this.hintBefore = false,
+    this.spokenHint,
     this.placeholder,
     this.error,
     this.invalidBecause,
@@ -41,6 +42,8 @@ class ArcadeTextInput extends StatefulWidget {
     this.pixelLabel = false,
     this.prefix,
     this.action,
+    this.beside,
+    this.wellWidth,
     this.multiline = false,
     this.password = false,
     this.look = TextInputLook.plain,
@@ -68,6 +71,9 @@ class ArcadeTextInput extends StatefulWidget {
   /// Short help shown with the field.
   final String? hint;
   final bool hintBefore;
+
+  /// Help that only a screen reader needs, because the [placeholder] shows it: how to write a date.
+  final String? spokenHint;
   final String? placeholder;
 
   /// What is wrong, in plain words, in a note under the field. A screen reader hears it when it appears.
@@ -86,6 +92,13 @@ class ArcadeTextInput extends StatefulWidget {
 
   /// A small key beside the field (Show or Hide on a password).
   final Widget? action;
+
+  /// What stands right after a short field: its unit, in words or as a select. It goes on to the next line when it lacks
+  /// room.
+  final Widget? beside;
+
+  /// The width of the well, when it does not fill its place.
+  final double? wellWidth;
 
   /// Three lines at first; it grows to eight, then scrolls.
   final bool multiline;
@@ -185,7 +198,7 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                 child: Semantics(
                   identifier: 'field.${widget.id}',
                   label: widget.label,
-                  hint: [?widget.hint, ?widget.error, ?widget.invalidBecause].join(' '),
+                  hint: [?widget.hint, ?widget.spokenHint, ?widget.error, ?widget.invalidBecause].join(' '),
                   enabled: !off,
                   validationResult: widget.error == null && widget.invalidBecause == null
                       ? SemanticsValidationResult.none
@@ -251,7 +264,8 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
         ),
       ),
     );
-    if (widget.look == TextInputLook.number) well = SizedBox(width: 76, child: well);
+    final wellWidth = widget.wellWidth ?? (widget.look == TextInputLook.number ? 76 : null);
+    if (wellWidth != null) well = SizedBox(width: wellWidth, child: well);
     well = Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -273,10 +287,11 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
             if (widget.hintBefore) ?hint,
             if (widget.action case final action?)
               Row(
+                mainAxisSize: wellWidth == null ? MainAxisSize.max : MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 10,
                 children: [
-                  Expanded(child: well),
+                  Flexible(fit: wellWidth == null ? FlexFit.tight : FlexFit.loose, child: well),
                   Padding(
                     padding: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
                     // Whatever its size, the key is as tall as the field.
@@ -284,6 +299,8 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                   ),
                 ],
               )
+            else if (widget.beside case final beside?)
+              Wrap(spacing: 10, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [well, beside])
             else
               well,
             if (!widget.hintBefore) ?hint,
