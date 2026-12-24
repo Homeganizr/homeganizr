@@ -337,7 +337,7 @@ jobs:
         run: >-
           node .github/scripts/android-permissions.mjs
           app/build/app/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
-          android.permission.CAMERA android.permission.INTERNET org.homeganizr.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+          android.permission.CAMERA android.permission.INTERNET com.usehomeganizr.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
 
   ci:
     # THE REQUIRED CHECK. The job id is the check name: keep it `ci`, with no `name:` override, and never skip it.

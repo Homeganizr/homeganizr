@@ -131,7 +131,7 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 
 ## Phones and tablets
 
-One code base serves iPhone, iPad, and Android phones and tablets. The identifier is `org.homeganizr.app` on both systems.
+One code base serves iPhone, iPad, and Android phones and tablets. The identifier is `com.usehomeganizr.app` on both systems.
 
 ### What a computer needs
 
@@ -153,7 +153,7 @@ This sends the iOS app to your own Apple account. You need a Mac with Xcode and 
 
 Once, by hand:
 
-1. In the Apple developer portal, under "Certificates, Identifiers & Profiles", register the identifier of the app. It is `org.homeganizr.app`, or your own if Apple says that this one is taken (see below).
+1. In the Apple developer portal, under "Certificates, Identifiers & Profiles", register the identifier of the app. It is `com.usehomeganizr.app`, or your own if Apple says that this one is taken (see below).
 2. In App Store Connect, add an app with that identifier.
 3. In App Store Connect, under "Users and Access", "Integrations", make an API key with the **Admin** role, which lets Xcode sign with Apple's cloud-managed certificate. Download the `.p8` file: Apple offers it once. Keep it outside the repository.
 4. Give the four values below. A file `mise.local.toml` at the root of the repository holds them, and git ignores it:

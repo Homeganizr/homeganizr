@@ -1,4 +1,4 @@
-package org.homeganizr.app
+package com.usehomeganizr.app
 
 import android.content.ClipData
 import android.content.ClipboardManager
