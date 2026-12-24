@@ -108,7 +108,7 @@ class ArcadeButton extends StatelessWidget {
   final bool tallTarget;
 
   /// For one sign in place of a word, as the "−" and "+" beside a quantity: 40px wide, with a larger sign. Give it a
-  /// [semanticLabel], and [ButtonSize.sm].
+  /// [semanticLabel], and [ButtonSize.sm]. With an [icon], that is the sign, and the [label] is read but not drawn.
   final bool square;
   final String? linkUrl;
 
@@ -179,6 +179,8 @@ class ArcadeButton extends StatelessWidget {
             heightFactor: 1,
             child: parts.isEmpty
                 ? text
+                : square
+                ? parts.single
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: icon == null ? ArcadeSpace.s2 : 6,

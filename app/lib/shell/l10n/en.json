@@ -6,5 +6,19 @@
     "title": "There is no page here",
     "text": "This address does not lead to a page of Homeganizr.",
     "toNow": "Go to Now"
+  },
+  "picker": {
+    "date": "Choose a date",
+    "time": "Choose a time",
+    "dayFirst": "dd/mm/yyyy",
+    "monthFirst": "mm/dd/yyyy",
+    "timeFormat24": "hh:mm",
+    "timeFormat12": "hh:mm AM",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "clear": "Clear",
+    "hour": "Hour",
+    "minute": "Minute",
+    "set": "Set"
   }
 }
