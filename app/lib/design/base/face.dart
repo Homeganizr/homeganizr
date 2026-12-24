@@ -118,7 +118,7 @@ class FaceMotion {
 
 /// A box of the design: a flat face with a hard edge, on a slab, sunk or lit. Every key, well and card is one.
 ///
-/// It animates to a new [look] as the CSS does. It has no behaviour; [Pressable] has.
+/// It animates to a new [look]. It has no behaviour; [Pressable] has.
 class Face extends StatefulWidget {
   const Face({
     super.key,

@@ -13,14 +13,14 @@ const SCRIPT = path.join(HERE, "app-affected.sh");
 const decide = (paths) => spawnSync("sh", [SCRIPT], { input: paths.join("\n") + "\n", encoding: "utf8" }).stdout.trim();
 
 test("the app, its sources, its tools and its job affect the app", () => {
-  for (const p of ["app/lib/main.dart", "app/pubspec.lock", "app/README.md", "api/openapi.yaml", "web/src/locales/fr.json", "web/src/styles/tokens.css", "mise.toml", "mise.lock", ".github/workflows/ci.yml", ".github/scripts/app-affected.sh", ".github/actions/setup-tools/action.yml"]) {
+  for (const p of ["app/lib/main.dart", "app/pubspec.lock", "app/README.md", "app/l10n/fr.json", "api/openapi.yaml", "backend/internal/toolcatalog/catalog_gen.go", "mise.toml", "mise.lock", ".github/workflows/ci.yml", ".github/scripts/app-affected.sh", ".github/actions/setup-tools/action.yml"]) {
     assert.equal(decide([p]), "app", p);
     assert.equal(decide(["backend/go.mod", "docs/index.md", p]), "app", `last: ${p}`);
   }
 });
 
 test("the rest of the repository does not", () => {
-  for (const p of ["web/src/App.tsx", "web/src/styles/base.css", "web/package-lock.json", "backend/cmd/homeganizr/main.go", "docs/index.md", "api/oapi-codegen.yaml", "application/x", "web/app/x", "backend/mise.toml"]) {
+  for (const p of ["e2e/support/app.ts", "e2e/package-lock.json", "backend/cmd/homeganizr/main.go", "backend/internal/toolcatalogue/x.go", "docs/index.md", "api/oapi-codegen.yaml", "application/x", "e2e/app/x", "backend/mise.toml"]) {
     assert.equal(decide([p]), "not-app", p);
   }
 });
@@ -39,7 +39,7 @@ const gate = workflow
   .map((line) => line.slice(10))
   .join("\n");
 
-const green = { CHANGES: "success", DOCS_ONLY: "false", APP_AFFECTED: "true", SECRETS: "success", CHECKS: "success", GO_LINT: "success", GO_TEST: "success", WEB: "success", APP: "success" };
+const green = { CHANGES: "success", DOCS_ONLY: "false", APP_AFFECTED: "true", SECRETS: "success", CHECKS: "success", GO_LINT: "success", GO_TEST: "success", SCRIPTS: "success", APP: "success" };
 
 function passes(results) {
   const dir = mkdtempSync(path.join(tmpdir(), "gate-"));
@@ -63,8 +63,8 @@ test("the gate accepts a skipped app job only when changes said that the app is 
 });
 
 test("a change that affects only the app does not excuse the other jobs", () => {
-  assert.equal(passes({ WEB: "skipped" }), false);
-  assert.equal(passes({ WEB: "skipped", APP: "skipped", APP_AFFECTED: "false" }), false);
-  const skipped = { CHECKS: "skipped", GO_LINT: "skipped", GO_TEST: "skipped", WEB: "skipped" };
+  assert.equal(passes({ SCRIPTS: "skipped" }), false);
+  assert.equal(passes({ SCRIPTS: "skipped", APP: "skipped", APP_AFFECTED: "false" }), false);
+  const skipped = { CHECKS: "skipped", GO_LINT: "skipped", GO_TEST: "skipped", SCRIPTS: "skipped" };
   assert.equal(passes({ ...skipped, APP: "skipped", DOCS_ONLY: "true", APP_AFFECTED: "false" }), true);
 });

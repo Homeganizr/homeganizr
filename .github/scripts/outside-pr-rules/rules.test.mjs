@@ -169,9 +169,9 @@ const SMALL_AROUND = ["", " ", "_", "*", "&", ";", ".", "-", "/", "#", "(", "a",
 const GEN_FILES = [
   ["docs/a.md", (t) => t, GEN_AROUND, GEN_NUMBERS],
   ["backend/a.go", (t) => `// ${t}`, GEN_AROUND, GEN_NUMBERS],
-  ["web/a.ts", (t) => `// ${t}`, SMALL_AROUND, ["1", "12345678"]],
+  ["app/a.ts", (t) => `// ${t}`, SMALL_AROUND, ["1", "12345678"]],
   // In a style file the text is in a comment line, not in a style value: a colour is skipped only in a value.
-  ["web/a.css", (t) => `/* ${t} */`, SMALL_AROUND, ["1", "12345678"]],
+  ["app/a.css", (t) => `/* ${t} */`, SMALL_AROUND, ["1", "12345678"]],
 ];
 const countOf = (filename, text) => findNumbers([{ filename, status: "added", changes: 1, patch: patch(`+${text}`) }]).total;
 const isAsciiLetter = (c) => c !== undefined && /^[A-Za-z]$/.test(c);
@@ -253,30 +253,30 @@ test("numbers: generated lines with every form of reference have the exact expec
 // The colour rules give index ranges on the original line. They never remove a colour, so two pieces of text cannot join into a new
 // one (`&#abc#12;` must not become the entity `&#12;`). The numbers here are invented.
 test("numbers: removing a colour does not join the text around it into an entity or a name", () => {
-  const css = (line) => countOf("web/theme.css", line);
+  const css = (line) => countOf("app/theme.css", line);
   // the proof of the review, a colour before the number, after it, and on both sides; the number is not a colour (2 digits)
   for (const line of ["--x: &#abc#12;", "--x: &#fff#7;", "a: &#aabbcc#12;", "a: &#abcd#12;", "--x: &#12#abc;", "--x: &#abc#12#def;", "--x: &#abc#12;#def;", "--x: &#abc#fff#12;"]) {
     assert.equal(css(line), 1, line);
   }
-  assert.equal(countOf("web/theme.scss", "$x: &#abc#12;"), 1);
+  assert.equal(countOf("app/theme.scss", "$x: &#abc#12;"), 1);
   // the same text in the other places where a colour is skipped
-  assert.equal(countOf("web/a.ts", 'const c = ["#abc", "#12"];'), 1);
-  assert.equal(countOf("web/a.ts", 'const c = ["&", "#abc"]; // #12;'), 1);
-  assert.equal(countOf("web/a.ts", '<div className="bg-[#abc] #12" />'), 1);
-  assert.equal(countOf("web/a.ts", '<div className="&bg-[#abc]#12;" />'), 1);
-  assert.equal(countOf("web/a.ts", "const s = { color: '&#abc'#12; };"), 1);
-  assert.equal(countOf("web/a.tsx", '<rect fill="#abc" /> #12'), 1);
-  assert.equal(countOf("web/a.ts", '  fillColor: "#abc", other: &#abc#12;'), 1);
+  assert.equal(countOf("app/a.ts", 'const c = ["#abc", "#12"];'), 1);
+  assert.equal(countOf("app/a.ts", 'const c = ["&", "#abc"]; // #12;'), 1);
+  assert.equal(countOf("app/a.ts", '<div className="bg-[#abc] #12" />'), 1);
+  assert.equal(countOf("app/a.ts", '<div className="&bg-[#abc]#12;" />'), 1);
+  assert.equal(countOf("app/a.ts", "const s = { color: '&#abc'#12; };"), 1);
+  assert.equal(countOf("app/a.tsx", '<rect fill="#abc" /> #12'), 1);
+  assert.equal(countOf("app/a.ts", '  fillColor: "#abc", other: &#abc#12;'), 1);
   // the colours alone are still not numbers
   for (const line of ["--x: #abc;", "--x: &#abc;", "--x: #abc#def;", "--x: #abc #def;", "a: #123456 #abc;"]) assert.equal(css(line), 0, line);
-  assert.equal(countOf("web/a.ts", 'const c = ["#abc", "#def"];'), 0);
-  assert.equal(countOf("web/a.ts", '<div className="bg-[#abc]" />'), 0);
+  assert.equal(countOf("app/a.ts", 'const c = ["#abc", "#def"];'), 0);
+  assert.equal(countOf("app/a.ts", '<div className="bg-[#abc]" />'), 0);
   // a complete entity is still not a number, next to a colour
   assert.equal(css("--x: #abc &#12;"), 0);
 });
 
 test("numbers: the colour exemption covers the hash sign of a colour only, not a name before it", () => {
-  const css = (line) => findNumbers([{ filename: "web/theme.css", patch: patch(`+${line}`) }]);
+  const css = (line) => findNumbers([{ filename: "app/theme.css", patch: patch(`+${line}`) }]);
   // `#123` is a colour by shape, but `page#123` is the name form, which has no colour exemption
   const r = css("--x: page#123;");
   assert.equal(r.total, 1);
@@ -300,13 +300,13 @@ test("numbers: generated style declarations with a colour next to the reference 
           // colour directly before the number: the character before the number is the last character of the colour
           const prev = colour.at(-1);
           const before = `--x: ${b}${colour}#${number}${a}`;
-          assert.equal(Math.min(countOf("web/a.css", before), 1), expectedCount("#", prev, a), JSON.stringify(before));
+          assert.equal(Math.min(countOf("app/a.css", before), 1), expectedCount("#", prev, a), JSON.stringify(before));
           // colour directly after the number: the character after the number is `#`
           const after = `--x: ${b}#${number}${colour}${a}`;
-          assert.equal(Math.min(countOf("web/a.css", after), 1), expectedCount("#", b, `#${colour}${a}`), JSON.stringify(after));
+          assert.equal(Math.min(countOf("app/a.css", after), 1), expectedCount("#", b, `#${colour}${a}`), JSON.stringify(after));
           // a colour on each side
           const both = `--x: ${b}${colour}#${number}${colour}${a}`;
-          assert.equal(Math.min(countOf("web/a.css", both), 1), expectedCount("#", prev, `#${colour}${a}`), JSON.stringify(both));
+          assert.equal(Math.min(countOf("app/a.css", both), 1), expectedCount("#", prev, `#${colour}${a}`), JSON.stringify(both));
         }
       }
     }
@@ -332,10 +332,10 @@ test("numbers: the candidates are found on the original line, and no index point
 test("numbers: not found in clean lines, removed lines, context, locks and generated files", () => {
   const clean = [
     { filename: "a.go", patch: patch("+no number here", "-// old #123", " // context #123") },
-    { filename: "web/package-lock.json", patch: patch('+"resolved": "https://x/issues/5"') },
+    { filename: "e2e/package-lock.json", patch: patch('+"resolved": "https://x/issues/5"') },
     { filename: "backend/api_gen.go", patch: patch("+// #123") },
-    { filename: "web/x.css", patch: patch("+a { color: #123; }") },
-    { filename: "web/x.tsx", patch: patch('+<rect fill="#123456" />') },
+    { filename: "app/x.css", patch: patch("+a { color: #123; }") },
+    { filename: "app/x.tsx", patch: patch('+<rect fill="#123456" />') },
     { filename: "img.png" },
     { filename: "a.md", patch: patch("+A &#64; entity here") },
   ];
@@ -344,33 +344,33 @@ test("numbers: not found in clean lines, removed lines, context, locks and gener
 
 test("numbers: only the real lock files and the real generated files are skipped, by exact name", () => {
   const hits = (filename) => findNumbers([{ filename, additions: 1, patch: patch("+// see #123") }]).total;
-  for (const name of LOCK_FILE_NAMES) assert.equal(hits(`web/${name}`), 0, name);
-  for (const name of ["docs/notes.lock", "web/my.lock", "web/package-lock.json.bak", "web/not-yarn.lock.txt", "web/Cargo.lockx", "web/xgo.sum", "backend/x_gen.txt", "web/generic/a.ts", "web/regen/a.ts"]) {
+  for (const name of LOCK_FILE_NAMES) assert.equal(hits(`app/${name}`), 0, name);
+  for (const name of ["docs/notes.lock", "app/my.lock", "e2e/package-lock.json.bak", "app/not-yarn.lock.txt", "app/Cargo.lockx", "app/xgo.sum", "backend/x_gen.txt", "app/generic/a.ts", "app/regen/a.ts"]) {
     assert.equal(hits(name), 1, name);
   }
-  for (const name of ["backend/x_gen.go", "backend/internal/api/gen/api.gen.go", "gen/a.go", "web/src/api/gen/zod.gen.ts", "backend/internal/gen/readme.md"]) assert.equal(hits(name), 0, name);
+  for (const name of ["backend/x_gen.go", "backend/internal/api/gen/api.gen.go", "gen/a.go", "app/lib/core/api/gen/models/task.dart", "backend/internal/gen/readme.md"]) assert.equal(hits(name), 0, name);
   assert.equal(isLockFile("docs/notes.lock"), false);
-  assert.equal(isGeneratedFile("web/src/api/gen/zod.gen.ts"), true);
-  assert.equal(isGeneratedFile("web/generic/a.ts"), false);
+  assert.equal(isGeneratedFile("app/lib/core/api/gen/models/task.dart"), true);
+  assert.equal(isGeneratedFile("app/generic/a.ts"), false);
 });
 
 // The files as the GitHub API returns them. Each one ends in exactly one kind, and only "read" files give a "Passed".
 const API_FILE_SHAPES = [
-  ["added text", { filename: "web/a.ts", status: "added", additions: 1, deletions: 0, changes: 1, sha: "a".repeat(40), patch: patch("+x") }, "read"],
-  ["modified text", { filename: "web/a.ts", status: "modified", additions: 1, deletions: 1, changes: 2, sha: "a".repeat(40), patch: patch("+x", "-y") }, "read"],
-  ["removed", { filename: "web/old.ts", status: "removed", additions: 0, deletions: 4, changes: 4, sha: "a".repeat(40), patch: patch("-x") }, "nothing"],
-  ["removed, no patch", { filename: "web/old.ts", status: "removed", additions: 0, deletions: 4, changes: 4, sha: "a".repeat(40) }, "nothing"],
-  ["renamed with no change", { filename: "web/b.ts", previous_filename: "web/a.ts", status: "renamed", additions: 0, deletions: 0, changes: 0, sha: "a".repeat(40), previous_sha: "a".repeat(40) }, "nothing"],
-  ["renamed with a change", { filename: "web/b.ts", previous_filename: "web/a.ts", status: "renamed", additions: 1, deletions: 0, changes: 1, sha: "a".repeat(40), patch: patch("+x") }, "read"],
+  ["added text", { filename: "app/a.ts", status: "added", additions: 1, deletions: 0, changes: 1, sha: "a".repeat(40), patch: patch("+x") }, "read"],
+  ["modified text", { filename: "app/a.ts", status: "modified", additions: 1, deletions: 1, changes: 2, sha: "a".repeat(40), patch: patch("+x", "-y") }, "read"],
+  ["removed", { filename: "app/old.ts", status: "removed", additions: 0, deletions: 4, changes: 4, sha: "a".repeat(40), patch: patch("-x") }, "nothing"],
+  ["removed, no patch", { filename: "app/old.ts", status: "removed", additions: 0, deletions: 4, changes: 4, sha: "a".repeat(40) }, "nothing"],
+  ["renamed with no change", { filename: "app/b.ts", previous_filename: "app/a.ts", status: "renamed", additions: 0, deletions: 0, changes: 0, sha: "a".repeat(40), previous_sha: "a".repeat(40) }, "nothing"],
+  ["renamed with a change", { filename: "app/b.ts", previous_filename: "app/a.ts", status: "renamed", additions: 1, deletions: 0, changes: 1, sha: "a".repeat(40), patch: patch("+x") }, "read"],
   ["binary added", { filename: "docs/notes.md", status: "added", additions: 0, deletions: 0, changes: 0, sha: "b".repeat(40) }, "not_read"],
-  ["binary modified", { filename: "web/logo.png", status: "modified", additions: 0, deletions: 0, changes: 0, sha: "b".repeat(40) }, "not_read"],
-  ["patch absent, too large", { filename: "web/big.ts", status: "modified", additions: 5000, deletions: 10, changes: 5010, sha: "a".repeat(40) }, "not_read"],
-  ["file mode change", { filename: "web/run.ts", status: "changed", additions: 0, deletions: 0, changes: 0, sha: "a".repeat(40) }, "not_read"],
+  ["binary modified", { filename: "app/logo.png", status: "modified", additions: 0, deletions: 0, changes: 0, sha: "b".repeat(40) }, "not_read"],
+  ["patch absent, too large", { filename: "app/big.ts", status: "modified", additions: 5000, deletions: 10, changes: 5010, sha: "a".repeat(40) }, "not_read"],
+  ["file mode change", { filename: "app/run.ts", status: "changed", additions: 0, deletions: 0, changes: 0, sha: "a".repeat(40) }, "not_read"],
   ["submodule", { filename: "vendor/lib", status: "modified", additions: 1, deletions: 1, changes: 2, sha: "c".repeat(40), patch: "@@ -1 +1 @@\n-Subproject commit " + "1".repeat(40) + "\n+Subproject commit " + "2".repeat(40) }, "read"],
-  ["empty new file", { filename: "web/empty.txt", status: "added", additions: 0, deletions: 0, changes: 0, sha: EMPTY_BLOB_SHA }, "nothing"],
-  ["lock file", { filename: "web/yarn.lock", status: "modified", additions: 9, deletions: 0, changes: 9, sha: "a".repeat(40), patch: patch("+x") }, "lock"],
-  ["generated file", { filename: "web/src/api/gen/zod.gen.ts", status: "modified", additions: 9, deletions: 0, changes: 9, sha: "a".repeat(40), patch: patch("+x") }, "generated"],
-  ["unknown shape", { filename: "web/x.ts" }, "not_read"],
+  ["empty new file", { filename: "app/empty.txt", status: "added", additions: 0, deletions: 0, changes: 0, sha: EMPTY_BLOB_SHA }, "nothing"],
+  ["lock file", { filename: "app/yarn.lock", status: "modified", additions: 9, deletions: 0, changes: 9, sha: "a".repeat(40), patch: patch("+x") }, "lock"],
+  ["generated file", { filename: "app/lib/core/api/gen/models/task.dart", status: "modified", additions: 9, deletions: 0, changes: 9, sha: "a".repeat(40), patch: patch("+x") }, "generated"],
+  ["unknown shape", { filename: "app/x.ts" }, "not_read"],
   ["no file name", { status: "added", patch: patch("+x") }, "not_read"],
   // a rename without a patch is "nothing" only when the blob id of the old path (read at the base commit) equals the new one
   ["renamed and changed into a binary file", { filename: "docs/notes.md", previous_filename: "docs/x.md", status: "renamed", additions: 0, deletions: 0, changes: 0, sha: "b".repeat(40), previous_sha: "a".repeat(40) }, "not_read"],
@@ -439,10 +439,10 @@ test("numbers: the pass text says how many files were read and which kinds were 
 
 test("numbers: the old counting by additions is gone: a file without a patch and with added lines is not read", () => {
   const unread = (files) => findNumbers(files).unread;
-  assert.equal(unread([{ filename: "web/big.ts", status: "added", additions: 5, changes: 5 }]), 1);
-  assert.equal(unread([{ filename: "web/old.ts", status: "removed", additions: 0, deletions: 4, changes: 4 }, { filename: "web/package-lock.json", additions: 9 }, { filename: "backend/a_gen.go", additions: 9 }]), 0);
+  assert.equal(unread([{ filename: "app/big.ts", status: "added", additions: 5, changes: 5 }]), 1);
+  assert.equal(unread([{ filename: "app/old.ts", status: "removed", additions: 0, deletions: 4, changes: 4 }, { filename: "e2e/package-lock.json", additions: 9 }, { filename: "backend/a_gen.go", additions: 9 }]), 0);
   // the pull request itself: no "Passed" for the numbers, and never green
-  const { facts } = analyze(goodInput({ files: [...goodInput().files, { filename: "web/big.ts", status: "added", additions: 9, deletions: 0, changes: 9 }], pr: { ...goodInput().pr, changed_files: 3 } }), NONCE);
+  const { facts } = analyze(goodInput({ files: [...goodInput().files, { filename: "app/big.ts", status: "added", additions: 9, deletions: 0, changes: 9 }], pr: { ...goodInput().pr, changed_files: 3 } }), NONCE);
   assert.equal(facts.numbers.unread, 1);
   assert.equal(facts.size.tooLarge, false);
   assert.equal(facts.modelAsked, false, "the model is not asked when a file cannot be read");
@@ -453,53 +453,53 @@ test("numbers: the old counting by additions is gone: a file without a patch and
 
 test("numbers: a hex colour in a style declaration is not a number, in any kind of style file", () => {
   const colours = [
-    ["web/x.css", "+  --bg: #000;"],
-    ["web/x.css", "+  --surface: #111111;"],
-    ["web/x.css", "+.x{ outline: 1px solid #222; }"],
-    ["web/x.css", "+  box-shadow: 0 0 4px #0f08, 0 0 8px #ff00ff;"],
-    ["web/x.scss", "+$bg: #123;"],
-    ["web/x.css", "+  --a: #1234; --b: #12345678;"],
-    ["web/x.css", "+  color: #123; /* the accent */"],
-    ["web/x.tsx", '+const style = { color: "#123" };'],
-    ["web/x.tsx", "+<rect fill='#123456' stroke=\"#fff\" />"],
-    ["web/x.svg", '+<stop stop-color="#000" offset="0" />'],
-    ["web/x.html", '+<meta name="theme-color" color="#000">'],
+    ["app/x.css", "+  --bg: #000;"],
+    ["app/x.css", "+  --surface: #111111;"],
+    ["app/x.css", "+.x{ outline: 1px solid #222; }"],
+    ["app/x.css", "+  box-shadow: 0 0 4px #0f08, 0 0 8px #ff00ff;"],
+    ["app/x.scss", "+$bg: #123;"],
+    ["app/x.css", "+  --a: #1234; --b: #12345678;"],
+    ["app/x.css", "+  color: #123; /* the accent */"],
+    ["app/x.tsx", '+const style = { color: "#123" };'],
+    ["app/x.tsx", "+<rect fill='#123456' stroke=\"#fff\" />"],
+    ["app/x.svg", '+<stop stop-color="#000" offset="0" />'],
+    ["app/x.html", '+<meta name="theme-color" color="#000">'],
     // a second colour in one declaration, a continuation line, a list of colours and a Tailwind value
-    ["web/x.css", "+  background: linear-gradient(#111, #222);"],
-    ["web/x.css", "+  box-shadow: 0 0 4px #000, 0 0 8px #111;"],
-    ["web/x.css", "+    #222 50%, #333);"],
-    ["web/x.css", "+    rgba(0, 0, 0, 0.5) 50%, #333);"],
-    ["web/x.tsx", '+const c = ["#111", "#222"];'],
-    ["web/x.tsx", '+<div className="bg-[#111] text-[#222]" />'],
-    ["web/x.tsx", '+const style = { "background-color": "#123", borderColor: "#456" };'],
+    ["app/x.css", "+  background: linear-gradient(#111, #222);"],
+    ["app/x.css", "+  box-shadow: 0 0 4px #000, 0 0 8px #111;"],
+    ["app/x.css", "+    #222 50%, #333);"],
+    ["app/x.css", "+    rgba(0, 0, 0, 0.5) 50%, #333);"],
+    ["app/x.tsx", '+const c = ["#111", "#222"];'],
+    ["app/x.tsx", '+<div className="bg-[#111] text-[#222]" />'],
+    ["app/x.tsx", '+const style = { "background-color": "#123", borderColor: "#456" };'],
   ];
   for (const [filename, line] of colours) assert.equal(findNumbers([{ filename, patch: patch(line) }]).total, 0, line);
 });
 
 test("numbers: prose, comments and a number that looks like a colour stay strict in style files", () => {
   const strict = [
-    ["web/x.css", "+/* see #123 */"],
-    ["web/x.css", "+  color: red; /* fixes #123 */"],
-    ["web/x.css", "+ * see #123 for the reason"],
-    ["web/x.css", "+  --bg: #000; /* issue #456 */"],
-    ["web/x.css", "+  --x: #12;"],
-    ["web/x.css", "+  --x: #12345;"],
-    ["web/x.css", "+  --x: #1234567;"],
-    ["web/x.scss", "+// todo: #123"],
-    ["web/x.tsx", "+// color: see #123"],
-    ["web/x.tsx", "+// fix: #123"],
-    ["web/x.html", "+<p>Note: see #123</p>"],
-    ["web/x.html", "+<!-- color #123 -->"],
-    ["web/x.tsx", '+const s = "see #123";'],
+    ["app/x.css", "+/* see #123 */"],
+    ["app/x.css", "+  color: red; /* fixes #123 */"],
+    ["app/x.css", "+ * see #123 for the reason"],
+    ["app/x.css", "+  --bg: #000; /* issue #456 */"],
+    ["app/x.css", "+  --x: #12;"],
+    ["app/x.css", "+  --x: #12345;"],
+    ["app/x.css", "+  --x: #1234567;"],
+    ["app/x.scss", "+// todo: #123"],
+    ["app/x.tsx", "+// color: see #123"],
+    ["app/x.tsx", "+// fix: #123"],
+    ["app/x.html", "+<p>Note: see #123</p>"],
+    ["app/x.html", "+<!-- color #123 -->"],
+    ["app/x.tsx", '+const s = "see #123";'],
     ["backend/a.go", "+color := \"#000\""],
     ["README.md", "+--bg: #000;"],
-    ["web/x.css", "+  --bg: #000; see #123"],
-    ["web/x.css", "+  --bg: #000; see #123, #456"],
-    ["web/x.css", "+    see #123, ok);"],
-    ["web/x.tsx", '+<a href="#123">x</a>'],
-    ["web/x.tsx", '+const t = { title: "#123" };'],
-    ["web/x.html", '+<a href="#1234">x</a>'],
-    ["web/x.tsx", '+<div className="a-[#12]" />'],
+    ["app/x.css", "+  --bg: #000; see #123"],
+    ["app/x.css", "+  --bg: #000; see #123, #456"],
+    ["app/x.css", "+    see #123, ok);"],
+    ["app/x.tsx", '+<a href="#123">x</a>'],
+    ["app/x.tsx", '+const t = { title: "#123" };'],
+    ["app/x.html", '+<a href="#1234">x</a>'],
+    ["app/x.tsx", '+<div className="a-[#12]" />'],
   ];
   for (const [filename, line] of strict) assert.equal(findNumbers([{ filename, patch: patch(line) }]).total, 1, `${filename} ${line}`);
 });
@@ -516,28 +516,34 @@ test("numbers: the colour exemption does not hide a number in a go file", () => 
 // ---- Protected paths ----
 test("protected paths", () => {
   const f = (...names) => names.map((filename) => ({ filename }));
-  assert.equal(checkProtected(f("web/src/a.tsx", "docs/x.md", "backend/internal/a.go"), "").state, "pass");
+  assert.equal(checkProtected(f("app/lib/a.tsx", "docs/x.md", "backend/internal/a.go"), "").state, "pass");
   for (const [path, group] of [
     [".github/workflows/ci.yml", "workflow"],
     [".githooks/pre-push", "script"],
-    ["web/scripts/e2e.mjs", "script"],
+    ["e2e/scripts/e2e.mjs", "script"],
     ["run.sh", "script"],
-    ["web/package.json", "deps"],
+    ["app/tool/l10n.dart", "script"],
+    ["app/tool/release.sh", "script"],
+    ["e2e/package.json", "deps"],
+    ["e2e/package-lock.json", "deps"],
+    ["app/pubspec.yaml", "deps"],
+    ["app/pubspec.lock", "deps"],
+    ["app/pubspec_overrides.yaml", "deps"],
     ["backend/go.sum", "deps"],
     ["mise.lock", "deps"],
     ["mise.toml", "tooling"],
     [".mise.toml", "tooling"],
     ["mise.local.toml", "tooling"],
-    ["web/mise.toml", "tooling"],
+    ["app/mise.toml", "tooling"],
     ["backend/.mise.toml", "tooling"],
-    ["web/mise.dev.toml", "tooling"],
+    ["app/mise.dev.toml", "tooling"],
     [".mise/config.toml", "tooling"],
-    ["web/.config/mise/config.toml", "tooling"],
+    ["app/.config/mise/config.toml", "tooling"],
     [".claude/settings.json", "agent"],
     [".claude/skills/x/SKILL.md", "agent"],
     [".agents/skills/x/SKILL.md", "agent"],
     [".agents/skills/x.LICENSE", "agent"],
-    ["web/.agents/skills/x/SKILL.md", "agent"],
+    ["app/.agents/skills/x/SKILL.md", "agent"],
     ["AGENTS.md", "agent"],
     ["GEMINI.md", "agent"],
     [".mcp.json", "agent"],
@@ -547,26 +553,29 @@ test("protected paths", () => {
     ["mise.dev.local.toml", "tooling"],
     ["mise-tasks/build", "script"],
     [".npmrc", "deps"],
-    ["web/.npmrc", "deps"],
+    ["app/.npmrc", "deps"],
     ["CLAUDE.md", "agent"],
-    ["web/CLAUDE.md", "agent"],
-    ["web/AGENTS.md", "agent"],
+    ["app/CLAUDE.md", "agent"],
+    ["app/AGENTS.md", "agent"],
     ["backend/internal/GEMINI.md", "agent"],
     ["docs/agents.md", "agent"],
-    ["web/.claude/agents/a.md", "agent"],
+    ["app/.claude/agents/a.md", "agent"],
     ["backend/.codex/config.toml", "agent"],
     ["compose.yaml", "tooling"],
     ["ops/postgres/roles.sql", "tooling"],
     ["backend/Dockerfile.dev", "tooling"],
     ["backend/internal/store/postgres/gen/db.go", "generated"],
     ["backend/internal/api/x_gen.go", "generated"],
+    ["app/lib/core/api/gen/homeganizr_api.dart", "generated"],
+    ["app/lib/core/l10n/language.g.dart", "generated"],
+    ["app/lib/features/tasks/draft.freezed.dart", "generated"],
   ]) {
     const r = checkProtected(f(path), "");
     assert.equal(r.state, "fail", path);
     assert.equal(r.hits[0].group, group, path);
   }
   // names that only look like them are not protected
-  for (const name of ["docs/agents.md.txt", "web/src/mise.ts", "docs/mise-notes.md", "web/src/claude/a.ts", "docs/AGENT.md", "web/src/premise.toml", "web/.mcp.json", "web/.tool-versions", "web/mise/config.toml", "backend/mise-tasks/x", "web/src/claude.ts", "docs/claude-notes.md", "web/src/.claudex/a", "web/src/.agentsx/a", "docs/agents/a.md", "web/src/agents/a.ts", "docs/.agents.md"]) {
+  for (const name of ["docs/agents.md.txt", "app/lib/mise.ts", "docs/mise-notes.md", "app/lib/claude/a.ts", "docs/AGENT.md", "app/lib/premise.toml", "app/.mcp.json", "app/.tool-versions", "app/mise/config.toml", "backend/mise-tasks/x", "app/lib/claude.ts", "docs/claude-notes.md", "app/lib/.claudex/a", "app/lib/.agentsx/a", "docs/agents/a.md", "app/lib/agents/a.ts", "docs/.agents.md"]) {
     assert.equal(checkProtected(f(name), "").state, "pass", name);
   }
   // a generated file that changed with the contract is never "pass": it is an open item for a person
@@ -580,7 +589,7 @@ test("protected paths", () => {
 test("protected paths: a keyword in the issue opens the agent and tool groups, too", () => {
   assert.equal(checkProtected([{ filename: "AGENTS.md" }], "Update the agent instructions").state, "open");
   assert.equal(checkProtected([{ filename: "AGENTS.md" }], "Add a button").state, "fail");
-  assert.equal(checkProtected([{ filename: "web/mise.toml" }], "Bump the mise tooling").state, "open");
+  assert.equal(checkProtected([{ filename: "app/mise.toml" }], "Bump the mise tooling").state, "open");
 });
 
 test("protected paths: a keyword in the issue makes the item open for a person, never green", () => {
@@ -595,9 +604,13 @@ test("protected paths: a keyword in the issue makes the item open for a person, 
 test("test file rule", () => {
   const f = (...names) => names.map((filename) => ({ filename, status: "modified" }));
   assert.equal(checkTests(f("a.go", "a_test.go")).state, "pass");
-  assert.equal(checkTests(f("web/src/a.tsx", "web/src/a.test.tsx")).state, "pass");
-  assert.equal(checkTests(f("web/src/a.ts", "web/e2e/a.spec.ts")).state, "pass");
+  assert.equal(checkTests(f("app/lib/a.dart", "app/test/features/a_test.dart")).state, "pass");
+  assert.equal(checkTests(f("app/lib/a.dart", "e2e/tests/a.spec.ts")).state, "pass");
+  assert.equal(checkTests(f("app/lib/a.dart", "e2e/support/app.ts")).state, "pass");
   assert.equal(checkTests(f("a.go")).state, "fail");
+  for (const name of ["app/test/support.dart", "app/lib/a_test.dart", "app/e2e/a.ts", "docs/e2e/a.spec.ts"]) {
+    assert.equal(checkTests(f("app/lib/a.dart", name)).state, "fail", name);
+  }
   assert.equal(checkTests([]).state, "fail");
   assert.equal(checkTests([{ filename: "a_test.go", status: "removed" }, { filename: "a.go", status: "modified" }]).state, "fail", "removing a test is not adding one");
   assert.equal(checkTests(f("docs/a.md", "README.md")).state, "exempt");
@@ -645,7 +658,7 @@ test("size limit: lines, files and characters of diff", () => {
   assert.equal(checkSize([big(1, { additions: MAX_CHANGED_LINES + 1 })], 1).unread, false, "large but read");
   // lock files and generated files do not count
   const locks = [
-    { filename: "web/package-lock.json", additions: 5000, deletions: 0, changes: 5000 },
+    { filename: "e2e/package-lock.json", additions: 5000, deletions: 0, changes: 5000 },
     { filename: "backend/a_gen.go", additions: 5000, deletions: 0, changes: 5000 },
   ];
   assert.equal(checkSize(locks, 2).tooLarge, false);
@@ -832,12 +845,12 @@ const rename = (from, to, extra = {}) => ({ filename: to, previous_filename: fro
 
 test("renames: the test file rule counts the old path and the new path (only documents changed)", () => {
   for (const [why, files, state] of [
-    ["code renamed into docs/", [rename("web/src/app.ts", "docs/app.ts")], "fail"],
+    ["code renamed into docs/", [rename("app/lib/app.ts", "docs/app.ts")], "fail"],
     ["code renamed to end in .md", [rename("backend/internal/task/service.go", "backend/internal/task/service.go.md")], "fail"],
-    ["a document renamed into code", [rename("docs/a.md", "web/src/a.ts")], "fail"],
+    ["a document renamed into code", [rename("docs/a.md", "app/lib/a.ts")], "fail"],
     ["a document renamed to a document", [rename("docs/a.md", "docs/b.md")], "exempt"],
     ["a markdown file moved into docs/", [rename("README.md", "docs/readme.md")], "exempt"],
-    ["a typo fix and a code file renamed into docs/", [{ filename: "docs/guide.md", status: "modified" }, rename("web/src/app.ts", "docs/app.ts")], "fail"],
+    ["a typo fix and a code file renamed into docs/", [{ filename: "docs/guide.md", status: "modified" }, rename("app/lib/app.ts", "docs/app.ts")], "fail"],
     // a test file: it counts by its name now. Only removed, or renamed to a name that is not a test name, it is not "changed".
     ["a test file renamed away", [rename("backend/a_test.go", "backend/a.go")], "fail"],
     ["a test file only removed", [{ filename: "backend/a_test.go", status: "removed" }], "fail"],
@@ -854,9 +867,9 @@ test("renames: a protected path is a change when it is the old name or the new n
     ["a file renamed into the workflows", "docs/x.md", ".github/workflows/x.yml", "workflow"],
     ["an agent file renamed away", "AGENTS.md", "docs/agents-old.md", "agent"],
     ["a script renamed away", "scripts/run.sh", "docs/run.txt", "script"],
-    ["a dependency file renamed away", "web/package.json", "web/pkg.txt", "deps"],
-    ["a generated file renamed away", "web/src/api/gen/zod.gen.ts", "web/src/zod.ts", "generated"],
-    ["a file renamed into a generated folder", "web/src/zod.ts", "web/src/api/gen/zod.ts", "generated"],
+    ["a dependency file renamed away", "e2e/package.json", "e2e/pkg.txt", "deps"],
+    ["a generated file renamed away", "app/lib/core/api/gen/models/task.dart", "app/lib/task.ts", "generated"],
+    ["a file renamed into a generated folder", "app/lib/task.ts", "app/lib/core/api/gen/task.dart", "generated"],
   ]) {
     const r = checkProtected([rename(from, to)], "");
     assert.equal(r.state, "fail", why);
@@ -868,25 +881,25 @@ test("renames: a protected path is a change when it is the old name or the new n
 test("renames: a file is skipped by name only when its old name and its new name are both lock or generated files", () => {
   const edit = (from, to) => rename(from, to, { additions: 1, changes: 1, patch: patch("+// see #123") });
   for (const [why, from, to, kind, hits] of [
-    ["code renamed into a gen folder", "web/src/a.ts", "web/src/gen/a.ts", "read", 1],
-    ["code renamed to a lock file name", "web/src/a.ts", "web/yarn.lock", "read", 1],
-    ["a generated file renamed to code", "web/src/gen/a.ts", "web/src/a.ts", "read", 1],
-    ["a lock file renamed to code", "web/yarn.lock", "web/a.ts", "read", 1],
-    ["a lock file renamed to a lock file", "web/yarn.lock", "web/pnpm-lock.yaml", "lock", 0],
-    ["a generated file renamed to a generated file", "web/gen/a.ts", "backend/b_gen.go", "generated", 0],
-    ["a lock file renamed to a generated file (the new name gives the label)", "web/yarn.lock", "web/gen/a.ts", "generated", 0],
+    ["code renamed into a gen folder", "app/lib/a.ts", "app/lib/gen/a.ts", "read", 1],
+    ["code renamed to a lock file name", "app/lib/a.ts", "app/yarn.lock", "read", 1],
+    ["a generated file renamed to code", "app/lib/gen/a.ts", "app/lib/a.ts", "read", 1],
+    ["a lock file renamed to code", "app/yarn.lock", "app/a.ts", "read", 1],
+    ["a lock file renamed to a lock file", "app/yarn.lock", "app/pnpm-lock.yaml", "lock", 0],
+    ["a generated file renamed to a generated file", "app/gen/a.ts", "backend/b_gen.go", "generated", 0],
+    ["a lock file renamed to a generated file (the new name gives the label)", "app/yarn.lock", "app/gen/a.ts", "generated", 0],
   ]) {
     assert.equal(classifyFile(edit(from, to)), kind, why);
     assert.equal(findNumbers([edit(from, to)]).total, hits, why);
   }
   // the size counts a file that is not skipped, and the model sees its diff
-  assert.equal(checkSize([edit("web/src/a.ts", "web/src/gen/a.ts")], 1).lines, 1);
-  assert.equal(checkSize([edit("web/gen/a.ts", "web/gen/b.ts")], 1).lines, 0);
-  const into = [{ ...edit("web/src/a.ts", "web/src/gen/a.ts"), filename: "web/src/gen/a.ts" }];
+  assert.equal(checkSize([edit("app/lib/a.ts", "app/lib/gen/a.ts")], 1).lines, 1);
+  assert.equal(checkSize([edit("app/gen/a.ts", "app/gen/b.ts")], 1).lines, 0);
+  const into = [{ ...edit("app/lib/a.ts", "app/lib/gen/a.ts"), filename: "app/lib/gen/a.ts" }];
   assert.match(buildPrompt({ pr: { title: "t", body: "b" }, files: into, commits: [], issue: null }, "0123456789abcdef0123456789abcdef"), /see #123/);
   // a pure rename into a gen folder, with the same blob id, has nothing to read; with another blob id it is not read
-  assert.equal(classifyFile(rename("web/src/a.ts", "web/src/gen/a.ts")), "nothing");
-  assert.equal(classifyFile(rename("web/src/a.ts", "web/src/gen/a.ts", { previous_sha: "b".repeat(40) })), "not_read");
+  assert.equal(classifyFile(rename("app/lib/a.ts", "app/lib/gen/a.ts")), "nothing");
+  assert.equal(classifyFile(rename("app/lib/a.ts", "app/lib/gen/a.ts", { previous_sha: "b".repeat(40) })), "not_read");
 });
 
 // ---- The patch must agree with the counts ----
@@ -913,17 +926,17 @@ test("numbers: a patch whose + and - lines differ from additions and deletions i
 test("numbers: the three proofs of the review each end counted, or named as not counted in the pass line", () => {
   const total = (filename, line) => findNumbers([{ filename, patch: patch(line) }]).total;
   // counted now: text in a quoted value of a style value, a name and a number without an owner, a key that is not a colour name
-  assert.equal(total("web/theme.css", '+a::after { content: "see #123"; }'), 1);
+  assert.equal(total("app/theme.css", '+a::after { content: "see #123"; }'), 1);
   assert.equal(total("docs/guide.md", "+(see homeganizr#124)"), 1);
-  assert.equal(total("web/a.ts", '+  outlineIssue: "#4567",'), 1);
+  assert.equal(total("app/a.ts", '+  outlineIssue: "#4567",'), 1);
   // still not counted, and the pass line says so: a hex colour in a style value, or after a colour name
-  assert.equal(total("web/theme.css", "+a { color: #123; }"), 0);
-  assert.equal(total("web/a.ts", '+  outlineColor: "#4567",'), 0);
+  assert.equal(total("app/theme.css", "+a { color: #123; }"), 0);
+  assert.equal(total("app/a.ts", '+  outlineColor: "#4567",'), 0);
   // a hex colour is a hex colour by shape: 3, 4, 6 or 8 hex characters and no word character after them
-  assert.equal(total("web/theme.css", "+a { color: #1234567; }"), 1);
-  assert.equal(total("web/theme.css", "+a { color: #12345; }"), 1);
-  assert.equal(total("web/theme.css", "+a { color: #123-4; }"), 1);
-  for (const shape of ["#123", "#1234", "#123456", "#12345678"]) assert.equal(total("web/theme.css", `+a { color: ${shape}; }`), 0, shape);
+  assert.equal(total("app/theme.css", "+a { color: #1234567; }"), 1);
+  assert.equal(total("app/theme.css", "+a { color: #12345; }"), 1);
+  assert.equal(total("app/theme.css", "+a { color: #123-4; }"), 1);
+  for (const shape of ["#123", "#1234", "#123456", "#12345678"]) assert.equal(total("app/theme.css", `+a { color: ${shape}; }`), 0, shape);
   // the forms with a name
   for (const line of ["+see repo#12", "+o/repo#12", "+x.y-z#9 and more"]) assert.equal(total("docs/a.md", line), 1, line);
   for (const line of ["+&#64;", "+&#124;", "+repo # 12", "+repo#abc"]) assert.equal(total("docs/a.md", line), 0, line);
@@ -931,6 +944,6 @@ test("numbers: the three proofs of the review each end counted, or named as not 
   for (const line of ["+see fix-#124", "+see issue/#124", "+see ##124", "+see #12345678", "+see #123456789012", "+a-#3 thing", "+path/#12"]) assert.equal(total("docs/a.md", line), 1, line);
   assert.equal(total("docs/a.md", "+see page#2"), 1); // the name form
   // hex colours keep their results
-  assert.equal(total("web/theme.css", "+a { color: #123456; }"), 0);
-  assert.equal(total("web/theme.css", "+a { border: 1px solid #12345678; }"), 0);
+  assert.equal(total("app/theme.css", "+a { color: #123456; }"), 0);
+  assert.equal(total("app/theme.css", "+a { border: 1px solid #12345678; }"), 0);
 });

@@ -2,7 +2,7 @@
 #
 # Neutral international Spanish, informal "tú". Weekday and month names are
 # lowercase; the code capitalises the first letter of a sentence. Days of the
-# month are written as plain numbers. See web/src/locales/GLOSSARY.md.
+# month are written as plain numbers. See app/l10n/GLOSSARY.md.
 
 # Schedule sentence: see en.toml for where each text appears.
 

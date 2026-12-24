@@ -2,7 +2,6 @@ package main
 
 import (
 	"net"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -184,7 +183,7 @@ func TestEnsureWritesMetricsAddressForCleanup(t *testing.T) {
 }
 
 func TestEnsureBlockOwnsEverything(t *testing.T) {
-	base := "POSTGRES_USER=me\n  export  POSTGRES_PORT = 5433 # mine\nHOMEGANIZR_ADDR=:8081\nHOMEGANIZR_DATABASE_URL=postgres://x\nCOMPOSE_PROJECT_NAME=homeganizr\nWEB_PORT=1\n# BACKEND_PORT=9\n"
+	base := "POSTGRES_USER=me\n  export  POSTGRES_PORT = 5433 # mine\nHOMEGANIZR_ADDR=:8081\nHOMEGANIZR_DATABASE_URL=postgres://x\nCOMPOSE_PROJECT_NAME=homeganizr\nAPP_PORT=1\n# BACKEND_PORT=9\n"
 	out, disabled, _, err := ensure("/x/a", base, nil, never)
 	require.NoError(t, err)
 	assert.Len(t, disabled, 5)
@@ -310,27 +309,21 @@ func TestCleanArgs(t *testing.T) {
 	})
 }
 
-// A block written before some of the ports existed keeps its place and its
-// services, and gets the ones it lacks.
-func TestAddingPortsKeepsAnExistingBlock(t *testing.T) {
+// A block written before a port existed is refused, and replaced by a complete
+// one. Its running services hold their ports, so the new one goes elsewhere.
+func TestABlockWithoutAPortIsRefusedAndReplaced(t *testing.T) {
 	const top = "/x/a"
-	const first = baseBlock
-	lines := strings.Split(renderBlock(top, first), "\n")
-	for had := firstPorts; had < len(portNames); had++ {
-		var old []string
-		for _, line := range lines {
-			name, _, _ := strings.Cut(line, "=")
-			if !slices.Contains(portNames[had:], name) {
-				old = append(old, line)
-			}
-		}
-		busy := func(port int) bool { return port < first+had }
-		updated, _, generated, err := ensure(top, strings.Join(old, "\n"), nil, busy)
-		require.NoError(t, err)
-		require.True(t, generated)
-		_, vars, _ := parseBlock(updated)
-		for i, name := range portNames {
-			assert.Equal(t, first+i, mustAtoi(t, vars[name]), "a block of %d ports: %s", had, name)
-		}
-	}
+	good, _, _, err := ensure(top, "", nil, never)
+	require.NoError(t, err)
+	old := strings.Replace(good, "APP_PORT=", "WEB_PORT=", 1)
+	require.ErrorContains(t, guard(top, old, envFor(top, envOf(t, old))), "APP_PORT")
+	require.ErrorContains(t, guard(top, old, envFor(top, envOf(t, old))), setupHint)
+
+	first := mustAtoi(t, envOf(t, good)["POSTGRES_PORT"])
+	updated, _, generated, err := ensure(top, old, nil, func(port int) bool { return port < first+blockSize && port >= first })
+	require.NoError(t, err)
+	assert.True(t, generated)
+	assert.NotContains(t, updated, "\nWEB_PORT=")
+	assert.NotEqual(t, first, mustAtoi(t, envOf(t, updated)["POSTGRES_PORT"]))
+	assert.NoError(t, guard(top, updated, envFor(top, envOf(t, updated))))
 }

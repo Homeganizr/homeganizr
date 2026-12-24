@@ -9,14 +9,9 @@ Map<String, Map<String, Object?>> converted(
   Map<String, Object?> en, {
   Map<String, Object?>? fr,
   Map<String, Object?>? es,
-  Map<String, Object?>? own,
 }) {
   final files = convert({
-    for (final (language, content) in [('en', en), ('fr', fr ?? en), ('es', es ?? en)])
-      language: [
-        (name: '$language.json', text: jsonEncode(content)),
-        if (own != null) (name: 'lib/features/x/l10n/$language.json', text: jsonEncode(own)),
-      ],
+    for (final (language, content) in [('en', en), ('fr', fr ?? en), ('es', es ?? en)]) language: jsonEncode(content),
   });
   return files.map((language, text) => MapEntry(language, jsonDecode(text) as Map<String, Object?>));
 }
@@ -49,13 +44,15 @@ void main() {
   });
 
   test('plural forms become one message, with the forms of each language', () {
+    const many = {
+      'n_one': 'un outil, {{place}}',
+      'n_many': '{{count}} d’outils, {{place}}',
+      'n_other': '{{count}} outils, {{place}}',
+    };
     final arb = converted(
       {'n_one': '{{count}} tool at {{place}}', 'n_other': '{{count}} tools at {{place}}'},
-      fr: {
-        'n_one': 'un outil, {{place}}',
-        'n_many': '{{count}} d’outils, {{place}}',
-        'n_other': '{{count}} outils, {{place}}',
-      },
+      fr: many,
+      es: many,
     );
     expect(arb['en']!['n'], '{count, plural, one{{count} tool at {place}} other{{count} tools at {place}}}');
     expect(
@@ -102,11 +99,15 @@ void main() {
 
   test('a plural that loses a variable in one of its forms fails', () {
     const en = {'n_one': 'one tool at {{place}}', 'n_other': '{{count}} tools at {{place}}'};
-    expect(() => converted(en), returnsNormally);
+    const other = {...en, 'n_many': '{{count}} of tools at {{place}}'};
+    expect(() => converted(en, fr: other, es: other), returnsNormally);
     expect(() => converted({...en, 'n_one': 'one tool'}), failsWith('en: n_one lacks the variables {place}'));
-    expect(() => converted(en, fr: {...en, 'n_many': '{{count}} outils'}), failsWith('fr: n_many lacks the variables'));
     expect(
-      () => converted(en, es: {...en, 'n_other': 'x {{place}}'}),
+      () => converted(en, fr: {...other, 'n_many': '{{count}} outils'}),
+      failsWith('fr: n_many lacks the variables'),
+    );
+    expect(
+      () => converted(en, es: {...other, 'n_other': 'x {{place}}'}),
       failsWith('es: n_other lacks the variable count'),
     );
   });
@@ -121,9 +122,16 @@ void main() {
     expect(() => converted({'a': 1}), failsWith('not a text'));
   });
 
-  test("a feature's own texts join the shared ones and cannot replace them", () {
-    expect(converted({'a': 'x'}, own: {'b': 'y'})['es']!['b'], 'y');
-    expect(() => converted({'a': 'x'}, own: {'a': 'y'}), failsWith('a is in two files'));
-    expect(() => converted({'a.b': 'x'}, own: {'a_b': 'y'}), failsWith('both become aB'));
+  test('each language has exactly the plural forms that it uses', () {
+    const en = {'n_one': '1', 'n_other': '2'};
+    const all = {'n_one': '1', 'n_many': '3', 'n_other': '2'};
+    expect(() => converted(en, es: all), failsWith('fr: n_many is missing'));
+    expect(() => converted({'n_other': '2'}, fr: all, es: all), failsWith('en: n_one is missing'));
+    expect(() => converted(all), failsWith('en: n_many is a plural form that the language does not use'));
+  });
+
+  test('an empty text fails, and so do two keys with one name', () {
+    expect(() => converted({'a': 'x'}, fr: {'a': ' '}), failsWith('fr: a is empty'));
+    expect(() => converted({'a.b': 'x', 'a_b': 'y'}), failsWith('both become aB'));
   });
 }

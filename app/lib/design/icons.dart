@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-/// The drawn icons, on a grid of 16 by 16, from the React app's `shell/icons.tsx` and its other drawings.
+/// The drawn icons, on a grid of 16 by 16.
 enum ArcadeIcons {
   now('M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z', evenOdd: true),
   upcoming('M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z', evenOdd: true),
@@ -13,7 +13,7 @@ enum ArcadeIcons {
   next('M4 2h2v2h2v2h2v4H8v2H6v2H4z'),
   add('M6 1h4v5h5v4h-5v5H6v-5H1V6h5z'),
 
-  /// The arrow of a key that leads back ("◄" in the React app).
+  /// The arrow of a key that leads back.
   back('M12 2v12L3 8z'),
   search('M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10h2v2h-2z');
 

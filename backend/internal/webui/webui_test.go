@@ -4,13 +4,14 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -34,10 +35,22 @@ func site() fstest.MapFS {
 		"assets/font-9f.woff2": {Data: []byte("wOF2....")},
 		"favicon.svg":          {Data: []byte("<svg/>")},
 		"robots.txt":           {Data: []byte("User-agent: *")},
+		"main.dart.js":         {Data: []byte("main()")},
+		"manifest.json":        {Data: []byte("{}")},
+		"version.json":         {Data: []byte("{}")},
+		"icons/icon-192.png":   {Data: []byte("PNG")},
+		"assets/NOTICES":       {Data: []byte("notices")},
+		"assets/a.ttf":         {Data: []byte("ttf")},
+		"assets/a.otf":         {Data: []byte("otf")},
+		"assets/a.bin":         {Data: []byte("bin")},
+		"assets/a.frag":        {Data: []byte("<script>")},
 		".gitkeep":             {Data: []byte("")},
-		".env":                 {Data: []byte("TOKEN=hidden")},
-		"assets/.hidden":       {Data: []byte("hidden")},
-		".git/config":          {Data: []byte("hidden")},
+
+		"canvaskit/chromium/canvaskit.wasm":     {Data: []byte("\x00asm")},
+		"fallback_fonts/notosans/v42/o-0.woff2": {Data: []byte("wOF2")},
+		".env":                                  {Data: []byte("TOKEN=hidden")},
+		"assets/.hidden":                        {Data: []byte("hidden")},
+		".git/config":                           {Data: []byte("hidden")},
 	}
 }
 
@@ -59,7 +72,7 @@ func do(t *testing.T, h http.Handler, method, target string) *httptest.ResponseR
 
 func TestAClientRouteAnswersTheIndexPage(t *testing.T) {
 	h := newHandler(t)
-	for _, target := range []string{"/", "/rooms/abc", "/rooms/abc/", "/assetsx", "/some/deep/route", "/index.html", "/api-assets/app.js", "/rooms/a.b"} {
+	for _, target := range []string{"/", "/rooms/abc", "/rooms/abc/", "/assetsx", "/some/deep/route", "/index.html", "/api-assets/app", "/room.s/abc"} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			t.Run(method+" "+target, func(t *testing.T) {
 				rec := do(t, h, method, target)
@@ -76,23 +89,24 @@ func TestAClientRouteAnswersTheIndexPage(t *testing.T) {
 	}
 }
 
+// The names of a Flutter build hold no content hash, so everything is asked
+// for again, the page included. Only the fallback fonts have fixed names.
 func TestCacheHeaders(t *testing.T) {
 	h := newHandler(t)
-	for _, tt := range []struct{ target, cache string }{
-		{"/assets/app-1a2b.js", "public, max-age=31536000, immutable"},
-		{"/assets/app-1a2b.css", "public, max-age=31536000, immutable"},
-		{"/assets/font-9f.woff2", "public, max-age=31536000, immutable"},
-		{"/", "no-store"},
-		{"/index.html", "no-store"},
-		{"/rooms/abc", "no-store"},
-		{"/favicon.svg", "no-cache"},
-		{"/robots.txt", "no-cache"},
+	const again, forever = "no-cache", "public, max-age=31536000, immutable"
+	for target, cache := range map[string]string{
+		"/": again, "/index.html": again, "/rooms/abc": again,
+		"/main.dart.js": again, "/manifest.json": again, "/version.json": again, "/favicon.svg": again, "/robots.txt": again,
+		"/assets/app-1a2b.js": again, "/assets/a.ttf": again, "/assets/NOTICES": again, "/icons/icon-192.png": again,
+		"/canvaskit/chromium/canvaskit.wasm":     again,
+		"/fallback_fonts/notosans/v42/o-0.woff2": forever,
 	} {
-		t.Run(tt.target, func(t *testing.T) {
-			rec := do(t, h, http.MethodGet, tt.target)
+		t.Run(target, func(t *testing.T) {
+			rec := do(t, h, http.MethodGet, target)
 			assert.Equal(t, http.StatusOK, rec.Code)
-			assert.Equal(t, tt.cache, rec.Header().Get("Cache-Control"))
+			assert.Equal(t, cache, rec.Header().Get("Cache-Control"))
 			assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
+			assert.Regexp(t, `^"[0-9a-f]{32}"$`, rec.Header().Get("ETag"))
 		})
 	}
 }
@@ -100,11 +114,22 @@ func TestCacheHeaders(t *testing.T) {
 func TestFilesAreServedWithTheirType(t *testing.T) {
 	h := newHandler(t)
 	for target, want := range map[string]string{
-		"/assets/app-1a2b.js":   "text/javascript; charset=utf-8",
+		"/":                     "text/html; charset=utf-8",
+		"/main.dart.js":         "text/javascript; charset=utf-8",
 		"/assets/app-1a2b.css":  "text/css; charset=utf-8",
 		"/assets/font-9f.woff2": "font/woff2",
+		"/assets/a.ttf":         "font/ttf",
+		"/assets/a.otf":         "font/otf",
+		"/assets/a.bin":         "application/octet-stream",
+		"/assets/a.frag":        "application/octet-stream",
+		"/assets/NOTICES":       "application/octet-stream",
 		"/favicon.svg":          "image/svg+xml",
+		"/icons/icon-192.png":   "image/png",
 		"/robots.txt":           "text/plain; charset=utf-8",
+		"/version.json":         "application/json",
+		"/manifest.json":        "application/manifest+json",
+
+		"/canvaskit/chromium/canvaskit.wasm": "application/wasm",
 	} {
 		rec := do(t, h, http.MethodGet, target)
 		assert.Equal(t, want, rec.Header().Get("Content-Type"), target)
@@ -112,30 +137,71 @@ func TestFilesAreServedWithTheirType(t *testing.T) {
 	assert.Equal(t, assetBody, do(t, h, http.MethodGet, "/assets/app-1a2b.js").Body.String())
 }
 
-func TestTheIndexPageIsNotFramedAndKeepsItsAddress(t *testing.T) {
-	rec := do(t, newHandler(t), http.MethodGet, "/rooms/abc")
-	assert.Equal(t, "DENY", rec.Header().Get("X-Frame-Options"))
-	assert.Equal(t, "no-referrer", rec.Header().Get("Referrer-Policy"))
+func TestTypesDoNotComeFromTheComputer(t *testing.T) {
+	require.NoError(t, mime.AddExtensionType(".frag", "text/html"))
+	assert.Equal(t, "application/octet-stream", do(t, newHandler(t), http.MethodGet, "/assets/a.frag").Header().Get("Content-Type"))
 }
 
-func TestAssetsAreRevalidatedWithTheirTag(t *testing.T) {
+func TestThePageHasItsSecurityHeaders(t *testing.T) {
 	h := newHandler(t)
-	first := do(t, h, http.MethodGet, "/assets/app-1a2b.js")
-	etag := first.Header().Get("ETag")
-	require.NotEmpty(t, etag)
-
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/assets/app-1a2b.js", nil)
-	req.Header.Set("If-None-Match", etag)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	assert.Equal(t, http.StatusNotModified, rec.Code)
-	assert.Empty(t, do(t, h, http.MethodGet, "/").Header().Get("ETag"), "the page is never cached")
+	for _, target := range []string{"/", "/index.html", "/rooms/abc"} {
+		hd := do(t, h, http.MethodGet, target).Header()
+		assert.Equal(t, "DENY", hd.Get("X-Frame-Options"))
+		assert.Equal(t, "no-referrer", hd.Get("Referrer-Policy"))
+		assert.Equal(t, "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; require-trusted-types-for 'script'; "+
+			"style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; frame-src blob:; worker-src 'none'; "+
+			"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'", hd.Get("Content-Security-Policy"))
+	}
+	assert.Empty(t, do(t, h, http.MethodGet, "/main.dart.js").Header().Get("Content-Security-Policy"))
 }
 
-func TestAMissingAssetIsNotTheIndexPage(t *testing.T) {
+func TestAnUnchangedFileIsNotSentAgain(t *testing.T) {
+	h := newHandler(t)
+	for _, target := range []string{"/", "/index.html", "/rooms/abc", "/main.dart.js", "/canvaskit/chromium/canvaskit.wasm", "/fallback_fonts/notosans/v42/o-0.woff2"} {
+		first := do(t, h, http.MethodGet, target).Header()
+		etag := first.Get("ETag")
+		require.NotEmpty(t, etag, target)
+		for name, tt := range map[string]struct {
+			sent string
+			want int
+		}{
+			"the tag":                         {etag, http.StatusNotModified},
+			"the tag of a compressing proxy":  {"W/" + etag, http.StatusNotModified},
+			"one of several":                  {`"other", W/` + etag, http.StatusNotModified},
+			"the tag of another version":      {`"00000000000000000000000000000000"`, http.StatusOK},
+			"the weak tag of another version": {`W/"00000000000000000000000000000000"`, http.StatusOK},
+		} {
+			t.Run(target+" "+name, func(t *testing.T) {
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+				req.Header.Set("If-None-Match", tt.sent)
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, req)
+				assert.Equal(t, tt.want, rec.Code)
+				assert.Equal(t, first.Get("Cache-Control"), rec.Header().Get("Cache-Control"))
+				assert.Equal(t, etag, rec.Header().Get("ETag"))
+				if tt.want == http.StatusNotModified {
+					assert.Empty(t, rec.Body.String())
+				}
+			})
+		}
+	}
+}
+
+func TestATagFollowsTheContent(t *testing.T) {
+	tag := func(index string) string {
+		h, err := webui.New(fstest.MapFS{"index.html": {Data: []byte(index)}}, nil)
+		require.NoError(t, err)
+		return do(t, h, http.MethodGet, "/").Header().Get("ETag")
+	}
+	assert.Equal(t, tag("one"), tag("one"))
+	assert.NotEqual(t, tag("one"), tag("two"))
+}
+
+func TestAMissingFileIsNotTheIndexPage(t *testing.T) {
 	h := newHandler(t)
 	// The directory itself is as missing as a file in it: no page, no listing.
-	for _, target := range []string{"/assets/app-OLD.js", "/assets", "/assets/", "/assets/sub/", "/assets/missing.js"} {
+	for _, target := range []string{"/assets/app-OLD.js", "/assets", "/assets/", "/assets/sub/", "/assets/missing", "/canvaskit", "/canvaskit/skwasm.js",
+		"/icons/x", "/fallback_fonts/notosans/v42", "/flutter_service_worker.js", "/missing.js", "/missing.js/", "/rooms/a.b"} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			rec := do(t, h, method, target)
 			assert.Equal(t, http.StatusNotFound, rec.Code, method+" "+target)
@@ -273,17 +339,45 @@ func TestEmbeddedFiles(t *testing.T) {
 		require.False(t, required, "HOMEGANIZR_REQUIRE_WEB=1 and no index.html is embedded: the web build was not copied into internal/webui/dist")
 		return
 	}
-	rec := do(t, h, http.MethodGet, "/rooms/abc")
-	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.Contains(t, rec.Body.String(), "<html", "the embedded index is a page")
-	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+	get := func(target, wantType string) string {
+		t.Helper()
+		rec := do(t, h, http.MethodGet, target)
+		require.Equal(t, http.StatusOK, rec.Code, target)
+		assert.Equal(t, wantType, rec.Header().Get("Content-Type"), target)
+		assert.Equal(t, "no-cache", rec.Header().Get("Cache-Control"), target)
+		assert.NotEmpty(t, rec.Header().Get("ETag"), target)
+		return rec.Body.String()
+	}
+	const script = "text/javascript; charset=utf-8"
+	page := get("/tasks", "text/html; charset=utf-8")
+	assert.Contains(t, page, "<html", "the embedded index is a page")
+	assert.Contains(t, page, `src="flutter_bootstrap.js"`)
+	assert.Contains(t, page, `<base href="/">`, "the page's addresses are relative: a deep one needs the base")
+	bootstrap := get("/flutter_bootstrap.js", script)
+	assert.Contains(t, bootstrap, "main.dart.js")
+	app := get("/main.dart.js", script)
+	assert.NotEmpty(t, get("/canvaskit/chromium/canvaskit.wasm", "application/wasm"))
+	get("/canvaskit/chromium/canvaskit.js", script)
+	get("/canvaskit/canvaskit.js", script)
+	get("/canvaskit/canvaskit.wasm", "application/wasm")
+	get("/manifest.json", "application/manifest+json")
 
-	// The page's own script is served, as an asset.
-	m := regexp.MustCompile(`/assets/[^"]+\.js`).FindString(rec.Body.String())
-	require.NotEmpty(t, m, "the page loads a script from /assets/")
-	asset := do(t, h, http.MethodGet, m)
-	assert.Equal(t, http.StatusOK, asset.Code)
-	assert.Equal(t, "public, max-age=31536000, immutable", asset.Header().Get("Cache-Control"))
-	assert.Equal(t, "text/javascript; charset=utf-8", asset.Header().Get("Content-Type"))
-	assert.Equal(t, http.StatusNotFound, do(t, h, http.MethodGet, "/assets/").Code)
+	// The app compares its version with the server's to say that a new one is
+	// out. Without its own it would never say so.
+	if version := os.Getenv("HOMEGANIZR_VERSION"); version != "" {
+		assert.True(t, strings.Contains(app, `"`+version+`"`), "main.dart.js does not hold the version %q", version)
+	}
+
+	// An old build must not live on in a service worker.
+	assert.Equal(t, http.StatusNotFound, do(t, h, http.MethodGet, "/flutter_service_worker.js").Code)
+	_, ours, found := strings.Cut(bootstrap, "_flutter.loader.load({")
+	require.True(t, found, "flutter_bootstrap.js starts the app itself")
+	assert.NotContains(t, ours, "serviceWorker")
+
+	// Flutter's loader names Google's host, for a build that takes the
+	// renderer from there. Ours says that it does not, and names no other.
+	assert.Contains(t, bootstrap, `"useLocalCanvasKit":true`)
+	assert.Contains(t, ours, `fontFallbackBaseUrl: "fallback_fonts/"`)
+	assert.NotContains(t, ours, "://")
+	assert.NotRegexp(t, `(?i)(src|href)\s*=\s*["']?(https?:)?//`, page)
 }

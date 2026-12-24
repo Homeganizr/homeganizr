@@ -5,7 +5,6 @@ import 'dart:math';
 import 'device_web.dart';
 import 'tabs.dart';
 
-// The names of the React app: a tab of each understands the other.
 const _channelName = 'homeganizr-session-others';
 const _storageKey = 'homeganizr.session-others';
 

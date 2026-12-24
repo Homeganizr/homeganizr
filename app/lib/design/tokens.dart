@@ -1,12 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
-/// The design tokens, in two levels, as in `web/src/styles/tokens.css`:
+/// The design tokens, in two levels:
 ///
 /// 1. [ArcadePalette]: raw colours. A colour variant is a new palette and nothing else.
 /// 2. [ArcadeColors]: roles that point at the palette. Widgets use these only.
 ///
-/// This is the only file that may hold a raw colour value; `test/design/raw_colours_test.dart` enforces it. A second
-/// test compares every value with `tokens.css`, so that the two apps cannot drift while both exist.
+/// This is the only file that may hold a raw colour value; `test/design/raw_colours_test.dart` enforces it.
 @immutable
 class ArcadePalette {
   const ArcadePalette({
@@ -48,8 +47,8 @@ class ArcadePalette {
   final Color paper, printInk;
   final Color whiteA08, whiteA10, whiteA45, blackA55, ink500A13, ink950A82, cyanA45, magentaA50;
 
-  /// The palette by the names of `tokens.css`, without `--palette-`.
-  Map<String, Color> get byCssName => {
+  /// The palette by name.
+  Map<String, Color> get byName => {
     'ink-950': ink950,
     'ink-900': ink900,
     'ink-800': ink800,
@@ -152,14 +151,14 @@ class ArcadeColors extends ThemeExtension<ArcadeColors> {
   Color get maskKeep => palette.printInk;
   Color get maskFade => none;
 
-  /// No colour at all (CSS `transparent`).
+  /// No colour at all.
   Color get none => const Color(0x00000000);
 
-  /// Behind a text that is selected: Chromium's own colour on a dark page. tokens.css sets none.
+  /// Behind a text that is selected: Chromium's own colour on a dark page.
   Color get textSelection => const Color(0xCC3E628A);
 
-  /// The roles by the names of `tokens.css`, without `--`.
-  Map<String, Color> get byCssName => {
+  /// The roles by name, for the component sheet.
+  Map<String, Color> get byName => {
     'surface-page': surfacePage,
     'surface-card': surfaceCard,
     'surface-well': surfaceWell,
@@ -280,13 +279,13 @@ class ArcadeType {
   static const double fsSmall = 14;
   static const double fsPixel = 12;
 
-  /// `--fs-mega`: grows with the window, from 44 to 72.
+  /// Grows with the window, from 44 to 72.
   static double fsMega(double windowWidth) => (30.4 + 0.036 * windowWidth).clamp(44, 72);
 
-  /// `--fs-h1`: grows with the window, from 28 to 40.
+  /// Grows with the window, from 28 to 40.
   static double fsH1(double windowWidth) => (22.4 + 0.014 * windowWidth).clamp(28, 40);
 
-  /// Any style of the design. [spacing] is in em, as in the CSS.
+  /// Any style of the design. [spacing] is in em.
   TextStyle _style(
     String family,
     double size,

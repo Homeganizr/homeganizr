@@ -41,7 +41,7 @@ test("limits: each exported check on hostile long input is fast", () => {
 
 test("limits: a line over the limit is an ordinary line, and so is every line after the total limit", () => {
   const hex = "a { color: #123456; }";
-  const css = (line) => findNumbers([{ filename: "web/a.css", status: "added", changes: 1, patch: patchOf(line) }]).total;
+  const css = (line) => findNumbers([{ filename: "app/a.css", status: "added", changes: 1, patch: patchOf(line) }]).total;
   assert.equal(css(hex), 0, "a colour in a short line is skipped");
   // the same colour in a line that is too long is not exempt: it counts as an ordinary line, and an ordinary line has `#1234`... as a number
   const long = `${hex} ${"x".repeat(MAX_SCAN_LINE_CHARS)} #12345`;
@@ -51,7 +51,7 @@ test("limits: a line over the limit is an ordinary line, and so is every line af
   assert.deepEqual(colourRanges("a.css", "a { color: #123456; }"), [[11, 18]]);
   // the total: after the budget is used, a line is not scanned by the colour rule
   const lines = Array.from({ length: Math.ceil(MAX_SCAN_TOTAL_CHARS / 17) + 50 }, () => `a{color:#123456;}`);
-  const r = findNumbers([{ filename: "web/a.css", status: "added", changes: 1, patch: `@@ -1 +1 @@\n${lines.map((l) => `+${l}`).join("\n")}` }]);
+  const r = findNumbers([{ filename: "app/a.css", status: "added", changes: 1, patch: `@@ -1 +1 @@\n${lines.map((l) => `+${l}`).join("\n")}` }]);
   assert.equal(r.total > 0, true, "the lines after the total limit count as ordinary lines");
   assert.equal(r.total < lines.length, true, "the lines inside the limit are still scanned");
 });
@@ -69,7 +69,7 @@ test("limits: the nonce is removed from text until the text does not change", ()
 
 // ---- protected paths ----
 test("protected: a generated file is always protected; with a change of the contract it is an open item, never a pass", () => {
-  for (const p of ["backend/x_gen.go", "backend/internal/api/gen/api.gen.go", "web/src/api/gen/zod.gen.ts", "web/src/api/gen/client.ts", "gen/a.json", "docs/gen/notes.md"]) {
+  for (const p of ["backend/x_gen.go", "backend/internal/api/gen/api.gen.go", "app/lib/core/api/gen/models/task.dart", "app/lib/core/l10n/gen/app_fr.arb", "gen/a.json", "docs/gen/notes.md"]) {
     assert.equal(protectedGroup(p), "generated", p);
     const alone = checkProtected([{ filename: p }], "Fix the date shown on the task screen");
     assert.equal(alone.state, "fail", `${p}: the contract did not change`);
@@ -78,16 +78,16 @@ test("protected: a generated file is always protected; with a change of the cont
     assert.equal(withContract.state, "open", p);
     assert.deepEqual(withContract.hits.map((h) => h.group), ["generated_contract"], p);
   }
-  assert.equal(protectedGroup("web/src/generic/a.ts"), null);
-  assert.equal(checkProtected([{ filename: "web/src/generic/a.ts" }, { filename: "api/openapi.yaml" }], "").state, "pass");
+  assert.equal(protectedGroup("app/lib/generic/a.ts"), null);
+  assert.equal(checkProtected([{ filename: "app/lib/generic/a.ts" }, { filename: "api/openapi.yaml" }], "").state, "pass");
   // another protected file next to the contract change still fails
-  assert.equal(checkProtected([{ filename: "api/openapi.yaml" }, { filename: "web/src/api/gen/zod.gen.ts" }, { filename: ".github/workflows/ci.yml" }], "").state, "fail");
+  assert.equal(checkProtected([{ filename: "api/openapi.yaml" }, { filename: "app/lib/core/api/gen/models/task.dart" }, { filename: ".github/workflows/ci.yml" }], "").state, "fail");
 });
 
 test("protected: every file that the number check skips by name is a protected path", () => {
   const skipped = [];
-  for (const name of LOCK_FILE_NAMES) skipped.push(name, `web/${name}`, `a/b/${name}`);
-  skipped.push("backend/x_gen.go", "x_gen.go", "backend/internal/api/gen/api.gen.go", "web/src/api/gen/zod.gen.ts", "gen/a.txt", "a/gen/b/c.json");
+  for (const name of LOCK_FILE_NAMES) skipped.push(name, `app/${name}`, `a/b/${name}`);
+  skipped.push("backend/x_gen.go", "x_gen.go", "backend/internal/api/gen/api.gen.go", "app/lib/core/api/gen/models/task.dart", "gen/a.txt", "a/gen/b/c.json");
   for (const p of skipped) {
     assert.equal(isLockFile(p) || isGeneratedFile(p), true, `${p} is a skipped name`);
     assert.equal(classifyFile({ filename: p, status: "modified", patch: "@@ -1 +1 @@\n+x" }) === "lock" || classifyFile({ filename: p, status: "modified", patch: "@@ -1 +1 @@\n+x" }) === "generated", true, p);
@@ -99,7 +99,7 @@ test("protected: every file that the number check skips by name is a protected p
 test("protected: .gitattributes and .gitmodules", () => {
   assert.equal(protectedGroup(".gitattributes"), "tooling");
   assert.equal(protectedGroup(".gitmodules"), "tooling");
-  assert.equal(protectedGroup("web/.gitattributes"), "tooling");
+  assert.equal(protectedGroup("app/.gitattributes"), "tooling");
   assert.equal(protectedGroup("docs/gitattributes.md"), null);
 });
 

@@ -18,8 +18,7 @@ class PendingLanguage {
   final int? after;
 }
 
-/// Keeps the choice on the device, so that a page that closes before the save arrives does not lose it. The React app
-/// uses the same name and form.
+/// Keeps the choice on the device, so that a page that closes before the save arrives does not lose it.
 class PendingLanguageStore {
   const PendingLanguageStore(this._storage);
 

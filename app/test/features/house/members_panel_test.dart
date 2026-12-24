@@ -322,6 +322,7 @@ void main() {
     expect(core.server.sent.last.method, 'GET');
     final sent = core.server.sent.lastWhere((request) => request.method == 'POST');
     expect(bodyOf(sent), {'name': 'Kim', 'email': 'kim@example.test', 'password': _secret});
+    expect('${core.storage.values} ${core.server.sent.map((request) => request.uri)}', isNot(contains(_secret)));
     for (final id in ['member.name', 'member.email', 'member.password']) {
       expect(_typed(core.tester, id), isEmpty, reason: id);
     }

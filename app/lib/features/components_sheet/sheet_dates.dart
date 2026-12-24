@@ -21,8 +21,7 @@ String longDate(DateTime day) => '${weekday(day)} ${day.day} ${_months[day.month
 String shortDate(DateTime day) =>
     '${weekday(day).substring(0, 3)} ${day.day} ${_months[day.month - 1].substring(0, 3)}';
 
-/// A sample of "In plain words": what the server answers for the schedules of the React app's sheet, counted from
-/// [today] as there. The words are written here, since this sheet has no server.
+/// A sample of "In plain words": what the server answers for some schedules, counted from [today]. The words are written here, since this sheet has no server.
 List<(String, SchedulePlain)> scheduleSamples(DateTime today) {
   DateTime inDays(int days) => DateTime(today.year, today.month, today.day + days);
   DateTime lastOf(int months, int day) {
