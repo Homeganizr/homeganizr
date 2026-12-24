@@ -780,8 +780,8 @@ func TestLiveShutdownDoesNotWaitForAnAnswerToItsClose(t *testing.T) {
 //
 // The short deadlines apply to the live connection alone. The household is
 // created, and the change that the connection must announce is made, on the
-// stack's normal settings: a signup hashes a password and writes to the
-// database, and is not what the short deadlines are about.
+// stack's normal settings: the first run hashes a password and writes to
+// the database, and is not what the short deadlines are about.
 //
 // Not parallel: the live connection runs under a 100 ms request timeout on
 // real time, which a machine busy with other tests can miss.

@@ -4,8 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
 
-/// In the place of a place or an item that is deleted, unknown or of another household. The three look the same. When it
-/// goes while the member is on it, nothing on the page holds the focus any more, so the way back takes it.
+/// In the place of a place or an item that is deleted or unknown. The two look the same. When it goes while the member
+/// is on it, nothing on the page holds the focus any more, so the way back takes it.
 class Gone extends StatefulWidget {
   const Gone({super.key, required this.id, required this.title, required this.action});
 

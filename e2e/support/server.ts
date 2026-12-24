@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { once } from "node:events";
-import { createServer, type AddressInfo } from "node:net";
+import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { copyDatabase } from "../scripts/scratch.mjs";
 
@@ -11,14 +12,23 @@ export const setupCode = "code-of-the-browser-tests";
 
 export type Server = { origin: string; stop: () => Promise<void> };
 
-/** A port that nobody listens on right now. */
+/**
+ * A port that nobody listens on right now. It is below the range that systems take the ports of outgoing connections from
+ * (32768 on Linux, 49152 on macOS): one of those could take it before the server does.
+ */
 async function freePort(): Promise<number> {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, "close");
-  return port;
+  for (;;) {
+    const port = randomInt(20_000, 32_000);
+    const server = createServer().listen(port, "127.0.0.1");
+    const free = await once(server, "listening").then(
+      () => true,
+      () => false,
+    );
+    if (!free) continue;
+    server.close();
+    await once(server, "close");
+    return port;
+  }
 }
 
 /**
@@ -30,7 +40,7 @@ export async function startServer(): Promise<Server> {
   const origin = `http://localhost:${port}`;
   const database = copyDatabase(process.env.E2E_DATABASE!);
   const child = spawn(binary, ["serve"], {
-    stdio: ["ignore", "ignore", "inherit"],
+    stdio: ["ignore", "inherit", "inherit"],
     env: {
       ...process.env,
       ...database.env,

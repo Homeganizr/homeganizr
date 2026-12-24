@@ -644,7 +644,7 @@ class TaskLists extends _$TaskLists with Query<TaskList> {
 | A stored picture as an image, with the session on a phone | `storedPicture(ref, picture, large: …)` (`features/things/pictures/pictures.dart`) |
 | Choosing a place | `showPlacePicker`, `showPlaceMove` ([The place choice](#the-place-choice)) |
 | The name of a person or a token without the spaces around it, as the server drops them. Not `trim`, which also drops what the server must refuse | `trimSpaces` (`core/form/trim_spaces.dart`) |
-| A place or an item that is deleted, unknown or of another household | `Gone` (`features/things/gone.dart`): the title, and the way back, which takes the focus |
+| A place or an item that is deleted or unknown | `Gone` (`features/things/gone.dart`): the title, and the way back, which takes the focus |
 | One press, one request | `OnceGuard` (`design/once_guard.dart`) |
 
 ### The place choice
