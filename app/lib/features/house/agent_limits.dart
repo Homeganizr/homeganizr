@@ -62,11 +62,11 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _limits(context, limits),
+              const SizedBox(height: ArcadeSpace.s3),
               ListenableBuilder(
                 listenable: _note,
                 builder: (context, _) => NoteRegion(
                   id: 'agents',
-                  gap: ArcadeSpace.s3,
                   child: _note.words == null ? null : Note(_note.words!, look: NoteLook.field),
                 ),
               ),
@@ -113,39 +113,43 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
           ],
         ),
         if (_open)
-          for (final group in toolGroups(texts, settings.tools))
-            AgentToolGroupBox(
-              key: ValueKey(group.id),
-              name: group.name,
-              heading: !owner,
-              children: [
-                for (final tool in group.tools)
-                  owner
-                      ? Align(
-                          key: ValueKey(tool.name),
-                          alignment: AlignmentDirectional.centerStart,
-                          child: _LimitSwitch(
-                            id: 'agents.tool.${tool.name}',
-                            label: toolLabel(texts, tool.name),
-                            value: !off.contains(tool.name),
-                            dimmed: !settings.enabled,
-                            note: _note,
-                            send: (on) => ref.read(agentWritesProvider).switchTool(tool.name, on: on),
-                            onDone: (on) {
-                              final name = toolLabel(texts, tool.name);
-                              _announcer.say(
-                                on ? texts.agentsLimitsToolOn(tool: name) : texts.agentsLimitsToolOff(tool: name),
-                              );
-                            },
-                          ),
-                        )
-                      : _ToolLine(
-                          key: ValueKey(tool.name),
-                          name: toolLabel(texts, tool.name),
-                          allowed: !off.contains(tool.name),
-                        ),
-              ],
-            ),
+          AgentToolGroups(
+            children: [
+              for (final group in toolGroups(texts, settings.tools))
+                AgentToolGroupBox(
+                  key: ValueKey(group.id),
+                  name: group.name,
+                  heading: !owner,
+                  children: [
+                    for (final tool in group.tools)
+                      owner
+                          ? Align(
+                              key: ValueKey(tool.name),
+                              alignment: AlignmentDirectional.centerStart,
+                              child: _LimitSwitch(
+                                id: 'agents.tool.${tool.name}',
+                                label: toolLabel(texts, tool.name),
+                                value: !off.contains(tool.name),
+                                dimmed: !settings.enabled,
+                                note: _note,
+                                send: (on) => ref.read(agentWritesProvider).switchTool(tool.name, on: on),
+                                onDone: (on) {
+                                  final name = toolLabel(texts, tool.name);
+                                  _announcer.say(
+                                    on ? texts.agentsLimitsToolOn(tool: name) : texts.agentsLimitsToolOff(tool: name),
+                                  );
+                                },
+                              ),
+                            )
+                          : _ToolLine(
+                              key: ValueKey(tool.name),
+                              name: toolLabel(texts, tool.name),
+                              allowed: !off.contains(tool.name),
+                            ),
+                  ],
+                ),
+            ],
+          ),
       ],
     );
   }

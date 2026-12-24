@@ -111,18 +111,23 @@ class ArcadeRow extends StatelessWidget {
               FlexItem(
                 basis: 80,
                 grow: true,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: ArcadeSpace.s2,
-                      runSpacing: ArcadeSpace.s1,
-                      children: [link, ...tags],
-                    ),
-                    for (final line in lines) ArcadeText(line, style: type.small),
-                  ],
+                // One group, read whole before the keys: beside a key, its lines would be read by where they begin.
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: ArcadeSpace.s2,
+                        runSpacing: ArcadeSpace.s1,
+                        children: [link, ...tags],
+                      ),
+                      for (final line in lines) ArcadeText(line, style: type.small),
+                    ],
+                  ),
                 ),
               ),
               if (keys.isNotEmpty)

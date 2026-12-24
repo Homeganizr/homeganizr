@@ -59,7 +59,7 @@ void main() {
     ('fr', 'Dernière utilisation : 5 mars 2020'),
     ('es', 'Último uso: 5 de marzo de 2020'),
   ]) {
-    screenTest('the last day stays on one line in $language', size: const Size(320, 3000), (core) async {
+    screenTest('the last day stays on one line in $language', size: const Size(320, 3600), (core) async {
       core.server.handlers[_devices] = (_) => json(200, [here, laptop, phoneOfSam]);
       await openApp(core, '/house', me: member(language: language));
       final shown = [

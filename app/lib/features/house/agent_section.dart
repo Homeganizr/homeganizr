@@ -64,6 +64,21 @@ class AgentKeys extends StatelessWidget {
   );
 }
 
+/// The groups of tools, one below the other.
+class AgentToolGroups extends StatelessWidget {
+  const AgentToolGroups({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: ArcadeSpace.s4,
+    children: children,
+  );
+}
+
 /// The tools of one group under its name. The name is a heading over plain words, and the name of the group for a screen
 /// reader over switches.
 class AgentToolGroupBox extends StatelessWidget {
@@ -82,11 +97,16 @@ class AgentToolGroupBox extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ExcludeSemantics(
-          excluding: !heading,
-          child: SmallLabel(name, tint: Tint.yellow, headingLevel: heading ? 4 : null),
+        // A heading over plain words has more room around it than a name over switches.
+        Padding(
+          padding: heading
+              ? const EdgeInsets.only(top: ArcadeSpace.s4, bottom: ArcadeSpace.s4 + ArcadeSpace.s1)
+              : const EdgeInsets.only(top: ArcadeSpace.s1, bottom: ArcadeSpace.s3),
+          child: ExcludeSemantics(
+            excluding: !heading,
+            child: SmallLabel(name, tint: Tint.yellow, headingLevel: heading ? 4 : null),
+          ),
         ),
-        const SizedBox(height: ArcadeSpace.s3),
         RowList(gap: ArcadeSpace.s1, children: children),
       ],
     ),

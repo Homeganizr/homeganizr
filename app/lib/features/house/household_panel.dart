@@ -188,9 +188,9 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
               ),
             ),
           ],
+          const SizedBox(height: ArcadeSpace.s3),
           NoteRegion(
             id: 'time-zone',
-            gap: ArcadeSpace.s3,
             child: _problem == null ? null : Note(_problem!, look: NoteLook.field),
           ),
           AnnouncerRegion(_announcer, id: 'time-zone'),

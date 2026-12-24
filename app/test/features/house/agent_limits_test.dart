@@ -58,6 +58,9 @@ void main() {
     expect(inPart('ALLOWED'), findsNWidgets(5));
     expect(inPart('SWITCHED OFF'), findsNWidgets(2));
     expect(find.descendant(of: part, matching: find.byType(ArcadeToggle)), findsNothing);
+    // The name of a group stands clear of the group above it.
+    final above = core.tester.getRect(inPart('ALLOWED').first).bottom;
+    expect(above, lessThan(core.tester.getRect(inPart('TASKS')).top - 32));
   });
 
   screenTest('access off: a plain line, and the tool switches are dim but keep their state', (core) async {

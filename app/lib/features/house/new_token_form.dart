@@ -240,9 +240,9 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
             onSubmitted: _create,
           ),
         ),
+        const SizedBox(height: ArcadeSpace.s3),
         NoteRegion(
           id: 'token.create',
-          gap: ArcadeSpace.s3,
           child: _problem.general == null ? null : Note(_problem.general!, look: NoteLook.field),
         ),
         const SizedBox(height: ArcadeSpace.s3),
@@ -281,24 +281,28 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
         ],
       ),
       if (_open)
-        for (final group in toolGroups(texts, limits.tools))
-          AgentToolGroupBox(
-            key: ValueKey(group.id),
-            name: group.name,
-            heading: false,
-            children: [
-              for (final tool in group.tools)
-                _ToolChoice(
-                  key: ValueKey(tool.name),
-                  id: 'token.tool.${tool.name}',
-                  name: toolLabel(texts, tool.name),
-                  chosen: !_left.contains(tool.name),
-                  lockedBy: _lockedBy(texts, limits, tool),
-                  busy: busy,
-                  onChanged: (on) => setState(() => on ? _left.remove(tool.name) : _left.add(tool.name)),
-                ),
-            ],
-          ),
+        AgentToolGroups(
+          children: [
+            for (final group in toolGroups(texts, limits.tools))
+              AgentToolGroupBox(
+                key: ValueKey(group.id),
+                name: group.name,
+                heading: false,
+                children: [
+                  for (final tool in group.tools)
+                    _ToolChoice(
+                      key: ValueKey(tool.name),
+                      id: 'token.tool.${tool.name}',
+                      name: toolLabel(texts, tool.name),
+                      chosen: !_left.contains(tool.name),
+                      lockedBy: _lockedBy(texts, limits, tool),
+                      busy: busy,
+                      onChanged: (on) => setState(() => on ? _left.remove(tool.name) : _left.add(tool.name)),
+                    ),
+                ],
+              ),
+          ],
+        ),
     ];
   }
 }
