@@ -13,7 +13,6 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/query/query.dart';
 import '../../../design/design.dart';
 import '../pictures/thumb.dart';
-import '../say.dart';
 import 'search_query.dart';
 
 /// How long typing must stop before the search is sent: the server limits searches.
@@ -115,7 +114,7 @@ class _FindState extends ConsumerState<Find> {
     if (_said == (term, count)) return;
     _said = (term, count);
     final words = context.l10n.findCount(count: count);
-    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? say(context, words) : null);
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? announce(words) : null);
   }
 
   @override

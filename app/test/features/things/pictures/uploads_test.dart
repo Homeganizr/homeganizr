@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/core/session/not_saved.dart';
 import 'package:homeganizr/core/session/session.dart';
 import 'package:homeganizr/features/things/pictures/picture_device.dart';
 import 'package:homeganizr/features/things/pictures/uploads.dart';
-import 'package:homeganizr/shell/sign_out.dart';
 
 import '../../../core/support.dart';
 import 'support.dart';
@@ -16,7 +16,6 @@ void main() {
     device = FakePictureDevice();
     coreTest(name, (core) async {
       await core.open(me: member());
-      core.show(signOutProvider);
       await body(core, core.container.read(uploadsProvider));
     }, overrides: [pictureDeviceProvider.overrideWith((_) => device)]);
   }
@@ -32,65 +31,38 @@ void main() {
     expect(device.asks, isFalse);
   });
 
-  uploadTest('settle waits for all, also for one that starts meanwhile, and says when one was not saved', (
+  uploadTest('a session that ends elsewhere stops what is on its way, and the sign-in screen says so', (
     core,
     uploads,
   ) async {
-    final first = uploads.start();
-    bool? saved;
-    unawaited(uploads.settle().then((answer) => saved = answer));
-    final second = uploads.start();
-    first.end(saved: false);
-    await core.wait();
-    expect(saved, isNull);
-    second.end(saved: true);
-    await core.wait();
-    expect(saved, isFalse);
-    expect(await core.done(uploads.settle()), isTrue);
-  });
-
-  uploadTest('a session that ends elsewhere stops what is on its way, and it is said once', (core, uploads) async {
     final upload = uploads.start();
     core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
     await core.done(core.session.refresh());
     expect(core.state, isA<SignedOut>());
     expect(upload.stopped, isTrue);
     expect(uploads.any, isFalse);
-    expect(uploads.lost, isTrue);
-    core.server.handlers['GET /api/v1/me'] = (_) => json(200, member());
-    await core.done(core.session.refresh());
-    expect(uploads.lost, isFalse);
+    expect(core.container.read(notSavedProvider), {NotSaved.picture});
   });
 
-  uploadTest('another member who takes over stops it too', (core, uploads) async {
+  uploadTest('another member who takes over stops it too, and is told nothing', (core, uploads) async {
     final upload = uploads.start();
     core.server.handlers['GET /api/v1/me'] = (_) => json(200, member(id: 'alex'));
     await core.done(core.session.refresh());
     expect(upload.stopped, isTrue);
+    expect(core.container.read(notSavedProvider), isEmpty);
   });
 
-  uploadTest('after stopAll nothing starts while the sign-out is on its way', (core, uploads) async {
-    final held = Held();
-    core.server.handlers['DELETE /api/v1/session'] = held.call;
-    final before = uploads.start();
-    unawaited(core.container.read(signOutProvider.notifier).press());
-    uploads.stopAll();
-    expect(before.stopped, isTrue);
-    final late = uploads.start();
-    expect(late.stopped, isTrue);
+  uploadTest('a sign-out also waits for one that starts during the wait', (core, uploads) async {
+    core.server.handlers['DELETE /api/v1/session'] = (_) => noContent();
+    final first = uploads.start();
+    unawaited(core.session.signOut());
+    final second = uploads.start();
+    first.end(saved: true);
     await core.wait();
-    held.answer(noContent());
+    expect(core.state, isA<SignedIn>());
+    second.end(saved: true);
     await core.wait();
     expect(core.state, isA<SignedOut>());
-    expect(uploads.lost, isTrue);
-  });
-
-  uploadTest('after a sign-out that failed, pictures are sent again', (core, uploads) async {
-    core.server.handlers['DELETE /api/v1/session'] = (_) => refusal(503, 'unavailable');
-    unawaited(core.container.read(signOutProvider.notifier).press());
-    uploads.stopAll();
-    await core.wait();
-    expect(uploads.start().stopped, isFalse);
-    expect(uploads.lost, isFalse);
+    expect(core.container.read(notSavedProvider), isEmpty);
   });
 }

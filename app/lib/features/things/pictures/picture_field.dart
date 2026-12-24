@@ -7,7 +7,6 @@ import '../../../core/l10n/l10n.dart';
 import '../../../design/design.dart';
 import 'picture_device.dart';
 import 'pictures.dart';
-import 'session_end.dart';
 
 /// One picture: shown, added from the camera or a file, replaced or removed. It chooses and refuses files; what happens
 /// to a chosen one is for the widget around it.
@@ -67,11 +66,14 @@ class _PictureFieldState extends ConsumerState<PictureField> {
   void initState() {
     super.initState();
     if (!widget.arriving || widget.note == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _noteNode.requestFocus();
-      _noteNode.context?.findRenderObject()?.showOnScreen();
-    });
+    // After the heading of the page, which takes the focus as the page opens.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(() {
+        if (!mounted) return;
+        _noteNode.requestFocus();
+        _noteNode.context?.findRenderObject()?.showOnScreen();
+      }),
+    );
   }
 
   @override
@@ -129,7 +131,6 @@ class _PictureFieldState extends ConsumerState<PictureField> {
   Widget build(BuildContext context) => ListenableBuilder(listenable: _read, builder: (context, _) => _build(context));
 
   Widget _build(BuildContext context) {
-    ref.watch(pictureCacheProvider);
     final texts = context.l10n;
     final image = widget.image;
     final shown = image != null;

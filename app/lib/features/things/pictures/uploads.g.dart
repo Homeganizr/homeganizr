@@ -48,4 +48,4 @@ final class UploadsProvider
   }
 }
 
-String _$uploadsHash() => r'3e74388bd36bb71bc3313b641557704aa67c0e59';
+String _$uploadsHash() => r'0acc91fb372a44cb956d679265561b9195380584';

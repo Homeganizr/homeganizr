@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenableSelect;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../core/query/write.dart';
@@ -27,7 +26,7 @@ class UnsentPicture {
 class Unsent extends _$Unsent {
   @override
   UnsentPicture? build() {
-    ref.watch(sessionProvider.select((session) => session is SignedIn ? session.epoch : null));
+    ref.watch(sessionNumberProvider);
     return null;
   }
 

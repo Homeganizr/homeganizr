@@ -51,7 +51,6 @@ class ItemsSection extends ConsumerStatefulWidget {
 }
 
 class _ItemsSectionState extends ConsumerState<ItemsSection> {
-  final _add = FocusNode(debugLabel: 'Add item');
   final _more = FocusNode(debugLabel: 'Show more');
   final _rows = GlobalKey<RowFocusState>();
 
@@ -78,7 +77,6 @@ class _ItemsSectionState extends ConsumerState<ItemsSection> {
   @override
   void dispose() {
     _more.dispose();
-    _add.dispose();
     super.dispose();
   }
 
@@ -157,9 +155,6 @@ class _ItemsSectionState extends ConsumerState<ItemsSection> {
             RowFocus(
               key: _rows,
               rows: [for (final item in list.rows) item.id],
-              onNone: () {
-                if (_add.context != null) _add.requestFocus();
-              },
               child: list.rows.isEmpty
                   ? EmptyState(widget.emptyTitle, text: widget.emptyText, icon: ArcadeIcons.things)
                   : RowList(
@@ -204,7 +199,6 @@ class _ItemsSectionState extends ConsumerState<ItemsSection> {
                   label: texts.itemsAddKey,
                   variant: ButtonVariant.primary,
                   url: addUrl,
-                  focusNode: _add,
                   onPressed: () => context.go(addUrl),
                 ),
               ),

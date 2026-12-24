@@ -22,31 +22,17 @@ import 'items/items_queries.dart';
 import 'items/list_keys.dart';
 import 'items/quantity_keys.dart';
 import 'items/row_focus.dart';
-import 'say.dart';
 
 /// What expires soon and what is running low, anywhere in the home. One page with two tabs.
-class ListsScreen extends StatefulWidget {
+class ListsScreen extends StatelessWidget {
   const ListsScreen({super.key, required this.tab});
 
   final ListTab tab;
 
   @override
-  State<ListsScreen> createState() => _ListsScreenState();
-}
-
-class _ListsScreenState extends State<ListsScreen> {
-  final _currentTab = FocusNode(debugLabel: 'the tab that is open');
-
-  @override
-  void dispose() {
-    _currentTab.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    final (title, sub) = switch (widget.tab) {
+    final (title, sub) = switch (tab) {
       ListTab.expiring => (texts.listsExpiring, texts.listsExpiringSub),
       ListTab.low => (texts.listsLow, texts.listsLowSub),
     };
@@ -69,14 +55,14 @@ class _ListsScreenState extends State<ListsScreen> {
             ),
           ),
           ShellHead(title, eyebrow: texts.listsEyebrow, sub: sub, look: HeadingLook.h1, showAdd: false),
-          ListKeys(current: widget.tab, currentFocus: _currentTab),
+          ListKeys(current: tab),
           Align(
             alignment: Alignment.centerLeft,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
-              child: switch (widget.tab) {
-                ListTab.expiring => _Expiring(title: title, fallback: _currentTab),
-                ListTab.low => _Low(title: title, fallback: _currentTab),
+              child: switch (tab) {
+                ListTab.expiring => _Expiring(title: title),
+                ListTab.low => _Low(title: title),
               },
             ),
           ),
@@ -87,10 +73,9 @@ class _ListsScreenState extends State<ListsScreen> {
 }
 
 class _Expiring extends ConsumerWidget {
-  const _Expiring({required this.title, required this.fallback});
+  const _Expiring({required this.title});
 
   final String title;
-  final FocusNode fallback;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -107,7 +92,6 @@ class _Expiring extends ConsumerWidget {
       onTryAgain: () => ref.read(itemsExpiringProvider.notifier).tryAgain(),
       emptyTitle: texts.listsExpiringEmptyTitle,
       emptyText: texts.listsExpiringEmptyText,
-      fallback: fallback,
       row: (item, resting) => ItemTile(
         id: item.id,
         name: item.name,
@@ -127,10 +111,9 @@ class _Expiring extends ConsumerWidget {
 }
 
 class _Low extends ConsumerWidget {
-  const _Low({required this.title, required this.fallback});
+  const _Low({required this.title});
 
   final String title;
-  final FocusNode fallback;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -147,7 +130,6 @@ class _Low extends ConsumerWidget {
       onTryAgain: () => ref.read(itemsLowProvider.notifier).tryAgain(),
       emptyTitle: texts.listsLowEmptyTitle,
       emptyText: texts.listsLowEmptyText,
-      fallback: fallback,
       counted: true,
       row: (item, resting) {
         final quantity = shownQuantity(counts, item.id, item.quantity, readNumber: answer.readNumber) ?? 0;
@@ -179,7 +161,6 @@ class _HomeList extends ConsumerStatefulWidget {
     required this.onTryAgain,
     required this.emptyTitle,
     required this.emptyText,
-    required this.fallback,
     required this.row,
     this.counted = false,
   });
@@ -196,9 +177,6 @@ class _HomeList extends ConsumerStatefulWidget {
   final VoidCallback onTryAgain;
   final String emptyTitle;
   final String emptyText;
-
-  /// Takes the focus when the last row leaves.
-  final FocusNode fallback;
 
   /// `resting` answers whether the keys of the rows are to ignore presses just now.
   final Widget Function(LocatedItem item, bool Function() resting) row;
@@ -248,7 +226,7 @@ class _HomeListState extends ConsumerState<_HomeList> {
       if (gone.isNotEmpty) _leftAt = ref.read(deviceTimeProvider).elapsed();
       if (widget.counted && _fresh && gone.isNotEmpty) {
         final words = [for (final item in gone) context.l10n.listsLeft(name: item.name)].join(' ');
-        WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? say(context, words) : null);
+        WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? announce(words) : null);
       }
     }
     if (now != null) _fresh = true;
@@ -292,7 +270,6 @@ class _HomeListState extends ConsumerState<_HomeList> {
           else
             RowFocus(
               rows: [for (final item in items) item.id],
-              onNone: widget.fallback.requestFocus,
               toFirst: true,
               child: items.isEmpty
                   ? EmptyState(widget.emptyTitle, text: widget.emptyText, icon: ArcadeIcons.things)

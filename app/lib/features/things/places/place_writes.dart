@@ -1,9 +1,10 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../core/api/api.dart';
 import '../../../core/api/gen/homeganizr_api.dart';
-import '../../../core/api/keepalive.dart';
 import '../../../core/household/places.dart';
 import '../../../core/query/write.dart';
+import '../../../core/session/session.dart';
 
 part 'place_writes.g.dart';
 
@@ -51,17 +52,18 @@ class PlaceWrites {
       writeDelete(_ref, (api) => api.places.deletePlace(placeId: placeId), after: _reread);
 
   /// Only the queue of `placeOrdersProvider` calls it, which has [laid] the order over the places.
-  Future<Outcome<void>> reorder(String parentId, List<String> ids, {required LaidChange<PlaceTree> laid}) => write(
-    _ref,
-    (api) => api.places.reorderPlaces(
-      placeId: parentId,
-      body: ReorderPlacesRequest(placeIds: ids),
+  Future<Outcome<void>> reorder(String parentId, List<String> ids, {required LaidChange<PlaceTree> laid}) {
+    final body = ReorderPlacesRequest(placeIds: ids);
+    return write<void>(
+      _ref,
       // A browser refuses to send more than 64 kB past the end of a page.
-      extra: ids.length > 1000 ? const {} : outlivesPage,
-    ),
-    after: (_) => _reread(),
-    shown: [laid],
-  );
+      (api) => ids.length > 1000
+          ? api.places.reorderPlaces(placeId: parentId, body: body)
+          : sendAtOnce(_ref, 'PUT', '/api/v1/places/${Uri.encodeComponent(parentId)}/order', body: body),
+      after: (_) => _reread(),
+      shown: [laid],
+    );
+  }
 
   void _reread() => _ref.read(householdPlacesProvider.notifier).reread();
 }
@@ -73,5 +75,8 @@ PlaceWrites placeWrites(Ref ref) => PlaceWrites(ref);
 @Riverpod(keepAlive: true)
 class PlaceChanges extends _$PlaceChanges with Changes<PlaceTree> {
   @override
-  List<LaidChange<PlaceTree>> build() => const [];
+  List<LaidChange<PlaceTree>> build() {
+    ref.watch(sessionNumberProvider);
+    return const [];
+  }
 }

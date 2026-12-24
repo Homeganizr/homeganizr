@@ -10,7 +10,6 @@ import '../../../core/household/place_tree.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/write.dart';
 import '../../../design/design.dart';
-import '../say.dart';
 import 'place_rules.dart';
 import 'place_words.dart';
 import 'place_writes.dart';
@@ -78,7 +77,7 @@ class _RenamePlaceFormState extends ConsumerState<RenamePlaceForm> {
       if (!mounted) return;
       switch (outcome) {
         case Done():
-          say(context, context.l10n.placesRenamed(name: name));
+          announce(context.l10n.placesRenamed(name: name));
           close = true;
         // Somebody deleted it: the page says so once the places are read.
         case Refused(code: 'place_not_found'):

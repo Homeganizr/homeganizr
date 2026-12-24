@@ -2,8 +2,10 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:homeganizr/core/api/keepalive.dart';
-import 'package:homeganizr/core/device/page_leaving.dart';
+import 'package:homeganizr/core/api/lasting.dart';
+import 'package:homeganizr/core/device/window.dart';
+import 'package:homeganizr/core/session/not_saved.dart';
+import 'package:homeganizr/core/session/session.dart';
 import 'package:homeganizr/features/things/places/place_orders.dart';
 
 import '../support.dart';
@@ -145,16 +147,13 @@ void main() {
     await core.wait();
     await core.wait();
     expect(core.server.count(put), 1);
-    expect(
-      core.server.sent.lastWhere((request) => request.method == 'PUT').extra,
-      containsPair(outlivesPage.keys.single, true),
-    );
+    expect(core.server.sent.lastWhere((request) => request.method == 'PUT').extra, containsPair(lastsBeyondPage, true));
   });
 
   coreTest(
     'and when the window is hidden',
     overrides: [
-      pageLeavingProvider.overrideWithValue((leaving) {
+      watchWindowProvider.overrideWithValue((leaving) {
         _hide = leaving;
         return () {};
       }),
@@ -168,8 +167,9 @@ void main() {
       await press(core, down);
       expect(core.server.count(put), 0);
       _hide!();
-      await core.wait();
+      // In the same moment: a page that closes runs nothing later.
       expect(core.server.count(put), 1);
+      await core.wait();
       await core.wait(quiet);
       expect(core.server.count(put), 1);
       expect(await core.done(core.container.read(placeOrdersProvider.notifier).flush()), isTrue);
@@ -202,17 +202,40 @@ void main() {
     expect(names(core), ['Garage', 'Attic', 'Kitchen', 'Garden']);
   });
 
+  orderTest('sign-out sends an order that waits and waits for it at most 3 seconds; nothing is said of it', (
+    core,
+  ) async {
+    const signOut = 'DELETE /api/v1/session';
+    core.server.handlers[signOut] = (_) => noContent();
+    core.server.handlers[put] = Held().call;
+    await open(core);
+    await press(core, down);
+    final leaving = core.session.signOut();
+    expect(core.server.count(put), 1);
+    await core.wait(const Duration(milliseconds: 2900));
+    expect(core.server.count(signOut), 0);
+    await core.wait(const Duration(milliseconds: 100));
+    await core.done(leaving);
+    expect(core.state, isA<SignedOut>());
+    expect(core.container.read(notSavedProvider), isEmpty);
+    await core.wait(quiet);
+    expect(core.server.count(put), 1);
+  });
+
   orderTest('nothing of an order reaches the next session, and what waited is not sent', (core) async {
     final held = Held();
     core.server.handlers[put] = held.call;
-    core.server.handlers['DELETE /api/v1/session'] = (_) => noContent();
     core.server.handlers['POST /api/v1/session'] = (_) => json(200, member());
     await open(core);
     await press(core, down);
     await core.wait(quiet);
     await press(core, down);
-    await core.done(core.session.signOut());
+    core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+    core.socket.say('session.ended');
+    await core.wait();
+    expect(core.state, isA<SignedOut>());
     server.all = [home, place('Studio', 'home'), place('Loft', 'home')];
+    core.server.handlers['GET /api/v1/me'] = (_) => json(200, member());
     await core.done(core.session.signIn(email: 'sam@example.test', password: 'x'));
     await core.wait();
     final router = await openApp(core, '/things', me: member());
@@ -372,14 +395,12 @@ void main() {
     ]);
   });
 
-  orderTest('when the last room goes elsewhere, the focus goes from its handle to the field that adds one', (
-    core,
-  ) async {
+  orderTest('when the last room goes elsewhere, the focus goes from its handle to the heading', (core) async {
     await open(core, places: [home, four[0]]);
     server.all = [home];
     await server.signal();
     expect(find.text('No rooms yet'), findsOneWidget);
-    expect(isFocused(core.tester, 'field.place.new'), isTrue);
+    expect(isFocused(core.tester, 'heading.page'), isTrue);
   });
 }
 

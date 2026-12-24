@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/format/format.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../design/design.dart';
-import '../say.dart';
 import 'counting.dart';
 
 /// The number of a counted item between its "−" and "+" keys. Enter held down on a key goes on counting. The screen
@@ -81,7 +80,7 @@ class _QuantityKeysState extends ConsumerState<QuantityKeys> {
     if (widget.ignore?.call() ?? false) return;
     final next = _counting.press(widget.itemId, name: widget.name, quantity: widget.quantity, by: by);
     if (next == null) return;
-    say(context, context.l10n.itemsCounted(name: widget.name, quantity: ref.read(formatProvider).number(next)));
+    announce(context.l10n.itemsCounted(name: widget.name, quantity: ref.read(formatProvider).number(next)));
   }
 
   @override

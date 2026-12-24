@@ -26,7 +26,6 @@ import 'places/place_writes.dart';
 import 'places/places_states.dart';
 import 'places/rename_place_form.dart';
 import 'places/sortable_list.dart';
-import 'say.dart';
 
 /// One place, Home included: its path, its keys, its items and the places inside it.
 class PlaceScreen extends ConsumerStatefulWidget {
@@ -177,7 +176,7 @@ class _HeadState extends ConsumerState<_Head> {
         return placeMoveRefusal(context.l10n, outcome, name: name, to: to);
       },
     );
-    if (to != null && moved && mounted) say(context, context.l10n.placesMoved(name: name, parent: to.name));
+    if (to != null && moved && mounted) announce(context.l10n.placesMoved(name: name, parent: to.name));
   }
 
   Future<void> _delete(Place parent) async {
@@ -219,7 +218,7 @@ class _HeadState extends ConsumerState<_Head> {
       },
     );
     if (!deleted || !mounted) return;
-    say(context, texts.placesDeleted(name: name));
+    announce(texts.placesDeleted(name: name));
     // The address of a place that is gone does not stay behind the back key.
     Router.neglect(context, () => context.go('/things/${parent.id}'));
   }

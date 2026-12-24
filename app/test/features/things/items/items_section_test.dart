@@ -129,7 +129,7 @@ void main() {
     expect(find.text('Box1'), findsOneWidget);
   });
 
-  itemsTest('when the row with the focus leaves, its neighbour takes it, and "Add item" after the last', (core) async {
+  itemsTest('when the row with the focus leaves, its neighbour takes it, and the heading after the last', (core) async {
     core.server.handlers[_items] = (_) => json(200, sent.page([sent.item('Drill'), sent.item('Saw')]));
     await openApp(core, '/things/garage', me: member());
     await tabTo(core, 'link.drill');
@@ -140,7 +140,7 @@ void main() {
     core.server.handlers[_items] = (_) => json(200, sent.page([]));
     core.socket.say('items.changed');
     await core.wait();
-    expect(isFocused(core, 'link.items.add'), isTrue);
+    expect(isFocused(core, 'heading.page'), isTrue);
   });
 
   itemsTest('"Show more" reads the next page once for two presses, and gives the focus to its first row', (core) async {

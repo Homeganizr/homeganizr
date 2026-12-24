@@ -1,11 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenableSelect;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../../core/device/page_leaving.dart';
+import '../../../core/device/window.dart';
 import '../../../core/household/places.dart';
 import '../../../core/query/write.dart';
+import '../../../core/session/before_sign_out.dart';
+import '../../../core/session/not_saved.dart';
 import '../../../core/session/session.dart';
 import '../../../core/session/session_epoch.dart';
 import 'place_rules.dart';
@@ -38,7 +39,7 @@ class PlaceOrders extends _$PlaceOrders {
 
   @override
   OrderProblem? build() {
-    ref.watch(sessionProvider.select((session) => session is SignedIn ? session.epoch : null));
+    ref.watch(sessionNumberProvider);
     _sameSession = ref.read(sessionEpochProvider).mark();
     // What the session before left. Its changes are not on screen any more.
     _waiting.clear();
@@ -46,12 +47,17 @@ class PlaceOrders extends _$PlaceOrders {
     _sending = null;
     ref
       ..onDispose(() => _pause?.cancel())
-      ..onDispose(ref.read(pageLeavingProvider)(() => unawaited(flush())));
+      ..onDispose(ref.read(watchWindowProvider)(() => unawaited(flush())))
+      ..onDispose(ref.read(signOutJobsProvider).add(_OrdersJob(this)));
     return null;
   }
 
-  /// Puts the places inside [parentId] in the order of [ids], which names them all.
-  void order(String parentId, List<String> ids) {
+  bool get _isSigningOut => ref.read(sessionProvider.notifier).isSigningOut;
+
+  /// Puts the places inside [parentId] in the order of [ids], which names them all. Answers false, and does nothing,
+  /// when the request that ends the session is on its way.
+  bool order(String parentId, List<String> ids) {
+    if (_isSigningOut) return false;
     state = null;
     final laid = ref.read(placeChangesProvider.notifier).lay((
       'order',
@@ -62,6 +68,7 @@ class PlaceOrders extends _$PlaceOrders {
     _waiting[parentId] = (ids: ids, laid: laid);
     _pause?.cancel();
     _pause = Timer(quiet, () => unawaited(flush()));
+    return true;
   }
 
   /// Sends now what waits, after the request that is on its way. Answers whether everything is saved. When the session
@@ -78,6 +85,11 @@ class PlaceOrders extends _$PlaceOrders {
     final sameSession = _sameSession;
     // A move starts the pause again, and its order waits for the end of it.
     while (_waiting.isNotEmpty && _pause == null) {
+      if (_isSigningOut) {
+        _sending = null;
+        _dropWaiting();
+        return false;
+      }
       final parentId = _waiting.keys.first;
       final (:ids, :laid) = _waiting.remove(parentId)!;
       final outcome = await ref.read(placeWritesProvider).reorder(parentId, ids, laid: laid);
@@ -109,4 +121,16 @@ class PlaceOrders extends _$PlaceOrders {
       order.laid.takeBack();
     }
   }
+}
+
+/// A sign-out sends the orders that wait. Nothing is said on the sign-in screen when one was not saved.
+class _OrdersJob extends BeforeSignOut {
+  _OrdersJob(this._orders);
+  final PlaceOrders _orders;
+
+  @override
+  NotSaved? get kind => null;
+
+  @override
+  Future<bool>? send() => _orders._waiting.isEmpty && _orders._sending == null ? null : _orders.flush();
 }

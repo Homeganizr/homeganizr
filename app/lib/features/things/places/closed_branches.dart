@@ -1,4 +1,3 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenableSelect;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../core/session/session.dart';
@@ -11,7 +10,7 @@ part 'closed_branches.g.dart';
 class ClosedBranches extends _$ClosedBranches {
   @override
   Set<String> build() {
-    ref.watch(sessionProvider.select((session) => session is SignedIn ? session.epoch : null));
+    ref.watch(sessionNumberProvider);
     return const {};
   }
 

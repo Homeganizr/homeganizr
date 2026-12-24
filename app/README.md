@@ -319,7 +319,10 @@ A `Changes` provider holds the changes, and the screen lays them over the query'
 @Riverpod(keepAlive: true)
 class PlaceChanges extends _$PlaceChanges with Changes<PlaceTree> {
   @override
-  List<LaidChange<PlaceTree>> build() => const [];
+  List<LaidChange<PlaceTree>> build() {
+    ref.watch(sessionNumberProvider);
+    return const [];
+  }
 }
 
 // In the write:
@@ -445,10 +448,10 @@ Work that must reach the server before the session ends is a `BeforeSignOut` job
 
 - `send()` sends what waits at once and gives a future: false when something was not saved. It gives null when nothing is on its way. It is asked again until then, so work added during the wait counts too. All jobs together get 3 seconds.
 - `stop()` gives up what is still on its way, right before the request, and also when the session ends by another road. `lost` tells of an earlier loss that the member has not seen.
-- `kind` is what the sign-in screen says was possibly not saved (`notSavedProvider`).
+- `kind` is what the sign-in screen says was possibly not saved (`notSavedProvider`). Null: it says nothing, as for a new order of places.
 - While `Session.isSigningOut` is true, start nothing new. Add the kind to `notSavedProvider` instead.
 
-`sendAtOnce` (`core/api/api.dart`) is for a request that must survive a closing page: the generated client sends from a timer, which a closing page does not run. `watchWindowProvider` tells when the window is hidden or closed.
+`sendAtOnce` (`core/api/api.dart`) is for a request that must survive a closing page: the generated client sends from a timer, which a closing page does not run. `watchWindowProvider` tells when the window is hidden or closed. `write` carries such a request too, with `(_) async => Item.fromJson(await sendAtOnce(…) as Map<String, Object?>)`: without a change that waits for its turn, it leaves in the moment of the call.
 
 ### Another member
 

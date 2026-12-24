@@ -47,7 +47,7 @@ final class ClosedBranchesProvider
   }
 }
 
-String _$closedBranchesHash() => r'c355b743acf5119eeba0d61c7013935a42cdf54d';
+String _$closedBranchesHash() => r'0d6e53420a6f916f3c9b5f09fe785aeae85c273b';
 
 /// The places whose inside is folded away in the tree. They stay folded until the session ends or the page is loaded
 /// again.

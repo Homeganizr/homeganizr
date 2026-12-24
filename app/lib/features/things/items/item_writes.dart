@@ -30,19 +30,28 @@ class ItemWrites {
       itemId: itemId,
       body: MoveItemRequest(placeId: placeId),
     ),
-    after: (_) => _reread(),
+    after: (moved) {
+      // The answer is the whole item: it shows at once, until the read that follows.
+      if (moved != null) _shown(itemId)?.put(moved);
+      _reread();
+    },
   );
 
   Future<Outcome<void>> deleteItem(String itemId) => writeDelete(
     _ref,
     (api) => api.items.deleteItem(itemId: itemId),
     after: () {
-      final own = oneItemProvider(itemId);
-      // ignore: deprecated_member_use, the getter that is to replace it is not in this version.
-      if (_ref.exists(own)) _ref.read(own.notifier).deleted();
+      _shown(itemId)?.deleted();
       _reread();
     },
   );
+
+  /// The query of one item, when a screen shows it.
+  OneItem? _shown(String itemId) {
+    final own = oneItemProvider(itemId);
+    // ignore: deprecated_member_use, the getter that is to replace it is not in this version.
+    return _ref.exists(own) ? _ref.read(own.notifier) : null;
+  }
 
   void _reread() => _ref.read(queryHubProvider).event(LiveEvent.items);
 }

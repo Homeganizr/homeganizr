@@ -8,7 +8,6 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/query/confirm_write.dart';
 import '../../../core/query/write.dart';
 import '../../../design/design.dart';
-import '../say.dart';
 import 'picture_field.dart';
 import 'pictures.dart';
 import 'unsent.dart';
@@ -59,7 +58,7 @@ class _StoredPictureFieldState extends ConsumerState<StoredPictureField> {
         if (!mounted) return report(UnsentPicture(PictureChange.send, name: name, refused: outcome));
         setState(() => _note = sendNote(context.l10n, outcome));
       case Done():
-        if (mounted) say(context, context.l10n.pictureSaved);
+        if (mounted) announce(context.l10n.pictureSaved);
       case Dropped():
     }
   });
@@ -88,13 +87,11 @@ class _StoredPictureFieldState extends ConsumerState<StoredPictureField> {
       },
     );
     if (!removed || !mounted) return;
-    // Once the dialog has left the page: a browser hears what is said while it is there from inside it, and loses it.
+    announce(texts.pictureRemoved);
     // "Remove" went with the picture. The dialog first gives the focus back to it, and then the page takes it.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => scheduleMicrotask(() {
-        if (!mounted) return;
-        say(context, texts.pictureRemoved);
-        _fileKey.requestFocus();
+        if (mounted) _fileKey.requestFocus();
       }),
     );
     WidgetsBinding.instance.scheduleFrame();

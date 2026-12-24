@@ -2,16 +2,17 @@ import 'dart:async';
 
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenableSelect;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../core/api/api.dart';
 import '../../../core/api/gen/homeganizr_api.dart';
-import '../../../core/api/keepalive.dart';
-import '../../../core/device/page_leaving.dart';
+import '../../../core/device/window.dart';
 import '../../../core/live/live_event.dart';
 import '../../../core/query/answer.dart';
 import '../../../core/query/query_hub.dart';
 import '../../../core/query/write.dart';
+import '../../../core/session/before_sign_out.dart';
+import '../../../core/session/not_saved.dart';
 import '../../../core/session/session.dart';
 import '../../../core/session/session_epoch.dart';
 
@@ -35,7 +36,10 @@ int _clamp(int quantity) => quantity.clamp(0, quantityLimit);
 @Riverpod(keepAlive: true)
 class ItemCounts extends _$ItemCounts with Changes<int> {
   @override
-  List<LaidChange<int>> build() => const [];
+  List<LaidChange<int>> build() {
+    ref.watch(sessionNumberProvider);
+    return const [];
+  }
 }
 
 /// Names a change of [ItemCounts]: its item, and which of its requests. [_waiting] is what is not sent yet.
@@ -115,10 +119,12 @@ class Counting extends _$Counting {
 
   @override
   CountProblem? build() {
-    ref.watch(sessionProvider.select((session) => session is SignedIn ? session.epoch : null));
-    final stopWatching = ref.watch(pageLeavingProvider)(_sendAllNow);
+    ref.watch(sessionNumberProvider);
+    final stopWatching = ref.watch(watchWindowProvider)(_sendAllNow);
+    final removeJob = ref.watch(signOutJobsProvider).add(_CountsJob(this));
     ref.onDispose(() {
       stopWatching();
+      removeJob();
       for (final run in _runs.values) {
         run.timer?.cancel();
       }
@@ -131,8 +137,12 @@ class Counting extends _$Counting {
   /// False once the app itself is going away.
   bool get isOpen => ref.mounted;
 
-  /// Counts one press on an item that shows [quantity]. Gives the new quantity, or null when it is past 0 or 9999.
+  bool get _isSigningOut => ref.read(sessionProvider.notifier).isSigningOut;
+
+  /// Counts one press on an item that shows [quantity]. Gives the new quantity, or null when nothing is
+  /// counted: past 0 or 9999, or when the request that ends the session is on its way.
   int? press(String itemId, {required String name, required int quantity, required int by}) {
+    if (_isSigningOut) return null;
     var run = _runs[itemId];
     if (run == null || !run.same()) {
       run?.timer?.cancel();
@@ -188,18 +198,17 @@ class Counting extends _$Counting {
     return saved && run.isIdle;
   }
 
-  /// For the end of the session: sends all that is pending at once and waits for the answers, those to the presses made
-  /// meanwhile too. False when a count was not confirmed, or when an earlier failure was never on screen. The caller
-  /// decides how long it waits.
-  Future<bool> flush() async {
-    final same = ref.read(sessionEpochProvider).mark();
-    var saved = !(_unseen && state != null);
-    while (same() && _runs.values.any((run) => !run.isIdle)) {
-      _sendAllNow();
-      final all = await Future.wait([..._runs.keys.map(flushItem)]);
-      saved = saved && all.every((one) => one);
-    }
-    return saved && same();
+  bool get _isLost => _unseen && state != null;
+
+  /// Sends all that is pending at once and waits for the answers. Null when there is nothing to wait for.
+  Future<bool>? _sendAndWait() {
+    final busy = [
+      for (final run in _runs.values)
+        if (!run.isIdle) run.itemId,
+    ];
+    if (busy.isEmpty) return null;
+    _sendAllNow();
+    return Future.wait(busy.map(flushItem)).then((saved) => saved.every((one) => one));
   }
 
   /// [problem] is on screen.
@@ -236,6 +245,10 @@ class Counting extends _$Counting {
 
   void _send(_Run run) {
     if (run.pending == 0 || !run.same()) return run.forget();
+    if (_isSigningOut) {
+      ref.read(notSavedProvider.notifier).add(NotSaved.count);
+      return run.forget();
+    }
     final delta = run.pending;
     final whole = _clamp(run.under + delta);
     run.forget();
@@ -254,11 +267,14 @@ class Counting extends _$Counting {
     // It goes before the first pause: a page that closes runs nothing later.
     final outcome = await write(
       ref,
-      (api) => api.items.changeItemQuantity(
-        itemId: run.itemId,
-        body: ChangeItemQuantityRequest(delta: delta),
-        cancelToken: limit,
-        extra: outlivesPage,
+      (_) async => Item.fromJson(
+        await sendAtOnce(
+          ref,
+          'POST',
+          '/api/v1/items/${Uri.encodeComponent(run.itemId)}/quantity-changes',
+          body: ChangeItemQuantityRequest(delta: delta),
+          cancelToken: limit,
+        ) as Map<String, Object?>,
       ),
       after: (_) => ref.read(queryHubProvider).event(LiveEvent.items),
       shown: [laid],
@@ -280,4 +296,19 @@ class Counting extends _$Counting {
     if (run.out.isEmpty && (run.urgent || (run.timer == null && !run.held))) _send(run);
     return outcome is Done<Item>;
   }
+}
+
+/// A sign-out sends the counts that wait, and the sign-in screen says when one was possibly not saved.
+class _CountsJob extends BeforeSignOut {
+  _CountsJob(this._counting);
+  final Counting _counting;
+
+  @override
+  NotSaved get kind => NotSaved.count;
+
+  @override
+  bool get lost => _counting._isLost;
+
+  @override
+  Future<bool>? send() => _counting._sendAndWait();
 }

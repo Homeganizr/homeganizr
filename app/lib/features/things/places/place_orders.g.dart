@@ -59,7 +59,7 @@ final class PlaceOrdersProvider
   }
 }
 
-String _$placeOrdersHash() => r'91d01eeac823497af8b080c38ac108a7d8c30764';
+String _$placeOrdersHash() => r'c57c8dc57a9bd972429398a7907a323e4bf80321';
 
 /// The new orders of places, on their way to the server. A new order is on screen at once. It is sent when the member
 /// has stopped moving places for [quiet], so that a held arrow key is one request. One request at a time: the moves made

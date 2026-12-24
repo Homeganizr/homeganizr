@@ -19,12 +19,9 @@ enum ListTab {
 
 /// The two keys to the lists: on Things, and as tabs on the page of the lists, where [current] is held down.
 class ListKeys extends StatelessWidget {
-  const ListKeys({super.key, this.current, this.currentFocus});
+  const ListKeys({super.key, this.current});
 
   final ListTab? current;
-
-  /// The focus of the key of [current].
-  final FocusNode? currentFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +54,6 @@ class ListKeys extends StatelessWidget {
                   variant: ButtonVariant.secondary,
                   block: true,
                   current: tab == current,
-                  focusNode: tab == current ? currentFocus : null,
                   onPressed: () => context.go(tab.url),
                 ),
               ),

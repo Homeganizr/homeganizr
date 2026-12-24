@@ -14,7 +14,6 @@ import '../../../core/l10n/language.dart';
 import '../../../core/query/query.dart';
 import '../../../core/report_error.dart';
 import '../../../design/design.dart';
-import '../say.dart';
 
 /// Opens the place choice in a tall sheet, at the place [start], or at Home when that place is not there. Answers the
 /// chosen place, or null when nothing was chosen. The focus goes back to what opened it.
@@ -282,7 +281,7 @@ class _PlacePickerState extends ConsumerState<PlacePicker> {
     // The key that was pressed has gone.
     _focusOn(place.id);
     widget.onBrowse?.call();
-    say(context, context.l10n.pickerChosenSaid(path: pathText(chain.map((step) => step.name))));
+    announce(context.l10n.pickerChosenSaid(path: pathText(chain.map((step) => step.name))));
   }
 
   /// Escape empties the search first; the dialog hears the next one.

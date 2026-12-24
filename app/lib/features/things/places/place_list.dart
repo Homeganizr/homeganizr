@@ -9,7 +9,6 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/query/write.dart';
 import '../../../design/design.dart';
 import '../items/row_focus.dart';
-import '../say.dart';
 import 'add_place_form.dart';
 import 'place_orders.dart';
 import 'place_rules.dart';
@@ -50,7 +49,6 @@ class PlaceList extends ConsumerStatefulWidget {
 }
 
 class _PlaceListState extends ConsumerState<PlaceList> {
-  final _add = GlobalKey<AddPlaceFormState>();
   late final PlaceOrders _orders;
   OrderProblem? _problem;
 
@@ -111,9 +109,8 @@ class _PlaceListState extends ConsumerState<PlaceList> {
   List<String> _idsIn(String parentId) => [for (final place in _places.childrenOf(parentId)) place.id];
 
   void _send(String parentId, List<String> ids, String moved) {
-    _orders.order(parentId, ids);
-    say(
-      context,
+    if (!_orders.order(parentId, ids)) return;
+    announce(
       context.l10n.placesOrdered(
         name: widget.places.find(moved)?.name ?? '',
         position: '${ids.indexOf(moved) + 1}',
@@ -135,7 +132,7 @@ class _PlaceListState extends ConsumerState<PlaceList> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        RowFocus(rows: widget.rows, onNone: () => _add.currentState?.takeFocus(), child: widget.list(_move, _drop)),
+        RowFocus(rows: widget.rows, child: widget.list(_move, _drop)),
         if (widget.places.childrenOf(widget.parent.id).isEmpty) ?widget.empty,
         NoteRegion(
           id: 'order',
@@ -147,7 +144,7 @@ class _PlaceListState extends ConsumerState<PlaceList> {
           },
         ),
         if (widget.places.pathTo(widget.parent.id).length < pathLimit)
-          AddPlaceForm(key: _add, parent: widget.parent, onAdded: () => setState(() => _problem = null))
+          AddPlaceForm(parent: widget.parent, onAdded: () => setState(() => _problem = null))
         else
           Padding(
             padding: const EdgeInsets.only(top: ArcadeSpace.s3),

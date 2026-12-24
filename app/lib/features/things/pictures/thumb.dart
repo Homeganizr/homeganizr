@@ -1,24 +1,21 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../design/design.dart';
 import 'pictures.dart';
-import 'session_end.dart';
 
 const _noPicture = 'M3 5h10v8H3zM5 3h6v2H5zM5 7v4h6V7z';
 
 /// The small picture at the start of a row, or a drawing in its place. The name stands next to it, so it says nothing
 /// to a screen reader. It loads when it comes near the screen.
-class Thumb extends ConsumerWidget {
+class Thumb extends StatelessWidget {
   const Thumb({super.key, this.picture});
 
   final Picture? picture;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(pictureCacheProvider);
+  Widget build(BuildContext context) {
     final colors = context.colors;
     final none = Center(
       child: CustomPaint(

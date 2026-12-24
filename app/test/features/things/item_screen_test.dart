@@ -126,7 +126,7 @@ void main() {
 
   List<Object?> bodies(Core core, String request) => [
     for (final sent in core.server.sent)
-      if ('${sent.method} ${sent.path}' == request) jsonDecode(jsonEncode(sent.data)),
+      if ('${sent.method} ${sent.path}' == request) jsonDecode(sent.data as String),
   ];
   Future<void> type(Core core, String field, String text) async {
     await core.tester.enterText(find.descendant(of: byId('field.$field'), matching: find.byType(EditableText)), text);

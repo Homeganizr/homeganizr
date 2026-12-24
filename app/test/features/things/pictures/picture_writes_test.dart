@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -6,12 +8,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:homeganizr/core/api/gen/homeganizr_api.dart';
 import 'package:homeganizr/core/query/write.dart';
+import 'package:homeganizr/core/session/before_sign_out.dart';
+import 'package:homeganizr/core/session/not_saved.dart';
 import 'package:homeganizr/core/session/session.dart';
 import 'package:homeganizr/features/things/items/items_queries.dart';
 import 'package:homeganizr/features/things/pictures/item_picture.dart';
 import 'package:homeganizr/features/things/pictures/picture_device.dart';
 import 'package:homeganizr/features/things/pictures/picture_writes.dart';
 import 'package:homeganizr/features/things/pictures/uploads.dart';
+import 'package:homeganizr/shell/sign_out.dart';
 
 import '../../support.dart';
 import '../places/house.dart' as places;
@@ -199,23 +204,66 @@ void main() {
     expect(find.text('Server words.'), findsOneWidget);
   }, picture: 'p1');
 
-  /// Presses "Sign out" the way the sign-out jobs will: they give up what is on its way, then the request goes.
+  Set<NotSaved> notSaved(Core core) => core.container.read(notSavedProvider);
+
   Future<void> signOut(Core core) async {
     core.server.handlers[_signOut] = (_) => noContent();
     core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
-    await core.done(core.session.signOut());
+    unawaited(core.session.signOut());
+    await core.wait(SignOutJobs.longestWait);
     await core.wait();
     expect(core.state, isA<SignedOut>());
   }
 
-  pictureTest('a session that ends stops the send, and nothing of it is said to the next member', (core, _) async {
+  pictureTest('a sign-out waits for the picture, and says nothing when it is saved', (core, _) async {
+    final held = Held();
+    core.server.handlers[_put] = held.call;
+    core.server.handlers[_signOut] = (_) => noContent();
+    await choose(core);
+    unawaited(core.session.signOut());
+    await core.wait(SignOutJobs.longestWait - const Duration(milliseconds: 500));
+    expect(core.server.count(_signOut), 0);
+    held.answer(json(200, garage = _garage('p1')));
+    await core.wait();
+    expect(core.server.count(_signOut), 1);
+    expect(core.state, isA<SignedOut>());
+    expect(notSaved(core), isEmpty);
+  });
+
+  pictureTest('a picture refused inside the wait is said on the sign-in screen', (core, _) async {
+    final held = Held();
+    core.server.handlers[_put] = held.call;
+    core.server.handlers[_signOut] = (_) => noContent();
+    await choose(core);
+    unawaited(core.session.signOut());
+    await core.wait();
+    held.answer(refusal(422, 'unreadable_picture'));
+    await core.wait();
+    expect(core.state, isA<SignedOut>());
+    expect(notSaved(core), {NotSaved.picture});
+  });
+
+  pictureTest('one chosen while the sign-out request is on its way is not sent, and that is said', (core, _) async {
+    final held = Held();
+    core.server.handlers[_signOut] = held.call;
+    unawaited(core.session.signOut());
+    await core.wait();
+    await choose(core);
+    expect(core.server.count(_put), 0);
+    held.answer(noContent());
+    await core.wait();
+    expect(notSaved(core), {NotSaved.picture});
+  });
+
+  pictureTest('a slow send is given up before the sign-out request, and the sign-in screen says so', (core, _) async {
     final held = Held();
     core.server.handlers[_put] = held.call;
     await choose(core);
     final token = core.server.sent.last.cancelToken!;
     await signOut(core);
     expect(token.isCancelled, isTrue);
-    expect(core.container.read(uploadsProvider).lost, isTrue);
+    expect(core.server.count(_put), 1);
+    expect(notSaved(core), {NotSaved.picture});
     expect(find.textContaining('was not saved'), findsNothing);
   });
 
@@ -223,7 +271,7 @@ void main() {
     core.server.handlers[_put] = (_) => notSignedIn();
     await choose(core);
     expect(core.state, isA<SignedOut>());
-    expect(core.container.read(uploadsProvider).lost, isTrue);
+    expect(notSaved(core), {NotSaved.picture});
   });
 
   pictureTest('the held picture of a new item is never sent under a session that has ended', (core, _) async {
@@ -242,9 +290,16 @@ void main() {
     final held = Held();
     core.server.handlers[_put] = held.call;
     await choose(core);
-    core.container.read(uploadsProvider).stopAll();
+    core.server.handlers[_signOut] = (_) => refusal(503, 'unavailable');
+    unawaited(core.container.read(signOutProvider.notifier).press());
+    await core.wait(SignOutJobs.longestWait);
     await core.wait();
+    expect(core.state, isA<SignedIn>());
     expect(find.text('The picture was not saved. Try again in a moment.'), findsOneWidget);
+    expect(notSaved(core), isEmpty);
+    core.server.handlers[_put] = (_) => json(200, garage = _garage('p1'));
+    await choose(core);
+    expect(byId('button.picture.remove'), findsOneWidget);
   });
 
   testWidgets('the picture of a saved item is sent and removed, and its form follows', (tester) async {

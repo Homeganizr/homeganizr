@@ -86,7 +86,7 @@ final class PlaceChangesProvider
   }
 }
 
-String _$placeChangesHash() => r'889de344940fb72d95031a39127421fa3204b226';
+String _$placeChangesHash() => r'be37e2c4879b808e6b89ca5db3d527b9fa5e26f5';
 
 /// The orders and names that are on screen before the server has answered. Lay them over `householdPlacesProvider`.
 

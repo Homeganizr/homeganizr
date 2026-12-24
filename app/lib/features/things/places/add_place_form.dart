@@ -9,7 +9,6 @@ import '../../../core/household/place_tree.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/write.dart';
 import '../../../design/design.dart';
-import '../say.dart';
 import 'place_rules.dart';
 import 'place_words.dart';
 import 'place_writes.dart';
@@ -24,16 +23,16 @@ class AddPlaceForm extends ConsumerStatefulWidget {
   final VoidCallback onAdded;
 
   @override
-  ConsumerState<AddPlaceForm> createState() => AddPlaceFormState();
+  ConsumerState<AddPlaceForm> createState() => _AddPlaceFormState();
 }
 
-class AddPlaceFormState extends ConsumerState<AddPlaceForm> {
+class _AddPlaceFormState extends ConsumerState<AddPlaceForm> {
   final _name = TextEditingController();
   final _problem = FormProblem(_Field.values);
   final _adding = OnceGuard();
 
   /// Gives the focus to the field.
-  void takeFocus() => _problem.focus(_Field.name);
+  void _takeFocus() => _problem.focus(_Field.name);
 
   @override
   void dispose() {
@@ -54,9 +53,9 @@ class AddPlaceFormState extends ConsumerState<AddPlaceForm> {
       switch (outcome) {
         case Done(:final data):
           _name.clear();
-          takeFocus();
+          _takeFocus();
           widget.onAdded();
-          say(context, context.l10n.placesAdded(name: data.name));
+          announce(context.l10n.placesAdded(name: data.name));
         case Refused():
           _problem.show(placeNameRefusal(context.l10n, outcome, parent: parent.name), _Field.name);
         case Dropped():
@@ -89,7 +88,7 @@ class AddPlaceFormState extends ConsumerState<AddPlaceForm> {
             onChanged: (_) => _problem.changed(_Field.name),
             onSubmitted: (_) {
               // Flutter takes the focus away at Enter.
-              takeFocus();
+              _takeFocus();
               _add();
             },
             action: ArcadeButton(

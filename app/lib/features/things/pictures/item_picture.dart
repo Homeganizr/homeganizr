@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/l10n/l10n.dart';
-import '../say.dart';
+import '../../../design/design.dart';
 import 'picture_field.dart';
 import 'picture_writes.dart';
 import 'pictures.dart';
@@ -100,12 +100,12 @@ class _ItemPictureState extends ConsumerState<ItemPicture> {
           locked: widget.locked,
           onChosen: (picture) {
             widget.onChoose(picture);
-            say(context, texts.pictureChosen);
+            announce(texts.pictureChosen);
           },
           // Not stored yet: nothing is erased, so nothing is asked.
           onRemove: () {
             widget.onChoose(null);
-            say(context, texts.pictureRemoved);
+            announce(texts.pictureRemoved);
           },
         ),
         if (widget.chosen != null)

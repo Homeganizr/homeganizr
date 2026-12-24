@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart' show ResponseBody;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:homeganizr/core/api/keepalive.dart';
-import 'package:homeganizr/core/device/page_leaving.dart';
+import 'package:homeganizr/core/api/lasting.dart';
+import 'package:homeganizr/core/device/window.dart';
+import 'package:homeganizr/core/session/not_saved.dart';
+import 'package:homeganizr/core/session/session.dart';
 import 'package:homeganizr/features/things/items/counting.dart';
 
 import 'entries.dart' as sent;
@@ -13,6 +16,7 @@ import 'support.dart';
 const _items = 'GET /api/v1/places/garage/items';
 const _bulbs = 'POST /api/v1/items/bulbs/quantity-changes';
 const _fuses = 'POST /api/v1/items/fuses/quantity-changes';
+const _signOut = 'DELETE /api/v1/session';
 
 /// The window is hidden or closes.
 late void Function() _leavePage;
@@ -21,7 +25,7 @@ void _test(String name, Future<void> Function(Core core) body) => itemsTest(
   name,
   body,
   overrides: [
-    pageLeavingProvider.overrideWithValue((leaving) {
+    watchWindowProvider.overrideWithValue((leaving) {
       _leavePage = leaving;
       return () {};
     }),
@@ -45,11 +49,13 @@ void main() {
 
   ResponseBody counted(int quantity) => json(200, sent.item('Bulbs', quantity: quantity));
 
+  Set<NotSaved> notSaved(Core core) => core.container.read(notSavedProvider);
+
   Counting queue(Core core) => core.container.read(countingProvider.notifier);
 
   List<Object?> deltas(Core core, String request) => [
     for (final (index, asked) in core.server.requests.indexed)
-      if (asked == request) (core.server.sent[index].data as Map<String, Object?>)['delta'],
+      if (asked == request) (jsonDecode(core.server.sent[index].data as String) as Map<String, Object?>)['delta'],
   ];
 
   Future<void> press(Core core, String key, [int times = 1]) async {
@@ -84,7 +90,7 @@ void main() {
     expect(deltas(core, _bulbs), isEmpty);
     await core.wait(const Duration(milliseconds: 60));
     expect(deltas(core, _bulbs), [2]);
-    expect(isToOutlivePage(core.server.sent[core.server.requests.indexOf(_bulbs)]), isTrue);
+    expect(core.server.sent[core.server.requests.indexOf(_bulbs)].extra[lastsBeyondPage], isTrue);
     await core.wait(countQuiet);
     expect(deltas(core, _bulbs), [2]);
     shows(core, 'bulbs', 4);
@@ -240,10 +246,9 @@ void main() {
     core.server.handlers[_bulbs] = held.call;
     await press(core, 'more.bulbs');
     _leavePage();
-    // Before any pause: a page that closes runs nothing later.
-    expect(core.container.read(itemCountsProvider), hasLength(1));
-    await core.wait();
+    // In the same moment: a page that closes runs nothing later.
     expect(deltas(core, _bulbs), [1]);
+    await core.wait();
     await press(core, 'more.bulbs', 2);
     _leavePage();
     await core.wait();
@@ -289,10 +294,12 @@ void main() {
     await core.wait();
     await core.wait();
     expect(core.container.read(countingProvider), isNull);
-    expect(await core.done(queue(core).flush()), isTrue);
+    core.server.handlers[_signOut] = (_) => noContent();
+    await core.done(core.session.signOut());
+    expect(notSaved(core), isEmpty);
   });
 
-  _test('a count that failed after its screen was left is not confirmed at sign-out', (core) async {
+  _test('a count that failed after its screen was left is possibly not saved, for the sign-in screen', (core) async {
     await open(core);
     core.server.handlers[_bulbs] = (_) => refusal(429, 'too_many_requests');
     await press(core, 'more.bulbs');
@@ -300,7 +307,9 @@ void main() {
     await core.wait();
     await core.wait();
     expect(deltas(core, _bulbs), [1]);
-    expect(await core.done(queue(core).flush()), isFalse);
+    core.server.handlers[_signOut] = (_) => noContent();
+    await core.done(core.session.signOut());
+    expect(notSaved(core), {NotSaved.count});
   });
 
   _test('an ended session sends nothing, and the next member gets nothing of it', (core) async {
@@ -310,7 +319,6 @@ void main() {
     core.socket.say('session.ended');
     await core.wait();
     _leavePage();
-    expect(await core.done(queue(core).flush()), isTrue, reason: 'nothing of this session is left');
     await core.wait(countQuiet * 2);
     expect(deltas(core, _bulbs), isEmpty);
     expect(core.container.read(countingProvider), isNull);
@@ -331,40 +339,91 @@ void main() {
     await core.wait(countQuiet * 2);
     expect(deltas(core, _bulbs), [1]);
     expect(core.container.read(countingProvider), isNull);
+    expect(core.container.read(itemCountsProvider), isEmpty);
+    expect(notSaved(core), isEmpty);
   });
 
-  _test('flush sends all at once, waits for the answers and for the presses made meanwhile', (core) async {
+  _test('sign-out sends all counts first and waits for them, and for the presses made meanwhile', (core) async {
     await open(core);
+    core.server.handlers[_signOut] = (_) => noContent();
     final held = Held();
     core.server.handlers[_bulbs] = held.call;
     core.server.handlers[_fuses] = (_) => json(200, sent.item('Fuses', quantity: 8));
     await press(core, 'more.bulbs');
     await core.wait(countQuiet);
     await press(core, 'more.bulbs');
-    bool? saved;
-    unawaited(queue(core).flush().then((all) => saved = all));
-    await core.wait();
+    final leaving = core.session.signOut();
+    // Beside the one on its way, and not after a pause.
     expect(deltas(core, _bulbs), [1, 1]);
+    await core.wait();
     await press(core, 'more.fuses');
     held
       ..answer(counted(3))
       ..answer(counted(4));
-    await core.wait();
-    await core.wait();
-    expect(saved, isTrue);
+    await core.done(leaving);
     expect(deltas(core, _fuses), [1]);
+    expect(core.server.requests.lastIndexOf(_signOut), greaterThan(core.server.requests.indexOf(_fuses)));
+    expect(core.server.count(_signOut), 1);
+    expect(core.state, isA<SignedOut>());
+    expect(notSaved(core), isEmpty);
   });
 
-  _test('flush says when the session ended before a count was confirmed', (core) async {
+  _test('sign-out waits 3 seconds for a count at most, which is then possibly not saved', (core) async {
+    await open(core);
+    core.server.handlers[_signOut] = (_) => noContent();
+    core.server.handlers[_bulbs] = Held().call;
+    await press(core, 'more.bulbs');
+    final leaving = core.session.signOut();
+    await core.wait(const Duration(milliseconds: 2900));
+    expect(core.server.count(_signOut), 0);
+    await core.wait(const Duration(milliseconds: 100));
+    await core.done(leaving);
+    expect(core.server.count(_signOut), 1);
+    expect(notSaved(core), {NotSaved.count});
+    await core.wait(countPatience);
+    expect(deltas(core, _bulbs), [1]);
+  });
+
+  _test('a count that is refused at sign-out is possibly not saved, and does not stop it', (core) async {
+    await open(core);
+    core.server.handlers[_signOut] = (_) => noContent();
+    core.server.handlers[_bulbs] = (_) => refusal(429, 'too_many_requests');
+    await press(core, 'more.bulbs');
+    await core.done(core.session.signOut());
+    expect(core.server.count(_signOut), 1);
+    expect(notSaved(core), {NotSaved.count});
+  });
+
+  _test('while the request that ends the session is on its way, a press counts nothing', (core) async {
+    await open(core);
+    final held = Held();
+    core.server.handlers[_signOut] = held.call;
+    final leaving = core.session.signOut();
+    await core.wait();
+    expect(core.server.count(_signOut), 1);
+    await press(core, 'more.bulbs');
+    shows(core, 'bulbs', 2);
+    _leavePage();
+    await core.wait(countQuiet);
+    expect(deltas(core, _bulbs), isEmpty);
+    held.answer(noContent());
+    await core.done(leaving);
+    expect(notSaved(core), isEmpty);
+  });
+
+  _test('a session that ends during the wait sends nothing more, and the count is possibly not saved', (core) async {
     await open(core);
     core.server.handlers[_bulbs] = Held().call;
     await press(core, 'more.bulbs');
-    final saved = queue(core).flush();
+    final leaving = core.session.signOut();
     await core.wait();
     core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
     core.socket.say('session.ended');
+    await core.done(leaving);
     await core.wait(countPatience);
-    expect(await core.done(saved), isFalse);
+    expect(deltas(core, _bulbs), [1]);
+    expect(core.server.count(_signOut), 0);
+    expect(notSaved(core), {NotSaved.count});
   });
 
   _test('flushItem ends when nothing of that item is on its way', (core) async {

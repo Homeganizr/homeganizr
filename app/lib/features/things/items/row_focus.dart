@@ -2,18 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-/// STAND-IN for the shared focus rescue, for every list of Things.
-///
 /// Keeps the keyboard on a list when the row that had the focus is taken away (deleted or moved elsewhere). The same
-/// control of a neighbouring row takes the focus, or [onNone] is called when there is no such control.
+/// control of a neighbouring row takes the focus. When there is none, the heading of the screen has it, as after any
+/// control that goes away (`RouteChange`).
 ///
 /// Each row stands in a [RowFocusRow]. Keep this widget in the page when the list is empty too.
 class RowFocus extends StatefulWidget {
-  const RowFocus({super.key, required this.rows, required this.onNone, this.toFirst = false, required this.child});
+  const RowFocus({super.key, required this.rows, this.toFirst = false, required this.child});
 
   /// The ids of the rows, from top to bottom.
   final List<String> rows;
-  final VoidCallback onNone;
 
   /// The neighbour's first control takes the focus, whatever had it: for a list where the same key pressed once more
   /// would do harm.
@@ -68,16 +66,15 @@ class RowFocusState extends State<RowFocus> {
     // After the control that went away has handed the focus to the page.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => scheduleMicrotask(() {
-        if (mounted && !focusRow(neighbour, control: widget.toFirst ? 0 : last.$2)) widget.onNone();
+        if (mounted) focusRow(neighbour, control: widget.toFirst ? 0 : last.$2);
       }),
     );
   }
 
-  /// Gives the focus to a control of a row: the first one unless [control] says another. Answers whether it is there.
-  bool focusRow(String? id, {int control = 0}) {
+  /// Gives the focus to a control of a row, if it is there: the first one unless [control] says another.
+  void focusRow(String? id, {int control = 0}) {
     final target = control < 0 ? null : _nodeOf(id)?.traversalDescendants.elementAtOrNull(control);
     target?.requestFocus();
-    return target != null;
   }
 
   /// Where a row is, to scroll to it.

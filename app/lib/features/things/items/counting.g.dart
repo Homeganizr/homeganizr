@@ -53,7 +53,7 @@ final class ItemCountsProvider
   }
 }
 
-String _$itemCountsHash() => r'8481455b0852d3709f5299811511e9a161661a18';
+String _$itemCountsHash() => r'fcd1f50847f055766446682caea4e4be370b431e';
 
 /// The counts of this window that no read has caught up with, laid over the quantity of an item.
 ///
@@ -129,7 +129,7 @@ final class CountingProvider
   }
 }
 
-String _$countingHash() => r'ddf3ddf9ba046100cbeaa9679bafce0f6370b602';
+String _$countingHash() => r'8986be31d76b67614805e2e2b09b194d85617891';
 
 /// Counting by hand. The presses of a run, or of a held key, are added up and sent as one change. One request for each
 /// item is on its way at a time, except when the window is left or the member signs out: there may be no later.

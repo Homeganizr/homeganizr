@@ -17,7 +17,6 @@ import '../../design/design.dart';
 import '../../shell/shell.dart';
 import 'items/counting.dart';
 import 'items/item_writes.dart';
-import 'items/items_queries.dart';
 import 'pictures/item_picture.dart';
 import 'pictures/picture_field.dart';
 import 'pictures/picture_writes.dart';
@@ -25,7 +24,6 @@ import 'pictures/pictures.dart';
 import 'pictures/unsent.dart';
 import 'pictures/uploads.dart';
 import 'place_picker/place_picker.dart';
-import 'say.dart';
 
 enum _Field { name, notes, quantity, minimum, expiry }
 
@@ -94,12 +92,10 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     super.didChangeDependencies();
     final state = GoRouterState.of(context);
     if (state.extra case final String note) {
+      _pictureNote = note;
+      // Read once, then taken out of the browser's history: Back or a reload must not say it again.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        // One frame after the page: its heading takes the focus as it opens, and the note is to have it in the end.
-        setState(() => _pictureNote = note);
-        // Read once, then taken out of the browser's history: Back or a reload must not say it again.
-        _replace(state.uri.toString());
+        if (mounted) _replace(state.uri.toString());
       });
     }
   }
@@ -312,9 +308,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     if (!mounted) return null;
     switch (outcome) {
       case Done(data: final moved):
-        // The answer is the whole item: it shows at once, until the read that follows.
-        ref.read(oneItemProvider(itemId).notifier).put(moved);
-        say(context, texts.itemMoved(name: moved.name, place: to.name));
+        announce(texts.itemMoved(name: moved.name, place: to.name));
       case Refused() when _isItemGone(outcome):
         widget.onGone();
       case Refused():
@@ -422,8 +416,6 @@ class _ItemFormState extends ConsumerState<ItemForm> {
                     number: 3,
                     title: texts.pictureTitle,
                     child: ItemPicture(
-                      // The note takes the focus only as the field is first shown.
-                      key: ValueKey(_pictureNote),
                       stored: stored,
                       name: _value(_Field.name),
                       chosen: _picture,

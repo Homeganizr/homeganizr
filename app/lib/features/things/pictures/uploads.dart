@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../core/session/before_sign_out.dart';
+import '../../../core/session/not_saved.dart';
+import '../../../core/session/session.dart';
 import '../../../core/session/session_epoch.dart';
-import '../../../shell/sign_out.dart';
 import 'picture_device.dart';
-import 'session_end.dart';
 
 part 'uploads.g.dart';
 
@@ -34,36 +35,27 @@ class Upload {
   }
 }
 
-/// The pictures on their way. They belong to the session: when it ends, by whatever road, every send stops, and none
-/// starts under it.
-///
-/// For a sign-out: wait for [settle], for as long as there is patience; then call [stopAll], also when nothing was on
-/// its way; then send the request. On the sign-in screen, [lost] says whether to tell that a picture may not have been
-/// saved. A picture that failed during the wait makes [settle] answer false, and is the caller's to tell.
-class Uploads {
+/// The pictures on their way. A sign-out waits for them for a short time and then gives them up. A session that ends by
+/// another road gives them up at once.
+class Uploads extends BeforeSignOut {
   Uploads(this._ref);
 
   final Ref _ref;
   final _flying = <Upload>{};
-  bool _closed = false;
-  bool _gaveUp = false;
-  int? _lostBefore;
 
   /// Whether a picture is on its way.
   bool get any => _flying.isNotEmpty;
 
   /// Starts to count a picture as on its way. Call it at the press, before the first `await`. While the session is being
-  /// ended, the upload is stopped from the start.
+  /// ended, the upload is stopped from the start, and the sign-in screen says so.
   Upload start() {
     final upload = Upload._(_ended, _ref.read(sessionEpochProvider).mark());
-    if (_closed && _ref.read(signOutProvider) == SignOutState.leaving) {
-      _gaveUp = true;
+    if (_ref.read(sessionProvider.notifier).isSigningOut) {
+      _ref.read(notSavedProvider.notifier).add(kind);
       return upload
         ..cancel.cancel()
         ..end(saved: false);
     }
-    // The sign-out that closed it has failed: the member is still here.
-    _closed = _gaveUp = false;
     _flying.add(upload);
     _ref.read(pictureDeviceProvider).askBeforeLeaving(true);
     return upload;
@@ -73,45 +65,35 @@ class Uploads {
     if (_flying.remove(upload) && _flying.isEmpty) _ref.read(pictureDeviceProvider).askBeforeLeaving(false);
   }
 
-  /// Waits for what is on its way, and for what starts meanwhile. False when one of them was not saved.
-  Future<bool> settle() async {
-    var saved = true;
-    while (any) {
-      for (final done in await Future.wait([for (final upload in _flying) upload._done.future])) {
-        saved = saved && done;
-      }
-    }
-    return saved;
+  @override
+  NotSaved get kind => NotSaved.picture;
+
+  /// They are on their way already: there is only their end to wait for.
+  @override
+  Future<bool>? send() {
+    if (!any) return null;
+    return Future.wait([for (final upload in _flying) upload._done.future]).then((saved) => saved.every((one) => one));
   }
 
-  /// Gives up what is on its way, before the session ends. Until the sign-out has failed, nothing new is sent.
-  void stopAll() {
-    _closed = true;
-    _gaveUp = any;
-    _stop();
-  }
+  /// A failure is said where it happens, or by the note at the top of every screen.
+  @override
+  bool get lost => false;
 
-  void _stop() {
-    for (final upload in _flying.toList()) {
+  @override
+  bool stop() {
+    final flying = _flying.toList();
+    for (final upload in flying) {
       upload
         ..cancel.cancel()
         ..end(saved: false);
     }
+    return flying.isNotEmpty;
   }
-
-  void _sessionEnded() {
-    if (any || _gaveUp) _lostBefore = _ref.read(sessionEpochProvider).number;
-    _closed = _gaveUp = false;
-    _stop();
-  }
-
-  /// Whether a picture was given up with the session that ended last. The next session changes it back.
-  bool get lost => _lostBefore == _ref.read(sessionEpochProvider).number;
 }
 
 @Riverpod(keepAlive: true)
 Uploads uploads(Ref ref) {
   final uploads = Uploads(ref);
-  atSessionEnd(ref, uploads._sessionEnded);
+  ref.onDispose(ref.read(signOutJobsProvider).add(uploads));
   return uploads;
 }
