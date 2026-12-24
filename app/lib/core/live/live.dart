@@ -10,6 +10,7 @@ import '../session/session.dart';
 import 'live_connection.dart';
 import 'live_event.dart';
 import 'live_socket.dart';
+import 'new_version.dart';
 
 part 'live.g.dart';
 
@@ -56,7 +57,8 @@ void liveUpdates(Ref ref) {
             if (goesOn && identical(asked, connection)) asked?.reconnect();
           }),
         );
-      // Cluster 5: the version in `hello`, for the note about a new version.
+      case WSHello(:final version):
+        ref.read(newVersionProvider.notifier).heard(version);
       default:
     }
   }

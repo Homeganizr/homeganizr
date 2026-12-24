@@ -35,6 +35,30 @@ void main() {
     expect(tester.getTopLeft(byId('button.again')).dy, tester.getTopLeft(byId('button.withdraw')).dy);
   });
 
+  testWidgets('it is read line by line, then its keys, when the keys stand beside the lines', (tester) async {
+    await pumpDesign(
+      tester,
+      SizedBox(
+        width: 888,
+        child: ArcadeRow(
+          id: 'device.mac',
+          name: 'Chrome on Mac',
+          tags: const [Tag('Signed in')],
+          lines: const ['Last used 24 December'],
+          keys: [ArcadeButton(id: 'remove', label: 'Remove', size: ButtonSize.sm, tallTarget: true, onPressed: () {})],
+        ),
+      ),
+    );
+    expect(
+      tester.getTopLeft(byId('button.remove')).dy,
+      lessThan(tester.getBottomLeft(find.text('Last used 24 December')).dy),
+    );
+    expect(
+      tester.semantics.simulatedAccessibilityTraversal().map((node) => node.label).where((label) => label.isNotEmpty),
+      ['Chrome on Mac', 'Signed in', 'Last used 24 December', 'Remove'],
+    );
+  });
+
   testWidgets('a handle moves its row with the arrow keys', (tester) async {
     final moves = <int>[];
     await pumpDesign(tester, HandleKey(id: 'garage', label: 'Move Garage', onMove: moves.add));

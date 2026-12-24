@@ -10,6 +10,8 @@ import 'package:homeganizr/shell/crash.dart';
 import '../features/support.dart';
 
 class _Page implements BrowserPage {
+  @override
+  bool get canReload => true;
   final loads = <String>[];
 
   @override

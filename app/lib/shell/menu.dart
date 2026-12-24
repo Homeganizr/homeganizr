@@ -164,8 +164,7 @@ class MenuRail extends ConsumerWidget {
         ),
       ),
       child: LayoutBuilder(
-        builder: (context, box) => SingleChildScrollView(
-          primary: false,
+        builder: (context, box) => _RailScroll(
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: box.maxHeight),
             child: Column(
@@ -221,6 +220,23 @@ class MenuRail extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Scrolls the rail in a low window. It makes no node of its own for a screen reader, as `SingleChildScrollView` would:
+/// the head and the menu then stand beside the page, which is read between them.
+class _RailScroll extends StatelessWidget {
+  const _RailScroll({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scrollable(
+    excludeFromSemantics: true,
+    viewportBuilder: (context, offset) => Viewport(
+      offset: offset,
+      slivers: [SliverToBoxAdapter(child: child)],
+    ),
+  );
 }
 
 class _LogoLink extends StatelessWidget {

@@ -2,7 +2,7 @@
 
 The Flutter app that replaces the React app in `web/` once it has every feature. It targets the web first, then phones and tablets. It is online only: no local database.
 
-Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, everything before and around the session (sign-in, a new household, the links from emails, sign-out) and Now are in place.
+Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, everything before and around the session (sign-in, a new household, the links from emails, sign-out), Now and House are in place.
 
 ## Commands
 
@@ -239,7 +239,7 @@ Below 1000px the page pins them to the foot of the window, above the on-screen k
 - **A crash.** `CrashBoundary` (`crash.dart`) shows an apology in the place of the app when a widget fails to build. Errors go to `reportError` (`core/report_error.dart`): the kind only, in development only.
 - **The menu** is the list in `places.dart`. Now, Upcoming and All tasks carry the filters `who` and `room` to each other. Every "Add task" key calls `goToNewTask`, also there.
 - **The way back.** Every link to the editor of a task calls `openEditor(context, address)` (`way_back.dart`), which tells it the address to return to. The editor reads it with `EditorOrigin.of(state)` and leaves with `returnFromEditor(context, origin)`. It holds after a reload and with the browser's Back, because it is in the `extra` of the route. Put only plain JSON in an `extra`.
-- **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `new_version_slot.dart` and `picture_slot.dart` are empty: the work that knows when to speak fills its own file, and changes no other. Give a note 16px below it, as `sign_out_slot.dart` does.
+- **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `picture_slot.dart` is empty: the work that knows when to speak fills its own file, and changes no other. `new_version_slot.dart` speaks when the server's `hello` names another release than the build's own, which comes from `--dart-define=HOMEGANIZR_VERSION=v1.2.0`. Without it the note never shows. Give a note 16px below it, as `sign_out_slot.dart` does.
 - **"Sign out"** keys share `signOutProvider`: one request, one note on a failure.
 - An address that no route has shows `NotFoundScreen`: in the frame for a member, alone for anybody else.
 - In a test, `openApp` (`test/features/support.dart`) opens the whole app at an address, with the frame. `FakeBrowser` (`test/features/browser.dart`) is the browser's history: what an action added to it, and Back.
@@ -277,7 +277,7 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 
 **The Who and Room filter** of the lists of tasks is `TaskFilters` (`lib/features/tasks/task_filters.dart`). Its builder gets the filter: `FilterPanel(filters, label: …)` draws the keys, `filters.matches(assignee: …, room: …)` tests a row, and `EmptyByFilter(filters, …)` stands in place of a list that the filter emptied. The address holds the filter: one entry in the history for each choice. All tasks (`all_tasks_screen.dart`) is the example. Call `ref.watch` in the `build` of the screen, never in this builder: it also runs alone, and the screen would then lose and restart its reads.
 
-**A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store.
+**A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store. To empty that controller is not enough while its field stays on the screen, because undo and the browser's own field keep the password: replace the field, as `PasswordController` does (`features/house/password_again.dart`). Replace it inside its `AutofillGroup`: a group that ends closes whatever field is being typed in.
 
 **Browser password managers** see a field only with `autofillHints`, inside an `AutofillGroup`. Call `TextInput.finishAutofillContext()` when the password was right, not before: it makes the browser offer to keep it. `BrowserField` keeps the browser's fields and the controllers equal. Call `readBrowserFields()` first in the submit of a form with a password.
 
@@ -407,7 +407,7 @@ void _save() => unawaited(
 ```
 
 - **Read the fields at the press**, inside the save: `_name.text`, or the form's own object. Never send a value that `build` worked out: what was typed since the last frame is not in it.
-- **One problem at a time.** `show(words, field)` puts the words at the field and moves the focus there; `changed(field)` in `onChanged` takes them away. Give the field `error: _problem.at(field)` and `focusNode: _problem.node(field)`. One function maps the server's `code` or `field` to a field. What maps to nothing is `_problem.general`: show it in a `NoteRegion` by the Save key, or above the fields when the form is short, as sign-in does.
+- **One problem at a time.** `show(words, field)` puts the words at the field and moves the focus there; `changed(field)` in `onChanged` takes them away. When the person has left the form before the answer comes, `show(words, field, false)` leaves the focus where it is. Give the field `error: _problem.at(field)` and `focusNode: _problem.node(field)`. One function maps the server's `code` or `field` to a field. What maps to nothing is `_problem.general`: show it in a `NoteRegion` by the Save key, or above the fields when the form is short, as sign-in does.
 - **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. On a phone, Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves.
 - **Enter in a browser.** `ArcadeTextInput` keeps the focus by itself. Use it for every field, never a `TextField` with an action such as `go`: when the form refuses the text, Flutter's web engine leaves the ring but takes the browser's focus, and typing goes nowhere. A widget test cannot see this: press Enter on a refused field in Chromium and go on typing.
 - **Save and Cancel** are one `FormKeys`. Give it to `ShellPage(menuOnPhone: false, formKeys: …)`, which pins it on a phone, and put the same widget in the page on a computer.

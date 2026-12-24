@@ -38,6 +38,8 @@ void Function() watchWindow(void Function() gone) {
   };
 }
 
+const canReload = true;
+
 bool reload() {
   _window.location.reload();
   return true;

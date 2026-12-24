@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/device/time_zones.dart';
+import '../../../core/form/trim_spaces.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/language.dart';
 import '../../../core/query/write.dart';
@@ -98,7 +99,7 @@ class _CreateFormState extends ConsumerState<CreateForm> {
   void _submit() {
     if (_sending.busy) return;
     readBrowserFields();
-    final name = _trimSpaces(_name.text);
+    final name = trimSpaces(_name.text);
     final email = _email.text.trim();
     final password = _password.text;
     if (!_visible.hasMatch(name)) {
@@ -343,7 +344,3 @@ String _before(String line) => TextSpan(children: richText(line, const {})).toPl
 /// Something other than white space and characters that nobody sees. The server has the last word.
 final _visible = RegExp(r'[^\s\p{Cf}]', unicode: true);
 final _emailShape = RegExp(r'^[^\s@]+@[^\s@]+$');
-
-/// Without the spaces at both ends, as the server does it. Not `trim`: that also takes tabs and line breaks, which the
-/// server must see to refuse them.
-String _trimSpaces(String text) => text.replaceAll(RegExp(r'^\p{Zs}+|(?<!\p{Zs})\p{Zs}+$', unicode: true), '');

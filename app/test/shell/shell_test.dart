@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,9 @@ import 'package:homeganizr/shell/shell.dart';
 import '../features/support.dart';
 
 const _signOut = 'DELETE /api/v1/session';
+
+/// The page of an address that no route has: the frame, with little in it.
+const _plainPage = '/nowhere';
 
 void main() {
   setUpAll(loadFonts);
@@ -71,7 +75,7 @@ void main() {
       expect(isCurrent(core.tester, 'house'), isTrue);
       expect(byId('link.nav.add'), findsNothing);
       expect(byId('link.add-task'), findsOneWidget);
-      expect(find.text('Sign out'), findsOneWidget);
+      expect(byId('button.sign-out'), findsOneWidget);
     });
 
     for (final (width, computer) in [(999.0, false), (1000.0, true)]) {
@@ -130,7 +134,7 @@ void main() {
         ) async {
           core.tester.platformDispatcher.textScaleFactorTestValue = scale;
           addTearDown(core.tester.platformDispatcher.clearTextScaleFactorTestValue);
-          await openApp(core, '/house', me: member(language: language));
+          await openApp(core, _plainPage, me: member(language: language));
           expect(core.tester.takeException(), isNull);
           expectWordsApart(core.tester);
         });
@@ -166,24 +170,53 @@ void main() {
 
   group('the keyboard', () {
     screenTest('its order on a computer: skip link, head, page, menu', (core) async {
-      await openApp(core, '/house', me: member());
+      await openApp(core, _plainPage, me: member());
       expect(await stops(core.tester, 9), [
         'link.skip',
         'link.logo',
         'button.sign-out',
-        'link.add-task',
+        'link.not-found.now',
         for (final key in ['now', 'upcoming', 'tasks', 'things', 'house']) 'link.nav.$key',
       ]);
     });
 
     screenTest('its order on a phone', size: phone, (core) async {
-      await openApp(core, '/house', me: member());
-      expect(await stops(core.tester, 8), [
+      await openApp(core, _plainPage, me: member());
+      expect(await stops(core.tester, 9), [
         'link.skip',
         'link.logo',
         'link.nav.house',
+        'link.not-found.now',
         for (final key in ['now', 'upcoming', 'tasks', 'things', 'add']) 'link.nav.$key',
       ]);
+    });
+
+    /// The browser puts the parts of the page in the order of this tree.
+    for (final (name, size) in [('computer', computer), ('low window', const Size(1000, 420)), ('phone', phone)]) {
+      screenTest('a screen reader meets the page before the menu too: $name', size: size, (core) async {
+        await openApp(core, _plainPage, me: member());
+        final met = <String>[];
+        void visit(SemanticsNode node) {
+          final data = node.getSemanticsData();
+          if (data.role == SemanticsRole.main) met.add('page');
+          if (data.role == SemanticsRole.navigation) met.add('menu');
+          if (['link.skip', 'link.logo', 'button.sign-out', 'heading.page'].contains(data.identifier)) {
+            met.add(data.identifier);
+          }
+          if (node.mergeAllDescendantsIntoThisNode) return;
+          node.debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder).forEach(visit);
+        }
+
+        visit(core.tester.binding.renderViews.single.owner!.semanticsOwner!.rootSemanticsNode!);
+        expect(met, ['link.skip', 'link.logo', if (size != phone) 'button.sign-out', 'page', 'heading.page', 'menu']);
+      });
+    }
+
+    screenTest('the skip link has an address, because HTML has no link without one', (core) async {
+      await openApp(core, '/things?q=lamp', me: member());
+      final skip = core.tester.getSemantics(byId('link.skip')).getSemanticsData();
+      expect(skip.flagsCollection.isLink, isTrue);
+      expect(skip.linkUrl, Uri.parse('/things?q=lamp#main'));
     });
 
     screenTest('the skip link shows with the focus and leads past the head of the frame', (core) async {
@@ -239,7 +272,7 @@ void main() {
       await core.wait();
       expect(focused(core.tester), 'heading.page');
       // From there Tab goes on into the page.
-      expect(await stops(core.tester, 1), ['link.add-task']);
+      expect(await stops(core.tester, 1), ['link.house.things']);
       // Another filter is not another screen.
       router.go('/upcoming');
       await core.wait();

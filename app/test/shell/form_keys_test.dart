@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -157,4 +158,17 @@ void main() {
     expect(french.monthYear('2026-12-05'), 'Décembre 2026');
     expect(timeWords(context, Format('fr')).is12Hour, isFalse);
   });
+
+  screenTest('a screen reader meets the pinned keys after the content of the page', (core) async {
+    await open(core);
+    final met = <String>[];
+    void visit(SemanticsNode node) {
+      final id = node.getSemanticsData().identifier;
+      if (['link.logo', 'button.k0', 'button.save'].contains(id)) met.add(id);
+      node.debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder).forEach(visit);
+    }
+
+    visit(core.tester.binding.renderViews.single.owner!.semanticsOwner!.rootSemanticsNode!);
+    expect(met, ['link.logo', 'button.k0', 'button.save']);
+  }, size: phone);
 }

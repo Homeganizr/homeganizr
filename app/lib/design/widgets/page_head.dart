@@ -12,6 +12,7 @@ class PageHead extends StatelessWidget {
     super.key,
     this.eyebrow,
     this.sub,
+    this.subLine,
     this.action,
     this.look = HeadingLook.mega,
     this.aroundTitle,
@@ -20,6 +21,9 @@ class PageHead extends StatelessWidget {
   final String title;
   final String? eyebrow;
   final String? sub;
+
+  /// In the place of [sub]: a line with a link in it.
+  final Widget? subLine;
 
   /// Shown from 1000px only; on the phone the key is in the bottom bar.
   final Widget? action;
@@ -43,11 +47,8 @@ class PageHead extends StatelessWidget {
             child: SmallLabel(eyebrow, tint: Tint.yellow),
           ),
         aroundTitle?.call(heading) ?? heading,
-        if (sub case final sub?)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: ArcadeText(sub, style: context.type.bodyDim),
-          ),
+        if (subLine ?? (sub == null ? null : ArcadeText(sub!, style: context.type.bodyDim)) case final line?)
+          Padding(padding: const EdgeInsets.only(top: 16), child: line),
       ],
     );
     if (!context.isComputer) {

@@ -26,12 +26,13 @@ class FormProblem<F extends Enum> extends ChangeNotifier {
   /// The words that belong to no field: they stand in the note by the Save key.
   String? get general => _field == null ? _words : null;
 
-  /// Says [words] at [field] and moves the focus there. Without a field, the focus stays.
-  void show(String words, [F? field]) {
+  /// Says [words] at [field] and moves the focus there. Without a field, the focus stays. It also stays with [moveFocus]
+  /// false: for an answer that comes when the person has gone on to something else.
+  void show(String words, [F? field, bool moveFocus = true]) {
     _words = words;
     _field = field;
     notifyListeners();
-    if (field != null) focus(field);
+    if (field != null && moveFocus) focusAfterAnswer(field);
   }
 
   /// The field was changed: what was said about it goes.
@@ -50,6 +51,14 @@ class FormProblem<F extends Enum> extends ChangeNotifier {
   /// One turn of the event loop later. A browser takes the focus from a field that it has just left on such a turn, also
   /// when the field has it back by then: after a quick press on Save, nothing could be typed in it.
   void focus(F field) => Timer.run(() => _disposed ? null : node(field).requestFocus());
+
+  /// [focus] after an answer, at the end of a frame. While a form sends, its fields are read-only, and in a browser a
+  /// field that has the focus before it is built again stays read-only.
+  void focusAfterAnswer(F field) => Timer.run(() async {
+    if (_disposed) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!_disposed) node(field).requestFocus();
+  });
 
   @override
   void dispose() {

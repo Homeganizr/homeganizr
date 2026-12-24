@@ -16,6 +16,8 @@ class ArcadeToggle extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.busy = false,
+    this.dimmed = false,
+    this.hint,
     this.focusNode,
     this.preview,
   });
@@ -30,6 +32,12 @@ class ArcadeToggle extends StatelessWidget {
 
   /// Its request is on its way: it does not press and its words dim; the state stays lit.
   final bool busy;
+
+  /// It has no effect now, because something above it is off. It keeps its state and still presses, but does not light.
+  final bool dimmed;
+
+  /// Read after the label: why it cannot be pressed, or what went wrong with it.
+  final String? hint;
   final FocusNode? focusNode;
   final PreviewState? preview;
 
@@ -39,6 +47,7 @@ class ArcadeToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final disabled = onChanged == null;
+    final lit = value && !dimmed;
     return Pressable(
       onPressed: disabled ? null : () => onChanged!(!value),
       busy: busy,
@@ -48,6 +57,7 @@ class ArcadeToggle extends StatelessWidget {
       semantics: (onTap) => SemanticsProperties(
         identifier: 'toggle.$id',
         label: label,
+        hint: hint,
         toggled: value,
         enabled: !disabled && !busy,
         onTap: onTap,
@@ -66,10 +76,12 @@ class ArcadeToggle extends StatelessWidget {
                   face: colors.surfaceWell,
                   edge: disabled
                       ? colors.borderLine
-                      : value
+                      : lit
                       ? colors.actionFace
+                      : value
+                      ? colors.borderLine
                       : colors.borderKey,
-                  shadows: [if (value) CssShadow.glow(colors.actionGlow)],
+                  shadows: [if (lit) CssShadow.glow(colors.actionGlow)],
                 ),
                 motion: const FaceMotion(edge: ArcadeMotion.press, curve: Curves.ease),
                 ringed: state.focused,
@@ -82,7 +94,7 @@ class ArcadeToggle extends StatelessWidget {
                       padding: const EdgeInsets.all(2),
                       child: Face(
                         look: FaceLook(
-                          face: disabled
+                          face: disabled || (value && dimmed)
                               ? colors.borderLine
                               : value
                               ? colors.actionFace
@@ -90,7 +102,9 @@ class ArcadeToggle extends StatelessWidget {
                           edge: colors.none,
                           edgeWidth: 0,
                           shift: Offset((value ? _travel : 0) + down, down),
-                          shadows: disabled ? const [] : [CssShadow.slab(ArcadeDepth.sm - down, slab)],
+                          shadows: disabled || (value && dimmed)
+                              ? const []
+                              : [CssShadow.slab(ArcadeDepth.sm - down, slab)],
                         ),
                         motion: const FaceMotion(shift: ArcadeMotion.thumb, colors: ArcadeMotion.press),
                         child: const SizedBox(width: 24, height: 20),
@@ -103,7 +117,7 @@ class ArcadeToggle extends StatelessWidget {
                 child: ArcadeText(
                   label,
                   style: context.type.bodyStrong.copyWith(
-                    color: disabled
+                    color: disabled || dimmed
                         ? colors.textOff
                         : busy
                         ? colors.textDim

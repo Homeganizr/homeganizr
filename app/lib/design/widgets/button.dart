@@ -39,6 +39,7 @@ class ArcadeButton extends StatelessWidget {
     this.current = false,
     this.expanded,
     this.semanticLabel,
+    this.semanticHint,
     this.focusNode,
     this.autofocus = false,
     this.ignoreSecondClick = false,
@@ -68,6 +69,7 @@ class ArcadeButton extends StatelessWidget {
   }) : linkUrl = url,
        busy = false,
        expanded = null,
+       semanticHint = null,
        ignoreSecondClick = false,
        square = false,
        tallTarget = false;
@@ -99,6 +101,9 @@ class ArcadeButton extends StatelessWidget {
 
   /// When [label] is not enough to tell this key from another ("Discard: Clean gutters").
   final String? semanticLabel;
+
+  /// What a screen reader adds after the name of the key: something about its subject that stands beside it.
+  final String? semanticHint;
   final FocusNode? focusNode;
   final bool autofocus;
   final bool ignoreSecondClick;
@@ -145,6 +150,7 @@ class ArcadeButton extends StatelessWidget {
       semantics: (onTap) => SemanticsProperties(
         identifier: '${linkUrl == null ? 'button' : 'link'}.$id',
         label: semanticLabel ?? label,
+        hint: semanticHint,
         button: linkUrl == null,
         link: linkUrl != null,
         linkUrl: linkUrl == null ? null : Uri.parse(linkUrl!),
