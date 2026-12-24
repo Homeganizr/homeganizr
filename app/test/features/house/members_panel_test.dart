@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/core/routing/router.dart';
 import 'package:homeganizr/design/design.dart';
 
 import '../support.dart';
@@ -405,6 +406,41 @@ void main() {
       expect(await undoneIn(core, 'member.password'), isEmpty);
     });
   }
+
+  screenTest('after an invite, the name takes the focus once it can be typed in', (core) async {
+    final held = Held();
+    await _open(core, more: {_add: held.call});
+    await _fill(core);
+    await _press(core, 'member.add');
+    EditableText name() => core.tester.widget<EditableText>(_editor('member.name'));
+    expect(name().readOnly, isTrue);
+    final node = name().focusNode;
+    bool? readOnly;
+    void look() => node.hasFocus ? readOnly ??= name().readOnly : null;
+    node.addListener(look);
+    addTearDown(() => node.removeListener(look));
+    held.answer(json(201, kim));
+    await core.wait(const Duration(seconds: 1));
+    expect(readOnly, isFalse, reason: 'a browser keeps a field read-only that had the focus too early');
+  });
+
+  screenTest('after an invite, nothing closes the field that is being typed in', (core) async {
+    final held = Held();
+    final router = await _open(core, more: {_add: held.call}).then((_) => core.container.read(routerProvider));
+    await _fill(core);
+    await _press(core, 'member.add');
+    await core.tester.showKeyboard(_editor('token.name'));
+    core.tester.testTextInput.log.clear();
+    held.answer(json(201, kim));
+    await core.wait(const Duration(seconds: 1));
+    // The browser answers this by closing the text field in use, whichever it is.
+    bool ended() => core.tester.testTextInput.log.any((call) => call.method == 'TextInput.finishAutofillContext');
+    expect(ended(), isFalse);
+    expect(await typedOnIn(core, 'token.name', 'Pantry'), 'Pantry');
+    router.go('/upcoming');
+    await core.wait(const Duration(seconds: 1));
+    expect(ended(), isTrue, reason: 'the browser forgets the password when the form goes');
+  });
 
   screenTest('after Enter and a wrong password, the next one can be typed at once', (core) async {
     await _open(core, more: {_add: (_) => refusal(422, 'wrong_password')});

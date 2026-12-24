@@ -22,7 +22,7 @@ Future<String> undoneIn(Core core, String id) async {
   return core.tester.widget<EditableText>(_editor(id)).controller.text;
 }
 
-/// What the password field [id] holds after [text] is typed on the keyboard, without a press on the field first.
+/// What the field [id] holds after [text] is typed on the keyboard, without a press on the field first.
 Future<String> typedOnIn(Core core, String id, String text) async {
   core.tester.testTextInput.enterText(text);
   await core.wait();

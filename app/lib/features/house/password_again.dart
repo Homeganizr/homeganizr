@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/form/browser_copies.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../design/design.dart';
@@ -76,16 +77,16 @@ class PasswordAgain extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) => _FreshField(
-        key: ValueKey(controller._round),
-        node: focusNode,
-        builder: (node) => AutofillGroup(
-          // The browser keeps what was in a field of a group until the group ends. This one ends with the password, and
-          // nothing of it is kept.
-          onDisposeAction: AutofillContextAction.cancel,
-          child: ArcadeTextInput(
+    // The group stays when the field is replaced. At the end of a group the browser closes whatever field is being typed
+    // in, so that must wait until the form goes. Nothing of it is kept then.
+    return AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => _FreshField(
+          key: ValueKey(controller._round),
+          node: focusNode,
+          builder: (node) => ArcadeTextInput(
             id: id,
             label: texts.passwordAgainLabel,
             hint: texts.passwordAgainLine,
@@ -129,6 +130,8 @@ class _FreshFieldState extends State<_FreshField> {
   @override
   void initState() {
     super.initState();
+    // Once the field before this one is gone: as it goes, the browser may still make a copy.
+    WidgetsBinding.instance.addPostFrameCallback((_) => emptyPasswordCopies());
     if (_hasNode) return;
     // To nowhere. By itself it would go back to what had it before, the key that was pressed.
     widget.node.unfocus();

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 /// The one thing that is wrong in a form now, and a focus node for each of its fields.
@@ -14,6 +16,7 @@ class FormProblem<F extends Enum> extends ChangeNotifier {
   final Map<F, FocusNode> _nodes;
   F? _field;
   String? _words;
+  bool _disposed = false;
 
   FocusNode node(F field) => _nodes[field]!;
 
@@ -45,10 +48,14 @@ class FormProblem<F extends Enum> extends ChangeNotifier {
     notifyListeners();
   }
 
-  void focus(F field) => node(field).requestFocus();
+  /// At the end of the frame. While a form sends, its fields are read-only, and a field that has the focus before it is
+  /// built again as one to type in stays read-only in a browser.
+  void focus(F field) =>
+      unawaited(WidgetsBinding.instance.endOfFrame.then((_) => _disposed ? null : node(field).requestFocus()));
 
   @override
   void dispose() {
+    _disposed = true;
     for (final node in _nodes.values) {
       node.dispose();
     }
