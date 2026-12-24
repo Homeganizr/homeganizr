@@ -244,7 +244,7 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 6. **Semantics.** A part with a heading is a `Semantics` region with the heading's words as its label and `section.<id>` as its identifier. `SectionHeader` makes the heading, `RowList` the list, and each row gets a `ValueKey` with the id of its data.
 7. **Navigation** is `context.go(address)`. Give the same address to the widget's `url`, so that the browser has a real link.
 
-**The Who and Room filter** of the lists of tasks is `TaskFilters` (`lib/features/tasks/task_filters.dart`). Its builder gets the filter: `FilterPanel(filters, label: …)` draws the keys, `filters.matches(assignee: …, room: …)` tests a row, and `EmptyByFilter(filters, …)` stands in place of a list that the filter emptied. The address holds the filter: one entry in the history for each choice.
+**The Who and Room filter** of the lists of tasks is `TaskFilters` (`lib/features/tasks/task_filters.dart`). Its builder gets the filter: `FilterPanel(filters, label: …)` draws the keys, `filters.matches(assignee: …, room: …)` tests a row, and `EmptyByFilter(filters, …)` stands in place of a list that the filter emptied. The address holds the filter: one entry in the history for each choice. All tasks (`all_tasks_screen.dart`) is the example.
 
 **A form** follows `lib/features/auth/sign_in_screen.dart`. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store.
 

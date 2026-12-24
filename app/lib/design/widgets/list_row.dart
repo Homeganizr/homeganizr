@@ -207,9 +207,9 @@ class MemberMark extends StatelessWidget {
   }
 }
 
-enum TagTint { state, role, dim }
+enum TagTint { state, role, dim, accent }
 
-/// A small outlined word beside a name: "Owner" is a role, "Invited" a state, "You" is dim.
+/// A small outlined word beside a name: "Owner" is a role, "Invited" a state, "You" is dim, "Paused" has the accent.
 class Tag extends StatelessWidget {
   const Tag(this.text, {super.key, this.tint = TagTint.state});
 
@@ -223,6 +223,7 @@ class Tag extends StatelessWidget {
       TagTint.state => colors.stateLit,
       TagTint.role => colors.tagRole,
       TagTint.dim => colors.textDim,
+      TagTint.accent => colors.labelAccent,
     };
     return Face(
       look: FaceLook(face: colors.none, edge: color),
