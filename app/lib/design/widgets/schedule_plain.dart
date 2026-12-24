@@ -40,11 +40,17 @@ class SchedulePlain extends StatelessWidget {
     this.more,
     this.extra,
   }) : message = null,
-       isProblem = false;
+       isProblem = false,
+       isEcho = false;
 
   /// While the answer is on its way, or what to fill in first.
-  const SchedulePlain.waiting({super.key, required this.label, required String this.message, this.extra})
-    : sentence = null,
+  const SchedulePlain.waiting({
+    super.key,
+    required this.label,
+    required String this.message,
+    this.isEcho = false,
+    this.extra,
+  }) : sentence = null,
       note = null,
       datesLabel = null,
       dates = const [],
@@ -58,7 +64,8 @@ class SchedulePlain extends StatelessWidget {
       datesLabel = null,
       dates = const [],
       more = null,
-      isProblem = true;
+      isProblem = true,
+      isEcho = false;
 
   /// "In plain words".
   final String label;
@@ -73,6 +80,9 @@ class SchedulePlain extends StatelessWidget {
   final String? more;
   final String? message;
   final bool isProblem;
+
+  /// The note at a field says the same and is announced there: a screen reader does not hear it here too.
+  final bool isEcho;
 
   /// Facts that the editor adds under a dashed rule.
   final Widget? extra;
@@ -110,7 +120,13 @@ class SchedulePlain extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (message case final message?)
-                      ArcadeText(message, style: isProblem ? type.text(16, height: 1.35, bold: true) : type.bodyDim),
+                      ExcludeSemantics(
+                        excluding: isEcho,
+                        child: ArcadeText(
+                          message,
+                          style: isProblem ? type.text(16, height: 1.35, bold: true) : type.bodyDim,
+                        ),
+                      ),
                     if (sentence case final sentence?)
                       ArcadeText(sentence, style: type.text(context.isComputer ? 22 : 19, height: 1.35, bold: true)),
                     if (note case final note?)
