@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.date,_this.memberId,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as TaskCompletion;
-  return 'TaskCompletion(date: ${_this.date}, memberId: ${_this.memberId}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

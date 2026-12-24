@@ -32,11 +32,6 @@ int get hashCode {
   return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.rawJson));
 }
 
-@override
-String toString() {
-  final _this = this as CalendarRuleUnknown;
-  return 'CalendarRuleUnknown(rawJson: ${_this.rawJson})';
-}
 
 
 }
@@ -193,11 +188,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.every,_this.unit);
 }
 
-@override
-String toString() {
-  final _this = this as IntervalRule;
-  return 'IntervalRule(every: ${_this.every}, unit: ${_this.unit})';
-}
 
 
 }
@@ -393,11 +383,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.every,const DeepCollectionEquality().hash(_this.weekdays));
 }
 
-@override
-String toString() {
-  final _this = this as WeekdaysRule;
-  return 'WeekdaysRule(every: ${_this.every}, weekdays: ${_this.weekdays})';
-}
 
 
 }
@@ -593,11 +578,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.every,_this.day);
 }
 
-@override
-String toString() {
-  final _this = this as DayOfMonthRule;
-  return 'DayOfMonthRule(every: ${_this.every}, day: ${_this.day})';
-}
 
 
 }
@@ -793,11 +773,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.every,_this.ordinal,_this.weekday);
 }
 
-@override
-String toString() {
-  final _this = this as NthWeekdayRule;
-  return 'NthWeekdayRule(every: ${_this.every}, ordinal: ${_this.ordinal}, weekday: ${_this.weekday})';
-}
 
 
 }

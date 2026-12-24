@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.value);
 }
 
-@override
-String toString() {
-  final _this = this as AfterCompletionInputKindKnown;
-  return 'AfterCompletionInputKindKnown(value: ${_this.value})';
-}
 
 
 }
@@ -227,11 +222,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.rawValue);
 }
 
-@override
-String toString() {
-  final _this = this as AfterCompletionInputKindUnknown;
-  return 'AfterCompletionInputKindUnknown(rawValue: ${_this.rawValue})';
-}
 
 
 }

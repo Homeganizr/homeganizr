@@ -2,26 +2,22 @@
 
 import 'dart:convert' as convert;
 
-import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken, RequestOptions;
-import 'package:retrofit/retrofit.dart'
-    show RestApi, Extras, CancelRequest, GET, POST, PUT, DELETE, ParseErrorLogger, Body, Headers, Path;
+import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
-import 'models/saved_task.dart' show SavedTask;
-import 'models/task_detail.dart' show TaskDetail;
-import 'models/task_input.dart' show TaskInput;
-import 'models/task_list.dart' show TaskList;
+import 'models/saved_task.dart' as models show SavedTask;
+import 'models/task_detail.dart' as models show TaskDetail;
+import 'models/task_input.dart' as models show TaskInput;
+import 'models/task_list.dart' as models show TaskList;
 
-part 'tasks_client.g.dart';
-
-@RestApi(headers: {'Accept': 'application/json'})
-abstract class TasksClient {
-  TasksClient._(this._transport);
-
-  factory TasksClient(Dio dio) => _TasksClientWithOptions(dio);
+class TasksClient {
+  TasksClient(this._transport);
 
   final Dio _transport;
 
-  Future<TaskList> _listTasksWithOptions({
+  /// List the tasks
+  ///
+  /// Returns the household's tasks themselves, not their dates, for the All tasks screen: the household's day (today, a date in its time zone), the running tasks and the paused ones. running holds every task that has something to do (today, later, or whenever), already in the order of their next date: the tasks on Now for today first, then those on Now from an earlier day, the earliest first, then the later dates in order, deadlines among them at their date, and the tasks with no date last, the oldest first; within one date, in the order they are due (those with a time of day first, the earliest first, then those without one, the oldest task first), as on Now. Each running task says when it is next, in next and next_date. paused holds the paused tasks, by title. A task that has nothing left to do (a one-off task that was handled, a repeating task past its end date) is in neither list, and nothing says why it left; a deleted task is never returned. Nothing that was done, discarded, missed or replaced is returned, and nothing about when or by whom a task was paused. A household has at most 1000 tasks with something to do and at most 1000 paused tasks, so each list holds at most 1000. Needs a signed-in member; any member may use it. Before answering, the household's tasks are brought up to date on today exactly as for Now: while another request is doing that for the household, this one waits for it, and answers 503 unavailable if it could not take its turn within a few seconds.
+  Future<models.TaskList> listTasks({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -46,37 +42,16 @@ abstract class TasksClient {
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>("/api/v1/tasks", options: _options, cancelToken: cancelToken);
-    return TaskList.fromJson(response.data as Map<String, Object?>);
+    return models.TaskList.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// List the tasks
+  /// Create a task
   ///
-  /// Returns the household's tasks themselves, not their dates, for the All tasks screen: the household's day (today, a date in its time zone), the running tasks and the paused ones. running holds every task that has something to do (today, later, or whenever), already in the order of their next date: the tasks on Now for today first, then those on Now from an earlier day, the earliest first, then the later dates in order, deadlines among them at their date, and the tasks with no date last, the oldest first; within one date, in the order they are due (those with a time of day first, the earliest first, then those without one, the oldest task first), as on Now. Each running task says when it is next, in next and next_date. paused holds the paused tasks, by title. A task that has nothing left to do (a one-off task that was handled, a repeating task past its end date) is in neither list, and nothing says why it left; a deleted task is never returned. Nothing that was done, discarded, missed or replaced is returned, and nothing about when or by whom a task was paused. A household has at most 1000 tasks with something to do and at most 1000 paused tasks, so each list holds at most 1000. Needs a signed-in member; any member may use it. Before answering, the household's tasks are brought up to date on today exactly as for Now: while another request is doing that for the household, this one waits for it, and answers 503 unavailable if it could not take its turn within a few seconds.
-  @GET('/api/v1/tasks')
-  Future<TaskList> listTasks({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-  });
-  Future<SavedTask> _createTaskWithOptions({
+  /// Creates a task: a title, optional notes, when it happens and, optionally, the member it is given to (assignee_id, from the list of members) and the place it is at (place_id: any place of the household except Home, at any depth, a room or a shelf inside one). The list_places tool (the list of places) gives every place with its id and the place that holds it, so its path from Home. A task is one-off (on a day, by a deadline, or with no date), repeats after completion (every N days, weeks, months or years after the day it was last done or discarded, first due on firstDue, until an optional end date, inclusive), or repeats on the calendar (the dates of a rule counted from a date, until an optional end date, inclusive; see CalendarSchedule). A one-off date and a first due date must be today or later, in the household's time zone. For an after-completion schedule, lastDone may replace firstDue. It must be before today. The first due date is one interval after lastDone and must still be today or later. An end date must not be before the first due date or the counted-from date. miss_policy says what happens when an occurrence's day passes; left out, it is the default of the schedule's kind. time_of_day is an optional time within the day (HH:MM, in the household's time zone) for any task that has a date; it only orders the task among those of its day on Now and changes nothing else. A one-off task is on Now at once when it has no date, a deadline or today's date; a task on a later day, including a repeating task first due later, shows on Now on that day. Any signed-in member may do it. A household has at most 1000 tasks with something still to do (an open occurrence): creating one more is refused with 409 and code too_many_tasks until one is done or discarded. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
+  Future<models.SavedTask> createTask({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -95,7 +70,7 @@ abstract class TasksClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required TaskInput body,
+    required models.TaskInput body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -107,6 +82,7 @@ abstract class TasksClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 201),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/tasks",
@@ -114,100 +90,13 @@ abstract class TasksClient {
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return SavedTask.fromJson(response.data as Map<String, Object?>);
-  }
-
-  /// Create a task
-  ///
-  /// Creates a task: a title, optional notes, when it happens and, optionally, the member it is given to (assignee_id, from the list of members) and the place it is at (place_id: any place of the household except Home, at any depth, a room or a shelf inside one). The list_places tool (the list of places) gives every place with its id and the place that holds it, so its path from Home. A task is one-off (on a day, by a deadline, or with no date), repeats after completion (every N days, weeks, months or years after the day it was last done or discarded, first due on firstDue, until an optional end date, inclusive), or repeats on the calendar (the dates of a rule counted from a date, until an optional end date, inclusive; see CalendarSchedule). A one-off date and a first due date must be today or later, in the household's time zone. For an after-completion schedule, lastDone may replace firstDue. It must be before today. The first due date is one interval after lastDone and must still be today or later. An end date must not be before the first due date or the counted-from date. miss_policy says what happens when an occurrence's day passes; left out, it is the default of the schedule's kind. time_of_day is an optional time within the day (HH:MM, in the household's time zone) for any task that has a date; it only orders the task among those of its day on Now and changes nothing else. A one-off task is on Now at once when it has no date, a deadline or today's date; a task on a later day, including a repeating task first due later, shows on Now on that day. Any signed-in member may do it. A household has at most 1000 tasks with something still to do (an open occurrence): creating one more is refused with 409 and code too_many_tasks until one is done or discarded. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
-  @POST('/api/v1/tasks')
-  @Headers({'Content-Type': 'application/json'})
-  Future<SavedTask> createTask({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required TaskInput body,
-  });
-  Future<TaskDetail> _getTaskWithOptions({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String taskId,
-  }) async {
-    final _options = (options ?? Options()).copyWith(
-      method: "GET",
-      responseType: ResponseType.json,
-      extra: {...?options?.extra, ...extra},
-      headers: {...?options?.headers, 'Accept': "application/json"},
-    );
-    final response = await _transport.request<dynamic>(
-      "/api/v1/tasks/" + taskId.toString(),
-      options: _options,
-      cancelToken: cancelToken,
-    );
-    return TaskDetail.fromJson(response.data as Map<String, Object?>);
+    return models.SavedTask.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Read a task
   ///
   /// Returns a task's definition, as the task editor shows it: its title, notes, schedule, time of day, miss policy, the member it is given to, its place (place_id) and the room containing it (room_id), whether it is paused, and the three most recent completions (if any). A deleted task is not found. Needs a signed-in member; any member may use it.
-  @GET('/api/v1/tasks/{taskId}')
-  Future<TaskDetail> getTask({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-
-    /// The id of a task of the household.
-    @Path('taskId') required String taskId,
-  });
-  Future<SavedTask> _updateTaskWithOptions({
+  Future<models.TaskDetail> getTask({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -226,9 +115,58 @@ abstract class TasksClient {
     },
     CancelToken? cancelToken,
     Options? options,
+
+    /// The id of a task of the household.
     required String taskId,
-    required TaskInput body,
   }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(taskId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/tasks/" + Uri.encodeComponent(taskId),
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.TaskDetail.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Edit a task
+  ///
+  /// Replaces a task's definition with the one sent. The fields listed in TaskInput describe what to send. An after-completion schedule uses firstDue when editing (lastDone is refused). Leaving out notes, time_of_day or assignee_id removes that value. miss_policy and the task's place keep their stored value when left out: send place_id only to move the task to another place, and no_place only to take it away from its place. place_id is any place of the household except Home, at any depth; the list_places tool (the list of places) gives every place with its id and the place that holds it, so its path from Home. The last save wins. Changing only the title, notes, time of day, member or place leaves the task where it is on Now. A new time only moves it within its day's order. Any time of day is accepted, regardless of the current hour. Changing the miss policy applies at once to the occurrence on Now: it keeps its date, and from then on follows the new policy. Changing when it happens (including from one-off to repeating or back) replaces what is on Now and starts the schedule anew as for a new task, so its date must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. One exception: changing only the interval or the end date of a task that repeats after completion keeps what is on Now as it is (its first due date is not checked again), and the new interval counts from the next completion or discard; a changed end date must be today or later. Giving a new date to a task that was already done, or a later end date to a repeating task that had ended, brings it back, within the ceiling of 1000 tasks with something still to do. A paused task stays paused whatever is changed, and nothing is put on Now for it; a new schedule is still checked as for a new task, and it must stay a repeating one (a paused task cannot become one-off: 422 invalid_schedule). Pausing and resuming are their own operations, not part of an edit. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+  Future<models.SavedTask> updateTask({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The id of a task of the household.
+    required String taskId,
+    required models.TaskInput body,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(taskId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
     final _options = (options ?? Options()).copyWith(
       method: "PUT",
       responseType: ResponseType.json,
@@ -239,109 +177,21 @@ abstract class TasksClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
-      "/api/v1/tasks/" + taskId.toString(),
+      "/api/v1/tasks/" + Uri.encodeComponent(taskId),
       options: _options,
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return SavedTask.fromJson(response.data as Map<String, Object?>);
-  }
-
-  /// Edit a task
-  ///
-  /// Replaces a task's definition with the one sent. The fields listed in TaskInput describe what to send. An after-completion schedule uses firstDue when editing (lastDone is refused). Leaving out notes, time_of_day or assignee_id removes that value. miss_policy and the task's place keep their stored value when left out: send place_id only to move the task to another place, and no_place only to take it away from its place. place_id is any place of the household except Home, at any depth; the list_places tool (the list of places) gives every place with its id and the place that holds it, so its path from Home. The last save wins. Changing only the title, notes, time of day, member or place leaves the task where it is on Now. A new time only moves it within its day's order. Any time of day is accepted, regardless of the current hour. Changing the miss policy applies at once to the occurrence on Now: it keeps its date, and from then on follows the new policy. Changing when it happens (including from one-off to repeating or back) replaces what is on Now and starts the schedule anew as for a new task, so its date must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. One exception: changing only the interval or the end date of a task that repeats after completion keeps what is on Now as it is (its first due date is not checked again), and the new interval counts from the next completion or discard; a changed end date must be today or later. Giving a new date to a task that was already done, or a later end date to a repeating task that had ended, brings it back, within the ceiling of 1000 tasks with something still to do. A paused task stays paused whatever is changed, and nothing is put on Now for it; a new schedule is still checked as for a new task, and it must stay a repeating one (a paused task cannot become one-off: 422 invalid_schedule). Pausing and resuming are their own operations, not part of an edit. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
-  @PUT('/api/v1/tasks/{taskId}')
-  @Headers({'Content-Type': 'application/json'})
-  Future<SavedTask> updateTask({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-
-    /// The id of a task of the household.
-    @Path('taskId') required String taskId,
-    @Body() required TaskInput body,
-  });
-  Future<void> _deleteTaskWithOptions({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String taskId,
-  }) async {
-    final _options = (options ?? Options()).copyWith(
-      method: "DELETE",
-      responseType: ResponseType.json,
-      extra: {...?options?.extra, ...extra},
-      headers: {...?options?.headers, 'Accept': "application/json"},
-    );
-    await _transport.request<dynamic>(
-      "/api/v1/tasks/" + taskId.toString(),
-      options: _options,
-      cancelToken: cancelToken,
-    );
+    return models.SavedTask.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Delete a task
   ///
   /// Deletes a task, of any kind, paused or not. It leaves every list at once (Now, Upcoming and the list of tasks), and what it had on Now is taken off silently. It cannot be undone and cannot be brought back: from then on the task is not found by any operation, and an undo of an action taken on it just before is refused with cannot_undo. Any signed-in member may do it. Ask the person before deleting: the task leaves every list at once, and the app offers no way to bring it back (to stop a repeating task for a while, pause it instead). Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
-  @DELETE('/api/v1/tasks/{taskId}')
   Future<void> deleteTask({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-
-    /// The id of a task of the household.
-    @Path('taskId') required String taskId,
-  });
-  Future<SavedTask> _pauseTaskWithOptions({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -360,51 +210,31 @@ abstract class TasksClient {
     },
     CancelToken? cancelToken,
     Options? options,
+
+    /// The id of a task of the household.
     required String taskId,
   }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(taskId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
     final _options = (options ?? Options()).copyWith(
-      method: "POST",
+      method: "DELETE",
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
     );
-    final response = await _transport.request<dynamic>(
-      "/api/v1/tasks/" + taskId.toString() + "/pause",
+    await _transport.request<dynamic>(
+      "/api/v1/tasks/" + Uri.encodeComponent(taskId),
       options: _options,
       cancelToken: cancelToken,
     );
-    return SavedTask.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Pause a repeating task
   ///
   /// Pauses a task that repeats (after completion or on the calendar). What it had on Now or Upcoming is taken off silently, and nothing new turns up for it until it is resumed: no date arrives and nothing expires. It can still be edited, and stays paused. A one-off task cannot be paused (422 task_not_repeating). Pausing a task that is already paused is accepted and changes nothing. A task that has ended (its end date has passed, or its rule has no date left, so it has nothing on Now or Upcoming and is not in the list of tasks) is not paused (409 task_ended), the same answer as a refused resume. A household can have at most 1000 paused tasks (409 too_many_paused_tasks). Answers the task, with paused true. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
-  @POST('/api/v1/tasks/{taskId}/pause')
-  Future<SavedTask> pauseTask({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-
-    /// The id of a task of the household.
-    @Path('taskId') required String taskId,
-  });
-  Future<SavedTask> _resumeTaskWithOptions({
+  Future<models.SavedTask> pauseTask({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -423,28 +253,32 @@ abstract class TasksClient {
     },
     CancelToken? cancelToken,
     Options? options,
+
+    /// The id of a task of the household.
     required String taskId,
   }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(taskId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
     final _options = (options ?? Options()).copyWith(
       method: "POST",
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
-      "/api/v1/tasks/" + taskId.toString() + "/resume",
+      "/api/v1/tasks/" + Uri.encodeComponent(taskId) + "/pause",
       options: _options,
       cancelToken: cancelToken,
     );
-    return SavedTask.fromJson(response.data as Map<String, Object?>);
+    return models.SavedTask.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Resume a paused task
   ///
   /// Resumes a paused task. A task that repeats on the calendar continues on its calendar: its next date is the first date of its rule on or after both today and its counted-from date. A task that repeats after completion is due today. Resuming a task that is not paused is accepted and changes nothing. When the task has ended (its end date has passed, or its rule has no date left before it), it is not resumed and stays paused (409 task_ended): give it a later end date first. Resuming brings back a task with something to do, so it is refused at the household's 1000 (409 too_many_tasks). A one-off task is never paused (422 task_not_repeating). Answers the task, with paused false and, when it is not on Now today but will be, the first day it will be there (shows_on_now_from). Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
-  @POST('/api/v1/tasks/{taskId}/resume')
-  Future<SavedTask> resumeTask({
-    @Extras()
+  Future<models.SavedTask> resumeTask({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -461,203 +295,27 @@ abstract class TasksClient {
         },
       },
     },
-    @CancelRequest() CancelToken? cancelToken,
+    CancelToken? cancelToken,
     Options? options,
 
     /// The id of a task of the household.
-    @Path('taskId') required String taskId,
-  });
-}
-
-class _TasksClientWithOptions extends _TasksClient {
-  _TasksClientWithOptions(Dio dio) : super._(dio, dio);
-
-  @override
-  Future<TaskList> listTasks({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-  }) {
-    return options == null
-        ? super.listTasks(extra: extra, cancelToken: cancelToken, options: options)
-        : _listTasksWithOptions(extra: extra, cancelToken: cancelToken, options: options);
-  }
-
-  @override
-  Future<SavedTask> createTask({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required TaskInput body,
-  }) {
-    return options == null
-        ? super.createTask(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _createTaskWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
-  }
-
-  @override
-  Future<TaskDetail> getTask({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
     required String taskId,
-  }) {
-    return options == null
-        ? super.getTask(extra: extra, cancelToken: cancelToken, options: options, taskId: taskId)
-        : _getTaskWithOptions(extra: extra, cancelToken: cancelToken, options: options, taskId: taskId);
-  }
-
-  @override
-  Future<SavedTask> updateTask({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String taskId,
-    required TaskInput body,
-  }) {
-    return options == null
-        ? super.updateTask(extra: extra, cancelToken: cancelToken, options: options, taskId: taskId, body: body)
-        : _updateTaskWithOptions(extra: extra, cancelToken: cancelToken, options: options, taskId: taskId, body: body);
-  }
-
-  @override
-  Future<void> deleteTask({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String taskId,
-  }) {
-    return options == null
-        ? super.deleteTask(extra: extra, cancelToken: cancelToken, options: options, taskId: taskId)
-        : _deleteTaskWithOptions(extra: extra, cancelToken: cancelToken, options: options, taskId: taskId);
-  }
-
-  @override
-  Future<SavedTask> pauseTask({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String taskId,
-  }) {
-    return options == null
-        ? super.pauseTask(extra: extra, cancelToken: cancelToken, options: options, taskId: taskId)
-        : _pauseTaskWithOptions(extra: extra, cancelToken: cancelToken, options: options, taskId: taskId);
-  }
-
-  @override
-  Future<SavedTask> resumeTask({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String taskId,
-  }) {
-    return options == null
-        ? super.resumeTask(extra: extra, cancelToken: cancelToken, options: options, taskId: taskId)
-        : _resumeTaskWithOptions(extra: extra, cancelToken: cancelToken, options: options, taskId: taskId);
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(taskId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/tasks/" + Uri.encodeComponent(taskId) + "/resume",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.SavedTask.fromJson(response.data as Map<String, Object?>);
   }
 }

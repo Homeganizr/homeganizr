@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.id,_this.placeId,_this.name,_this.quantity,_this.minimum,_this.expiresOn,const DeepCollectionEquality().hash(_this.path),_this.picture,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as LocatedItem;
-  return 'LocatedItem(id: ${_this.id}, placeId: ${_this.placeId}, name: ${_this.name}, quantity: ${_this.quantity}, minimum: ${_this.minimum}, expiresOn: ${_this.expiresOn}, path: ${_this.path}, picture: ${_this.picture}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

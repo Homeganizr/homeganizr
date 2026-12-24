@@ -32,11 +32,6 @@ int get hashCode {
   return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.rawJson));
 }
 
-@override
-String toString() {
-  final _this = this as ScheduleUnknown;
-  return 'ScheduleUnknown(rawJson: ${_this.rawJson})';
-}
 
 
 }
@@ -188,11 +183,6 @@ int get hashCode {
   return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.rawJson));
 }
 
-@override
-String toString() {
-  final _this = this as TaskScheduleUnknown;
-  return 'TaskScheduleUnknown(rawJson: ${_this.rawJson})';
-}
 
 
 }
@@ -349,11 +339,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.when2);
 }
 
-@override
-String toString() {
-  final _this = this as OneOffSchedule;
-  return 'OneOffSchedule(when2: ${_this.when2})';
-}
 
 
 }
@@ -539,11 +524,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.every,_this.unit,_this.firstDue,_this.lastDone,_this.end);
 }
 
-@override
-String toString() {
-  final _this = this as AfterCompletionInput;
-  return 'AfterCompletionInput(every: ${_this.every}, unit: ${_this.unit}, firstDue: ${_this.firstDue}, lastDone: ${_this.lastDone}, end: ${_this.end})';
-}
 
 
 }
@@ -742,11 +722,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.from,_this.end,_this.rule);
 }
 
-@override
-String toString() {
-  final _this = this as CalendarSchedule;
-  return 'CalendarSchedule(from: ${_this.from}, end: ${_this.end}, rule: ${_this.rule})';
-}
 
 
 }
@@ -934,11 +909,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.every,_this.unit,_this.firstDue,_this.end);
 }
 
-@override
-String toString() {
-  final _this = this as AfterCompletionSchedule;
-  return 'AfterCompletionSchedule(every: ${_this.every}, unit: ${_this.unit}, firstDue: ${_this.firstDue}, end: ${_this.end})';
-}
 
 
 }

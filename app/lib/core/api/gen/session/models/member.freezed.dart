@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.id,_this.name,_this.email,_this.colour,_this.language,_this.timeFormat,_this.chosenTimeFormat,_this.owner,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as Member;
-  return 'Member(id: ${_this.id}, name: ${_this.name}, email: ${_this.email}, colour: ${_this.colour}, language: ${_this.language}, timeFormat: ${_this.timeFormat}, chosenTimeFormat: ${_this.chosenTimeFormat}, owner: ${_this.owner}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

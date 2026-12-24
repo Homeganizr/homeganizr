@@ -32,11 +32,6 @@ int get hashCode {
   return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.rawJson));
 }
 
-@override
-String toString() {
-  final _this = this as OneOffWhenUnknown;
-  return 'OneOffWhenUnknown(rawJson: ${_this.rawJson})';
-}
 
 
 }
@@ -193,11 +188,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.date);
 }
 
-@override
-String toString() {
-  final _this = this as OneOffOnDay;
-  return 'OneOffOnDay(date: ${_this.date})';
-}
 
 
 }
@@ -383,11 +373,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.date);
 }
 
-@override
-String toString() {
-  final _this = this as OneOffByDeadline;
-  return 'OneOffByDeadline(date: ${_this.date})';
-}
 
 
 }
@@ -564,10 +549,6 @@ bool operator ==(Object other) {
 @override
 int get hashCode => runtimeType.hashCode;
 
-@override
-String toString() {
-    return 'OneOffNoDate()';
-}
 
 
 }

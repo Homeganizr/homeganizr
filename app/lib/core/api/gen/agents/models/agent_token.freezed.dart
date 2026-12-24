@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.id,_this.name,_this.access,const DeepCollectionEquality().hash(_this.tools),_this.state,_this.createdAt,_this.expiresAt,_this.lastUsedAt,_this.revokedAt,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as AgentToken;
-  return 'AgentToken(id: ${_this.id}, name: ${_this.name}, access: ${_this.access}, tools: ${_this.tools}, state: ${_this.state}, createdAt: ${_this.createdAt}, expiresAt: ${_this.expiresAt}, lastUsedAt: ${_this.lastUsedAt}, revokedAt: ${_this.revokedAt}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

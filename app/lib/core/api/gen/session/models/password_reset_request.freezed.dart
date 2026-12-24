@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.email);
 }
 
-@override
-String toString() {
-  final _this = this as PasswordResetRequest;
-  return 'PasswordResetRequest(email: ${_this.email})';
-}
 
 
 }

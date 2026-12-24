@@ -1,0 +1,7 @@
+targets:
+  $default:
+    builders:
+      freezed:
+        options:
+          # The text of a request would hold its password or its token, and the text of an object can end up in a log.
+          to_string_override: false

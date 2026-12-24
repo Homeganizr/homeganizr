@@ -2,27 +2,23 @@
 
 import 'dart:convert' as convert;
 
-import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken, RequestOptions;
-import 'package:retrofit/retrofit.dart'
-    show RestApi, Extras, CancelRequest, GET, PATCH, POST, DELETE, ParseErrorLogger, Body, Headers, Path;
+import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
-import 'models/agent_settings.dart' show AgentSettings;
+import 'models/agent_settings.dart' as models show AgentSettings;
 import 'models/agent_tokens.dart' as models show AgentTokens;
-import 'models/create_agent_token_request.dart' show CreateAgentTokenRequest;
-import 'models/created_agent_token.dart' show CreatedAgentToken;
-import 'models/update_agent_settings_request.dart' show UpdateAgentSettingsRequest;
+import 'models/create_agent_token_request.dart' as models show CreateAgentTokenRequest;
+import 'models/created_agent_token.dart' as models show CreatedAgentToken;
+import 'models/update_agent_settings_request.dart' as models show UpdateAgentSettingsRequest;
 
-part 'agents_client.g.dart';
-
-@RestApi(headers: {'Accept': 'application/json'})
-abstract class AgentsClient {
-  AgentsClient._(this._transport);
-
-  factory AgentsClient(Dio dio) => _AgentsClientWithOptions(dio);
+class AgentsClient {
+  AgentsClient(this._transport);
 
   final Dio _transport;
 
-  Future<AgentSettings> _getAgentSettingsWithOptions({
+  /// Get the household's limits on agents
+  ///
+  /// Returns whether agents may use the household at all (enabled), the tools the household has switched off (disabled_tools), and the catalogue of every tool an agent can be given (tools), grouped and in the order the House screen shows them, each saying whether it changes something. A tool added to the app later is not in disabled_tools: it arrives allowed. Any signed-in member may read it; only the owner changes it.
+  Future<models.AgentSettings> getAgentSettings({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -47,41 +43,20 @@ abstract class AgentsClient {
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/agent-settings",
       options: _options,
       cancelToken: cancelToken,
     );
-    return AgentSettings.fromJson(response.data as Map<String, Object?>);
+    return models.AgentSettings.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// Get the household's limits on agents
+  /// Change the household's limits on agents
   ///
-  /// Returns whether agents may use the household at all (enabled), the tools the household has switched off (disabled_tools), and the catalogue of every tool an agent can be given (tools), grouped and in the order the House screen shows them, each saying whether it changes something. A tool added to the app later is not in disabled_tools: it arrives allowed. Any signed-in member may read it; only the owner changes it.
-  @GET('/api/v1/agent-settings')
-  Future<AgentSettings> getAgentSettings({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-  });
-  Future<AgentSettings> _updateAgentSettingsWithOptions({
+  /// Switches agent access as a whole on or off (enabled), switches tools off (switch_off) and back on (switch_on). Each list names only the tools to change: a tool named in neither keeps its state, so two owners changing different tools at the same moment never undo each other. Switching off a tool that is already off, or on one that is already on, changes nothing. Send at least one field; a name in both lists is refused (422, code conflicting_switches). It acts at once on every existing token: a token works only within these limits, and switching back on gives the tools back to the tokens that had them. Owner only. The answer is the household's limits after the change, with their version. When something changed, every connection of the household receives an agent_settings.changed message; a request that changes nothing sends none. Limited per member (changes to agent access count together).
+  Future<models.AgentSettings> updateAgentSettings({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -100,7 +75,7 @@ abstract class AgentsClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required UpdateAgentSettingsRequest body,
+    required models.UpdateAgentSettingsRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "PATCH",
@@ -112,6 +87,7 @@ abstract class AgentsClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/agent-settings",
@@ -119,36 +95,8 @@ abstract class AgentsClient {
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return AgentSettings.fromJson(response.data as Map<String, Object?>);
+    return models.AgentSettings.fromJson(response.data as Map<String, Object?>);
   }
-
-  /// Change the household's limits on agents
-  ///
-  /// Switches agent access as a whole on or off (enabled), switches tools off (switch_off) and back on (switch_on). Each list names only the tools to change: a tool named in neither keeps its state, so two owners changing different tools at the same moment never undo each other. Switching off a tool that is already off, or on one that is already on, changes nothing. Send at least one field; a name in both lists is refused (422, code conflicting_switches). It acts at once on every existing token: a token works only within these limits, and switching back on gives the tools back to the tokens that had them. Owner only. The answer is the household's limits after the change, with their version. When something changed, every connection of the household receives an agent_settings.changed message; a request that changes nothing sends none. Limited per member (changes to agent access count together).
-  @PATCH('/api/v1/agent-settings')
-  @Headers({'Content-Type': 'application/json'})
-  Future<AgentSettings> updateAgentSettings({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required UpdateAgentSettingsRequest body,
-  });
 
   /// List the member's access tokens
   ///
@@ -188,7 +136,10 @@ abstract class AgentsClient {
     return models.AgentTokens.fromJson(response.data);
   }
 
-  Future<CreatedAgentToken> _createAgentTokenWithOptions({
+  /// Create an access token
+  ///
+  /// Creates a personal access token for the signed-in member, for an agent to use the household through MCP as that member. The answer carries the secret, once: only its hash is stored. The token holds the tools it is given now and never gains one; left out, tools is every tool its access permits that the household allows today. It lasts lifetime_days (30, 90 or 365; 90 when left out) and cannot be extended. A member holds at most 10 active tokens (code too_many_tokens), and creates at most 50 in any 30 days, revoked or not (code too_many_new_tokens; the number is set by the agent-tokens.creation-limit setting). Creating one is possible while agent access is switched off; it works once it is switched on. Every connection of the member receives an agent_tokens.changed message. Limited per member (changes to agent access count together). Asks for the member's own current password every time (see PasswordAgain): a token outlasts being signed in, so a copy of the sign-in alone must not be enough to make one. A wrong password creates nothing (422, code wrong_password).
+  Future<models.CreatedAgentToken> createAgentToken({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -207,7 +158,7 @@ abstract class AgentsClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required CreateAgentTokenRequest body,
+    required models.CreateAgentTokenRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -219,6 +170,7 @@ abstract class AgentsClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 201),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/agent-tokens",
@@ -226,76 +178,13 @@ abstract class AgentsClient {
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return CreatedAgentToken.fromJson(response.data as Map<String, Object?>);
-  }
-
-  /// Create an access token
-  ///
-  /// Creates a personal access token for the signed-in member, for an agent to use the household through MCP as that member. The answer carries the secret, once: only its hash is stored. The token holds the tools it is given now and never gains one; left out, tools is every tool its access permits that the household allows today. It lasts lifetime_days (30, 90 or 365; 90 when left out) and cannot be extended. A member holds at most 10 active tokens (code too_many_tokens), and creates at most 50 in any 30 days, revoked or not (code too_many_new_tokens; the number is set by the agent-tokens.creation-limit setting). Creating one is possible while agent access is switched off; it works once it is switched on. Every connection of the member receives an agent_tokens.changed message. Limited per member (changes to agent access count together). Asks for the member's own current password every time (see PasswordAgain): a token outlasts being signed in, so a copy of the sign-in alone must not be enough to make one. A wrong password creates nothing (422, code wrong_password).
-  @POST('/api/v1/agent-tokens')
-  @Headers({'Content-Type': 'application/json'})
-  Future<CreatedAgentToken> createAgentToken({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required CreateAgentTokenRequest body,
-  });
-  Future<void> _revokeAgentTokenWithOptions({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String agentTokenId,
-  }) async {
-    final _options = (options ?? Options()).copyWith(
-      method: "DELETE",
-      responseType: ResponseType.json,
-      extra: {...?options?.extra, ...extra},
-      headers: {...?options?.headers, 'Accept': "application/json"},
-    );
-    await _transport.request<dynamic>(
-      "/api/v1/agent-tokens/" + agentTokenId.toString(),
-      options: _options,
-      cancelToken: cancelToken,
-    );
+    return models.CreatedAgentToken.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Revoke an access token
   ///
   /// Revokes one of the signed-in member's tokens: it stops working at once and cannot be brought back. It stays in the list, marked revoked, for 30 days. Revoking a token that is already revoked or has expired changes nothing. Every connection of the member receives an agent_tokens.changed message. Limited per member (changes to agent access count together).
-  @DELETE('/api/v1/agent-tokens/{agentTokenId}')
   Future<void> revokeAgentToken({
-    @Extras()
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -312,126 +201,26 @@ abstract class AgentsClient {
         },
       },
     },
-    @CancelRequest() CancelToken? cancelToken,
+    CancelToken? cancelToken,
     Options? options,
 
     /// The id of one of the member's access tokens, as listAgentTokens gives it.
-    @Path('agentTokenId') required String agentTokenId,
-  });
-}
-
-class _AgentsClientWithOptions extends _AgentsClient {
-  _AgentsClientWithOptions(Dio dio) : super._(dio, dio);
-
-  @override
-  Future<AgentSettings> getAgentSettings({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-  }) {
-    return options == null
-        ? super.getAgentSettings(extra: extra, cancelToken: cancelToken, options: options)
-        : _getAgentSettingsWithOptions(extra: extra, cancelToken: cancelToken, options: options);
-  }
-
-  @override
-  Future<AgentSettings> updateAgentSettings({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required UpdateAgentSettingsRequest body,
-  }) {
-    return options == null
-        ? super.updateAgentSettings(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _updateAgentSettingsWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
-  }
-
-  @override
-  Future<CreatedAgentToken> createAgentToken({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required CreateAgentTokenRequest body,
-  }) {
-    return options == null
-        ? super.createAgentToken(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _createAgentTokenWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
-  }
-
-  @override
-  Future<void> revokeAgentToken({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
     required String agentTokenId,
-  }) {
-    return options == null
-        ? super.revokeAgentToken(extra: extra, cancelToken: cancelToken, options: options, agentTokenId: agentTokenId)
-        : _revokeAgentTokenWithOptions(
-            extra: extra,
-            cancelToken: cancelToken,
-            options: options,
-            agentTokenId: agentTokenId,
-          );
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(agentTokenId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/agent-tokens/" + Uri.encodeComponent(agentTokenId),
+      options: _options,
+      cancelToken: cancelToken,
+    );
   }
 }

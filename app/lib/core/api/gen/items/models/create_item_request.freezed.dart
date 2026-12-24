@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.placeId,_this.name,_this.notes,_this.quantity,_this.minimum,_this.expiresOn);
 }
 
-@override
-String toString() {
-  final _this = this as CreateItemRequest;
-  return 'CreateItemRequest(placeId: ${_this.placeId}, name: ${_this.name}, notes: ${_this.notes}, quantity: ${_this.quantity}, minimum: ${_this.minimum}, expiresOn: ${_this.expiresOn})';
-}
 
 
 }
