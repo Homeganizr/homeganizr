@@ -1,8 +1,9 @@
-import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../design/design.dart';
+import '../sticky.dart';
 
 /// Parts under each other, with the room of the form between them.
 class FormStack extends StatelessWidget {
@@ -139,58 +140,36 @@ class BesideForm extends StatefulWidget {
 }
 
 class _BesideFormState extends State<BesideForm> {
-  static const _width = 340.0;
-  static const _top = 44.0;
   final _formKey = GlobalKey();
   final _sideKey = GlobalKey();
-  ScrollPosition? _scroll;
-  double _down = 0;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _scroll?.removeListener(_follow);
-    _scroll = Scrollable.maybeOf(context)?.position?..addListener(_follow);
-  }
-
-  @override
-  void dispose() {
-    _scroll?.removeListener(_follow);
-    super.dispose();
-  }
-
-  void _follow() {
-    final whole = context.findRenderObject();
-    final form = _formKey.currentContext?.findRenderObject();
-    final side = _sideKey.currentContext?.findRenderObject();
-    if (!mounted || whole is! RenderBox || form is! RenderBox || side is! RenderBox || !whole.hasSize) return;
-    final room = form.size.height - side.size.height;
-    final above = RenderAbstractViewport.maybeOf(whole)?.getOffsetToReveal(whole, 0).offset;
-    final down = !context.isComputer || room <= 0 || above == null || _scroll == null
-        ? 0.0
-        : (_scroll!.pixels + _top - above).clamp(0.0, room);
-    if (down != _down) setState(() => _down = down);
-  }
 
   @override
   Widget build(BuildContext context) {
-    // The panels come and go, and the words in the column change.
-    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _follow() : null);
     final form = KeyedSubtree(key: _formKey, child: widget.form);
     final side = KeyedSubtree(key: _sideKey, child: widget.side);
     if (!context.isComputer) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 18, children: [form, side]);
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 40,
-      children: [
-        Expanded(child: form),
-        SizedBox(
-          width: _width,
-          child: Transform.translate(offset: Offset(0, _down), child: side),
+    // The Tab key and a reader go through the whole form first: by their places, the keys of the column would come
+    // between the panels.
+    Widget whole(double order, Widget child) => FocusTraversalOrder(
+      order: NumericFocusOrder(order),
+      child: FocusTraversalGroup(
+        child: Semantics(container: true, explicitChildNodes: true, sortKey: OrdinalSortKey(order), child: child),
+      ),
+    );
+    return StickyArea(
+      child: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 40,
+          children: [
+            Expanded(child: whole(0, form)),
+            Sticky(top: 44, child: SizedBox(width: 340, child: whole(1, side))),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

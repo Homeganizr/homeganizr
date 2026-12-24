@@ -1,4 +1,8 @@
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/features/tasks/editor/place_field.dart';
 
 import '../../support.dart';
 import '../entries.dart' as sent;
@@ -216,14 +220,53 @@ void main() {
     expect(note.top, greaterThan(0));
   });
 
-  screenTest('on a computer the box and the keys stay in view while the form scrolls', (core) async {
+  screenTest('on a computer the box and the keys stay in view while the form scrolls, and take presses', (core) async {
+    core.server.handlers[postTask] = (_) => json(409, {'code': 'other', 'message': 'Server words.'});
     await core.openEditor();
+    await core.type('title', 'Mow');
     await core.press('choice.kind.calendar');
     final before = core.tester.getTopLeft(byId('button.save')).dy;
     await core.tester.ensureVisible(byId('section.who'));
     await core.wait(const Duration(seconds: 1));
     expect(core.tester.getTopLeft(byId('section.what')).dy, lessThan(0));
     expect(core.tester.getTopLeft(byId('button.save')).dy, inInclusiveRange(0, before));
+    core.tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(700);
+    await core.wait();
+    await core.press('button.save');
+    expect(core.words('note.save', 'Server words.'), findsOneWidget);
+  });
+
+  screenTest('on a computer the Tab key and a reader go through the form, then the keys beside it', size: tall, (
+    core,
+  ) async {
+    await core.openEditor();
+    final read = <String>[];
+    void visit(SemanticsNode node) {
+      if (node.isMergedIntoParent) return;
+      final id = node.getSemanticsData().identifier;
+      if (id.startsWith('section.') || id == 'button.save') read.add(id);
+      node.debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder).forEach(visit);
+    }
+
+    var root = core.tester.getSemantics(byId('heading.page'));
+    while (root.parent != null) {
+      root = root.parent!;
+    }
+    visit(root);
+    expect(read.where((id) => id != 'section.plain'), [
+      'section.what',
+      'section.when',
+      'section.policy',
+      'section.who',
+      'button.save',
+    ]);
+
+    core.tester.widget<PlaceField>(find.byType(PlaceField)).focusNode!.requestFocus();
+    await core.wait();
+    await core.tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await core.wait();
+    final save = core.tester.getRect(byId('button.save'));
+    expect(save.contains(FocusManager.instance.primaryFocus!.rect.center), isTrue);
   });
 
   screenTest('the server says at once, at the field, that the last day it was done is wrong', size: tall, (core) async {
