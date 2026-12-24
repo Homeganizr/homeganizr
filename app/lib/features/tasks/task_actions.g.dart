@@ -17,6 +17,10 @@ part of 'task_actions.dart';
 /// final lists = ref.watch(taskActionsProvider).overNow(ref.watch(nowTasksProvider));
 /// ```
 ///
+/// It has its own overlay and not a `Changes` provider, because an action is more than a change of one list: it shows on
+/// two screens at once, a refusal can mean that the task is done or that it is open, and an undo also turns back the
+/// occurrence that its action opened.
+///
 /// A screen does not call [act] and [undo] itself. `UndoWindow` does, which also keeps the row in its place for the
 /// undo time.
 
@@ -32,6 +36,10 @@ final taskActionsProvider = TaskActionsProvider._();
 /// final lists = ref.watch(taskActionsProvider).overNow(ref.watch(nowTasksProvider));
 /// ```
 ///
+/// It has its own overlay and not a `Changes` provider, because an action is more than a change of one list: it shows on
+/// two screens at once, a refusal can mean that the task is done or that it is open, and an undo also turns back the
+/// occurrence that its action opened.
+///
 /// A screen does not call [act] and [undo] itself. `UndoWindow` does, which also keeps the row in its place for the
 /// undo time.
 final class TaskActionsProvider
@@ -44,6 +52,10 @@ final class TaskActionsProvider
   /// ```dart
   /// final lists = ref.watch(taskActionsProvider).overNow(ref.watch(nowTasksProvider));
   /// ```
+  ///
+  /// It has its own overlay and not a `Changes` provider, because an action is more than a change of one list: it shows on
+  /// two screens at once, a refusal can mean that the task is done or that it is open, and an undo also turns back the
+  /// occurrence that its action opened.
   ///
   /// A screen does not call [act] and [undo] itself. `UndoWindow` does, which also keeps the row in its place for the
   /// undo time.
@@ -74,7 +86,7 @@ final class TaskActionsProvider
   }
 }
 
-String _$taskActionsHash() => r'c0bbb89017d8e41e2f04c278c06b1117d5a5cb8c';
+String _$taskActionsHash() => r'4d76b161c463158f4f9f3c162594a35a49721cc3';
 
 /// What this window asked the server to do with occurrences: done, discard, undo. It belongs to the session, not to a
 /// screen: a write goes on after its screen is left, and its task is busy on every screen meanwhile.
@@ -84,6 +96,10 @@ String _$taskActionsHash() => r'c0bbb89017d8e41e2f04c278c06b1117d5a5cb8c';
 /// ```dart
 /// final lists = ref.watch(taskActionsProvider).overNow(ref.watch(nowTasksProvider));
 /// ```
+///
+/// It has its own overlay and not a `Changes` provider, because an action is more than a change of one list: it shows on
+/// two screens at once, a refusal can mean that the task is done or that it is open, and an undo also turns back the
+/// occurrence that its action opened.
 ///
 /// A screen does not call [act] and [undo] itself. `UndoWindow` does, which also keeps the row in its place for the
 /// undo time.

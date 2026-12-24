@@ -2,7 +2,7 @@
 
 The Flutter app that replaces the React app in `web/` once it has every feature. It targets the web first, then phones and tablets. It is online only: no local database.
 
-Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, the sign-in screen and Now (read-only) are in place.
+Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, the sign-in screen and Now are in place.
 
 ## Commands
 
@@ -224,6 +224,10 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 |---|---|
 | `now_query.dart` | The read: one class with `Query`, and one line that names the live events it follows. No widget. |
 | `now_screen.dart` | `NowScreen`, and private widgets for its parts. No request. |
+| `task_row.dart` | `TaskRow` and `TaskLists`: what the server sends for Now and Upcoming, in one shape. |
+| `task_actions.dart` | The writes about a row, and what they change on both screens before the server has answered. |
+| `undo_window.dart` | What one screen does with a row: done, discard, undo, the 6 seconds, the note and what is announced. |
+| `row_focus.dart` | Where the focus goes when a row changes or leaves. |
 | `schedule_words.dart` | Words that more than one screen shows. Plain Dart, with a plain test. |
 | `routes.dart` | The addresses of the feature. |
 
@@ -306,7 +310,25 @@ final places = ref.watch(householdPlacesProvider).withChanges(ref.watch(placeCha
 - A change stays while its request is on its way, and then until a read that started after the answer has landed. A failed read removes nothing. A refusal takes the change away at once. Another session never sees it.
 - The key names what is changed. A new change with the same key takes the place of the earlier one, so it must say the whole result ("the quantity is 4", not "one more"). Its request waits until the earlier one is answered.
 - When one write shows in several queries, give `shown` one change for each.
-- Done, discard and undo of tasks have their own richer layer in `features/tasks/`, with the same rule.
+- Done, discard and undo of tasks have their own richer layer in `features/tasks/`, with the same rule. See the next part.
+
+### Rows that are done, discarded and undone
+
+Now and Upcoming share this. A screen does four things, as `now_screen.dart` shows:
+
+1. It lays what this window asked for over the query, and then the rows in their undo time over that:
+
+   ```dart
+   final lists = ref.watch(taskActionsProvider).overNow(ref.watch(nowTasksProvider)); // or overUpcoming(...)
+   final window = ref.watch(undoWindowProvider(TaskSurface.now));
+   final items = window.over(lists); // by group: a section of Now, or a date of Upcoming
+   ```
+
+2. It filters the items after that, and only the open ones: `item.waiting != null || matches(item.row)`.
+3. The keys of a row call `done(row, group)`, `discard(row, group)` and `undo(occurrenceId)` on `undoWindowProvider(...).notifier`. One press, one request is theirs to keep. `TaskCard.onGone` calls `gone(occurrenceId)`. A row is busy when it does not wait and `taskActionsProvider` says `isBusy(occurrenceId)`.
+4. It owns a `RowFocus`, tells it in each build what it draws, and gives its nodes to the row, to the heading of each group and to "Try again". A row's name there is the screen's own: `<date>/<name>` on Upcoming.
+
+`SpokenRegion` around the page says `window.said`, and `window.note` is the line above the list.
 
 ### A create or edit form
 

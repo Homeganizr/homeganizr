@@ -4,12 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenableSelect;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../core/api/api.dart';
 import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/api/server_message.dart';
 import '../../core/query/query.dart';
 import '../../core/query/query_hub.dart';
-import '../../core/report_error.dart';
+import '../../core/query/write.dart';
 import '../../core/session/session.dart';
 import '../../core/session/session_epoch.dart';
 import 'now_query.dart';
@@ -34,6 +33,10 @@ final ProviderListenable<int?> openSession = sessionProvider.select(
 /// final lists = ref.watch(taskActionsProvider).overNow(ref.watch(nowTasksProvider));
 /// ```
 ///
+/// It has its own overlay and not a `Changes` provider, because an action is more than a change of one list: it shows on
+/// two screens at once, a refusal can mean that the task is done or that it is open, and an undo also turns back the
+/// occurrence that its action opened.
+///
 /// A screen does not call [act] and [undo] itself. `UndoWindow` does, which also keeps the row in its place for the
 /// undo time.
 @Riverpod(keepAlive: true)
@@ -41,7 +44,7 @@ class TaskActions extends _$TaskActions {
   /// The last write about each occurrence: whether it was carried out. The next one waits for it, so that the server
   /// never sees them out of order.
   final _last = <String, Future<bool>>{};
-  final _tellRefusal = <void Function(String occurrenceId, Object error)>{};
+  final _tellRefusal = <void Function(String occurrenceId, Refused<Object?> refused)>{};
 
   @override
   AskedTasks build() {
@@ -52,7 +55,7 @@ class TaskActions extends _$TaskActions {
 
   /// Calls [tell] for each refusal, whichever screen sent the write, until the function that this returns is called.
   /// The member may have gone from Now to Upcoming, or away and back, before the answer came.
-  void Function() onRefused(void Function(String occurrenceId, Object error) tell) {
+  void Function() onRefused(void Function(String occurrenceId, Refused<Object?> refused) tell) {
     _tellRefusal.add(tell);
     return () => _tellRefusal.remove(tell);
   }
@@ -72,14 +75,14 @@ class TaskActions extends _$TaskActions {
     if (state.isBusy(id)) return Future.value();
     _forgetSettled();
     _set(id, _Asked(row: row, surface: surface, group: group, order: order, open: false, onTheirWay: 1));
-    return _write(
+    return _send(
       id,
       send: (client) async => switch (action) {
         TaskAction.complete => (await client.completeOccurrence(occurrenceId: id)).nextDate,
         TaskAction.discard => (await client.discardOccurrence(occurrenceId: id)).nextDate,
       },
       // Somebody else handled it a moment before: it is not open. After any other refusal it still is.
-      openWhenRefused: (error) => !isHandledElsewhere(error),
+      openWhenRefused: (refused) => !isHandledElsewhere(refused),
     );
   }
 
@@ -100,7 +103,7 @@ class TaskActions extends _$TaskActions {
         state._asked[id] ??
         _Asked(row: row, surface: surface, group: group, order: order, open: true, onTheirWay: 0, answered: true);
     _set(id, before.copyWith(open: true, onTheirWay: before.onTheirWay + 1, next: next));
-    return _write(
+    return _send(
       id,
       send: (client) async {
         await client.undoOccurrence(occurrenceId: id);
@@ -112,32 +115,22 @@ class TaskActions extends _$TaskActions {
     );
   }
 
-  Future<String?> _write(
+  Future<String?> _send(
     String id, {
     required Future<String?> Function(NowClient client) send,
-    required bool Function(Object error) openWhenRefused,
+    required bool Function(Refused<Object?> refused) openWhenRefused,
     bool onlyAfterSuccess = false,
   }) async {
     final sameSession = ref.read(sessionEpochProvider).mark();
     final before = _last[id];
     final carriedOut = Completer<bool>();
     _last[id] = carriedOut.future;
-    String? next;
-    Object? refusal;
-    var sent = false;
-    if (before == null || await before || !onlyAfterSuccess) {
-      if (!sameSession()) return null;
-      sent = true;
-      try {
-        next = await send(ref.read(apiProvider).now);
-      } on Object catch (error) {
-        refusal = error;
-      }
-    }
+    // The lists are read again below, when it is known what a refusal means.
+    final outcome = before == null || await before || !onlyAfterSuccess ? await _write((api) => send(api.now)) : null;
     // Nothing of a session that ended reaches the next one.
-    if (!sameSession()) return null;
-    if (refusal != null && refusal is! ServerMessage) reportError(refusal, 'task action');
+    if (!sameSession() || outcome is Dropped) return null;
 
+    final next = outcome is Done<String?> ? outcome.data : null;
     final asked = state._asked[id]!;
     final queries = ref.read(queryHubProvider);
     _set(
@@ -146,19 +139,40 @@ class TaskActions extends _$TaskActions {
         onTheirWay: asked.onTheirWay - 1,
         settledAt: queries.lastRead,
         answered: true,
-        open: refusal == null ? null : openWhenRefused(refusal),
+        open: outcome is Refused<String?> ? openWhenRefused(outcome) : null,
         next: next,
       ),
     );
-    carriedOut.complete(sent && refusal == null);
+    carriedOut.complete(outcome is Done);
     // Every list that follows the tasks. Reads on their way are given up: they started before the answer.
     queries.event(LiveEvent.tasks);
-    if (refusal != null) {
+    if (outcome is Refused<String?>) {
       for (final tell in _tellRefusal.toList()) {
-        tell(id, refusal);
+        tell(id, outcome);
       }
     }
     return next;
+  }
+
+  /// [write], which keeps the server's words only for a 4xx. Here a server that is busy for a moment (503) says so too.
+  Future<Outcome<String?>> _write(Future<String?> Function(HomeganizrApi api) send) async {
+    String? busy;
+    final outcome = await write<String?>(ref, (api) async {
+      try {
+        return await send(api);
+      } on ServerMessage catch (error) {
+        if (error.code == 'unavailable') busy = error.text;
+        rethrow;
+      }
+    }, after: (_) {});
+    return switch (outcome) {
+      Refused(words: null, :final status, :final code) when busy != null => Refused(
+        words: busy,
+        status: status,
+        code: code,
+      ),
+      _ => outcome,
+    };
   }
 
   void _set(String id, _Asked asked) => state = AskedTasks._({...state._asked, id: asked});
@@ -186,8 +200,8 @@ class TaskActions extends _$TaskActions {
 
 /// Whether a refusal says that somebody handled the occurrence elsewhere, or that it is gone. The member needs no note:
 /// the list that is read again says it.
-bool isHandledElsewhere(Object error) =>
-    error is ServerMessage && const {'occurrence_not_open', 'occurrence_not_found'}.contains(error.code);
+bool isHandledElsewhere(Refused<Object?> refused) =>
+    const {'occurrence_not_open', 'occurrence_not_found'}.contains(refused.code);
 
 /// What this window asked for about one occurrence. It counts over an answer of the server:
 ///

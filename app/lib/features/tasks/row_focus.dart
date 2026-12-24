@@ -91,7 +91,9 @@ class RowFocus {
     final place = _place;
     if (place != null) {
       final now = _placeOf(place.spot);
-      final moved = now.group != place.group;
+      // It stands elsewhere in the tree: in another section, or in a row that has begun to fold away. The page has taken
+      // its focus meanwhile.
+      final moved = now.at != place.at;
       final acted = place.spot.what == RowPart.check && place.waiting == null && now.waiting != null;
       if (_canFocus(place.spot) && !moved && !acted) {
         _place = now;
@@ -162,25 +164,28 @@ class RowFocus {
   DrawnRow? _find(String name) => _groups.expand((group) => group.rows).where((row) => row.name == name).firstOrNull;
 
   _Place _placeOf(_Spot spot) {
+    final at = _nodes[spot]?.context;
     for (final group in _groups) {
-      final at = group.rows.indexWhere((row) => row.name == spot.row);
-      if (at < 0) continue;
+      final index = group.rows.indexWhere((row) => row.name == spot.row);
+      if (index < 0) continue;
       return (
         spot: spot,
+        at: at,
         group: group.id,
-        waiting: group.rows[at].waiting,
+        waiting: group.rows[index].waiting,
         neighbours: [
-          for (final row in [...group.rows.skip(at + 1), ...group.rows.take(at).toList().reversed])
+          for (final row in [...group.rows.skip(index + 1), ...group.rows.take(index).toList().reversed])
             if (row.waiting == null) row.name,
         ],
       );
     }
-    return (spot: spot, group: null, waiting: null, neighbours: const []);
+    return (spot: spot, at: at, group: null, waiting: null, neighbours: const []);
   }
 }
 
 /// A control: [what] is a [RowPart] of [row], or the name of something outside the rows.
 typedef _Spot = ({String? row, Object what});
 
-/// [neighbours]: the open rows after it, then those before it, the nearest first.
-typedef _Place = ({_Spot spot, String? group, TaskAction? waiting, List<String> neighbours});
+/// [at]: where its widget stood in the tree. [neighbours]: the open rows after it, then those before it, the nearest
+/// first.
+typedef _Place = ({_Spot spot, BuildContext? at, String? group, TaskAction? waiting, List<String> neighbours});

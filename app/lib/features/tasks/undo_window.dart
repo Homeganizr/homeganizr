@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../core/api/server_message.dart';
 import '../../core/format/format.dart';
 import '../../core/l10n/gen/app_localizations.dart';
 import '../../core/l10n/language.dart';
+import '../../core/query/write.dart';
 import '../../design/tokens.dart';
 import 'now_query.dart';
 import 'task_actions.dart';
@@ -136,9 +136,9 @@ class UndoWindow extends _$UndoWindow {
   }
 
   /// Any screen may have sent it: the member is told on the one that is open.
-  void _refused(String id, Object error) {
+  void _refused(String id, Refused<Object?> refused) {
     _left(id);
-    state = state._with(note: () => TaskNote._of(error));
+    state = state._with(note: () => TaskNote._of(refused));
   }
 
   /// Empties the region first, so that the same sentence is read twice when it is said twice. A second sentence about
@@ -266,12 +266,12 @@ sealed class TaskNote {
   const TaskNote();
 
   /// What a refusal says to the member. Null when the list that is read again says it.
-  static TaskNote? _of(Object error) {
-    if (isHandledElsewhere(error)) return null;
-    return switch (error) {
-      ServerMessage(code: 'cannot_undo') => const TooLateToUndo(),
-      ServerMessage(status: 429, :final text) => ServerWords(text),
-      ServerMessage(code: 'too_many_tasks' || 'unavailable', :final text) => ServerWords(text),
+  static TaskNote? _of(Refused<Object?> refused) {
+    if (isHandledElsewhere(refused)) return null;
+    return switch (refused) {
+      Refused(code: 'cannot_undo') => const TooLateToUndo(),
+      Refused(status: 429, :final words?) => ServerWords(words),
+      Refused(code: 'too_many_tasks' || 'unavailable', :final words?) => ServerWords(words),
       _ => const DidNotWork(),
     };
   }

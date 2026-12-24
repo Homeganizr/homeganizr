@@ -77,13 +77,6 @@ void main() {
     expect(find.textContaining(RegExp(r'late|overdue|missed|expired|days? ago', caseSensitive: false)), findsNothing);
   });
 
-  screenTest('it can only be read: no check and no Discard', (core) async {
-    core.server.handlers[_now] = (_) => json(200, _sample);
-    await openApp(core, '/now', me: member());
-    expect(byId('checkbox.done.o-Recycling'), findsNothing);
-    expect(byId('button.discard.o-Recycling'), findsNothing);
-  });
-
   screenTest('a title opens its task', (core) async {
     core.server.handlers[_now] = (_) => json(200, _sample);
     final router = await openApp(core, '/now', me: member());

@@ -97,7 +97,7 @@ final class UndoWindowProvider
   }
 }
 
-String _$undoWindowHash() => r'2a76ee32ae3e40bdf9bfbd6367f141216f5bc0de';
+String _$undoWindowHash() => r'427a6700cbffde8c27857598f08d320e24d7c199';
 
 /// Done, discard and undo on one screen, for as long as that screen is open.
 ///

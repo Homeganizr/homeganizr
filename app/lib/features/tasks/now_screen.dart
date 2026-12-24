@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/format/format.dart';
@@ -26,10 +25,7 @@ final _window = undoWindowProvider(TaskSurface.now);
 /// Now: what the household has to do, in the server's three lists and the server's order. A row can be done or
 /// discarded. It then stays in its place for the undo time.
 class NowScreen extends ConsumerStatefulWidget {
-  const NowScreen({super.key, this.savedFor});
-
-  /// The editor saved a task that first shows on Now on this later day. The screen says so until the next action.
-  final String? savedFor;
+  const NowScreen({super.key});
 
   @override
   ConsumerState<NowScreen> createState() => _NowScreenState();
@@ -41,17 +37,8 @@ class _NowScreenState extends ConsumerState<NowScreen> {
   @override
   void initState() {
     super.initState();
-    _saySaved();
-  }
-
-  @override
-  void didUpdateWidget(NowScreen old) {
-    super.didUpdateWidget(old);
-    if (widget.savedFor != old.savedFor) _saySaved();
-  }
-
-  void _saySaved() {
-    final date = widget.savedFor;
+    // The editor saved a task that first shows here on a later day. The screen says so until the next action.
+    final date = takeSavedFor(context);
     if (date == null) return;
     // No provider may change while the widgets are being built.
     scheduleMicrotask(() {
@@ -272,7 +259,7 @@ class _TaskRow extends ConsumerWidget {
       titleFocusNode: focus.of(id, RowPart.title),
       discardFocusNode: focus.of(id, RowPart.discard),
       url: address,
-      onOpen: () => context.go(address),
+      onOpen: () => openEditor(context, address),
       time: switch (row.timeOfDay) {
         final time? => TimePlate(format.time(time.value), semanticLabel: '${texts.timeAt} ${format.time(time.value)}'),
         null => null,
