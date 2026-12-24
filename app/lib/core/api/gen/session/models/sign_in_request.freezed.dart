@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.email,_this.password);
 }
 
-@override
-String toString() {
-  final _this = this as SignInRequest;
-  return 'SignInRequest(email: ${_this.email}, password: ${_this.password})';
-}
 
 
 }

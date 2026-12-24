@@ -4,7 +4,9 @@ swagger_parser:
   output_directory: lib/core/api/gen
   generation:
     root_api_class_name: HomeganizrApi
-    http_client: retrofit
+    # Not retrofit: it puts path parameters in the address as they are, so an id such as "../x" would reach another
+    # address. This client encodes them.
+    http_client: dio
     serializer: freezed
     # A server can be newer than an open window. A value that this build does not know becomes an "unknown" value of
     # its type, and never an exception.

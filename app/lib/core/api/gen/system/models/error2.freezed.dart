@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.code,_this.message,_this.field,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as Error2;
-  return 'Error2(code: ${_this.code}, message: ${_this.message}, field: ${_this.field}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

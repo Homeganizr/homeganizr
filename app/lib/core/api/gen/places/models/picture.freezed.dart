@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.id,_this.width,_this.height,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as Picture;
-  return 'Picture(id: ${_this.id}, width: ${_this.width}, height: ${_this.height}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.parentId);
 }
 
-@override
-String toString() {
-  final _this = this as MovePlaceRequest;
-  return 'MovePlaceRequest(parentId: ${_this.parentId})';
-}
 
 
 }

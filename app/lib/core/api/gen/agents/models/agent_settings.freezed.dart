@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.enabled,_this.version,const DeepCollectionEquality().hash(_this.disabledTools),const DeepCollectionEquality().hash(_this.tools),const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as AgentSettings;
-  return 'AgentSettings(enabled: ${_this.enabled}, version: ${_this.version}, disabledTools: ${_this.disabledTools}, tools: ${_this.tools}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

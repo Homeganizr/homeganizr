@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.id,_this.name,_this.email,_this.expiresAt,_this.deliveryFailed,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as Invite;
-  return 'Invite(id: ${_this.id}, name: ${_this.name}, email: ${_this.email}, expiresAt: ${_this.expiresAt}, deliveryFailed: ${_this.deliveryFailed}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

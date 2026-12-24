@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.today,_this.from,_this.to,const DeepCollectionEquality().hash(_this.tasks),const DeepCollectionEquality().hash(_this.days),const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as Upcoming;
-  return 'Upcoming(today: ${_this.today}, from: ${_this.from}, to: ${_this.to}, tasks: ${_this.tasks}, days: ${_this.days}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

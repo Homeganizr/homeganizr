@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.id,_this.browser,_this.system,_this.current,_this.signedIn,_this.lastUsedAt,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as Device;
-  return 'Device(id: ${_this.id}, browser: ${_this.browser}, system: ${_this.system}, current: ${_this.current}, signedIn: ${_this.signedIn}, lastUsedAt: ${_this.lastUsedAt}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

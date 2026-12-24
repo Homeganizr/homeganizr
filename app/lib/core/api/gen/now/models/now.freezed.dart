@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.today,const DeepCollectionEquality().hash(_this.dueToday),const DeepCollectionEquality().hash(_this.stillOpen),const DeepCollectionEquality().hash(_this.anyTime),const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as Now;
-  return 'Now(today: ${_this.today}, dueToday: ${_this.dueToday}, stillOpen: ${_this.stillOpen}, anyTime: ${_this.anyTime}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

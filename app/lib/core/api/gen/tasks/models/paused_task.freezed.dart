@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.id,_this.title,_this.schedule,_this.assignee,_this.room,_this.place,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as PausedTask;
-  return 'PausedTask(id: ${_this.id}, title: ${_this.title}, schedule: ${_this.schedule}, assignee: ${_this.assignee}, room: ${_this.room}, place: ${_this.place}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

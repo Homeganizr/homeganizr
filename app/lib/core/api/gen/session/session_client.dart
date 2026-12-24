@@ -2,32 +2,28 @@
 
 import 'dart:convert' as convert;
 
-import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken, RequestOptions;
-import 'package:retrofit/retrofit.dart'
-    show RestApi, Extras, CancelRequest, POST, GET, DELETE, PATCH, ParseErrorLogger, Body, Headers, Path;
+import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
-import 'models/accept_invite_request.dart' show AcceptInviteRequest;
-import 'models/confirm_household_request.dart' show ConfirmHouseholdRequest;
+import 'models/accept_invite_request.dart' as models show AcceptInviteRequest;
+import 'models/confirm_household_request.dart' as models show ConfirmHouseholdRequest;
 import 'models/devices.dart' as models show Devices;
-import 'models/household_creation.dart' show HouseholdCreation;
-import 'models/household_signup.dart' show HouseholdSignup;
-import 'models/me.dart' show Me;
-import 'models/password_reset_completion.dart' show PasswordResetCompletion;
-import 'models/password_reset_request.dart' show PasswordResetRequest;
-import 'models/sign_in_request.dart' show SignInRequest;
-import 'models/update_me_request.dart' show UpdateMeRequest;
+import 'models/household_creation.dart' as models show HouseholdCreation;
+import 'models/household_signup.dart' as models show HouseholdSignup;
+import 'models/me.dart' as models show Me;
+import 'models/password_reset_completion.dart' as models show PasswordResetCompletion;
+import 'models/password_reset_request.dart' as models show PasswordResetRequest;
+import 'models/sign_in_request.dart' as models show SignInRequest;
+import 'models/update_me_request.dart' as models show UpdateMeRequest;
 
-part 'session_client.g.dart';
-
-@RestApi(headers: {'Accept': 'application/json'})
-abstract class SessionClient {
-  SessionClient._(this._transport);
-
-  factory SessionClient(Dio dio) => _SessionClientWithOptions(dio);
+class SessionClient {
+  SessionClient(this._transport);
 
   final Dio _transport;
 
-  Future<void> _requestHouseholdConfirmationWithOptions({
+  /// Request a household confirmation email
+  ///
+  /// Public. Starts household creation by requesting a confirmation email. Accept-Language chooses the email and future owner's language (English when none is supported). If the address already belongs to a member, the email points to sign-in. Mail is subject to a per-recipient cooldown, and the HTTP acceptance response is the same in either case, including when the cooldown suppresses mail. To request a new link, submit the same form again with the password re-entered. This step creates no household, member credential or session. Requests from another site or origin are refused before any signup side effects. Rate limits apply per network address and IPv6 network block. A full delivery queue returns 503 regardless of recipient cooldown.
+  Future<void> requestHouseholdConfirmation({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -35,7 +31,7 @@ abstract class SessionClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required HouseholdSignup body,
+    required models.HouseholdSignup body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -47,6 +43,7 @@ abstract class SessionClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 202),
     );
     await _transport.request<dynamic>(
       "/api/v1/household-confirmations",
@@ -56,23 +53,10 @@ abstract class SessionClient {
     );
   }
 
-  /// Request a household confirmation email
+  /// Confirm an email and create a household
   ///
-  /// Public. Starts household creation by requesting a confirmation email. Accept-Language chooses the email and future owner's language (English when none is supported). If the address already belongs to a member, the email points to sign-in. Mail is subject to a per-recipient cooldown, and the HTTP acceptance response is the same in either case, including when the cooldown suppresses mail. To request a new link, submit the same form again with the password re-entered. This step creates no household, member credential or session. Requests from another site or origin are refused before any signup side effects. Rate limits apply per network address and IPv6 network block. A full delivery queue returns 503 regardless of recipient cooldown.
-  @POST('/api/v1/household-confirmations')
-  @Headers({'Content-Type': 'application/json'})
-  Future<void> requestHouseholdConfirmation({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required HouseholdSignup body,
-  });
-  Future<Me> _confirmHouseholdWithOptions({
+  /// Public. Opening the email link only renders the confirmation screen. The person explicitly submits this POST with the opaque token and their original signup password. The token is passed only in the API request body and kept out of client telemetry. It expires after 24 hours and can complete creation once. Requiring the original password prevents a recipient from activating a request with a password chosen by someone else. Only successful confirmation consumes the token and creates the household, owner credential and session. Browser requests from another site or origin are refused before any signup or session side effects. Rate limits apply per network address and IPv6 network block. A valid session cookie prevents confirmation. Sign out and reopen the same link to continue.
+  Future<models.Me> confirmHousehold({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -80,7 +64,7 @@ abstract class SessionClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required ConfirmHouseholdRequest body,
+    required models.ConfirmHouseholdRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -92,6 +76,7 @@ abstract class SessionClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 201),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/household-confirmations/confirm",
@@ -99,26 +84,13 @@ abstract class SessionClient {
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return Me.fromJson(response.data as Map<String, Object?>);
+    return models.Me.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// Confirm an email and create a household
+  /// Whether a household can be created here
   ///
-  /// Public. Opening the email link only renders the confirmation screen. The person explicitly submits this POST with the opaque token and their original signup password. The token is passed only in the API request body and kept out of client telemetry. It expires after 24 hours and can complete creation once. Requiring the original password prevents a recipient from activating a request with a password chosen by someone else. Only successful confirmation consumes the token and creates the household, owner credential and session. Browser requests from another site or origin are refused before any signup or session side effects. Rate limits apply per network address and IPv6 network block. A valid session cookie prevents confirmation. Sign out and reopen the same link to continue.
-  @POST('/api/v1/household-confirmations/confirm')
-  @Headers({'Content-Type': 'application/json'})
-  Future<Me> confirmHousehold({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required ConfirmHouseholdRequest body,
-  });
-  Future<HouseholdCreation> _getHouseholdCreationWithOptions({
+  /// Public. Tells the sign-in screen whether creating a household is open on this deployment, so that it offers the choice only when it works.
+  Future<models.HouseholdCreation> getHouseholdCreation({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -132,30 +104,20 @@ abstract class SessionClient {
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/household-creation",
       options: _options,
       cancelToken: cancelToken,
     );
-    return HouseholdCreation.fromJson(response.data as Map<String, Object?>);
+    return models.HouseholdCreation.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// Whether a household can be created here
+  /// Sign in
   ///
-  /// Public. Tells the sign-in screen whether creating a household is open on this deployment, so that it offers the choice only when it works.
-  @GET('/api/v1/household-creation')
-  Future<HouseholdCreation> getHouseholdCreation({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-  });
-  Future<Me> _signInWithOptions({
+  /// Signs a member in with their email and password and sets the session cookie. The member stays signed in on that device for 30 days after its last use. A wrong email and a wrong password get the same answer. After too many wrong tries for one email from one network address, from one network address whatever the emails, or for one email from all addresses together, further tries are refused for a while. Like every operation that sets or clears the session cookie, it is refused when the browser says the request comes from another site or origin.
+  Future<models.Me> signIn({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -163,7 +125,7 @@ abstract class SessionClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required SignInRequest body,
+    required models.SignInRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -175,6 +137,7 @@ abstract class SessionClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/session",
@@ -182,26 +145,13 @@ abstract class SessionClient {
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return Me.fromJson(response.data as Map<String, Object?>);
+    return models.Me.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// Sign in
+  /// Sign out
   ///
-  /// Signs a member in with their email and password and sets the session cookie. The member stays signed in on that device for 30 days after its last use. A wrong email and a wrong password get the same answer. After too many wrong tries for one email from one network address, from one network address whatever the emails, or for one email from all addresses together, further tries are refused for a while. Like every operation that sets or clears the session cookie, it is refused when the browser says the request comes from another site or origin.
-  @POST('/api/v1/session')
-  @Headers({'Content-Type': 'application/json'})
-  Future<Me> signIn({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required SignInRequest body,
-  });
-  Future<void> _signOutWithOptions({
+  /// Ends the session of this device at once and clears the session cookie. Other devices stay signed in. It succeeds even when nobody is signed in. Like every operation that sets or clears the session cookie, it is refused when the browser says the request comes from another site or origin, and then ends nothing.
+  Future<void> signOut({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -215,25 +165,15 @@ abstract class SessionClient {
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
     );
     await _transport.request<dynamic>("/api/v1/session", options: _options, cancelToken: cancelToken);
   }
 
-  /// Sign out
+  /// Open the live connection
   ///
-  /// Ends the session of this device at once and clears the session cookie. Other devices stay signed in. It succeeds even when nobody is signed in. Like every operation that sets or clears the session cookie, it is refused when the browser says the request comes from another site or origin, and then ends nothing.
-  @DELETE('/api/v1/session')
-  Future<void> signOut({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-  });
-  Future<void> _openLiveWithOptions({
+  /// Upgrades the request to a WebSocket over which the server pushes messages (see WSMessage) so open screens stay current. The browser sends no application messages. Needs a signed-in member (the session cookie); without one the answer is 401 before any upgrade. Refused with 403 when the request's Origin is not the app's own, because a browser sends cookies on a cross-site WebSocket handshake. Clients treat messages as hints on top of this API and refetch after a reconnect.
+  Future<void> openLive({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -262,32 +202,10 @@ abstract class SessionClient {
     await _transport.request<dynamic>("/api/v1/live", options: _options, cancelToken: cancelToken);
   }
 
-  /// Open the live connection
+  /// Get the signed-in member
   ///
-  /// Upgrades the request to a WebSocket over which the server pushes messages (see WSMessage) so open screens stay current. The browser sends no application messages. Needs a signed-in member (the session cookie); without one the answer is 401 before any upgrade. Refused with 403 when the request's Origin is not the app's own, because a browser sends cookies on a cross-site WebSocket handshake. Clients treat messages as hints on top of this API and refetch after a reconnect.
-  @GET('/api/v1/live')
-  Future<void> openLive({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-  });
-  Future<Me> _getMeWithOptions({
+  /// Returns the member the request acts as (id, name, email, colour marker, language, time format, whether they own the household) and their household (id and time zone). Use it to know which member you are acting as.
+  Future<models.Me> getMe({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -312,37 +230,16 @@ abstract class SessionClient {
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>("/api/v1/me", options: _options, cancelToken: cancelToken);
-    return Me.fromJson(response.data as Map<String, Object?>);
+    return models.Me.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// Get the signed-in member
+  /// Update the signed-in member
   ///
-  /// Returns the member the request acts as (id, name, email, colour marker, language, time format, whether they own the household) and their household (id and time zone). Use it to know which member you are acting as.
-  @GET('/api/v1/me')
-  Future<Me> getMe({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-  });
-  Future<Me> _updateMeWithOptions({
+  /// Changes the signed-in member's own settings: their language, which the member's screens, dates and messages then follow on every device, and their time format (h12 or h24), how times of day are written for them. Send one or both; a setting left out keeps its value. Until a member chooses a time format it follows their language (12-hour in English, 24-hour in French and Spanish); once chosen it stays, whatever the language. Returns the member and household as getMe does, and every connection of the member receives a me.updated message.
+  Future<models.Me> updateMe({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -361,7 +258,7 @@ abstract class SessionClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required UpdateMeRequest body,
+    required models.UpdateMeRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "PATCH",
@@ -373,6 +270,7 @@ abstract class SessionClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/me",
@@ -380,37 +278,13 @@ abstract class SessionClient {
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return Me.fromJson(response.data as Map<String, Object?>);
+    return models.Me.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// Update the signed-in member
+  /// Join a household with an invite link
   ///
-  /// Changes the signed-in member's own settings: their language, which the member's screens, dates and messages then follow on every device, and their time format (h12 or h24), how times of day are written for them. Send one or both; a setting left out keeps its value. Until a member chooses a time format it follows their language (12-hour in English, 24-hour in French and Spanish); once chosen it stays, whatever the language. Returns the member and household as getMe does, and every connection of the member receives a me.updated message.
-  @PATCH('/api/v1/me')
-  @Headers({'Content-Type': 'application/json'})
-  Future<Me> updateMe({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required UpdateMeRequest body,
-  });
-  Future<Me> _acceptInviteWithOptions({
+  /// Public. Opening the invite link only renders the join screen; the person explicitly submits this POST with the opaque token from the link and the password they choose. The token is passed only in the request body. On success the invite is used up and the person becomes a member of the household (the name the owner gave, the first free colour marker, the request's language from Accept-Language), signed in, with the invite's address as their sign-in email. An unknown, used, withdrawn, replaced or expired link, and a link whose address has meanwhile got an account, all get the same answer. A valid session cookie prevents joining and leaves the session and the link untouched: sign out and reopen the link. Browser requests from another site or origin are refused before anything is changed. Attempts are limited per network address, per IPv6 network block and per link. Every connection of the household receives members.changed, and the owner's receive invites.changed.
+  Future<models.Me> acceptInvite({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -418,7 +292,7 @@ abstract class SessionClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required AcceptInviteRequest body,
+    required models.AcceptInviteRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -430,6 +304,7 @@ abstract class SessionClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 201),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/invite-acceptances",
@@ -437,26 +312,13 @@ abstract class SessionClient {
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return Me.fromJson(response.data as Map<String, Object?>);
+    return models.Me.fromJson(response.data as Map<String, Object?>);
   }
 
-  /// Join a household with an invite link
+  /// Ask for a password reset link
   ///
-  /// Public. Opening the invite link only renders the join screen; the person explicitly submits this POST with the opaque token from the link and the password they choose. The token is passed only in the request body. On success the invite is used up and the person becomes a member of the household (the name the owner gave, the first free colour marker, the request's language from Accept-Language), signed in, with the invite's address as their sign-in email. An unknown, used, withdrawn, replaced or expired link, and a link whose address has meanwhile got an account, all get the same answer. A valid session cookie prevents joining and leaves the session and the link untouched: sign out and reopen the link. Browser requests from another site or origin are refused before anything is changed. Attempts are limited per network address, per IPv6 network block and per link. Every connection of the household receives members.changed, and the owner's receive invites.changed.
-  @POST('/api/v1/invite-acceptances')
-  @Headers({'Content-Type': 'application/json'})
-  Future<Me> acceptInvite({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required AcceptInviteRequest body,
-  });
-  Future<void> _requestPasswordResetWithOptions({
+  /// Public. Asks for an email with a link to choose a new password. The answer is 202 with no body and no information about the address: it is identical, in content and in time taken, whether or not the email belongs to a member, and whether or not a message was sent (an address with no account, a removed member, an address with only a waiting invite, or one on its cooldown get the same answer). Only a member's address is sent a message. The link works once and lasts one hour; a newer link replaces the earlier ones only once the mail server has accepted the new message. One address is sent at most one message a minute and five an hour. Rate limits apply per network address and per IPv6 network block and never depend on the email. A full delivery queue returns 503 whatever the email. Browser requests from another site or origin are refused before anything is done. The request does not read or change the session.
+  Future<void> requestPasswordReset({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -464,7 +326,7 @@ abstract class SessionClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required PasswordResetRequest body,
+    required models.PasswordResetRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -476,6 +338,7 @@ abstract class SessionClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 202),
     );
     await _transport.request<dynamic>(
       "/api/v1/password-reset-requests",
@@ -485,23 +348,10 @@ abstract class SessionClient {
     );
   }
 
-  /// Ask for a password reset link
+  /// Choose a new password with a reset link
   ///
-  /// Public. Asks for an email with a link to choose a new password. The answer is 202 with no body and no information about the address: it is identical, in content and in time taken, whether or not the email belongs to a member, and whether or not a message was sent (an address with no account, a removed member, an address with only a waiting invite, or one on its cooldown get the same answer). Only a member's address is sent a message. The link works once and lasts one hour; a newer link replaces the earlier ones only once the mail server has accepted the new message. One address is sent at most one message a minute and five an hour. Rate limits apply per network address and per IPv6 network block and never depend on the email. A full delivery queue returns 503 whatever the email. Browser requests from another site or origin are refused before anything is done. The request does not read or change the session.
-  @POST('/api/v1/password-reset-requests')
-  @Headers({'Content-Type': 'application/json'})
-  Future<void> requestPasswordReset({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required PasswordResetRequest body,
-  });
-  Future<Me> _resetPasswordWithOptions({
+  /// Public. Opening the reset link only renders the new-password screen; the person explicitly submits this POST with the opaque token from the link and the new password. The token is passed only in the request body. On success the link is used up, the member's password changes, every session of that member ends (their other open windows receive session.ended), and a new session is created for this browser. Agent tokens are left as they are. An unknown, used, replaced or expired link, and a link whose member has since been removed, all get the same answer. A valid session cookie prevents the reset and leaves the session and the link untouched: sign out and reopen the link. Browser requests from another site or origin are refused before anything is changed. Attempts are limited per network address, per IPv6 network block and per link. The sign-in pause for wrong passwords is neither counted nor cleared by this request.
+  Future<models.Me> resetPassword({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -509,7 +359,7 @@ abstract class SessionClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required PasswordResetCompletion body,
+    required models.PasswordResetCompletion body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -521,6 +371,7 @@ abstract class SessionClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 201),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/password-resets",
@@ -528,25 +379,8 @@ abstract class SessionClient {
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return Me.fromJson(response.data as Map<String, Object?>);
+    return models.Me.fromJson(response.data as Map<String, Object?>);
   }
-
-  /// Choose a new password with a reset link
-  ///
-  /// Public. Opening the reset link only renders the new-password screen; the person explicitly submits this POST with the opaque token from the link and the new password. The token is passed only in the request body. On success the link is used up, the member's password changes, every session of that member ends (their other open windows receive session.ended), and a new session is created for this browser. Agent tokens are left as they are. An unknown, used, replaced or expired link, and a link whose member has since been removed, all get the same answer. A valid session cookie prevents the reset and leaves the session and the link untouched: sign out and reopen the link. Browser requests from another site or origin are refused before anything is changed. Attempts are limited per network address, per IPv6 network block and per link. The sign-in pause for wrong passwords is neither counted nor cleared by this request.
-  @POST('/api/v1/password-resets')
-  @Headers({'Content-Type': 'application/json'})
-  Future<Me> resetPassword({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required PasswordResetCompletion body,
-  });
 
   /// List the member's devices
   ///
@@ -582,7 +416,10 @@ abstract class SessionClient {
     return models.Devices.fromJson(response.data);
   }
 
-  Future<void> _signOutOtherDevicesWithOptions({
+  /// Sign out everywhere else
+  ///
+  /// Signs the member out of every device but the one making the request, and forgets them: all the member's sessions end, every other device is marked removed and its marker erased (so signing in there works as on a new device), and this device gets a new session and a new marker, so that nothing it held before still works. The new session keeps the start of the one it replaces: it still ends at most 90 days after the sign-in it came from. A window on any ended session receives session.ended, and the member's screens read their devices again; both are sent once the answer has been written. The password, the member's agent tokens and the sign-in counters are untouched. It asks for nothing but the session: no password, no body. Like every operation that sets the session cookie, it is refused when the browser says the request comes from another site or origin, and then changes nothing. Limited per member, with the limit of removeDevice.
+  Future<void> signOutOtherDevices({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -607,75 +444,15 @@ abstract class SessionClient {
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
     );
     await _transport.request<dynamic>("/api/v1/devices/sign-out-others", options: _options, cancelToken: cancelToken);
-  }
-
-  /// Sign out everywhere else
-  ///
-  /// Signs the member out of every device but the one making the request, and forgets them: all the member's sessions end, every other device is marked removed and its marker erased (so signing in there works as on a new device), and this device gets a new session and a new marker, so that nothing it held before still works. The new session keeps the start of the one it replaces: it still ends at most 90 days after the sign-in it came from. A window on any ended session receives session.ended, and the member's screens read their devices again; both are sent once the answer has been written. The password, the member's agent tokens and the sign-in counters are untouched. It asks for nothing but the session: no password, no body. Like every operation that sets the session cookie, it is refused when the browser says the request comes from another site or origin, and then changes nothing. Limited per member, with the limit of removeDevice.
-  @POST('/api/v1/devices/sign-out-others')
-  Future<void> signOutOtherDevices({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-  });
-  Future<void> _removeDeviceWithOptions({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required String deviceId,
-  }) async {
-    final _options = (options ?? Options()).copyWith(
-      method: "DELETE",
-      responseType: ResponseType.json,
-      extra: {...?options?.extra, ...extra},
-      headers: {...?options?.headers, 'Accept': "application/json"},
-    );
-    await _transport.request<dynamic>(
-      "/api/v1/devices/" + deviceId.toString(),
-      options: _options,
-      cancelToken: cancelToken,
-    );
   }
 
   /// Remove a device
   ///
   /// Forgets one of the signed-in member's devices other than the one making the request: its session ends at once (its open windows receive session.ended) and it is no longer remembered, so signing in there again works as on a new device. Every connection of the member receives a devices.changed message. Limited per member.
-  @DELETE('/api/v1/devices/{deviceId}')
   Future<void> removeDevice({
-    @Extras()
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -692,277 +469,26 @@ abstract class SessionClient {
         },
       },
     },
-    @CancelRequest() CancelToken? cancelToken,
+    CancelToken? cancelToken,
     Options? options,
 
     /// The id of one of the member's devices, as listDevices gives it.
-    @Path('deviceId') required String deviceId,
-  });
-}
-
-class _SessionClientWithOptions extends _SessionClient {
-  _SessionClientWithOptions(Dio dio) : super._(dio, dio);
-
-  @override
-  Future<void> requestHouseholdConfirmation({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required HouseholdSignup body,
-  }) {
-    return options == null
-        ? super.requestHouseholdConfirmation(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _requestHouseholdConfirmationWithOptions(
-            extra: extra,
-            cancelToken: cancelToken,
-            options: options,
-            body: body,
-          );
-  }
-
-  @override
-  Future<Me> confirmHousehold({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required ConfirmHouseholdRequest body,
-  }) {
-    return options == null
-        ? super.confirmHousehold(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _confirmHouseholdWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
-  }
-
-  @override
-  Future<HouseholdCreation> getHouseholdCreation({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    CancelToken? cancelToken,
-    Options? options,
-  }) {
-    return options == null
-        ? super.getHouseholdCreation(extra: extra, cancelToken: cancelToken, options: options)
-        : _getHouseholdCreationWithOptions(extra: extra, cancelToken: cancelToken, options: options);
-  }
-
-  @override
-  Future<Me> signIn({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required SignInRequest body,
-  }) {
-    return options == null
-        ? super.signIn(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _signInWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
-  }
-
-  @override
-  Future<void> signOut({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    CancelToken? cancelToken,
-    Options? options,
-  }) {
-    return options == null
-        ? super.signOut(extra: extra, cancelToken: cancelToken, options: options)
-        : _signOutWithOptions(extra: extra, cancelToken: cancelToken, options: options);
-  }
-
-  @override
-  Future<void> openLive({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-  }) {
-    return options == null
-        ? super.openLive(extra: extra, cancelToken: cancelToken, options: options)
-        : _openLiveWithOptions(extra: extra, cancelToken: cancelToken, options: options);
-  }
-
-  @override
-  Future<Me> getMe({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-  }) {
-    return options == null
-        ? super.getMe(extra: extra, cancelToken: cancelToken, options: options)
-        : _getMeWithOptions(extra: extra, cancelToken: cancelToken, options: options);
-  }
-
-  @override
-  Future<Me> updateMe({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required UpdateMeRequest body,
-  }) {
-    return options == null
-        ? super.updateMe(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _updateMeWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
-  }
-
-  @override
-  Future<Me> acceptInvite({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required AcceptInviteRequest body,
-  }) {
-    return options == null
-        ? super.acceptInvite(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _acceptInviteWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
-  }
-
-  @override
-  Future<void> requestPasswordReset({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required PasswordResetRequest body,
-  }) {
-    return options == null
-        ? super.requestPasswordReset(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _requestPasswordResetWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
-  }
-
-  @override
-  Future<Me> resetPassword({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required PasswordResetCompletion body,
-  }) {
-    return options == null
-        ? super.resetPassword(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _resetPasswordWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
-  }
-
-  @override
-  Future<void> signOutOtherDevices({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-  }) {
-    return options == null
-        ? super.signOutOtherDevices(extra: extra, cancelToken: cancelToken, options: options)
-        : _signOutOtherDevicesWithOptions(extra: extra, cancelToken: cancelToken, options: options);
-  }
-
-  @override
-  Future<void> removeDevice({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
     required String deviceId,
-  }) {
-    return options == null
-        ? super.removeDevice(extra: extra, cancelToken: cancelToken, options: options, deviceId: deviceId)
-        : _removeDeviceWithOptions(extra: extra, cancelToken: cancelToken, options: options, deviceId: deviceId);
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(deviceId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/devices/" + Uri.encodeComponent(deviceId),
+      options: _options,
+      cancelToken: cancelToken,
+    );
   }
 }

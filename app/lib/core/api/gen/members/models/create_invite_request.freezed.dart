@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.password,_this.name,_this.email);
 }
 
-@override
-String toString() {
-  final _this = this as CreateInviteRequest;
-  return 'CreateInviteRequest(password: ${_this.password}, name: ${_this.name}, email: ${_this.email})';
-}
 
 
 }

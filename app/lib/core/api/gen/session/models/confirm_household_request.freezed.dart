@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.token,_this.password);
 }
 
-@override
-String toString() {
-  final _this = this as ConfirmHouseholdRequest;
-  return 'ConfirmHouseholdRequest(token: ${_this.token}, password: ${_this.password})';
-}
 
 
 }
