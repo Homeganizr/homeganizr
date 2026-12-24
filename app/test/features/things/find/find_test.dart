@@ -118,6 +118,17 @@ void main() {
     expect(addressOf(router), '/things');
   });
 
+  thingsTest('the key that clears gives the field the focus only when it has gone itself', (core) async {
+    core.server.handlers[_search] = (_) => json(200, _nothing);
+    await openApp(core, '/things?q=piano', me: member());
+    // Within one frame, the web engine would take the focus away again.
+    await core.tester.tap(byId('button.find.clear'));
+    expect(editable(core).focusNode.hasPrimaryFocus, isFalse);
+    await core.wait();
+    expect(byId('button.find.clear'), findsNothing);
+    expect(editable(core).focusNode.hasPrimaryFocus, isTrue);
+  });
+
   thingsTest('Escape empties the field and keeps the focus there', (core) async {
     core.server.handlers[_search] = (_) => json(200, _nothing);
     final router = await openApp(core, '/things', me: member());

@@ -160,7 +160,7 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 - `FocusTarget` (`base/focus_target.dart`) is for a text that the app moves the focus to. It is no stop for the Tab key.
 - A symbol is a shape in `icons.dart`, not a letter: a letter that no font has shows as an empty box.
 - `announce('…')` says a sentence to a screen reader for a change that no note shows. `alert: true` interrupts. The same sentence asked for twice is said twice.
-- `base/web_press_web.dart` works round Flutter's web engine, which holds back a press for up to 200 ms while the semantics tree is on. Read its comment before a change of Flutter version, and try a quick click on the sheet after it.
+- `base/web_press_web.dart` works round Flutter's web engine, which holds back a press for up to 200 ms while the semantics tree is on. Read its comment before a change of Flutter version, and try a quick click on the sheet after it. It also keeps the focus on a control whose row moves up a list: try a held arrow key on the handle of a place too.
 
 ### Names for tests
 

@@ -101,6 +101,14 @@ class _FindState extends ConsumerState<Find> {
     _node.requestFocus();
   }
 
+  /// The key goes away with the results. The field gets the focus a frame later: when it loses and gets it within one
+  /// frame, as with a quick tap, the web engine takes it away again.
+  void _clearByKey() {
+    _text.clear();
+    _typed('');
+    WidgetsBinding.instance.addPostFrameCallback((_) => scheduleMicrotask(() => mounted ? _node.requestFocus() : null));
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.escape || _text.text.isEmpty) {
       return KeyEventResult.ignored;
@@ -216,7 +224,12 @@ class _FindState extends ConsumerState<Find> {
               texts.findEmptyTitle,
               text: texts.findEmptyText,
               icon: ArcadeIcons.things,
-              action: ArcadeButton(id: 'find.clear', label: texts.findClear, size: ButtonSize.sm, onPressed: _clear),
+              action: ArcadeButton(
+                id: 'find.clear',
+                label: texts.findClear,
+                size: ButtonSize.sm,
+                onPressed: _clearByKey,
+              ),
             ),
           if (current && found!.more)
             Padding(
