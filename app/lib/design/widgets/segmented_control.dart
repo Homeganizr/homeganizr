@@ -1,0 +1,406 @@
+import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
+
+import '../base/arcade_text.dart';
+import '../base/bleed.dart';
+import '../base/face.dart';
+import '../base/flex_wrap.dart';
+import '../base/pressable.dart';
+import '../theme.dart';
+import '../tokens.dart';
+import 'choice_keys.dart';
+import 'type.dart';
+
+@immutable
+class SegmentedOption {
+  const SegmentedOption(
+    this.value,
+    this.label, {
+    this.semanticLabel,
+    this.example,
+    this.disabled = false,
+    this.preview,
+  });
+
+  final String value;
+
+  /// What is drawn on the key.
+  final String label;
+
+  /// The whole word when the label is short ("Monday" for "Mo").
+  final String? semanticLabel;
+
+  /// A short example under the label.
+  final String? example;
+  final bool disabled;
+  final PreviewState? preview;
+}
+
+enum SegmentedLook {
+  /// Keys as wide as their words; they go on to the next line.
+  normal,
+
+  /// Keys that share the width equally.
+  fill,
+
+  /// Square keys for the days of the week.
+  days,
+}
+
+/// A row of separate keys. The chosen one is latched down and lit; the others stand proud.
+///
+/// One choice is a radio group: arrow keys move the choice. [SegmentedControl.multiple] is a group of checkboxes.
+class SegmentedControl extends StatefulWidget {
+  const SegmentedControl({
+    super.key,
+    required this.id,
+    required this.legend,
+    required this.options,
+    required this.value,
+    required ValueChanged<String> this.onChanged,
+    this.hideLegend = false,
+    this.small = false,
+    this.look = SegmentedLook.normal,
+    this.scroll = false,
+    this.busy = false,
+    this.reselect = false,
+  }) : values = const {},
+       onValuesChanged = null;
+
+  const SegmentedControl.multiple({
+    super.key,
+    required this.id,
+    required this.legend,
+    required this.options,
+    required this.values,
+    required ValueChanged<Set<String>> this.onValuesChanged,
+    this.hideLegend = false,
+    this.small = false,
+    this.look = SegmentedLook.normal,
+    this.scroll = false,
+    this.busy = false,
+  }) : value = null,
+       onChanged = null,
+       reselect = false;
+
+  /// Its name for tests: `choice.<id>`, and `choice.<id>.<value>` for each key.
+  final String id;
+
+  /// Names the group. Shown as a small label unless [hideLegend].
+  final String legend;
+  final bool hideLegend;
+  final List<SegmentedOption> options;
+  final String? value;
+  final ValueChanged<String>? onChanged;
+  final Set<String> values;
+  final ValueChanged<Set<String>>? onValuesChanged;
+  final bool small;
+  final SegmentedLook look;
+
+  /// One line that scrolls sideways; an edge with more keys behind it fades. For the filter keys.
+  final bool scroll;
+
+  /// A request about it is on its way: the choice cannot change and stays lit.
+  final bool busy;
+
+  /// A press on the chosen key calls [onChanged] too.
+  final bool reselect;
+
+  @override
+  State<SegmentedControl> createState() => _SegmentedControlState();
+}
+
+class _SegmentedControlState extends State<SegmentedControl> {
+  final _keys = ChoiceKeys();
+  final _scroll = ScrollController();
+
+  bool get _multiple => widget.onValuesChanged != null;
+  bool _isOn(String value) => _multiple ? widget.values.contains(value) : widget.value == value;
+
+  @override
+  void dispose() {
+    _keys.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _choose(String value) {
+    if (widget.busy) return;
+    if (_multiple) {
+      widget.onValuesChanged!(
+        widget.values.contains(value) ? ({...widget.values}..remove(value)) : {...widget.values, value},
+      );
+    } else if (widget.reselect || widget.value != value) {
+      widget.onChanged!(value);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final options = widget.options;
+    final withExamples = options.any((option) => option.example != null);
+    final open = [
+      for (final option in options)
+        if (!option.disabled && option.preview == null) option.value,
+    ];
+    final stop = ChoiceKeys.tabStop(open, widget.value);
+    final keys = [for (final option in options) _key(context, option, open, stop, withExamples: withExamples)];
+    const slabRoom = EdgeInsets.only(right: ArcadeDepth.md, bottom: ArcadeDepth.md);
+
+    final Widget row;
+    if (widget.scroll) {
+      row = _ScrollRow(
+        controller: _scroll,
+        child: Padding(
+          padding: slabRoom,
+          child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: keys),
+        ),
+      );
+    } else if (widget.look == SegmentedLook.fill) {
+      row = Padding(
+        padding: slabRoom,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [for (final key in keys) Expanded(child: key)],
+          ),
+        ),
+      );
+    } else {
+      row = Padding(
+        padding: slabRoom,
+        child: FlexWrap(
+          columnGap: 8,
+          rowGap: 10,
+          align: CrossAxisAlignment.stretch,
+          children: [
+            for (final key in keys)
+              withExamples ? FlexItem(basis: 140, grow: true, maxWidth: 220, child: key) : FlexItem(child: key),
+          ],
+        ),
+      );
+    }
+
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      identifier: 'choice.${widget.id}',
+      role: _multiple ? SemanticsRole.none : SemanticsRole.radioGroup,
+      label: widget.legend,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!widget.hideLegend)
+            Padding(
+              // The label stands in a line of body text, 24px high, 10px above the keys.
+              padding: const EdgeInsets.only(top: 5, bottom: 13.5),
+              child: ExcludeSemantics(child: SmallLabel(widget.legend)),
+            ),
+          row,
+        ],
+      ),
+    );
+  }
+
+  Widget _key(
+    BuildContext context,
+    SegmentedOption option,
+    List<String> open,
+    String? stop, {
+    required bool withExamples,
+  }) {
+    final colors = context.colors;
+    final type = context.type;
+    final on = _isOn(option.value);
+    final off = option.disabled || (widget.busy && !on);
+    return Builder(
+      builder: (context) => Pressable(
+        onPressed: option.disabled ? null : () => _choose(option.value),
+        busy: widget.busy,
+        keys: PressKeys.toggle,
+        focusNode: _keys.nodeOf(option.value),
+        skipTraversal: !_multiple && option.value != stop,
+        preview: option.preview,
+        onKey: _multiple || widget.busy ? null : (event) => _keys.onKey(event, option.value, open, _choose),
+        onFocusChange: widget.scroll ? (focused) => focused ? _reveal(context) : null : null,
+        semantics: (onTap) => SemanticsProperties(
+          identifier: 'choice.${widget.id}.${option.value}',
+          label: [option.semanticLabel ?? option.label, ?option.example].join(' '),
+          checked: on,
+          inMutuallyExclusiveGroup: _multiple ? null : true,
+          enabled: !option.disabled && !widget.busy,
+          onTap: onTap,
+        ),
+        builder: (context, state) {
+          final ink = off
+              ? colors.textOff
+              : on
+              ? colors.stateLit
+              : colors.textStrong;
+          final style = widget.look == SegmentedLook.days
+              ? type.display(13, height: 1.5, color: ink)
+              : type.text(widget.small ? 14 : 15, bold: true, color: ink);
+          final label = ArcadeText(option.label, style: style, textAlign: TextAlign.center);
+          final EdgeInsets padding;
+          if (widget.look == SegmentedLook.days) {
+            padding = EdgeInsets.zero;
+          } else if (withExamples) {
+            padding = const EdgeInsets.symmetric(horizontal: 18, vertical: 8);
+          } else {
+            padding = EdgeInsets.symmetric(horizontal: widget.small ? 11 : 14);
+          }
+          return Face(
+            look: latchedLook(colors, state, on: on, off: off),
+            ringed: state.focused,
+            minWidth: widget.look == SegmentedLook.days ? 40 : 0,
+            minHeight: withExamples
+                ? 58
+                : widget.small
+                ? 34
+                : 40,
+            padding: padding,
+            child: Align(
+              widthFactor: withExamples || widget.look == SegmentedLook.fill ? null : 1,
+              heightFactor: 1,
+              child: option.example == null
+                  ? label
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 3,
+                      children: [
+                        label,
+                        ArcadeText(
+                          option.example!,
+                          textAlign: TextAlign.center,
+                          style: type.pixel(
+                            12,
+                            height: 1.5,
+                            color: off
+                                ? colors.textOff
+                                : on
+                                ? colors.stateSoft
+                                : colors.textDim,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Brings the focused key into view, clear of the edge that fades.
+  void _reveal(BuildContext key) {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    final box = key.findRenderObject()! as RenderBox;
+    final row = position.context.storageContext.findRenderObject()! as RenderBox;
+    final left = box.localToGlobal(Offset.zero, ancestor: row).dx;
+    final right = left + box.size.width;
+    final by = left < _ScrollRow.fade
+        ? left - _ScrollRow.fade
+        : right > row.size.width - _ScrollRow.fade
+        ? right - row.size.width + _ScrollRow.fade
+        : 0.0;
+    if (by != 0) position.jumpTo((position.pixels + by).clamp(position.minScrollExtent, position.maxScrollExtent));
+  }
+}
+
+/// The look of a key that latches: raised, hovered, pressed, chosen or off. The option cards use it too.
+FaceLook latchedLook(ArcadeColors colors, PressState state, {required bool on, required bool off}) {
+  const down = Offset(ArcadeDepth.md, ArcadeDepth.md);
+  if (on && !off) {
+    return FaceLook(
+      face: colors.surfaceWell,
+      edge: colors.stateLit,
+      shift: down,
+      shadows: [CssShadow.glow(colors.stateGlow)],
+    );
+  }
+  if (off) return FaceLook(face: colors.surfaceCard, edge: colors.borderLine, shift: down);
+  return FaceLook(
+    face: colors.surfaceKey,
+    edge: colors.borderKey,
+    shift: state.pressed
+        ? down
+        : state.hovered
+        ? const Offset(-1, -1)
+        : Offset.zero,
+    shadows: state.pressed
+        ? [CssShadow.slab(0, colors.keySlab)]
+        : [
+            CssShadow.bevel(colors.keyBevel),
+            CssShadow.slab(state.hovered ? ArcadeDepth.md + 1 : ArcadeDepth.md, colors.keySlab),
+          ],
+  );
+}
+
+/// One line of keys that scrolls sideways. An edge with more keys behind it fades, so that it can be seen.
+class _ScrollRow extends StatefulWidget {
+  const _ScrollRow({required this.controller, required this.child});
+
+  static const double fade = 32;
+
+  final ScrollController controller;
+  final Widget child;
+
+  @override
+  State<_ScrollRow> createState() => _ScrollRowState();
+}
+
+class _ScrollRowState extends State<_ScrollRow> {
+  bool _before = false;
+  bool _after = false;
+
+  bool _measure(ScrollMetrics metrics) {
+    final before = metrics.pixels > 1;
+    final after = metrics.pixels < metrics.maxScrollExtent - 1;
+    if (before != _before || after != _after) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() {
+            _before = before;
+            _after = after;
+          });
+        }
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keep = context.colors.maskKeep;
+    final gone = context.colors.maskFade;
+    return Bleed(
+      by: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (notification) => _measure(notification.metrics),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (notification) => _measure(notification.metrics),
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) {
+              final edge = (_ScrollRow.fade / rect.width).clamp(0.0, 0.5);
+              return LinearGradient(
+                colors: [_before ? gone : keep, keep, keep, _after ? gone : keep],
+                stops: [0, edge, 1 - edge, 1],
+              ).createShader(rect);
+            },
+            child: SingleChildScrollView(
+              controller: widget.controller,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: widget.child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,280 @@
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../base/arcade_text.dart';
+import '../base/face.dart';
+import '../base/pressable.dart';
+import '../icons.dart';
+import '../theme.dart';
+import '../tokens.dart';
+import 'note.dart';
+
+enum TextInputLook {
+  plain,
+
+  /// A short field for a number, bold and centred, 76px wide.
+  number,
+
+  /// The title of a task: larger and bold.
+  title,
+}
+
+/// A well sunk into the page: you type into it.
+class ArcadeTextInput extends StatefulWidget {
+  const ArcadeTextInput({
+    super.key,
+    required this.id,
+    required this.label,
+    this.controller,
+    this.initialValue,
+    this.onChanged,
+    this.onSubmitted,
+    this.hint,
+    this.hintBefore = false,
+    this.placeholder,
+    this.error,
+    this.hideLabel = false,
+    this.pixelLabel = false,
+    this.prefix,
+    this.action,
+    this.multiline = false,
+    this.password = false,
+    this.look = TextInputLook.plain,
+    this.enabled = true,
+    this.busy = false,
+    this.focusNode,
+    this.autofocus = false,
+    this.keyboardType,
+    this.textInputAction,
+    this.textCapitalization = TextCapitalization.none,
+    this.autofillHints,
+    this.inputFormatters,
+    this.autocorrect = true,
+    this.preview,
+  }) : assert(controller == null || initialValue == null, 'Give the text to the controller.');
+
+  /// Its name for tests: `field.<id>`.
+  final String id;
+  final String label;
+  final TextEditingController? controller;
+  final String? initialValue;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+
+  /// Short help shown with the field.
+  final String? hint;
+  final bool hintBefore;
+  final String? placeholder;
+
+  /// What is wrong, in plain words, in a note under the field. A screen reader hears it when it appears.
+  final String? error;
+
+  /// The label is read but not drawn, when the words around the field already say what it is.
+  final bool hideLabel;
+
+  /// The small cabinet label in place of the bold one.
+  final bool pixelLabel;
+  final ArcadeIcons? prefix;
+
+  /// A small key beside the field (Show or Hide on a password).
+  final Widget? action;
+
+  /// Three lines at first; it grows to eight, then scrolls.
+  final bool multiline;
+  final bool password;
+  final TextInputLook look;
+  final bool enabled;
+
+  /// The request of the form is on its way: it can be read and keeps focus, but does not change.
+  final bool busy;
+  final FocusNode? focusNode;
+  final bool autofocus;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final TextCapitalization textCapitalization;
+  final Iterable<String>? autofillHints;
+  final List<TextInputFormatter>? inputFormatters;
+  final bool autocorrect;
+  final PreviewState? preview;
+
+  @override
+  State<ArcadeTextInput> createState() => _ArcadeTextInputState();
+}
+
+class _ArcadeTextInputState extends State<ArcadeTextInput> {
+  TextEditingController? _ownController;
+  TextEditingController get _controller =>
+      widget.controller ?? (_ownController ??= TextEditingController(text: widget.initialValue));
+  FocusNode? _ownNode;
+  FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode());
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  void dispose() {
+    _ownController?.dispose();
+    _ownNode?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final type = context.type;
+    final off = !widget.enabled || widget.busy;
+    final focused = widget.preview == PreviewState.focus || _focused;
+    final text = switch (widget.look) {
+      TextInputLook.plain => widget.multiline ? type.text(16, height: 1.45) : type.body,
+      TextInputLook.number => type.bodyStrong,
+      TextInputLook.title => type.text(18, bold: true),
+    };
+
+    final hint = widget.hint == null ? null : ArcadeText(widget.hint!, style: type.small);
+    final label = ExcludeSemantics(
+      // The field says it. As with a browser's label, a press on it goes to the field.
+      child: GestureDetector(
+        onTap: widget.enabled ? _node.requestFocus : null,
+        child: widget.pixelLabel
+            ? ArcadeText(widget.label.toUpperCase(), style: type.label)
+            : ArcadeText(widget.label, style: type.fieldLabel),
+      ),
+    );
+
+    Widget well = MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Face(
+        look: FaceLook(
+          face: colors.surfaceWell,
+          edge: off
+              ? colors.borderLine
+              : focused
+              ? colors.stateLit
+              : _hovered || widget.preview == PreviewState.hover
+              ? colors.textFaint
+              : colors.borderKey,
+          shadows: [if (!off) CssShadow(const Offset(3, 3), colors.wellShadow, inset: true)],
+        ),
+        ringed: focused,
+        minHeight: widget.multiline ? 96 : 44,
+        child: Stack(
+          children: [
+            // One node with the name and the text: apart, a screen reader would find a field without a name.
+            MergeSemantics(
+              child: Semantics(
+                identifier: 'field.${widget.id}',
+                label: widget.label,
+                hint: [?widget.hint, ?widget.error].join(' '),
+                enabled: !off,
+                validationResult: widget.error == null
+                    ? SemanticsValidationResult.none
+                    : SemanticsValidationResult.invalid,
+                child: TextField(
+                  controller: _controller,
+                  focusNode: _node,
+                  autofocus: widget.autofocus,
+                  enabled: widget.enabled,
+                  readOnly: widget.busy,
+                  canRequestFocus: widget.enabled && widget.preview == null,
+                  onChanged: widget.onChanged,
+                  onSubmitted: widget.onSubmitted,
+                  obscureText: widget.password,
+                  minLines: widget.multiline ? 3 : 1,
+                  maxLines: widget.multiline ? 8 : 1,
+                  style: text.copyWith(color: off ? colors.textOff : null),
+                  strutStyle: StrutStyle.disabled,
+                  textAlign: widget.look == TextInputLook.number ? TextAlign.center : TextAlign.start,
+                  keyboardType: widget.keyboardType ?? (widget.multiline ? TextInputType.multiline : null),
+                  textInputAction: widget.textInputAction,
+                  textCapitalization: widget.textCapitalization,
+                  autofillHints: widget.autofillHints,
+                  inputFormatters: widget.inputFormatters,
+                  autocorrect: widget.autocorrect && !widget.password,
+                  enableSuggestions: !widget.password,
+                  cursorWidth: 1,
+                  cursorColor: colors.textStrong,
+                  mouseCursor: off ? SystemMouseCursors.forbidden : null,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.fromLTRB(widget.prefix == null ? 12 : 38, 9, 12, 9),
+                    // An example, not a part of the name.
+                    hint: widget.placeholder == null
+                        ? null
+                        : ExcludeSemantics(
+                            child: Text(
+                              widget.placeholder!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.copyWith(color: colors.textFaint),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+            if (widget.prefix case final prefix?)
+              Positioned(
+                left: 11,
+                top: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  child: Center(child: ArcadeIcon(prefix, size: 16, color: colors.textFaint)),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (widget.look == TextInputLook.number) well = SizedBox(width: 76, child: well);
+    well = Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      child: well,
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            if (!widget.hideLabel) label,
+            if (widget.hintBefore) ?hint,
+            if (widget.action case final action?)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 10,
+                children: [
+                  Expanded(child: well),
+                  Padding(
+                    padding: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
+                    child: action,
+                  ),
+                ],
+              )
+            else
+              well,
+            if (!widget.hintBefore) ?hint,
+          ],
+        ),
+        // It is there before its first error, so that a screen reader hears the error arrive.
+        NoteRegion(
+          id: 'field.${widget.id}',
+          child: widget.error == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Note(widget.error!, look: NoteLook.field),
+                ),
+        ),
+      ],
+    );
+  }
+}
