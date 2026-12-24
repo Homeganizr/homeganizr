@@ -170,6 +170,9 @@ class DialogText extends StatelessWidget {
 /// focus goes back to what opened it. A press beside the dialog does nothing.
 ///
 /// [canClose] answers false while a request of the dialog is on its way: Escape then does nothing.
+///
+/// The dialog also closes when the widget of [context] has left the page, because what it asks about is gone. Open it
+/// from the context of that thing: the row, or the form. While [canClose] answers false, it waits.
 Future<T?> showArcadeDialog<T>(BuildContext context, {required WidgetBuilder builder, bool Function()? canClose}) {
   return Navigator.of(context, rootNavigator: true).push(
     RawDialogRoute<T>(
@@ -178,14 +181,15 @@ Future<T?> showArcadeDialog<T>(BuildContext context, {required WidgetBuilder bui
       transitionDuration: Duration.zero,
       traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
       transitionBuilder: (context, animation, secondary, child) => child,
-      pageBuilder: (context, animation, secondary) => _DialogFrame(canClose: canClose, builder: builder),
+      pageBuilder: (_, animation, secondary) => _DialogFrame(opener: context, canClose: canClose, builder: builder),
     ),
   );
 }
 
 class _DialogFrame extends StatefulWidget {
-  const _DialogFrame({required this.builder, this.canClose});
+  const _DialogFrame({required this.opener, required this.builder, this.canClose});
 
+  final BuildContext opener;
   final WidgetBuilder builder;
   final bool Function()? canClose;
 
@@ -204,7 +208,19 @@ class _DialogFrameState extends State<_DialogFrame> {
       if (focused == null || focused.children.isNotEmpty && focused.skipTraversal) {
         FocusTraversalGroup.maybeOf(context)?.findFirstFocus(scope, ignoreCurrentFocus: true)?.requestFocus();
       }
+      _watchOpener();
     });
+  }
+
+  /// Looks after each frame. It asks for no frame itself: a widget only leaves the page in one.
+  void _watchOpener() {
+    if (!mounted) return;
+    if (!widget.opener.mounted && (widget.canClose?.call() ?? true)) {
+      final route = ModalRoute.of(context);
+      if (route != null && route.isActive) Navigator.of(context).removeRoute(route);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _watchOpener());
   }
 
   void _close() {
