@@ -25,6 +25,7 @@ Map<String, Object?> entry(
   String? date,
   String? time,
   Map<String, Object?>? assignee,
+  Map<String, Object?>? room,
   Map<String, Object?>? place,
 }) => {
   'occurrence_id': 'o-$title',
@@ -34,6 +35,7 @@ Map<String, Object?> entry(
   'date': ?date,
   'time_of_day': ?time,
   'assignee': ?assignee,
+  'room': ?room,
   'place': ?place,
 };
 

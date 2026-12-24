@@ -16,7 +16,6 @@ import '../../shell/shell.dart';
 import 'row_focus.dart';
 import 'row_names.dart';
 import 'schedule_words.dart';
-import 'spoken_region.dart';
 import 'sticky.dart';
 import 'task_actions.dart';
 import 'task_filters.dart';
@@ -75,6 +74,9 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
     final texts = context.l10n;
     final answer = ref.watch(upcomingTasksProvider);
     final window = ref.watch(_window);
+    ref.listen(_window.select((window) => window.said), (_, said) {
+      if (said != null) announce(context, said.words);
+    });
     final format = ref.watch(formatProvider);
     final upcoming = answer.data;
     final lists = ref.watch(taskActionsProvider).overUpcoming(answer);
@@ -110,35 +112,25 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
             (id: date, rows: [for (final (:name, :item) in rows) (name: name, waiting: item.waiting?.action)]),
         ]);
 
-        return SpokenRegion(
-          said: window.said,
-          child: ShellPage(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ShellHead(
-                  texts.screensUpcomingTitle,
-                  eyebrow: upcoming == null ? null : texts.screensUpcomingEyebrow(date: format.longDay(upcoming.from)),
-                  sub: texts.screensUpcomingSub,
-                ),
-                _region('actions', window.note?.words(texts, format)),
-                // A later read failed: the list stays, and the reason stands above it.
-                _region('upcoming', upcoming == null ? null : problem, action: tryAgain),
-                if (upcoming != null)
-                  _weeks(
-                    context,
-                    upcoming,
-                    dates,
-                    filters,
-                    format,
-                    filteredOut: all.isNotEmpty && filters.filter.active,
-                  )
-                else if (problem != null)
-                  EmptyState(problem, action: tryAgain)
-                else
-                  LoadingLine(texts.screensUpcomingLoading, id: 'upcoming'),
-              ],
-            ),
+        return ShellPage(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ShellHead(
+                texts.screensUpcomingTitle,
+                eyebrow: upcoming == null ? null : texts.screensUpcomingEyebrow(date: format.longDay(upcoming.from)),
+                sub: texts.screensUpcomingSub,
+              ),
+              _region('actions', window.note?.words(texts, format)),
+              // A later read failed: the list stays, and the reason stands above it.
+              _region('upcoming', upcoming == null ? null : problem, action: tryAgain),
+              if (upcoming != null)
+                _weeks(context, upcoming, dates, filters, format, filteredOut: all.isNotEmpty && filters.filter.active)
+              else if (problem != null)
+                EmptyState(problem, action: tryAgain)
+              else
+                LoadingLine(texts.screensUpcomingLoading, id: 'upcoming'),
+            ],
           ),
         );
       },

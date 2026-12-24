@@ -127,15 +127,19 @@ void main() {
       return (router, takeSavedFor(screen(core)));
     }
 
-    screenTest('goes to Now with the filter, which hears of it once', (core) async {
+    const line = 'Saved. It will show on Now on Wednesday 9 December 2026.';
+
+    // Now takes the word as it opens, so nothing is left for a second call.
+    screenTest('goes to Now with the filter, which says so and has taken the word', (core) async {
       final (router, day) = await save(core, '/now?who=me');
-      expect((addressOf(router), day), ('/now?who=me', '2026-12-09'));
-      expect(takeSavedFor(screen(core)), isNull);
+      expect((addressOf(router), day), ('/now?who=me', null));
+      expect(find.text(line), findsOneWidget);
     });
 
     screenTest('from another screen goes to Now too', (core) async {
       final (router, day) = await save(core, '/things/p1');
-      expect((addressOf(router), day), ('/now', '2026-12-09'));
+      expect((addressOf(router), day), ('/now', null));
+      expect(find.text(line), findsOneWidget);
     });
 
     for (final from in ['/upcoming?who=me', '/tasks?q=mow&sort=az']) {

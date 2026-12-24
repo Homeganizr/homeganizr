@@ -1,6 +1,8 @@
 /// A household for the tests of the filter: Sam, who is signed in, Alex and Robin, with a kitchen and a garage.
 library;
 
+import 'package:go_router/go_router.dart';
+
 import '../support.dart';
 
 const sam = '0198a000-0000-7000-8000-000000000001';
@@ -29,4 +31,10 @@ Map<String, Object?> household(Core core, {List<Object?>? members, List<Object?>
   core.server.handlers[membersRead] ??= (_) => json(200, members ?? everybody);
   core.server.handlers[placesRead] ??= (_) => json(200, places ?? everywhere);
   return member(id: sam);
+}
+
+/// [openApp] for a screen with the filter, when the test is not about the people and the rooms: nobody else, no room.
+Future<GoRouter> openList(Core core, String path, {required Map<String, Object?> me}) {
+  household(core, members: const [], places: const []);
+  return openApp(core, path, me: me);
 }

@@ -15,8 +15,8 @@ import '../../shell/shell.dart';
 import 'now_query.dart';
 import 'row_focus.dart';
 import 'schedule_words.dart';
-import 'spoken_region.dart';
 import 'task_actions.dart';
+import 'task_filters.dart';
 import 'task_row.dart';
 import 'undo_window.dart';
 
@@ -52,14 +52,14 @@ class _NowScreenState extends ConsumerState<NowScreen> {
     super.dispose();
   }
 
-  /// The Who and Room filter goes here. It may only decide about open rows: a row in its undo time always shows.
-  bool _matches(TaskRow row) => true;
-
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final answer = ref.watch(nowTasksProvider);
     final window = ref.watch(_window);
+    ref.listen(_window.select((window) => window.said), (_, said) {
+      if (said != null) announce(context, said.words);
+    });
     final format = ref.watch(formatProvider);
     final lists = ref.watch(taskActionsProvider).overNow(answer);
     final error = errorView(answer, ref.watch(currentLanguageProvider));
@@ -73,42 +73,79 @@ class _NowScreenState extends ConsumerState<NowScreen> {
       onPressed: () => ref.read(nowTasksProvider.notifier).tryAgain(),
     );
 
+    final all = lists == null ? const <String, List<TaskItem>>{} : window.over(lists);
+
+    // The filter is there from the start: the people and the rooms are read together with the tasks. Its builder may
+    // run without this method, so everything that is watched is watched above.
+    return TaskFilters(
+      builder: (context, filters) => _page(
+        filters,
+        all,
+        today: lists?.today,
+        eyebrow: lists == null ? null : format.longDay(lists.today),
+        note: window.note?.words(texts, format),
+        problem: problem,
+        tryAgain: tryAgain,
+      ),
+    );
+  }
+
+  Widget _page(
+    TaskFiltersState filters,
+    Map<String, List<TaskItem>> all, {
+    required String? today,
+    required String? eyebrow,
+    required String? note,
+    required String? problem,
+    required Widget tryAgain,
+  }) {
+    final texts = context.l10n;
+    // The filter only decides about open rows: one in its undo time always shows, so that Undo is there until the end.
     final items = {
-      if (lists != null)
-        for (final MapEntry(key: section, value: items) in window.over(lists).entries)
-          section: [
-            for (final item in items)
-              if (item.waiting != null || _matches(item.row)) item,
-          ],
+      for (final MapEntry(key: section, value: items) in all.entries)
+        section: [
+          for (final item in items)
+            if (item.waiting != null || filters.matches(assignee: item.row.assignee?.id, room: item.row.room?.id)) item,
+        ],
     };
+    // Today is empty because of the filter when it took a row from Today, or every row from all of Now.
+    final emptiedByFilter =
+        filters.filter.active &&
+        ((all[NowSection.today.name]?.isNotEmpty ?? false) ||
+            (all.values.any((items) => items.isNotEmpty) && items.values.every((items) => items.isEmpty)));
     _focus.drawn([
       for (final MapEntry(key: section, value: items) in items.entries)
         (id: section, rows: [for (final item in items) (name: item.row.key, waiting: item.waiting?.action)]),
     ]);
 
-    return SpokenRegion(
-      said: window.said,
-      child: ShellPage(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ShellHead(
-              texts.screensNowTitle,
-              eyebrow: lists == null ? null : format.longDay(lists.today),
-              sub: texts.screensNowSub,
+    return ShellPage(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ShellHead(texts.screensNowTitle, eyebrow: eyebrow, sub: texts.screensNowSub),
+          _region('actions', note),
+          // A later read failed: the list stays, and the reason stands above it.
+          _region('now', today == null ? null : problem, action: tryAgain),
+          if (today != null) ...[
+            FilterPanel(filters, label: texts.filtersLabelNow),
+            _Board(
+              items,
+              today: today,
+              focus: _focus,
+              empty: emptiedByFilter
+                  ? EmptyByFilter(
+                      filters,
+                      title: texts.screensNowFilteredTitle,
+                      text: texts.screensNowFilteredText,
+                      icon: ArcadeIcons.house,
+                    )
+                  : EmptyState(texts.screensNowEmptyTitle, text: texts.screensNowEmptyText, icon: ArcadeIcons.house),
             ),
-            _region('actions', window.note?.words(texts, format)),
-            // A later read failed: the list stays, and the reason stands above it.
-            _region('now', lists == null ? null : problem, action: tryAgain),
-            // The filter panel goes here, when there are lists.
-            if (lists != null)
-              _Board(items, today: lists.today, focus: _focus)
-            else if (problem != null)
-              EmptyState(problem, action: tryAgain)
-            else
-              LoadingLine(texts.screensNowLoading, id: 'now'),
-          ],
-        ),
+          ] else if (problem != null)
+            EmptyState(problem, action: tryAgain)
+          else
+            LoadingLine(texts.screensNowLoading, id: 'now'),
+        ],
       ),
     );
   }
@@ -126,7 +163,7 @@ class _NowScreenState extends ConsumerState<NowScreen> {
 
 /// Today, and on the computer what is still open and what has no day beside it. Only Today shows when it is empty.
 class _Board extends StatelessWidget {
-  const _Board(this.items, {required this.today, required this.focus});
+  const _Board(this.items, {required this.today, required this.focus, required this.empty});
 
   final Map<String, List<TaskItem>> items;
 
@@ -134,12 +171,15 @@ class _Board extends StatelessWidget {
   final String today;
   final RowFocus focus;
 
+  /// Stands in Today when it has no row.
+  final Widget empty;
+
   @override
   Widget build(BuildContext context) {
     final sections = [
       for (final section in NowSection.values)
         if (items[section.name]! case final rows when rows.isNotEmpty || section == NowSection.today)
-          _TaskSection(section, rows, key: ValueKey(section), today: today, focus: focus),
+          _TaskSection(section, rows, key: ValueKey(section), today: today, focus: focus, empty: empty),
     ];
     Widget column(List<Widget> children) => FocusTraversalGroup(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: ArcadeSpace.s6, children: children),
@@ -158,12 +198,20 @@ class _Board extends StatelessWidget {
 }
 
 class _TaskSection extends ConsumerWidget {
-  const _TaskSection(this.section, this.items, {super.key, required this.today, required this.focus});
+  const _TaskSection(
+    this.section,
+    this.items, {
+    super.key,
+    required this.today,
+    required this.focus,
+    required this.empty,
+  });
 
   final NowSection section;
   final List<TaskItem> items;
   final String today;
   final RowFocus focus;
+  final Widget empty;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -189,7 +237,7 @@ class _TaskSection extends ConsumerWidget {
             aroundTitle: (heading) => FocusTarget(node: focus.heading(section.name), child: heading),
           ),
           if (items.isEmpty)
-            EmptyState(texts.screensNowEmptyTitle, text: texts.screensNowEmptyText, icon: ArcadeIcons.house)
+            empty
           else
             RowList(
               children: [

@@ -6,6 +6,7 @@ import 'package:homeganizr/core/query/query_hub.dart';
 
 import '../support.dart';
 import 'entries.dart' as sent;
+import 'household.dart' as home;
 
 const _upcoming = 'GET /api/v1/upcoming';
 
@@ -61,7 +62,7 @@ void main() {
       size: size,
       (core) async {
         core.server.handlers[_upcoming] = (_) => json(200, _sample);
-        await openApp(core, '/upcoming', me: member());
+        await home.openList(core, '/upcoming', me: member());
         expect(find.text('FROM THURSDAY 3 DECEMBER 2026'), findsOneWidget);
         expect(find.text('THAT IS EVERYTHING PLANNED TO 6 JANUARY 2027.'), findsOneWidget);
         for (final (date, words) in [
@@ -84,7 +85,7 @@ void main() {
 
   screenTest('a row says how often, who and where; a deadline says so; no row says "Since" or "By"', (core) async {
     core.server.handlers[_upcoming] = (_) => json(200, _sample);
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     for (final (row, line) in [
       ('2026-12-03/t-Vacuum', 'Every 2 weeks'),
       ('2026-12-03/t-Vacuum', '12:30 PM'),
@@ -102,7 +103,7 @@ void main() {
 
   screenTest('only the open occurrence has a check and Discard, and the titles line up', (core) async {
     core.server.handlers[_upcoming] = (_) => json(200, _sample);
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     expect(core.tester.getSemantics(byId('checkbox.done.2026-12-03/t-Vacuum')).label, 'Done early: Vacuum');
     expect(core.tester.getSemantics(byId('button.discard.2026-12-03/t-Vacuum')).label, 'Discard: Vacuum');
     expect(byId('checkbox.done.2026-12-07/t-Recycling'), findsNothing);
@@ -117,7 +118,7 @@ void main() {
     for (final size in const [Size(320, 2600), Size(1000, 2000)]) {
       screenTest('its words have room in "$language" at ${size.width.toInt()}px', size: size, (core) async {
         core.server.handlers[_upcoming] = (_) => json(200, _sample);
-        await openApp(core, '/upcoming', me: member(language: language));
+        await home.openList(core, '/upcoming', me: member(language: language));
         for (final date in ['2026-12-03', '2026-12-07', '2027-01-06']) {
           expectWordsApart(core.tester, within: byId('section.$date'));
         }
@@ -131,7 +132,7 @@ void main() {
       '2026-12-07': [sent.upcomingEntry('Bins', plain: !open)],
     });
     core.server.handlers[_upcoming] = (_) => json(200, list(open: false));
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     final title = byId('link.task.2026-12-07/t-Bins');
     Focus.of(core.tester.element(find.descendant(of: title, matching: find.text('Bins')))).requestFocus();
     await core.wait();
@@ -146,7 +147,7 @@ void main() {
 
   screenTest('nothing planned says so, with the calendar still there', (core) async {
     core.server.handlers[_upcoming] = (_) => json(200, sent.upcoming({}));
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     expect(find.text('Nothing coming up'), findsOneWidget);
     expect(byId('section.calendar'), findsOneWidget);
     expect(find.textContaining('EVERYTHING PLANNED'), findsNothing);
@@ -156,7 +157,7 @@ void main() {
     core,
   ) async {
     core.server.handlers[_upcoming] = (_) => refusal(403, 'no');
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     expect(find.text('Server words.'), findsOneWidget);
     final held = Held();
     core.server.handlers[_upcoming] = held.call;
@@ -179,7 +180,7 @@ void main() {
 
   screenTest('it follows the live events and the window, and drops the list on leaving', (core) async {
     core.server.handlers[_upcoming] = (_) => json(200, _sample);
-    final router = await openApp(core, '/upcoming', me: member());
+    final router = await home.openList(core, '/upcoming', me: member());
     for (final event in ['tasks.changed', 'places.changed', 'members.changed', 'household.changed']) {
       final before = core.server.count(_upcoming);
       core.socket.say(event);
@@ -204,7 +205,7 @@ void main() {
     core,
   ) async {
     core.server.handlers[_upcoming] = (_) => json(200, _sample);
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     final before = core.server.count(_upcoming);
     for (var hour = 0; hour < 25; hour++) {
       await core.wait(const Duration(hours: 1));
@@ -218,7 +219,7 @@ void main() {
     core,
   ) async {
     core.server.handlers[_upcoming] = (_) => json(200, _long);
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     final scroll = core.tester.state<ScrollableState>(find.byType(Scrollable).first).position;
     final start = topOf(core, 'heading.2026-12-05') + scroll.pixels;
     scroll.jumpTo(start + 300);
@@ -237,7 +238,7 @@ void main() {
 
   screenTest('Shift and Tab bring a row out from under the heading', size: phone, (core) async {
     core.server.handlers[_upcoming] = (_) => json(200, _long);
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     final scroll = core.tester.state<ScrollableState>(find.byType(Scrollable).first).position;
     final last = byId('link.task.2026-12-05/t-Task 9');
     Focus.of(core.tester.element(find.descendant(of: last, matching: find.text('Task 9')))).requestFocus();
@@ -261,7 +262,7 @@ void main() {
       size: const Size(1280, 1200),
       (core) async {
         core.server.handlers[_upcoming] = (_) => json(200, _sample);
-        final router = await openApp(core, '/upcoming?who=none', me: member());
+        final router = await home.openList(core, '/upcoming?who=none', me: member());
         final calendar = byId('section.calendar');
         final data = core.tester.getSemantics(calendar).getSemanticsData();
         expect((data.label, data.role), ('Calendar', SemanticsRole.navigation));
@@ -290,7 +291,7 @@ void main() {
           addTearDown(core.tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
         }
         core.server.handlers[_upcoming] = (_) => json(200, _long);
-        await openApp(core, '/upcoming', me: member());
+        await home.openList(core, '/upcoming', me: member());
         final sideTop = topOf(core, 'filters');
         await core.tester.tap(byId('button.calendar.2026-12-05'));
         await core.wait();
@@ -310,7 +311,7 @@ void main() {
 
     screenTest('a reader gets the calendar, then the dates in their order, also after a scroll', (core) async {
       core.server.handlers[_upcoming] = (_) => json(200, _long);
-      await openApp(core, '/upcoming', me: member());
+      await home.openList(core, '/upcoming', me: member());
       core.tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(700);
       await core.wait();
       final order = <String>[];

@@ -4,10 +4,13 @@ import 'package:dio/dio.dart' show ResponseBody;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/design/design.dart';
+import 'package:homeganizr/features/tasks/task_filters.dart';
 import 'package:homeganizr/shell/shell.dart';
 
 import '../support.dart';
 import 'entries.dart' as sent;
+import 'household.dart' as home;
 
 const _now = 'GET /api/v1/now';
 
@@ -61,7 +64,6 @@ void main() {
   Finder check(String name) => byId('checkbox.done.o-$name');
   Finder discard(String name) => byId('button.discard.o-$name');
   Finder undo(String name) => byId('button.undo.o-$name');
-  late final said = byId('note.said');
   late final note = byId('note.actions');
 
   Future<void> press(Core core, Finder finder) async {
@@ -73,15 +75,8 @@ void main() {
       core.tester.getSemantics(finder).getSemanticsData().flagsCollection.isFocused == Tristate.isTrue;
   void expectFocus(Core core, Finder finder) => expect(isFocused(core, finder), isTrue, reason: '$finder');
 
-  String spoken(Core core) {
-    final region = core.tester.getSemantics(said);
-    final words = <String>[];
-    region.visitChildren((node) {
-      words.add(node.label);
-      return true;
-    });
-    return words.join();
-  }
+  /// What a screen reader was told since the last time this was asked.
+  List<String> spoken(Core core) => [for (final said in core.tester.takeAnnouncements()) said.message];
 
   for (final (action, start, key, word, name) in [
     ('complete', 'check', check, 'Done', 'Undo done: B'),
@@ -91,7 +86,7 @@ void main() {
       core,
     ) async {
       final house = _House(core);
-      await openApp(core, '/now', me: member());
+      await home.openList(core, '/now', me: member());
       await core.tester.tap(key('B'));
       await core.tester.tap(key('B'), warnIfMissed: false);
       await core.wait();
@@ -116,7 +111,7 @@ void main() {
     ) async {
       final house = _House(core);
       final held = Held();
-      await openApp(core, '/now', me: member());
+      await home.openList(core, '/now', me: member());
       await press(core, key('B'));
       house.answer('B', 'undo', held.call);
       await core.tester.pump(const Duration(seconds: 1));
@@ -143,7 +138,7 @@ void main() {
 
   screenTest('with the keyboard: Space on the check, Enter on Undo', (core) async {
     final house = _House(core);
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     for (var i = 0; i < 40 && !isFocused(core, check('A')); i++) {
       await tab(core.tester);
     }
@@ -159,7 +154,7 @@ void main() {
 
   screenTest('a double click never presses the key that comes under the pointer', (core) async {
     final house = _House(core);
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     final at = core.tester.getCenter(discard('B'));
     await core.tester.tapAt(at);
     await core.wait();
@@ -172,7 +167,7 @@ void main() {
 
   screenTest('two rows that wait keep the order of the server, also when one comes back', (core) async {
     _House(core);
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     await press(core, discard('B'));
     await press(core, check('A'));
     expect(linksIn(core.tester, byId('section.open')), ['A', 'B', 'C']);
@@ -187,39 +182,45 @@ void main() {
       final house = _House(core, schedule: weekly)..next = '2027-01-04';
       final held = Held();
       house.answer('A', 'complete', held.call);
-      await openApp(core, '/now', me: member());
+      await home.openList(core, '/now', me: member());
       await press(core, check('A'));
       await core.wait(const Duration(milliseconds: 50));
       expect(find.textContaining('Next one on'), findsNothing);
-      expect(spoken(core), 'A marked done. Undo is available for a few seconds.');
+      expect(spoken(core), ['A marked done. Undo is available for a few seconds.']);
       held.answer(json(200, {'next_date': '2027-01-04'}));
       await core.wait();
       await core.wait(const Duration(milliseconds: 50));
       expect(find.text('Next one on Mon 4 Jan 2027.'), findsOneWidget);
-      expect(spoken(core), 'Next one on Mon 4 Jan 2027.');
+      expect(spoken(core), ['Next one on Mon 4 Jan 2027.']);
       await press(core, undo('A'));
       await core.wait(const Duration(milliseconds: 50));
       expect(find.textContaining('Next one on'), findsNothing);
-      expect(spoken(core), 'A is back on the list.');
+      expect(spoken(core), ['A is back on the list.']);
     });
 
     screenTest('says nothing more when nothing follows', (core) async {
       _House(core, schedule: weekly);
-      await openApp(core, '/now', me: member());
+      await home.openList(core, '/now', me: member());
       await press(core, check('A'));
       expect(find.textContaining('Next one on'), findsNothing);
     });
   });
 
-  screenTest('what was said of a discarded task goes with its row', (core) async {
-    _House(core);
-    await openApp(core, '/now', me: member());
-    await press(core, discard('A'));
-    await core.wait(const Duration(milliseconds: 50));
-    expect(spoken(core), 'A discarded. Undo is available for a few seconds.');
-    await core.wait(const Duration(seconds: 6));
-    await core.wait(const Duration(seconds: 1));
-    expect(spoken(core), '');
+  screenTest('a date that comes after something newer was said shows in its row and is not said', (core) async {
+    final house = _House(core, schedule: sent.afterCompletion(1, 'weeks'));
+    final held = Held();
+    house.answer('A', 'complete', held.call);
+    await home.openList(core, '/now', me: member());
+    await press(core, check('A'));
+    await press(core, discard('B'));
+    expect(spoken(core), [
+      'A marked done. Undo is available for a few seconds.',
+      'B discarded. Undo is available for a few seconds.',
+    ]);
+    held.answer(json(200, {'next_date': '2027-01-04'}));
+    await core.wait();
+    expect(find.text('Next one on Mon 4 Jan 2027.'), findsOneWidget);
+    expect(spoken(core), isEmpty);
   });
 
   group('a refusal', () {
@@ -238,7 +239,7 @@ void main() {
           if (words == null) house.gone.add('B');
           return refusal(status, code);
         });
-        await openApp(core, '/now', me: member());
+        await home.openList(core, '/now', me: member());
         final reads = core.server.count(_now);
         await press(core, discard('B'));
         expect(core.server.count(_now), reads + 1);
@@ -258,7 +259,7 @@ void main() {
 
     screenTest('of an undo that is too late says so, and the row goes', (core) async {
       final house = _House(core)..answer('B', 'undo', (_) => refusal(409, 'cannot_undo'));
-      await openApp(core, '/now', me: member());
+      await home.openList(core, '/now', me: member());
       await press(core, check('B'));
       await press(core, undo('B'));
       expect(house.count('B', 'undo'), 1);
@@ -269,7 +270,7 @@ void main() {
     screenTest('that comes after the member left and came back shows on the Now that is open', (core) async {
       final held = Held();
       _House(core).answer('B', 'discard', held.call);
-      final router = await openApp(core, '/now', me: member());
+      final router = await home.openList(core, '/now', me: member());
       await press(core, discard('B'));
       router.go('/house');
       await core.wait();
@@ -286,7 +287,7 @@ void main() {
   group('the focus', () {
     screenTest('goes to the title of the page when the section has gone with its last row', (core) async {
       _House(core).groups['open'] = ['A'];
-      await openApp(core, '/now', me: member());
+      await home.openList(core, '/now', me: member());
       await press(core, check('A'));
       await core.wait(const Duration(seconds: 6));
       await core.wait(const Duration(seconds: 1));
@@ -296,7 +297,7 @@ void main() {
 
     screenTest('goes to the heading of Today, which stays when it is empty', (core) async {
       _House(core);
-      await openApp(core, '/now', me: member());
+      await home.openList(core, '/now', me: member());
       await press(core, check('T'));
       await core.wait(const Duration(seconds: 6));
       await core.wait(const Duration(seconds: 1));
@@ -306,7 +307,7 @@ void main() {
 
     screenTest('stays with a member who has gone elsewhere', (core) async {
       _House(core);
-      await openApp(core, '/now', me: member());
+      await home.openList(core, '/now', me: member());
       await press(core, discard('B'));
       for (var i = 0; i < 60 && !isFocused(core, check('P')); i++) {
         await tab(core.tester);
@@ -320,7 +321,7 @@ void main() {
     for (final part in ['check', 'discard']) {
       screenTest('follows a row to another section at the end of the day, on the same control ($part)', (core) async {
         final house = _House(core);
-        await openApp(core, '/now', me: member());
+        await home.openList(core, '/now', me: member());
         final control = part == 'check' ? check('T') : discard('T');
         for (var i = 0; i < 40 && !isFocused(core, control); i++) {
           await tab(core.tester);
@@ -340,7 +341,7 @@ void main() {
     screenTest('is kept clear of the bar at the bottom of a phone', size: phone, (core) async {
       final house = _House(core);
       house.groups['open'] = ['A', 'B', 'C'];
-      await openApp(core, '/now', me: member());
+      await home.openList(core, '/now', me: member());
       final bar = core.tester.getTopLeft(byId('link.nav.now')).dy;
       // The next row stands behind the bar when the one before it leaves.
       await core.tester.ensureVisible(discard('A'));
@@ -354,7 +355,7 @@ void main() {
     screenTest('goes to the title of the page after "Try again" has worked', (core) async {
       final house = _House(core);
       core.server.handlers[_now] = (_) => refusal(503, 'unavailable');
-      await openApp(core, '/now', me: member());
+      await home.openList(core, '/now', me: member());
       expect(byId('button.now.retry'), findsNothing);
       await core.wait(const Duration(seconds: 1));
       await core.wait(const Duration(seconds: 2));
@@ -374,7 +375,7 @@ void main() {
       'open': ['B', 'C'],
       'any': ['P'],
     };
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     final seen = <String>[];
     for (var i = 0; i < 40; i++) {
       await tab(core.tester);
@@ -392,7 +393,7 @@ void main() {
     );
     addTearDown(core.tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     _House(core);
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     await press(core, check('B'));
     expect(find.byType(FractionallySizedBox), findsNothing);
     await core.wait(const Duration(milliseconds: 6001));
@@ -401,13 +402,13 @@ void main() {
 
   screenTest('a task saved for a later day is told once, until the next action', (core) async {
     _House(core);
-    final router = await openApp(core, '/now?who=me', me: member());
+    final router = await home.openList(core, '/now?who=none', me: member());
     BuildContext screen() => core.tester.element(find.byType(ShellPage));
     await press(core, byId('link.task.o-A'));
     expect(addressOf(router), '/tasks/t-A');
     returnFromEditor(screen(), EditorOrigin.of(router.state), savedFor: '2026-12-11');
     await core.wait();
-    expect(addressOf(router), '/now?who=me');
+    expect(addressOf(router), '/now?who=none');
     const line = 'Saved. It will show on Now on Friday 11 December 2026.';
     expect(find.text(line), findsOneWidget);
     await press(core, check('B'));
@@ -421,23 +422,59 @@ void main() {
 
   screenTest('another member starts with no row that waits, no note and nothing said', (core) async {
     final house = _House(core);
-    await openApp(core, '/now', me: member());
+    await home.openList(core, '/now', me: member());
     await press(core, check('B'));
     house.gone.clear();
+    spoken(core);
     core.server.handlers['GET /api/v1/me'] = (_) => json(200, member(id: 'ana'));
     core.session.refresh().ignore();
     await core.wait();
     await core.wait(const Duration(milliseconds: 50));
     expect(undo('B'), findsNothing);
     expect(linksIn(core.tester, byId('section.open')), ['A', 'B', 'C']);
-    expect(spoken(core), '');
+    expect(spoken(core), isEmpty);
   });
 
   screenTest('long French words stay apart in a row that waits', size: phone, (core) async {
     _House(core, schedule: sent.afterCompletion(1, 'weeks')).next = '2027-01-04';
-    await openApp(core, '/now', me: member(language: 'fr'));
+    await home.openList(core, '/now', me: member(language: 'fr'));
     await press(core, discard('A'));
     await press(core, check('B'));
     expectWordsApart(core.tester, within: byId('section.open'));
+  });
+
+  screenTest('the filter hides open rows, never one in its undo time, and shows everything again', (core) async {
+    final server = core.server.handlers;
+    Map<String, Object?> of(String title, String who, String room) =>
+        sent.entry(title, assignee: {...sent.member(title), 'id': who}, room: {'id': room, 'name': 'Room'});
+    final cook = of('Cook', home.alex, home.kitchen);
+    final sweep = of('Sweep', home.sam, home.garage);
+    server
+      ..[_now] = ((_) => json(200, sent.now(dueToday: [cook], stillOpen: [sweep])))
+      ..[_House._post('Cook', 'complete')] = (_) {
+        server[_now] = (_) => json(200, sent.now(stillOpen: [sweep]));
+        return json(200, <String, Object?>{});
+      };
+    final router = await openApp(core, '/now', me: home.household(core));
+    await press(core, check('Cook'));
+    router.go('/now?who=me');
+    await core.wait();
+    expect(linksIn(core.tester, byId('section.today')), ['Cook']);
+    expect(undo('Cook'), findsOneWidget);
+    expect(linksIn(core.tester, byId('section.open')), ['Sweep']);
+
+    await core.wait(const Duration(seconds: 6));
+    await core.wait(const Duration(milliseconds: 300));
+    // Nothing is hidden, so Today speaks in its ordinary words.
+    expect(find.byType(EmptyByFilter), findsNothing);
+    expect(find.byType(EmptyState), findsOneWidget);
+
+    router.go('/now?room=${home.kitchen}');
+    await core.wait();
+    expect(byId('section.open'), findsNothing);
+    expect(find.byType(EmptyByFilter), findsOneWidget);
+    await press(core, byId('button.filters.show-everything'));
+    expect(addressOf(router), '/now');
+    expect(linksIn(core.tester, byId('section.open')), ['Sweep']);
   });
 }

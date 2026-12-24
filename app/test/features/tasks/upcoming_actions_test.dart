@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 import 'package:dio/dio.dart' show ResponseBody;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:homeganizr/shell/shell.dart';
 
 import '../support.dart';
@@ -94,6 +95,9 @@ void main() {
   Finder undo(String row) => byId('button.undo.$row');
   Finder title(String row) => byId('link.task.$row');
   late final note = byId('note.actions');
+
+  /// What a screen reader was told since the last time this was asked.
+  List<String> spoken(Core core) => [for (final said in core.tester.takeAnnouncements()) said.message];
   Finder noteText() => find.descendant(of: note, matching: find.byType(RichText));
 
   Future<void> press(Core core, Finder finder) async {
@@ -120,7 +124,7 @@ void main() {
       core,
     ) async {
       final house = _House(core);
-      await openApp(core, '/upcoming', me: member());
+      await home.openList(core, '/upcoming', me: member());
       await core.tester.tap(key(_lights));
       await core.tester.tap(key(_lights), warnIfMissed: false);
       await core.wait();
@@ -140,7 +144,7 @@ void main() {
       final house = _House(core);
       final held = Held();
       core.server.handlers[_post('o-Lights', 'undo')] = held.call;
-      await openApp(core, '/upcoming', me: member());
+      await home.openList(core, '/upcoming', me: member());
       await press(core, key(_lights));
       await core.tester.pump(const Duration(seconds: 1));
       await core.tester.tap(undo(_lights));
@@ -160,16 +164,18 @@ void main() {
     final house = _House(core);
     final held = Held();
     core.server.handlers[_post('b0', 'undo')] = held.call;
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     expect(check(_bins14), findsNothing);
     await press(core, check(_bins7));
     expect(find.text('Next one on Mon 14 Dec.'), findsOneWidget);
+    expect(spoken(core), ['Bins marked done. Undo is available for a few seconds.', 'Next one on Mon 14 Dec.']);
     expect(check(_bins14), findsOneWidget);
     expect(undo(_bins7), findsOneWidget);
 
     await core.tester.pump(const Duration(seconds: 1));
     await press(core, undo(_bins7));
     // At once, before the server has answered.
+    expect(spoken(core), ['Bins is back on the list.']);
     expect(check(_bins7), findsOneWidget);
     expect(check(_bins14), findsNothing);
     expect(title(_bins14), findsOneWidget);
@@ -184,7 +190,7 @@ void main() {
     core,
   ) async {
     final house = _House(core);
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     Focus.of(core.tester.element(find.descendant(of: title(_bins14), matching: find.text('Bins')))).requestFocus();
     await core.wait();
     // Done, then undone, in another window.
@@ -201,7 +207,7 @@ void main() {
     core,
   ) async {
     _House(core);
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     await press(core, check(_oven));
     expect(find.text('Next one on Fri 4 Dec.'), findsOneWidget);
     expect(byId('section.2026-12-04'), findsOneWidget);
@@ -215,7 +221,7 @@ void main() {
     core,
   ) async {
     _House(core);
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     await press(core, check(_boiler));
     expect(byId('button.calendar.2026-12-11'), findsOneWidget);
     await waitItOut(core);
@@ -241,7 +247,7 @@ void main() {
         );
         return json(200, <String, Object?>{});
       };
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     await press(core, check('2026-12-05/t-Task 8'));
     final scroll = core.tester.state<ScrollableState>(find.byType(Scrollable).first).position;
     // The row before it is under the heading.
@@ -261,7 +267,7 @@ void main() {
         if (words == null) house.gone.add('o-Lights');
         return refusal(status, code);
       };
-      await openApp(core, '/upcoming', me: member());
+      await home.openList(core, '/upcoming', me: member());
       await press(core, check(_lights));
       expect(undo(_lights), findsNothing);
       expect(title(_lights), words == null ? findsNothing : findsOneWidget);
@@ -278,7 +284,7 @@ void main() {
   screenTest('too late to undo: a plain note, and the row goes', (core) async {
     _House(core);
     core.server.handlers[_post('o-Lights', 'undo')] = (_) => refusal(409, 'cannot_undo');
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     await press(core, check(_lights));
     await core.tester.pump(const Duration(seconds: 1));
     await press(core, undo(_lights));
@@ -290,6 +296,15 @@ void main() {
     // What is outside the window does not exist for a screen reader.
     const tall = Size(1280, 2000);
 
+    /// Goes there and waits for the list, so that a row that is not there is not merely a list that has not come.
+    Future<void> go(Core core, GoRouter router, String to) async {
+      router.go(to);
+      await core.wait();
+      // The read starts after the first frame of the screen, and its request leaves with the next moment.
+      await core.wait();
+      expect(title(to == '/now' ? 'o-Plants' : _lights), findsOneWidget);
+    }
+
     for (final (from, to, start, other) in [
       ('/now', '/upcoming', 'o-Boiler', _boiler),
       ('/upcoming', '/now', _boiler, 'o-Boiler'),
@@ -300,18 +315,14 @@ void main() {
         final house = _House(core);
         final done = Held();
         core.server.handlers[_post('o-Boiler', 'complete')] = done.call;
-        final router = await openApp(core, from, me: member());
+        final router = await home.openList(core, from, me: member());
         if (to == '/now') {
           // A copy of Now from before is kept.
-          router.go(to);
-          await core.wait();
-          router.go(from);
-          await core.wait();
-          await core.wait();
+          await go(core, router, to);
+          await go(core, router, from);
         }
         await press(core, check(start));
-        router.go(to);
-        await core.wait();
+        await go(core, router, to);
         expect(title(other), findsNothing);
         expect(house.count('o-Boiler', 'complete'), 1);
         // This read starts before the answer, and lands after it with the old list.
@@ -337,10 +348,9 @@ void main() {
           _House(core);
           final done = Held();
           core.server.handlers[_post('o-Boiler', 'complete')] = done.call;
-          final router = await openApp(core, from, me: member());
+          final router = await home.openList(core, from, me: member());
           await press(core, check(start));
-          router.go(to);
-          await core.wait();
+          await go(core, router, to);
           expect(title(other), findsNothing);
           done.answer(refusal(429, 'too_many_requests'));
           await core.wait();
@@ -357,14 +367,13 @@ void main() {
         final house = _House(core);
         final held = Held();
         core.server.handlers[_post('o-Boiler', 'undo')] = held.call;
-        final router = await openApp(core, '/now', me: member());
+        final router = await home.openList(core, '/now', me: member());
         await press(core, check('o-Boiler'));
         await core.tester.pump(const Duration(seconds: 1));
         await press(core, undo('o-Boiler'));
         // The server has carried it out, and its answer has not come.
         house.gone.clear();
-        router.go('/upcoming');
-        await core.wait();
+        await go(core, router, '/upcoming');
         expect(core.tester.getSemantics(check(_boiler)), isSemantics(isEnabled: false));
         await press(core, check(_boiler));
         expect(house.count('o-Boiler', 'complete'), 1);
@@ -431,7 +440,7 @@ void main() {
     core,
   ) async {
     _House(core);
-    final router = await openApp(core, '/upcoming?who=none', me: member());
+    final router = await home.openList(core, '/upcoming?who=none', me: member());
     await press(core, title(_lights));
     expect(addressOf(router), '/tasks/t-Lights');
     returnFromEditor(
@@ -446,7 +455,7 @@ void main() {
   screenTest('"Try again" that works gives the focus to the title of the page', (core) async {
     final house = _House(core);
     core.server.handlers[_upcoming] = (_) => refusal(403, 'no');
-    await openApp(core, '/upcoming', me: member());
+    await home.openList(core, '/upcoming', me: member());
     core.server.handlers[_upcoming] = (_) => json(200, house.upcoming());
     await press(core, byId('button.upcoming.retry'));
     expect(title(_lights), findsOneWidget);
