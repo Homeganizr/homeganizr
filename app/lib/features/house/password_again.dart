@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../core/form/browser_copies.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../design/design.dart';
@@ -27,7 +26,8 @@ String? passwordRefusal(AppLocalizations texts, Refused<Object?> refused, {requi
 
 /// Holds what is typed in a [PasswordAgain]. After [clear] the field is a new one.
 ///
-/// To empty the text is not enough: the field's undo gives it back, and the browser's own field still holds it.
+/// To empty the text is not enough: the field's undo gives it back. The browser's copies go with the old field
+/// (`BrowserField`).
 class PasswordController extends TextEditingController {
   int _round = 0;
 
@@ -128,8 +128,6 @@ class _FreshFieldState extends State<_FreshField> {
   @override
   void initState() {
     super.initState();
-    // Once the field before this one is gone: as it goes, the browser may still make a copy.
-    WidgetsBinding.instance.addPostFrameCallback((_) => emptyPasswordCopies());
     if (_hasNode) return;
     // To nowhere. By itself it would go back to what had it before, the key that was pressed.
     widget.node.unfocus();
