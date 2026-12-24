@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.name,_this.notes,_this.quantity,_this.minimum,_this.expiresOn,_this.noQuantity,_this.noMinimum,_this.noExpiry);
 }
 
-@override
-String toString() {
-  final _this = this as UpdateItemRequest;
-  return 'UpdateItemRequest(name: ${_this.name}, notes: ${_this.notes}, quantity: ${_this.quantity}, minimum: ${_this.minimum}, expiresOn: ${_this.expiresOn}, noQuantity: ${_this.noQuantity}, noMinimum: ${_this.noMinimum}, noExpiry: ${_this.noExpiry})';
-}
 
 
 }

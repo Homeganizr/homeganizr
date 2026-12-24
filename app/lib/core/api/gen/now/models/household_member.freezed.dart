@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.id,_this.name,_this.colour,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as HouseholdMember;
-  return 'HouseholdMember(id: ${_this.id}, name: ${_this.name}, colour: ${_this.colour}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

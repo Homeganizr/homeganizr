@@ -28,7 +28,10 @@ String? redirectIfMember(BuildContext context, GoRouterState state) => switch (_
 
 /// Shows [child] once the app knows who is signed in, or that nobody is. Nothing of a screen is built before, so no
 /// screen reads anything too early.
-class SessionGate extends ConsumerWidget {
+///
+/// When another member takes over, everything below goes for one frame: a new key alone would not do, because the
+/// navigator of the member's screens has a global key and would keep its state, with the open forms in it.
+class SessionGate extends ConsumerStatefulWidget {
   const SessionGate({super.key, this.member = true, required this.child});
 
   /// Whether the child needs a member.
@@ -36,12 +39,28 @@ class SessionGate extends ConsumerWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SessionGate> createState() => _SessionGateState();
+}
+
+class _SessionGateState extends ConsumerState<SessionGate> {
+  int? _shown;
+
+  @override
+  Widget build(BuildContext context) {
     // The parts that this shows. A new copy of the member draws nothing again here.
-    final (known, signedIn, failed) = ref.watch(
-      sessionProvider.select((s) => (s is! SessionUnknown, s is SignedIn, s is SessionUnknown && s.failed)),
+    final (known, failed) = ref.watch(
+      sessionProvider.select((s) => (s is! SessionUnknown, s is SessionUnknown && s.failed)),
     );
-    if (known && signedIn == member) return child;
+    final session = ref.watch(sessionNumberProvider);
+    if (known && (session != null) == widget.member) {
+      final before = _shown;
+      _shown = session;
+      if (before == null || before == session) return widget.child;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+      return const SizedBox.shrink();
+    }
     // The redirect to the other side of the gate comes in the same moment.
     if (known) return const SizedBox.shrink();
     if (!failed) return PlaceholderPage(context.l10n.sessionChecking);

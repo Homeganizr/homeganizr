@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.value);
 }
 
-@override
-String toString() {
-  final _this = this as ItemName;
-  return 'ItemName(value: ${_this.value})';
-}
 
 
 }

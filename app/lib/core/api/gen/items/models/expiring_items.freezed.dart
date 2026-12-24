@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.today,const DeepCollectionEquality().hash(_this.items),_this.more,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as ExpiringItems;
-  return 'ExpiringItems(today: ${_this.today}, items: ${_this.items}, more: ${_this.more}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

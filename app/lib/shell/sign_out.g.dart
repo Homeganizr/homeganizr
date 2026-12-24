@@ -43,7 +43,7 @@ final class SignOutProvider extends $NotifierProvider<SignOut, SignOutState> {
   }
 }
 
-String _$signOutHash() => r'89c3d771be7affac346458b823853fec43bcb3d0';
+String _$signOutHash() => r'52a059037b23c62d198b96697156398eb4843a04';
 
 /// The "Sign out" keys share it: they are busy together, and one note tells of a failure.
 

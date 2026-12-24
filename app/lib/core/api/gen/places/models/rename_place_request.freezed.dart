@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.name);
 }
 
-@override
-String toString() {
-  final _this = this as RenamePlaceRequest;
-  return 'RenamePlaceRequest(name: ${_this.name})';
-}
 
 
 }

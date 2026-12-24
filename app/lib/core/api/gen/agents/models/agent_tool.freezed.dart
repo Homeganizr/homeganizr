@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.name,_this.group,_this.changes,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as AgentTool;
-  return 'AgentTool(name: ${_this.name}, group: ${_this.group}, changes: ${_this.changes}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

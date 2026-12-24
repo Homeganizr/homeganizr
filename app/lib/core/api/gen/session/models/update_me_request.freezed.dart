@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.language,_this.timeFormat);
 }
 
-@override
-String toString() {
-  final _this = this as UpdateMeRequest;
-  return 'UpdateMeRequest(language: ${_this.language}, timeFormat: ${_this.timeFormat})';
-}
 
 
 }

@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.delta);
 }
 
-@override
-String toString() {
-  final _this = this as ChangeItemQuantityRequest;
-  return 'ChangeItemQuantityRequest(delta: ${_this.delta})';
-}
 
 
 }

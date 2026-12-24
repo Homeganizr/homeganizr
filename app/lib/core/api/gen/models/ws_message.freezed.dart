@@ -32,11 +32,6 @@ int get hashCode {
   return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.rawJson));
 }
 
-@override
-String toString() {
-  final _this = this as WSMessageUnknown;
-  return 'WSMessageUnknown(rawJson: ${_this.rawJson})';
-}
 
 
 }
@@ -193,11 +188,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.version);
 }
 
-@override
-String toString() {
-  final _this = this as WSHello;
-  return 'WSHello(version: ${_this.version})';
-}
 
 
 }
@@ -383,11 +373,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.me);
 }
 
-@override
-String toString() {
-  final _this = this as WSMeUpdated;
-  return 'WSMeUpdated(me: ${_this.me})';
-}
 
 
 }
@@ -573,10 +558,6 @@ bool operator ==(Object other) {
 @override
 int get hashCode => runtimeType.hashCode;
 
-@override
-String toString() {
-    return 'WSSessionEnded()';
-}
 
 
 }
@@ -727,10 +708,6 @@ bool operator ==(Object other) {
 @override
 int get hashCode => runtimeType.hashCode;
 
-@override
-String toString() {
-    return 'WSPlacesChanged()';
-}
 
 
 }
@@ -881,10 +858,6 @@ bool operator ==(Object other) {
 @override
 int get hashCode => runtimeType.hashCode;
 
-@override
-String toString() {
-    return 'WSItemsChanged()';
-}
 
 
 }
@@ -1035,10 +1008,6 @@ bool operator ==(Object other) {
 @override
 int get hashCode => runtimeType.hashCode;
 
-@override
-String toString() {
-    return 'WSTasksChanged()';
-}
 
 
 }
@@ -1189,10 +1158,6 @@ bool operator ==(Object other) {
 @override
 int get hashCode => runtimeType.hashCode;
 
-@override
-String toString() {
-    return 'WSMembersChanged()';
-}
 
 
 }
@@ -1343,10 +1308,6 @@ bool operator ==(Object other) {
 @override
 int get hashCode => runtimeType.hashCode;
 
-@override
-String toString() {
-    return 'WSInvitesChanged()';
-}
 
 
 }
@@ -1497,10 +1458,6 @@ bool operator ==(Object other) {
 @override
 int get hashCode => runtimeType.hashCode;
 
-@override
-String toString() {
-    return 'WSHouseholdChanged()';
-}
 
 
 }
@@ -1651,10 +1608,6 @@ bool operator ==(Object other) {
 @override
 int get hashCode => runtimeType.hashCode;
 
-@override
-String toString() {
-    return 'WSAgentSettingsChanged()';
-}
 
 
 }
@@ -1805,10 +1758,6 @@ bool operator ==(Object other) {
 @override
 int get hashCode => runtimeType.hashCode;
 
-@override
-String toString() {
-    return 'WSAgentTokensChanged()';
-}
 
 
 }
@@ -1959,10 +1908,6 @@ bool operator ==(Object other) {
 @override
 int get hashCode => runtimeType.hashCode;
 
-@override
-String toString() {
-    return 'WSDevicesChanged()';
-}
 
 
 }

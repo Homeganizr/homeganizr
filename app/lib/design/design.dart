@@ -1,6 +1,7 @@
 /// The arcade design system: tokens, theme and the shared widgets. See "Design system" in `app/README.md`.
 library;
 
+export 'base/announce.dart';
 export 'base/arcade_text.dart';
 export 'base/bleed.dart';
 export 'base/face.dart';
