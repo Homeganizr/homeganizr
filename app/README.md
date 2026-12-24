@@ -2,7 +2,7 @@
 
 The Flutter app that replaces the React app in `web/` once it has every feature. It targets the web first, then phones and tablets. It is online only: no local database.
 
-Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, everything before and around the session (sign-in, a new household, the links from emails, sign-out), Now and House are in place.
+Status: every screen of the React app is in place.
 
 ## Commands
 
@@ -38,18 +38,22 @@ Run everything through `mise`, from any folder of the repository. Flutter and Da
 ```
 lib/
   main.dart, app.dart
-  core/        api, session, live, query, form, routing, household, format, device, l10n. No screen code.
-  design/      tokens, theme and shared widgets, one file for each. Imports nothing from core/ or features/.
-  shell/       the frame, the menu, the not-found screen
-  features/<area>/   auth, tasks, things, house, you, components_sheet
+  core/        api, session, live, query, form, routing, household, format, device, l10n. No screens.
+  design/      tokens, theme and shared widgets, one file for each
+  shell/       the frame, the menu, the not-found screen, and helpers that need both core/ and design/
+  features/<area>/   auth, tasks, things, house, components_sheet
 test/          the same folders as lib/, plus tool/
 tool/          Dart scripts
 ```
 
-- A feature never imports a screen of another feature.
+- **Imports.** `test/imports_test.dart` enforces these rules. It holds each exception with its reason: add one only when there is no other way, and delete it when it is not needed any more.
+  - `design/` imports nothing from the other folders.
+  - `core/` imports nothing from `design/`, `shell/` or `features/`.
+  - `shell/` imports nothing from `features/`, and a feature imports nothing from another feature.
+  - Outside `design/`, import `design/design.dart` and no other file of it.
 - Import Material from `package:material_ui/material_ui.dart`. `package:flutter/material.dart` is deprecated, and its classes are different types with the same names.
 - The analyser is strict (`analysis_options.yaml`). Lines are 120 characters long.
-- Every dependency has a version range. Generated files (`gen/`, `*.g.dart`, `*.freezed.dart`) are committed and never edited. `mise run check-generated` fails when one is stale, and names it. Run it while nobody else generates or edits in the same working tree: a half-written source, or a second generation, makes it fail once.
+- Every dependency has a version range. Generated files (`gen/`, `*.g.dart`, `*.freezed.dart`) are committed and never edited. `mise run check-generated` fails when one is stale, or when its source or its `part` line is gone, and names it. Run it while nobody else generates or edits in the same working tree: a half-written source, or a second generation, makes it fail once.
 
 ## The API client
 
@@ -81,9 +85,9 @@ The catalogues of the React app, `web/src/locales/<language>.json`, are the sour
 2. If not, add it to `lib/<folder>/l10n/en.json`, `fr.json` and `es.json` beside the code that shows it (for example `lib/features/tasks/l10n/en.json`), in the i18next format. A key may not exist in the shared catalogues too.
 3. Run `mise run app:generate`.
 
-The script fails when a language lacks a key, when the variables or tags differ between languages, and for i18next syntax that it cannot convert. Plurals use i18next's endings (`_one`, `_other`, and `_many` where the language has it).
+The script fails when a language lacks a key, when the variables or tags differ between languages, and for i18next syntax that it cannot convert. Plurals use i18next's endings (`_one`, `_other`, and `_many` where the language has it). Each form of a plural needs every variable. Only `count` may be left out, and only in `zero`, `one` and `two`.
 
-A text with tags, such as `Signed in as <b>{{name}}</b>`, goes through `richText` (`core/l10n/rich_text.dart`), which gives each tag its style or its link. Never show such a text in a plain `Text`: it holds invisible marks.
+A text with tags, such as `Signed in as <b>{{name}}</b>`, goes through `richText` (`core/l10n/rich_text.dart`), which gives each tag its style or its link. Never show such a text in a plain `Text`: it holds invisible marks. `plainText` takes them out, for a place that takes no spans.
 
 ## Fonts
 
@@ -135,12 +139,12 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 | `password_field.dart`, `language_keys.dart` | `PasswordField`: a password with its Show key. `LanguageKeys`: the three languages, each named in itself |
 | `text_link.dart` | `TextLink`: a link in the words of the page. `TextLink.span` is one inside a sentence, for `ArcadeText.rich` and `Note.rich` |
 | `number_field.dart`, `date_field.dart`, `time_field.dart` | `ArcadeNumberField`, `ArcadeDateField`, `ArcadeTimeField` |
-| `form_keys.dart`, `keep_clear.dart` | `FormKeys`: the keys at the end of a form. `KeepClear` scrolls a control clear of them; `ShellPage` puts it there |
+| `form_keys.dart`, `keep_clear.dart` | `FormKeys`: the keys at the end of a form. `equal: true` gives them the same width on a phone. `KeepClear` scrolls a control clear of them; `ShellPage` puts it there |
 | `checkbox.dart`, `toggle.dart` | `ArcadeCheckbox`, `ArcadeToggle` |
 | `segmented_control.dart`, `option_cards.dart` | `SegmentedControl` (and `.multiple`), `OptionCards` |
 | `task_card.dart`, `undo_row.dart`, `list_row.dart` | `TaskCard`, `UndoRow`, `RowList` around the rows of a list, `ArcadeRow` with `MemberMark`, `Tag` and `HandleKey` |
 | `chip.dart`, `time_plate.dart`, `schedule_plain.dart` | `ArcadeChip`, `TimePlate`, `SchedulePlain` |
-| `type.dart`, `section_header.dart`, `page_head.dart`, `panel.dart` | `Heading`, `SmallLabel`, `Logo`, `SectionHeader`, `PageHead`, `Panel` |
+| `type.dart`, `section_header.dart`, `page_head.dart`, `panel.dart`, `page_section.dart` | `Heading`, `SmallLabel`, `Logo`, `SectionHeader`, `PageHead`, `Panel`. `PageSection`: a part of a screen as a region, which draws nothing |
 | `note.dart`, `loading.dart`, `empty_state.dart` | `Note` (`Note.rich` for a link in its words; `compact: true` for a low aside), `NoteRegion`, `NewVersionNote`, `LoadingLine`, `EmptyState` |
 | `dialog.dart` | `showConfirmation`, `showArcadeDialog`, `ArcadeDialog` |
 | `page_scroll.dart` | `PageScroll`: the scrolling page of a screen, in a `Scaffold`. `ShellPage` has it |
@@ -151,11 +155,16 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 
 - `base/pressable.dart` is the behaviour of everything that can be pressed: pointer, Space, Enter, hover, focus ring, busy. Do not use `InkWell`, `GestureDetector` or a Material button for a control.
 - **Disabled and busy differ.** `onPressed: null` is disabled and takes no focus. `busy: true` is a request on its way: the control keeps the focus and does nothing.
-- **One press, one request.** Two presses can come before the next frame, when nothing shows busy yet. Send through `OnceGuard` (`once_guard.dart`), and give its `busy` to the control. `showConfirmation` does this by itself.
+- **One press, one request.** Two presses can come before the next frame, when nothing shows busy yet. Send through `OnceGuard` (`once_guard.dart`), and give its `busy` to the control. Dialogs do this by themselves: the second press on the key that opens one opens nothing, and `showConfirmation` sends once.
 - `PageScroll` holds the focus while no control has it. So Page Down, Space, Home and End scroll from the start, a tap beside a field closes a phone's keyboard, and the page takes the focus of a control that goes away.
-- A note that comes and goes stands in a `NoteRegion` that is always there, so that a screen reader hears it. Its `gap` is the room above the note (none under a field): do not put the region in a column with a `spacing`, which counts while it is empty too.
+- A note that comes and goes stands in a `NoteRegion` that is always there, so that a screen reader hears it. Empty, it takes no height and no width. Its `gap` is the room above the note (6px under a field): do not put the region in a column with a `spacing`, which counts while it is empty too.
 - `ArcadeTextInput.error` draws its note under the field. When one note above the form says it for all the fields, use `invalidBecause`: a screen reader still hears the reason with the field. `PasswordField`, `ArcadeSelect` and `TimeZonePicker` have it too.
-- **Number, date and time fields** take a `value` and an `onChanged`, and correct nothing that is typed: the screen refuses it in its own words.
+- **Text fields.** A screen reader hears a field that is `busy` or `readOnly` as read-only, and the text of a field is always in the page.
+  - `readOnly: true` is for a value to copy. The first click selects all of it.
+  - A field that the app focuses keeps its caret. The Tab key selects its text, as in a browser.
+  - A field with the search sign as its `prefix` has a sign that empties it, once it has text. It keeps the focus in the field.
+  - `base/browser_text_web.dart` does this in the browser's own fields. It also keeps the browser's focus in the field that has the app's, when Flutter's web engine would take it away. Read its comment before a change of Flutter version.
+- **Number, date and time fields** take a `value` and an `onChanged`. The sign that opens the calendar or the clock is inside the field, at its right end. The fields correct nothing that is typed: the screen refuses it in its own words.
   - `ArcadeNumberField` hands out the text. Read it with `wholeNumber(text, min: 1, max: 999)`, which gives null for an empty or bad number. `unitText` or `unit` (a select) stands beside it.
   - `ArcadeDateField` (`2026-12-05`) and `ArcadeTimeField` (`20:00`) hand out null while the field is empty and while the text is no date or time yet. `onUnreadable` tells the two apart: an optional date needs it, or "31/02/2026" is saved as no date.
   - Their words come from `dateWords(context, format)` and `timeWords(context, format)` in `shell/shell.dart`, with `ref.watch(formatProvider)`. `clearable: true` adds a key that empties the field to the dialog; `today` marks the household's day.
@@ -171,10 +180,10 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | Name | What it is |
 |---|---|
 | `button.save`, `link.house` | A button, a link |
-| `field.email` | A text field. Its error is in `note.field.email` |
+| `field.email` | A text field. Its error is in `note.field.email`. A search field has `button.<id>.clear` |
 | `checkbox.paused`, `toggle.agents` | A checkbox, a toggle |
-| `button.due.pick`, `dialog.due.pick`, `day.due.2026-12-05` | The key beside the date field `due`, its calendar, and a day. The keys of the dialog are `button.due.cancel`, `.clear`, `.today`, `.previous` and `.next` |
-| `select.at.hour`, `select.at.minute`, `button.at.set` | The dialog of the time field `at` |
+| `button.due.pick`, `dialog.due.pick`, `day.due.2026-12-05` | The sign inside the date field `due`, its calendar, and a day. The keys of the dialog are `button.due.cancel`, `.clear`, `.today`, `.previous` and `.next` |
+| `button.at.pick`, `select.at.hour`, `select.at.minute`, `button.at.set` | The sign inside the time field `at`, and its dialog |
 | `select.room`, `select.room.list`, `select.room.garage` | A select, its open list, an option (by its value) |
 | `choice.kind`, `choice.kind.one` | A segmented control or option cards, and an option |
 | `row.<id>`, `checkbox.done.<id>`, `link.task.<id>`, `button.discard.<id>`, `button.undo.<id>` | A task row and its controls |
@@ -219,7 +228,9 @@ ShellPage(
 | `ShellPage` | The `Scaffold`, the `PageScroll`, the menu, the margins of the page, the skip link, the app-wide notes and the safe areas of a phone. Add none of these yourself. `menuOnPhone: false` is for a form (a task, an item), which has no bottom bar on a phone. |
 | `ShellHead` | The title, its small label and its line. On the computer it draws "Add task" too. `showAdd: false` leaves the key out, `action: ShellAction(...)` puts another in its place, `look: HeadingLook.h1` is for the inner screens. |
 | `ScreenHeading` | Goes around the first heading of a page that has no `ShellHead`, such as sign-in. |
-| `ComingScreen` | Stands in for a screen that is not built yet. |
+| `ReadFailedNote`, `NotRead` | Above the content, that a later read failed. In its place, that it is being read or that the read failed, with "Try again". See [How a screen is built](#how-a-screen-is-built). |
+| `keyboardStillIn`, `moveKeyboard`, `neighboursOf`, `FocusPlace` (`keep_focus.dart`) | Where the focus goes when its control goes away or an answer comes late. |
+| `PasswordController`, `FreshPasswordField` | A password that can be emptied for good. Import `shell/password_controller.dart`. |
 
 **The keys of a form** (Save, Cancel) are one `FormKeys`. Give it to the page, and put the same widget in the content on a computer:
 
@@ -235,11 +246,11 @@ return ShellPage(
 Below 1000px the page pins them to the foot of the window, above the on-screen keyboard and the safe area. The page ends above them, so nothing lies behind them. A control that takes the focus, or that was pressed while half hidden, scrolls into view by the smallest move. To bring something else into view, such as a note, call `showOnScreen()` on its render object.
 
 - **Title and focus.** On each change of screen, the title of the document follows the heading, and the focus moves to the heading (`route_change.dart`). A control of the new screen with `autofocus` keeps the focus. A change of filter in the same address moves nothing.
-- **A control that goes away** with the focus, or is disabled, leaves it to the heading of the screen. A list that knows a better place, such as the next row, asks for the focus itself after the frame.
+- **A control that goes away** with the focus, or is disabled, leaves it to the heading of the screen. A list that knows a better place, such as the next row, moves it there with `moveKeyboard(node, scope: …)`, which waits for the frame, and does nothing when the person has gone on to a control outside the `scope`. For a move that the person has just asked for, give `scope: FocusManager.instance.rootScope`: it then moves in any case. `neighboursOf(rows, id)` gives the rows to try, in order.
 - **A crash.** `CrashBoundary` (`crash.dart`) shows an apology in the place of the app when a widget fails to build. Errors go to `reportError` (`core/report_error.dart`): the kind only, in development only.
 - **The menu** is the list in `places.dart`. Now, Upcoming and All tasks carry the filters `who` and `room` to each other. Every "Add task" key calls `goToNewTask`, also there.
-- **The way back.** Every link to the editor of a task calls `openEditor(context, address)` (`way_back.dart`), which tells it the address to return to. The editor reads it with `EditorOrigin.of(state)` and leaves with `returnFromEditor(context, origin)`. It holds after a reload and with the browser's Back, because it is in the `extra` of the route. Put only plain JSON in an `extra`.
-- **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `picture_slot.dart` is empty: the work that knows when to speak fills its own file, and changes no other. `new_version_slot.dart` speaks when the server's `hello` names another release than the build's own, which comes from `--dart-define=HOMEGANIZR_VERSION=v1.2.0`. Without it the note never shows. Give a note 16px below it, as `sign_out_slot.dart` does.
+- **The way back.** Every link to the editor of a task calls `openEditor(context, address)` (`way_back.dart`), which tells it the address to return to. The editor reads it with `EditorOrigin.of(state)` and leaves with `returnFromEditor(context, origin)`. It holds after a reload and with the browser's Back, because it is in the `extra` of the route. Put only plain JSON in an `extra`. A redirect drops the `extra`, so the gate writes the way back into the editor's address (`?back=…`) when it leads to sign-in. `EditorOrigin` reads it there too, by the same rule as `from`: an address of this app only.
+- **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `picture_slot.dart` speaks of a picture that was not sent. `new_version_slot.dart` speaks when the server's `hello` names another release than the build's own, which comes from `--dart-define=HOMEGANIZR_VERSION=v1.2.0`. Without it the note never shows. Give a note 16px below it, as `sign_out_slot.dart` does.
 - **"Sign out"** keys share `signOutProvider`: one request, one note on a failure.
 - An address that no route has shows `NotFoundScreen`: in the frame for a member, alone for anybody else.
 - In a test, `openApp` (`test/features/support.dart`) opens the whole app at an address, with the frame. `FakeBrowser` (`test/features/browser.dart`) is the browser's history: what an action added to it, and Back.
@@ -252,7 +263,8 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 |---|---|
 | `now_query.dart` | The read: one class with `Query`, and one line that names the live events it follows. No widget. |
 | `now_screen.dart` | `NowScreen`, and private widgets for its parts. No request. |
-| `task_row.dart` | `TaskRow` and `TaskLists`: what the server sends for Now and Upcoming, in one shape. |
+| `task_row.dart` | `TaskRow` and `RowGroups`: what the server sends for Now and Upcoming, in one shape. |
+| `task_row_card.dart` | The widget of one row, for both screens. |
 | `task_actions.dart` | The writes about a row, and what they change on both screens before the server has answered. |
 | `undo_window.dart` | What one screen does with a row: done, discard, undo, the 6 seconds, the note and what is announced. |
 | `row_focus.dart` | Where the focus goes when a row changes or leaves. |
@@ -264,37 +276,39 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 
    | The answer has | The screen shows |
    |---|---|
-   | `data` | The content. If a later read failed, a `Note` with "Try again" above it, in a `NoteRegion` that is always there |
-   | no `data`, and `errorView` gives an error | `EmptyState` with "Try again" |
-   | neither | `LoadingLine` |
+   | `data` | The content |
+   | no `data`, and a failure | `NotRead`: the words of the server or your own, and "Try again" |
+   | neither | `NotRead`: the loading line |
 
-   "Try again" is `busy` while the query reads, so it keeps the focus.
+   `ReadFailedNote` always stands above all three. It says when a later read failed, and the content stays. "Try again" keeps the focus while the query reads.
+
+   Two places differ, as in the React app. The panels of House use `ListRead`: with a list on screen they say nothing of a later failed read. Find takes its results away when a search fails, because old results do not answer a new search.
 3. **Only the widget that needs a provider watches it.** The parts get their data through the constructor.
 4. **Order and lists come from the server.** Do not sort or count on the screen.
 5. **Texts** come from `context.l10n`, dates and times from `formatProvider`. An unknown value of the contract shows nothing, rather than something wrong.
-6. **Semantics.** A part with a heading is a `Semantics` region with the heading's words as its label and `section.<id>` as its identifier. `SectionHeader` makes the heading, `RowList` the list, and each row gets a `ValueKey` with the id of its data.
+6. **Semantics.** A part with a heading is a `PageSection` with the heading's words as its label. `SectionHeader` makes the heading, `RowList` the list, and each row gets a `ValueKey` with the id of its data.
 7. **Navigation** is `context.go(address)`. Give the same address to the widget's `url`, so that the browser has a real link.
 
 **The Who and Room filter** of the lists of tasks is `TaskFilters` (`lib/features/tasks/task_filters.dart`). Its builder gets the filter: `FilterPanel(filters, label: …)` draws the keys, `filters.matches(assignee: …, room: …)` tests a row, and `EmptyByFilter(filters, …)` stands in place of a list that the filter emptied. The address holds the filter: one entry in the history for each choice. All tasks (`all_tasks_screen.dart`) is the example. Call `ref.watch` in the `build` of the screen, never in this builder: it also runs alone, and the screen would then lose and restart its reads.
 
-**A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store. To empty that controller is not enough while its field stays on the screen, because undo and the browser's own field keep the password: replace the field, as `PasswordController` does (`features/house/password_again.dart`). Replace it inside its `AutofillGroup`: a group that ends closes whatever field is being typed in.
+**A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store. To empty that controller is not enough while its field stays on the screen, because undo and the browser's own field keep the password: use `PasswordController` with a `FreshPasswordField` around the field (`shell/password_controller.dart`), inside the `AutofillGroup`. The group must outlive the field, and also a form that something else takes the place of (the new token): at the end of a group the browser closes whatever field is being typed in. So put the group around the place, not in the form.
 
 **Browser password managers** see a field only with `autofillHints`, inside an `AutofillGroup`. Call `TextInput.finishAutofillContext()` when the password was right, not before: it makes the browser offer to keep it. `BrowserField` keeps the browser's fields and the controllers equal. Call `readBrowserFields()` first in the submit of a form with a password.
 
 **A signed-out screen** is built from blocks of `features/auth/`:
 
-- `AuthLayout` is the page: the stage, the panel, the heading and the skip link. Put the rooms of `AuthGaps` between its children. When the screen changes at the same address (the form, then "Check your inbox"), give it a new `id`: the heading takes the focus again.
-- `FormNote`, in a `FormNoteRegion`, takes the place of `FormProblem`: one note above the fields, also for a problem of one field. Our words follow a change of language, the server's words go with it, and the same note twice is heard twice.
-- A request that starts a session goes through `Session.enter`, not through `write`.
+- `AuthLayout` is the page: the stage, the panel, the heading and the skip link. Put the rooms of `AuthGaps` between its children. When the screen changes at the same address (the form, then "Check your inbox"), give it a new `id`: the heading takes the focus again. The heading also takes it when the app opens on the screen. Only sign-in says `focusOnOpen: false`.
+- `FormNote`, in a `FormNoteRegion`, takes the place of `FormProblem`: one note above the fields, also for a problem of one field. A signed-out screen changes language in place: our words must follow, and the server's words must go. `FormProblem` keeps plain words, so it cannot do this. Move the focus with the same two functions as a form: `focusAtEnter` and `focusWhenAnswered` (`core/form/form_problem.dart`).
+- A request that starts a session goes through `Session.enter`, not through `write`: its answer changes the session, and `write` would drop it. It throws a `RequestFailure`. Show the server's words only when `isExpectedRefusal`.
 - `typedEmailProvider` carries the email typed at sign-in to `/forgot-password`, in memory only.
 
 ## How a write and a form are built
 
-The helpers are in `core/query/` and `core/form/`. The examples are parts of `test/core/query/write_example.dart`, which is compiled and tested: copy from there. In a feature, `@riverpod` makes the providers and the words come from `context.l10n`.
+The helpers are in `core/query/` and `core/form/`. The examples are parts of `test/core/query/write_example.dart`, which is compiled and tested: copy from there. In a feature, the words come from `context.l10n`.
 
 ### A write
 
-`features/<area>/<thing>_writes.dart` holds one small class behind a provider, with one method for each write, named by its verb.
+`features/<area>/<thing>_writes.dart` holds one small class, with one method for each write, named by its verb. File and class are singular: `MemberWrites` in `member_writes.dart`. Its provider is `@Riverpod(keepAlive: true)`: a form keeps the object over an `await` and uses it again, and a provider that has gone would give it a dead `ref`.
 
 ```dart
 class PlaceWrites {
@@ -325,7 +339,8 @@ class PlaceWrites {
 - **A write that can be given up** (a picture) hands its own `CancelToken` to the request. Cancelled, it is `Refused` without words, and it is not reported as a fault.
 - **A write that starts after an `await`** checks the session marked at the press: `final sameSession = ref.read(sessionEpochProvider).mark();`, then `if (!sameSession()) return;` before the write.
 - **Busy** is an `OnceGuard` in the state of the widget that has the key. Only when a write must stay busy after its screen is left, keep the busy ids in a `keepAlive` provider that watches the session's epoch, as `shell/sign_out.dart` does.
-- **A refusal** shows in the `NoteRegion` nearest to the control: the section, the row when only the row is concerned, the dialog when it is open. It goes at the next action.
+- **A refusal** shows in the `NoteRegion` nearest to the control: the section, the row when only the row is concerned, the dialog when it is open. It goes at the next action. A dialog that must close when it is refused, because the reason belongs beside a control of the page, is a `showConfirmation` instead of a `confirmWrite`.
+- **A server that is busy for a moment** (503) has words of its own. `write(…, busyWords: true)` gives them as `Refused.words`, as the React app does for tasks, members and invites. Without it the screen shows its general line.
 - **Several rows or switches that save at the same time** each have their own `OnceGuard`, in the state of the row. They share one `SharedNote` (`core/form/shared_note.dart`) in the state of the panel: `start()` at each press gives back what sets the words, and only the latest request can set them.
 
 ### A change shown before the answer
@@ -368,8 +383,8 @@ Now and Upcoming share this. A screen does four things, as `now_screen.dart` sho
    ```
 
 2. It filters the items after that, and only the open ones: `item.waiting != null || matches(item.row)`, so a filter never hides a row in its undo time.
-3. The keys of a row call `done(row, group)`, `discard(row, group)` and `undo(occurrenceId)` on `undoWindowProvider(...).notifier`. One press, one request is theirs to keep. `TaskCard.onGone` calls `gone(occurrenceId)`. A row is busy when it does not wait and `taskActionsProvider` says `isBusy(occurrenceId)`.
-4. It owns a `RowFocus`, tells it in each build what it draws, and gives its nodes to the row and to the heading of each group. A row's name there is the screen's own: `<date>/<name>` on Upcoming.
+3. It draws each row with `TaskRowCard` (`task_row_card.dart`), which does the part of the row: its keys call `done(row, group)`, `discard(row, group)` and `undo(occurrenceId)` on `undoWindowProvider(...).notifier`. One press, one request is theirs to keep. `TaskCard.onGone` calls `gone(occurrenceId)`. A row is busy when it does not wait and `taskActionsProvider` says `isBusy(occurrenceId)`.
+4. It owns a `TaskRowFocus`, tells it in each build what it draws, gives it to each `TaskRowCard`, and gives its nodes to the heading of each group. A row's name there is the screen's own: `<date>/<name>` on Upcoming.
 
 `window.note` is the line above the list. The screen listens to `window.said`, and gives each new one to `announce`.
 
@@ -391,7 +406,7 @@ _Field? _fieldOf(Refused<Object?> refused) => switch (refused.code) {
 void _save() => unawaited(
   _saving.run(() async {
     _problem.clear();
-    final name = _name.text.trim();
+    final name = cleanPlaceName(_name.text);
     if (name.isEmpty) return _problem.show('Give it a name.', _Field.name);
     final outcome = await ref.read(placeWritesProvider).rename(widget.place.id, name);
     if (!mounted) return;
@@ -407,16 +422,16 @@ void _save() => unawaited(
 ```
 
 - **Read the fields at the press**, inside the save: `_name.text`, or the form's own object. Never send a value that `build` worked out: what was typed since the last frame is not in it.
-- **One problem at a time.** `show(words, field)` puts the words at the field and moves the focus there; `changed(field)` in `onChanged` takes them away. When the person has left the form before the answer comes, `show(words, field, false)` leaves the focus where it is. Give the field `error: _problem.at(field)` and `focusNode: _problem.node(field)`. One function maps the server's `code` or `field` to a field. What maps to nothing is `_problem.general`: show it in a `NoteRegion` by the Save key, or above the fields when the form is short, as sign-in does.
-- **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. On a phone, Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves.
+- **One problem at a time.** `show(words, field)` puts the words at the field and moves the focus there; `changed(field)` in `onChanged` takes them away. A late answer never takes the focus from a control that the person has gone on to use: `show(words, field, keyboardStillIn(node))`, with the node of the `FocusPlace` around the form. Give the field `error: _problem.at(field)` and `focusNode: _problem.node(field)`. One function maps the server's `code` or `field` to a field. What maps to nothing is `_problem.general`: show it in a `NoteRegion` by the Save key, or above the fields when the form is short, as sign-in does.
+- **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. Sign-in is the exception, as in the React app: only its key is busy, and what is typed after Enter is not lost. On a phone, Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves. After an answer use `_problem.focusAfterAnswer(field)`, as `show` does: a field that gets the focus while it is read-only stays read-only in a browser.
 - **Enter in a browser.** `ArcadeTextInput` keeps the focus by itself. Use it for every field, never a `TextField` with an action such as `go`: when the form refuses the text, Flutter's web engine leaves the ring but takes the browser's focus, and typing goes nowhere. A widget test cannot see this: press Enter on a refused field in Chromium and go on typing.
-- **Save and Cancel** are one `FormKeys`. Give it to `ShellPage(menuOnPhone: false, formKeys: …)`, which pins it on a phone, and put the same widget in the page on a computer.
-- **After a save** the screen goes where it was opened from. `Done` and `mounted` are the only checks: with another session the outcome is `Dropped`. A small form in a page (add a place) empties itself instead, puts the focus on its first field and announces the result.
+- **Save and Cancel** are one `FormKeys`. Give it to `ShellPage(menuOnPhone: false, formKeys: …)`, which pins it on a phone, and put the same widget in the page on a computer. The item form places its two keys side by side by itself.
+- **After a save** the screen goes where it was opened from. `Done` and `mounted` are the only checks: with another session the outcome is `Dropped`. A small form in a page (add a place) empties itself instead, puts the focus on its first field (`focusAfterAnswer`) and announces the result.
 - **Leaving with unsaved text asks nothing**, as in the React app: neither its task editor nor its item screen asks. It asks before the page closes only while a picture is on its way.
 
 ### A dialog that sends
 
-`confirmWrite` is `showConfirmation` for a write. The dialog stays open while the request is on its way and when it is refused, with the note inside, and closes when the write is done or dropped. It answers true only for done.
+`confirmWrite` is `showConfirmation` for a write. The dialog stays open while the request is on its way and when it is refused, with the note inside, and closes when the write is done or dropped. It answers true only for done. Announce the result after the dialog has closed, not in `send`.
 
 ```dart
 final deleted = await confirmWrite(
@@ -498,7 +513,7 @@ When another member takes over, or the session ends, these go by themselves: the
 ### Language, and other tabs
 
 - **`Session.chooseLanguage(code)`** is the one call of a language control for a member. It shows at once, saves on the account and survives a closing page. Until the server confirms it, the choice lies over every copy of the member (`pending_language.dart`); a refusal takes it back. Before sign-in, `currentLanguageProvider.notifier.choose` is enough. Other tabs follow both.
-- **`Session.signOutOthers(send)`** goes around the request of "Sign out everywhere else", and that request is sent in no other way. The server replaces the browser's own session in its answer, so meanwhile this window and the other tabs wait before they ask whether their session is over (`signing_out_others.dart`). What a tab says only delays the question: the server's answer decides.
+- **`Session.signOutOthers(send)`** goes around the request of "Sign out everywhere else", and that request is sent in no other way. The server replaces the browser's own session in its answer, so meanwhile this window and the other tabs wait before they ask whether their session is over (`signing_out_others.dart`). What a tab says only delays the question: the server's answer decides. "Sign out" waits for that answer too, for 10 seconds at most: the new cookie would sign the browser in again. When the window is hidden or closed meanwhile, it goes at once.
 
 On phones, storage lasts only while the app runs, and the device does not know the household's time zone (`core/device/device_other.dart`). The work on the phone apps replaces both.
 
@@ -506,7 +521,7 @@ On phones, storage lasts only while the app runs, and the device does not know t
 
 ### Add a route
 
-Each feature exports its list of routes from `features/<area>/routes.dart`, and `core/routing/router.dart` joins the lists. Replace the `ComingScreen` of an address with its screen:
+Each feature exports its list of routes from `features/<area>/routes.dart`, and `core/routing/router.dart` joins the lists:
 
 ```dart
 screenRoute('/tasks', (context, state) => const AllTasksScreen()),
@@ -553,6 +568,8 @@ class TaskLists extends _$TaskLists with Query<TaskList> {
 | Search without accents that forgives one typing mistake | `matches` (`core/format/search.dart`) |
 | A path in one line, two place names compared as the server does, the depth of a place | `pathText`, `sameName`, `cleanPlaceName`, `pathLimit`, `PlaceTree.heightOf` (`core/household/place_tree.dart`) |
 | Choosing a place | `showPlacePicker`, `showPlaceMove` ([The place choice](#the-place-choice)) |
+| The name of a person or a token without the spaces around it, as the server drops them. Not `trim`, which also drops what the server must refuse | `trimSpaces` (`core/form/trim_spaces.dart`) |
+| A place or an item that is deleted, unknown or of another household | `Gone` (`features/things/gone.dart`): the title, and the way back, which takes the focus |
 | One press, one request | `OnceGuard` (`design/once_guard.dart`) |
 
 ### The place choice
@@ -594,6 +611,7 @@ screenTest('an empty day says so', (core) async {
 
 - `setUpAll(loadFonts)`: without the fonts, no measure of a text is right.
 - Find a control by its identifier (`byId('button.now.retry')`), and read what a person sees as text.
+- `tabTo`, `isFocused`, `bodyOf` (what a request sent) and `saidIn` (what was announced) are in the same file.
 - Build the server's JSON in one file for the feature (`test/features/tasks/entries.dart`). It goes through the generated client, so a field that the contract does not have fails the test.
 - Each screen has a test for: its content and order (`linksIn`) on the phone and the computer; loading, empty and failed; "Try again" and where the focus is after it; each live event that it follows; and one press, one request.
 - `expectWordsApart` finds texts that lie on each other. Try it with French and Spanish too.
