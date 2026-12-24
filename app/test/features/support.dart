@@ -1,0 +1,58 @@
+import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:homeganizr/app.dart';
+import 'package:homeganizr/core/routing/router.dart';
+
+import '../core/support.dart';
+
+export '../core/support.dart';
+export '../design/support.dart' show byId, colors, expectWordsApart, hasRing, loadFonts, lookOf, tab;
+
+/// The phone and the computer that the design is drawn for.
+const phone = Size(375, 812);
+const computer = Size(1280, 800);
+
+/// A test of a screen inside the whole app: its theme, texts, routes and frame. Call [openApp] in [body].
+void screenTest(String name, Future<void> Function(Core core) body, {Size size = computer}) =>
+    coreTest(name, (core) async {
+      core.tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      addTearDown(core.tester.view.reset);
+      await body(core);
+      // The screen lets go of its queries and timers before the test counts what is left.
+      await core.tester.pumpWidget(const SizedBox());
+      await core.wait();
+    });
+
+/// Opens the app at [path] with [me] signed in, or with nobody, and the live connection open.
+Future<GoRouter> openApp(Core core, String path, {Map<String, Object?>? me}) async {
+  core.server.handlers['GET /api/v1/me'] ??= (_) => me == null ? notSignedIn() : json(200, me);
+  final router = core.container.read(routerProvider)..go(path);
+  await core.tester.pumpWidget(UncontrolledProviderScope(container: core.container, child: const HomeganizrApp()));
+  await core.wait();
+  if (me != null) core.socket.hello();
+  await core.wait();
+  return router;
+}
+
+/// The address on screen.
+String addressOf(GoRouter router) => router.routerDelegate.currentConfiguration.uri.toString();
+
+/// The labels of the links inside [part], in the order of a screen reader.
+List<String> linksIn(WidgetTester tester, Finder part) {
+  final labels = <String>[];
+  void visit(SemanticsNode node) {
+    final data = node.getSemanticsData();
+    if (data.flagsCollection.isLink) labels.add(data.label);
+    for (final child in node.debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder)) {
+      visit(child);
+    }
+  }
+
+  visit(tester.getSemantics(part));
+  return labels;
+}
