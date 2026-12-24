@@ -6,12 +6,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/api/api.dart';
-import '../../../core/api/gen/homeganizr_api.dart';
-import '../../../core/api/server_message.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/query/write.dart';
 import '../../../design/design.dart';
 import '../auth_layout.dart';
+import '../auth_writes.dart';
 import '../form_note.dart';
 import '../typed_email.dart';
 
@@ -48,6 +47,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   void _submit() {
     if (_sending.busy) return;
+    readBrowserFields();
     final email = _email.text.trim();
     if (email.isEmpty) return _show(FormNote((texts) => texts.screensForgotMissing, field: _Field.email));
     setState(() => _note = null);
@@ -56,18 +56,19 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   Future<void> _send(String email) async {
     final texts = context.l10n;
-    try {
-      await ref.read(apiProvider).session.requestPasswordReset(body: PasswordResetRequest(email: email));
-      if (!mounted) return;
-      _email.text = email;
-      setState(() => _sent = true);
-    } on RequestFailure catch (failure) {
-      if (!mounted) return;
-      _show(
-        failure is ServerMessage && failure.isExpectedRefusal
-            ? FormNote.server(failure.text, texts, field: _Field.email)
-            : FormNote((texts) => texts.screensForgotUnavailable, field: _Field.email),
-      );
+    final outcome = await ref.read(authWritesProvider).askForPasswordReset(email);
+    if (!mounted) return;
+    switch (outcome) {
+      case Done():
+        _email.text = email;
+        setState(() => _sent = true);
+      case Refused(:final words):
+        _show(
+          words == null
+              ? FormNote((texts) => texts.screensForgotUnavailable, field: _Field.email)
+              : FormNote.server(words, texts, field: _Field.email),
+        );
+      case Dropped():
     }
   }
 
@@ -117,24 +118,28 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       strongIntro: true,
       children: [
         FormNoteRegion(id: 'forgot', note: _note, above: gaps.form, below: gaps.field),
-        AutofillGroup(
-          onDisposeAction: AutofillContextAction.cancel,
-          child: ArcadeTextInput(
-            id: 'email',
-            label: texts.screensSignInEmail,
-            placeholder: texts.screensSignInEmailPlaceholder,
-            controller: _email,
-            focusNode: _node,
-            invalidBecause: _note.about(_Field.email, texts),
-            keyboardType: TextInputType.emailAddress,
-            autocorrect: false,
-            autofillHints: const [AutofillHints.username, AutofillHints.email],
-            textInputAction: TextInputAction.go,
-            onSubmitted: (_) {
-              // Flutter takes the focus away from the field at Enter; a browser does not.
-              _node.requestFocus();
-              _submit();
-            },
+        ListenableBuilder(
+          listenable: _sending,
+          builder: (context, _) => AutofillGroup(
+            onDisposeAction: AutofillContextAction.cancel,
+            child: ArcadeTextInput(
+              busy: _sending.busy,
+              id: 'email',
+              label: texts.screensSignInEmail,
+              placeholder: texts.screensSignInEmailPlaceholder,
+              controller: _email,
+              focusNode: _node,
+              invalidBecause: _note.about(_Field.email, texts),
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              autofillHints: const [AutofillHints.username, AutofillHints.email],
+              textInputAction: TextInputAction.go,
+              onSubmitted: (_) {
+                // Flutter takes the focus away from the field at Enter; a browser does not.
+                _node.requestFocus();
+                _submit();
+              },
+            ),
           ),
         ),
         SizedBox(height: gaps.start),

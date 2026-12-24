@@ -2,7 +2,7 @@
 
 The Flutter app that replaces the React app in `web/` once it has every feature. It targets the web first, then phones and tablets. It is online only: no local database.
 
-Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, the sign-in screen and Now (read-only) are in place.
+Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, everything before and around the session (sign-in, a new household, the links from emails, sign-out) and Now (read-only) are in place.
 
 ## Commands
 
@@ -132,6 +132,8 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 |---|---|
 | `button.dart` | `ArcadeButton`, and `ArcadeButton.link` for a link that looks like a key. `square: true` is for one sign, as the keys beside a quantity |
 | `text_input.dart`, `select.dart`, `time_zone.dart` | `ArcadeTextInput`, `ArcadeSelect`, `TimeZoneRow`, `TimeZonePicker` |
+| `password_field.dart`, `language_keys.dart` | `PasswordField`: a password with its Show key. `LanguageKeys`: the three languages, each named in itself |
+| `text_link.dart` | `TextLink`: a link in the words of the page. `TextLink.span` is one inside a sentence, for `ArcadeText.rich` and `Note.rich` |
 | `number_field.dart`, `date_field.dart`, `time_field.dart` | `ArcadeNumberField`, `ArcadeDateField`, `ArcadeTimeField` |
 | `form_keys.dart`, `keep_clear.dart` | `FormKeys`: the keys at the end of a form. `KeepClear` scrolls a control clear of them; `ShellPage` puts it there |
 | `checkbox.dart`, `toggle.dart` | `ArcadeCheckbox`, `ArcadeToggle` |
@@ -139,7 +141,7 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 | `task_card.dart`, `undo_row.dart`, `list_row.dart` | `TaskCard`, `UndoRow`, `RowList` around the rows of a list, `ArcadeRow` with `MemberMark`, `Tag` and `HandleKey` |
 | `chip.dart`, `time_plate.dart`, `schedule_plain.dart` | `ArcadeChip`, `TimePlate`, `SchedulePlain` |
 | `type.dart`, `section_header.dart`, `page_head.dart`, `panel.dart` | `Heading`, `SmallLabel`, `Logo`, `SectionHeader`, `PageHead`, `Panel` |
-| `note.dart`, `loading.dart`, `empty_state.dart` | `Note`, `NoteRegion`, `NewVersionNote`, `LoadingLine`, `EmptyState` |
+| `note.dart`, `loading.dart`, `empty_state.dart` | `Note` (`Note.rich` for a link in its words; `compact: true` for a low aside), `NoteRegion`, `NewVersionNote`, `LoadingLine`, `EmptyState` |
 | `dialog.dart` | `showConfirmation`, `showArcadeDialog`, `ArcadeDialog` |
 | `page_scroll.dart` | `PageScroll`: the scrolling page of a screen, in a `Scaffold`. `ShellPage` has it |
 | `synthwave_floor.dart` | `SynthwaveFloor`: the magenta floor at the foot of the rail and of the sign-in screen |
@@ -152,7 +154,7 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 - **One press, one request.** Two presses can come before the next frame, when nothing shows busy yet. Send through `OnceGuard` (`once_guard.dart`), and give its `busy` to the control. `showConfirmation` does this by itself.
 - `PageScroll` holds the focus while no control has it. So Page Down, Space, Home and End scroll from the start, a tap beside a field closes a phone's keyboard, and the page takes the focus of a control that goes away.
 - A note that comes and goes stands in a `NoteRegion` that is always there, so that a screen reader hears it. Its `gap` is the room above the note (none under a field): do not put the region in a column with a `spacing`, which counts while it is empty too.
-- `ArcadeTextInput.error` draws its note under the field. When one note above the form says it for all the fields, use `invalidBecause`: a screen reader still hears the reason with the field.
+- `ArcadeTextInput.error` draws its note under the field. When one note above the form says it for all the fields, use `invalidBecause`: a screen reader still hears the reason with the field. `PasswordField`, `ArcadeSelect` and `TimeZonePicker` have it too.
 - **Number, date and time fields** take a `value` and an `onChanged`, and correct nothing that is typed: the screen refuses it in its own words.
   - `ArcadeNumberField` hands out the text. Read it with `wholeNumber(text, min: 1, max: 999)`, which gives null for an empty or bad number. `unitText` or `unit` (a select) stands beside it.
   - `ArcadeDateField` (`2026-12-05`) and `ArcadeTimeField` (`20:00`) hand out null while the field is empty and while the text is no date or time yet. `onUnreadable` tells the two apart: an optional date needs it, or "31/02/2026" is saved as no date.
@@ -270,7 +272,14 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 
 **A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store.
 
-**Browser password managers** see a field only with `autofillHints`, inside an `AutofillGroup`. Call `TextInput.finishAutofillContext()` when the password was right, not before: it makes the browser offer to keep it. A manager that fills the page as it opens fills the browser's own fields; the app shows and sends the values from the moment the email field has the focus.
+**Browser password managers** see a field only with `autofillHints`, inside an `AutofillGroup`. Call `TextInput.finishAutofillContext()` when the password was right, not before: it makes the browser offer to keep it. `BrowserField` keeps the browser's fields and the controllers equal. Call `readBrowserFields()` first in the submit of a form with a password.
+
+**A signed-out screen** is built from blocks of `features/auth/`:
+
+- `AuthLayout` is the page: the stage, the panel, the heading and the skip link. Put the rooms of `AuthGaps` between its children. When the screen changes at the same address (the form, then "Check your inbox"), give it a new `id`: the heading takes the focus again.
+- `FormNote`, in a `FormNoteRegion`, takes the place of `FormProblem`: one note above the fields, also for a problem of one field. Our words follow a change of language, the server's words go with it, and the same note twice is heard twice.
+- A request that starts a session goes through `Session.enter`, not through `write`.
+- `typedEmailProvider` carries the email typed at sign-in to `/forgot-password`, in memory only.
 
 ## How a write and a form are built
 

@@ -116,11 +116,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         ? TextSpan(
             children: richText(texts.screensSignInPausedWayOut, {
               'reset': (children) => TextLink.span(
+                context,
                 TextSpan(children: children).toPlainText(),
                 id: 'forgot.paused',
                 url: _forgotPath,
                 onPressed: _forgot,
-                style: type.body,
               ),
             }),
           )
@@ -137,39 +137,44 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       children: [
         const _NotSavedLines(),
         FormNoteRegion(id: 'signin', note: note, more: wayOut, above: gaps.form, below: gaps.field),
-        AutofillGroup(
-          // Only a password that was right is worth keeping: see _send.
-          onDisposeAction: AutofillContextAction.cancel,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ArcadeTextInput(
-                id: 'email',
-                label: texts.screensSignInEmail,
-                placeholder: texts.screensSignInEmailPlaceholder,
-                controller: _email,
-                focusNode: _nodes[_Field.email],
-                invalidBecause: switch (note.about(_Field.email, texts)) {
-                  final words? when _paused => '$words ${_plain(texts.screensSignInPausedWayOut)}',
-                  final words => words,
-                },
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                autofillHints: const [AutofillHints.username, AutofillHints.email],
-                textInputAction: TextInputAction.go,
-                onSubmitted: (_) => _submitFrom(_Field.email),
-              ),
-              SizedBox(height: gaps.field),
-              PasswordField(
-                label: texts.screensSignInPassword,
-                words: texts.showHidePassword,
-                controller: _password,
-                focusNode: _nodes[_Field.password],
-                invalidBecause: note.about(_Field.password, texts),
-                textInputAction: TextInputAction.go,
-                onSubmitted: (_) => _submitFrom(_Field.password),
-              ),
-            ],
+        ListenableBuilder(
+          listenable: _sending,
+          builder: (context, _) => AutofillGroup(
+            // Only a password that was right is worth keeping: see _send.
+            onDisposeAction: AutofillContextAction.cancel,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ArcadeTextInput(
+                  busy: _sending.busy,
+                  id: 'email',
+                  label: texts.screensSignInEmail,
+                  placeholder: texts.screensSignInEmailPlaceholder,
+                  controller: _email,
+                  focusNode: _nodes[_Field.email],
+                  invalidBecause: switch (note.about(_Field.email, texts)) {
+                    final words? when _paused => '$words ${_plain(texts.screensSignInPausedWayOut)}',
+                    final words => words,
+                  },
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  autofillHints: const [AutofillHints.username, AutofillHints.email],
+                  textInputAction: TextInputAction.go,
+                  onSubmitted: (_) => _submitFrom(_Field.email),
+                ),
+                SizedBox(height: gaps.field),
+                PasswordField(
+                  busy: _sending.busy,
+                  label: texts.screensSignInPassword,
+                  words: texts.showHidePassword,
+                  controller: _password,
+                  focusNode: _nodes[_Field.password],
+                  invalidBecause: note.about(_Field.password, texts),
+                  textInputAction: TextInputAction.go,
+                  onSubmitted: (_) => _submitFrom(_Field.password),
+                ),
+              ],
+            ),
           ),
         ),
         SizedBox(height: gaps.start),
@@ -206,11 +211,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               children: [
                 TextSpan(text: '${texts.screensSignInStartPrompt} '),
                 TextLink.span(
+                  context,
                   texts.screensSignInStartLink,
                   id: 'create',
                   url: '/create',
                   onPressed: () => context.go('/create'),
-                  style: type.small,
                 ),
               ],
             ),

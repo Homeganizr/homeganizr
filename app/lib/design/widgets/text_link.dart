@@ -2,6 +2,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../base/arcade_text.dart';
+import '../base/linked_text.dart';
 import '../base/pressable.dart';
 import '../theme.dart';
 import 'task_card.dart' show LinkRing;
@@ -22,18 +23,19 @@ class TextLink extends StatelessWidget {
   /// The text around it. Null: the small text.
   final TextStyle? style;
 
-  /// A link in the middle of a sentence, for [ArcadeText.rich] and [Note.rich]. It stays in one piece: a long one that
-  /// does not fit on the line starts on the next.
+  /// A link in the middle of a sentence, for [ArcadeText.rich] and [Note.rich].
   static InlineSpan span(
+    BuildContext context,
     String text, {
     required String id,
     required String url,
     required VoidCallback onPressed,
-    required TextStyle style,
-  }) => WidgetSpan(
-    alignment: PlaceholderAlignment.baseline,
-    baseline: TextBaseline.alphabetic,
-    child: TextLink(text, id: id, url: url, onPressed: onPressed, style: style),
+  }) => LinkSpan(
+    text: text,
+    id: id,
+    url: url,
+    onPressed: onPressed,
+    style: TextStyle(color: context.colors.stateLit, fontWeight: FontWeight.w700),
   );
 
   @override

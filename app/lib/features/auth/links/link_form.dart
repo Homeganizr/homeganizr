@@ -73,6 +73,7 @@ class _LinkFormState extends ConsumerState<LinkForm> {
 
   void _submit() {
     if (_sending.busy || _opening.busy) return;
+    readBrowserFields();
     final password = _password.text;
     if (_page.problemWith(password) case final problem?) {
       return _show(FormNote(problem, field: _Field.password));

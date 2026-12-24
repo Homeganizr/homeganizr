@@ -59,6 +59,26 @@ void main() {
     expect(core.tester.getBottomLeft(key).dy, lessThan(640));
   });
 
+  coreTest(
+    'on a short phone the pause with its link and the whole key fit, also in French',
+    stored: {'homeganizr.language': 'fr'},
+    (core) async {
+      core.tester.view
+        ..physicalSize = const Size(375, 667)
+        ..devicePixelRatio = 1;
+      addTearDown(core.tester.view.reset);
+      core.server.handlers[_signIn] = (_) =>
+          json(429, {'code': 'too_many_attempts', 'message': "Trop d'essais. Attends un peu, puis réessaie."});
+      await openApp(core, '/signin');
+      await fill(core);
+      await core.tester.tap(key);
+      await core.wait();
+      expect(byId('link.forgot.paused'), findsOneWidget);
+      expect(core.tester.getBottomLeft(key).dy, lessThan(667));
+      await core.tester.pumpWidget(const SizedBox());
+    },
+  );
+
   screenTest('a sign-in sends the email without the spaces around it, and leads to the address asked for', (
     core,
   ) async {

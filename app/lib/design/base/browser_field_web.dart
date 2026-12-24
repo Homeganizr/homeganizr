@@ -153,6 +153,10 @@ class BrowserField {
     controller.removeListener(_write);
     // Nothing that was typed stays in the page.
     _own?.value = '';
+    // The next screen can have a field of the same name, whose input this one had found.
+    for (final field in _fields) {
+      if (field.id == id) field.prepare();
+    }
     if (_fields.isNotEmpty) return;
     final left = _findAll('$_forms, $_forms input');
     for (var i = 0; i < left.length; i++) {

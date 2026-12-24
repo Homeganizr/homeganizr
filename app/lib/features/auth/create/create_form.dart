@@ -6,14 +6,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/api/api.dart';
 import '../../../core/api/gen/homeganizr_api.dart';
-import '../../../core/api/server_message.dart';
 import '../../../core/device/time_zones.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/language.dart';
+import '../../../core/query/write.dart';
 import '../../../design/design.dart';
 import '../auth_layout.dart';
+import '../auth_writes.dart';
 import '../form_note.dart';
 import '../household_creation.dart';
 import '../password.dart';
@@ -118,25 +118,25 @@ class _CreateFormState extends ConsumerState<CreateForm> {
 
   Future<void> _send(HouseholdSignup signup) async {
     final texts = context.l10n;
-    try {
-      await ref.read(apiProvider).session.requestHouseholdConfirmation(body: signup);
-      if (!mounted) return;
-      // The browser or the phone may offer to keep the password: the next screen asks for it.
-      TextInput.finishAutofillContext();
-      widget.onAccepted();
-    } on RequestFailure catch (failure) {
-      if (!mounted) return;
-      if (failure is! ServerMessage || !failure.isExpectedRefusal) {
-        return _show(FormNote((texts) => texts.screensCreateUnavailable));
-      }
-      final field = _fieldOfCode[failure.code];
-      if (field == _Field.timeZone) {
-        final reported = ref.read(deviceTimeZonesProvider).reported();
-        if (reported != signup.timeZone && currentZoneName(reported) == signup.timeZone) _reportedZone = reported;
-      }
-      _show(FormNote.server(failure.text, texts, field: field));
-      // Closed since the screen was drawn: the screen reads this and leaves for sign-in.
-      if (failure.code == 'household_creation_closed') ref.read(householdCreationStateProvider.notifier).reread();
+    final outcome = await ref.read(authWritesProvider).askForHousehold(signup);
+    if (!mounted) return;
+    switch (outcome) {
+      case Done():
+        // The browser or the phone may offer to keep the password: the next screen asks for it.
+        TextInput.finishAutofillContext();
+        widget.onAccepted();
+      case Refused(words: null):
+        _show(FormNote((texts) => texts.screensCreateUnavailable));
+      case Refused(:final words?, :final code):
+        final field = _fieldOfCode[code];
+        if (field == _Field.timeZone) {
+          final reported = ref.read(deviceTimeZonesProvider).reported();
+          if (reported != signup.timeZone && currentZoneName(reported) == signup.timeZone) _reportedZone = reported;
+        }
+        _show(FormNote.server(words, texts, field: field));
+        // Closed since the screen was drawn: the screen reads this and leaves for sign-in.
+        if (code == 'household_creation_closed') ref.read(householdCreationStateProvider.notifier).reread();
+      case Dropped():
     }
   }
 
@@ -169,50 +169,56 @@ class _CreateFormState extends ConsumerState<CreateForm> {
           ),
         ),
         FormNoteRegion(id: 'create', note: _note, above: gaps.form, below: gaps.field),
-        AutofillGroup(
-          // Only a password that was accepted is worth keeping: see _send.
-          onDisposeAction: AutofillContextAction.cancel,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ArcadeTextInput(
-                id: 'name',
-                label: texts.screensCreateName,
-                placeholder: texts.screensCreateNamePlaceholder,
-                controller: _name,
-                focusNode: _nodes[_Field.name],
-                invalidBecause: _note.about(_Field.name, texts),
-                autofillHints: const [AutofillHints.name],
-                textInputAction: TextInputAction.go,
-                onSubmitted: (_) => _submitFrom(_Field.name),
-              ),
-              SizedBox(height: gaps.field),
-              ArcadeTextInput(
-                id: 'email',
-                label: texts.screensSignInEmail,
-                placeholder: texts.screensSignInEmailPlaceholder,
-                controller: _email,
-                focusNode: _nodes[_Field.email],
-                invalidBecause: _note.about(_Field.email, texts),
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                autofillHints: const [AutofillHints.username, AutofillHints.email],
-                textInputAction: TextInputAction.go,
-                onSubmitted: (_) => _submitFrom(_Field.email),
-              ),
-              SizedBox(height: gaps.field),
-              PasswordField(
-                label: texts.screensSignInPassword,
-                words: texts.showHidePassword,
-                controller: _password,
-                focusNode: _nodes[_Field.password],
-                hint: texts.screensCreatePasswordHint,
-                invalidBecause: _note.about(_Field.password, texts),
-                isNew: true,
-                textInputAction: TextInputAction.go,
-                onSubmitted: (_) => _submitFrom(_Field.password),
-              ),
-            ],
+        ListenableBuilder(
+          listenable: _sending,
+          builder: (context, _) => AutofillGroup(
+            // Only a password that was accepted is worth keeping: see _send.
+            onDisposeAction: AutofillContextAction.cancel,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ArcadeTextInput(
+                  busy: _sending.busy,
+                  id: 'name',
+                  label: texts.screensCreateName,
+                  placeholder: texts.screensCreateNamePlaceholder,
+                  controller: _name,
+                  focusNode: _nodes[_Field.name],
+                  invalidBecause: _note.about(_Field.name, texts),
+                  autofillHints: const [AutofillHints.name],
+                  textInputAction: TextInputAction.go,
+                  onSubmitted: (_) => _submitFrom(_Field.name),
+                ),
+                SizedBox(height: gaps.field),
+                ArcadeTextInput(
+                  busy: _sending.busy,
+                  id: 'email',
+                  label: texts.screensSignInEmail,
+                  placeholder: texts.screensSignInEmailPlaceholder,
+                  controller: _email,
+                  focusNode: _nodes[_Field.email],
+                  invalidBecause: _note.about(_Field.email, texts),
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  autofillHints: const [AutofillHints.username, AutofillHints.email],
+                  textInputAction: TextInputAction.go,
+                  onSubmitted: (_) => _submitFrom(_Field.email),
+                ),
+                SizedBox(height: gaps.field),
+                PasswordField(
+                  busy: _sending.busy,
+                  label: texts.screensSignInPassword,
+                  words: texts.showHidePassword,
+                  controller: _password,
+                  focusNode: _nodes[_Field.password],
+                  hint: texts.screensCreatePasswordHint,
+                  invalidBecause: _note.about(_Field.password, texts),
+                  isNew: true,
+                  textInputAction: TextInputAction.go,
+                  onSubmitted: (_) => _submitFrom(_Field.password),
+                ),
+              ],
+            ),
           ),
         ),
         SizedBox(height: gaps.field),
@@ -287,11 +293,11 @@ class _CreateFormState extends ConsumerState<CreateForm> {
           TextSpan(
             children: richText(texts.screensCreateHaveAccount, {
               'signin': (children) => TextLink.span(
+                context,
                 TextSpan(children: children).toPlainText(),
                 id: 'signin',
                 url: '/signin',
                 onPressed: () => context.go('/signin'),
-                style: type.small,
               ),
             }),
           ),
