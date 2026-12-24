@@ -391,6 +391,7 @@ void _save() => unawaited(
 );
 ```
 
+- **Read the fields at the press**, inside the save: `_name.text`, or the form's own object. Never send a value that `build` worked out: what was typed since the last frame is not in it.
 - **One problem at a time.** `show(words, field)` puts the words at the field and moves the focus there; `changed(field)` in `onChanged` takes them away. Give the field `error: _problem.at(field)` and `focusNode: _problem.node(field)`. One function maps the server's `code` or `field` to a field. What maps to nothing is `_problem.general`: show it in a `NoteRegion` by the Save key, or above the fields when the form is short, as sign-in does.
 - **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves.
 - **Save and Cancel** are one `FormKeys`. Give it to `ShellPage(menuOnPhone: false, formKeys: …)`, which pins it on a phone, and put the same widget in the page on a computer.

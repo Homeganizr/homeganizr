@@ -85,6 +85,113 @@ void main() {
     });
   });
 
+  group('what is typed since the last frame', () {
+    Future<Core> filled(Core core) async {
+      core.server.handlers[postTask] = (_) => json(201, saved());
+      await core.openEditor();
+      await core.type('title', 'Mo');
+      await core.press('choice.kind.afterCompletion');
+      await core.press('toggle.time');
+      await core.press('toggle.end');
+      return core;
+    }
+
+    for (final (size, name) in [(tall, 'in the page'), (tallPhone, 'pinned')]) {
+      screenTest('is saved by the key $name, whatever the field', size: size, (core) async {
+        await filled(core);
+        final [alex, save] = [
+          for (final id in ['choice.person.alex', 'button.save']) core.tester.getCenter(byId(id)),
+        ];
+        // Each of these draws a frame before it types, none after: the last one is not drawn at the presses.
+        await core.tester.enterText(core.field('title'), 'Mow');
+        await core.tester.enterText(core.field('notes'), 'Front');
+        await core.tester.enterText(core.field('every'), '3');
+        await core.tester.enterText(core.field('firstDue'), '12/5/2026');
+        await core.tester.enterText(core.field('time'), '20:30');
+        await core.tester.enterText(core.field('end'), '3/4/2027');
+        await core.tester.tapAt(alex);
+        await core.tester.tapAt(save);
+        await core.settle();
+        final body = core.body(postTask);
+        expect(body, {
+          'title': 'Mow',
+          'notes': 'Front',
+          'schedule': {
+            'kind': 'afterCompletion',
+            'every': 3,
+            'unit': 'months',
+            'firstDue': '2026-12-05',
+            'end': '2027-03-04',
+          },
+          'time_of_day': '20:30',
+          'miss_policy': 'staysUntilHandled',
+          'assignee_id': 'alex',
+        });
+      });
+    }
+
+    for (final (id, text, read) in [
+      ('title', 'Mow', (Map<String, Object?> body) => body['title']),
+      ('every', '3', (Map<String, Object?> body) => '${(body['schedule']! as Map)['every']}'),
+      ('end', '3/4/2027', (Map<String, Object?> body) => (body['schedule']! as Map)['end']),
+      ('time', '20:30', (Map<String, Object?> body) => body['time_of_day']),
+    ]) {
+      screenTest('is saved by Enter in $id', size: tall, (core) async {
+        await filled(core);
+        await core.type('time', '19:00');
+        await core.type('end', '3/3/2027');
+        await core.tester.enterText(core.field(id), text);
+        await core.enter();
+        expect(read(core.body(postTask)), id == 'end' ? '2027-03-04' : text);
+      });
+    }
+
+    screenTest('is checked too: a title that was emptied is not sent', size: tall, (core) async {
+      await filled(core);
+      await core.type('time', '19:00');
+      await core.type('end', '3/3/2027');
+      await core.tester.enterText(core.field('title'), '');
+      await core.enter();
+      expect(core.server.count(postTask), 0);
+      expect(core.words('section.what', 'A task needs a title with at least one visible character.'), findsOneWidget);
+    });
+
+    screenTest('holds two weekdays', size: tall, (core) async {
+      core.server.handlers[postTask] = (_) => json(201, saved());
+      await core.openEditor();
+      await core.type('title', 'Bins');
+      await core.press('choice.kind.calendar');
+      await core.press('select.pattern');
+      await core.press('select.pattern.weekdays');
+      final keys = [
+        for (final id in ['choice.weekdays.monday', 'choice.weekdays.friday', 'button.save'])
+          core.tester.getCenter(byId(id)),
+      ];
+      for (final key in keys) {
+        await core.tester.tapAt(key);
+      }
+      await core.settle();
+      final rule = (core.body(postTask)['schedule']! as Map)['rule'] as Map;
+      expect(rule['weekdays'], ['monday', 'friday']);
+    });
+
+    screenTest('and just after the press is still there after a refusal', size: tall, (core) async {
+      final answer = Held();
+      core.server.handlers[postTask] = answer.call;
+      await core.openEditor();
+      await core.type('title', 'Mow');
+      await core.tester.testTextInput.receiveAction(TextInputAction.done);
+      core.tester.testTextInput.enterText('Mow it');
+      await core.settle();
+      answer.answer(refusal(409, 'other'));
+      await core.settle();
+      final shown = core.typed('title');
+      core.server.handlers[postTask] = (_) => json(201, saved());
+      await core.press('button.save');
+      expect(core.body(postTask)['title'], shown, reason: 'what is saved is what the field shows');
+    });
+  });
+
   screenTest('while the save is on its way nothing can be changed, and a refusal gives the form back', size: tall, (
     core,
   ) async {

@@ -303,9 +303,13 @@ class _CalendarFields extends ConsumerWidget {
                               semanticLabel: format.weekdayAt(index),
                             ),
                         ],
-                        onValuesChanged: (days) => form.change(
-                          (draft) => draft.copyWith(chosenDays: {for (final day in days) Weekday.fromJson(day)}),
-                        ),
+                        onValuesChanged: (days) {
+                          // The keys give every chosen day as last drawn. Only the day that was pressed changes.
+                          final chosen = {for (final day in days) Weekday.fromJson(day)};
+                          final on = chosen.difference(draft.chosenDays);
+                          final off = draft.chosenDays.difference(chosen);
+                          form.change((now) => now.copyWith(chosenDays: now.chosenDays.union(on).difference(off)));
+                        },
                       ),
                     ),
                     FieldNote('weekdays', scope.problem(context, EditorField.weekdays)),

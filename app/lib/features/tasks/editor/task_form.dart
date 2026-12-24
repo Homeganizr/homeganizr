@@ -26,7 +26,8 @@ class TaskForm extends ChangeNotifier {
   bool get placeChosen => _placeChosen;
   bool _placeChosen = false;
 
-  /// The form is read-only while a save is on its way: the request holds what is on screen.
+  /// The form is read-only while a save is on its way. A letter typed before the fields show that is on screen, so it is
+  /// kept here too: after a refusal, the next save sends what the fields hold.
   bool get busy => saving.busy;
 
   /// What was typed, as it is to be shown and saved now. A person or a place that is gone meanwhile is Nobody or No
@@ -39,9 +40,8 @@ class TaskForm extends ChangeNotifier {
     );
   }
 
-  /// Changes the form. The note at a part that it changes goes.
+  /// Changes the form. [edit] is given what is typed now, not what the screen last drew. The note at a part that it changes goes.
   void change(Draft Function(Draft draft) edit) {
-    if (busy) return;
     final before = _typed;
     _typed = edit(before).after(before);
     if (_typed == before) return;
@@ -50,7 +50,6 @@ class TaskForm extends ChangeNotifier {
   }
 
   void choosePlace(String placeId) {
-    if (busy) return;
     _placeChosen = true;
     _typed = _typed.copyWith(placeId: placeId);
     problem.changed(EditorField.place);

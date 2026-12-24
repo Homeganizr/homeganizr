@@ -51,15 +51,24 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   }
 
   /// Enter, or the Save key. The guard is busy before the first check, so a second press sends nothing.
-  void _save(TaskForm form, Draft draft, String today) => unawaited(
+  ///
+  /// The form is read here, at the press: what was typed since the last frame is not in what the screen last drew.
+  void _save(TaskForm form) => unawaited(
     form.saving.run(() async {
+      final taskId = widget.taskId;
+      final today = ref.read(nowTasksProvider).data?.today;
+      final members = ref.read(householdMembersProvider).data;
+      final places = ref.read(householdPlacesProvider).data;
+      final task = taskId == null ? null : ref.read(openTaskProvider(taskId)).data;
+      if (today == null || members == null || places == null || (taskId != null && task == null)) return;
+      final draft = form.draft(members: members, places: places, task: task);
       final texts = context.l10n;
       form.problem.clear();
       if (_whatIsMissing(texts, draft, today) case (final field, final words)?) {
         return form.problem.show(words, field);
       }
-      final input = draft.input(today, placeChosen: widget.taskId == null ? null : form.placeChosen);
-      final outcome = await ref.read(taskWritesProvider).save(widget.taskId, input!);
+      final input = draft.input(today, placeChosen: taskId == null ? null : form.placeChosen);
+      final outcome = await ref.read(taskWritesProvider).save(taskId, input!);
       // Somebody who has left the editor is taken nowhere.
       if (!mounted) return;
       switch (outcome) {
@@ -143,7 +152,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       listenable: Listenable.merge([form]),
       builder: (context, _) {
         final draft = form?.draft(members: everyone!, places: tree!, task: task);
-        void send() => _save(form!, draft!, today!);
+        void send() => _save(form!);
         final keys = form == null
             ? null
             : FormKeys(
