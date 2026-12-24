@@ -4716,5 +4716,21 @@
   "pictureRetry": "Try again in a moment.",
   "@pictureRetry": {
     "description": "picture.retry"
+  },
+  "comingText": "This screen is not in the app yet.",
+  "@comingText": {
+    "description": "coming.text"
+  },
+  "notFoundTitle": "There is no page here",
+  "@notFoundTitle": {
+    "description": "notFound.title"
+  },
+  "notFoundText": "This address does not lead to a page of Homeganizr.",
+  "@notFoundText": {
+    "description": "notFound.text"
+  },
+  "notFoundToNow": "Go to Now",
+  "@notFoundToNow": {
+    "description": "notFound.toNow"
   }
 }

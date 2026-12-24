@@ -7,6 +7,7 @@ import 'core/l10n/language.dart';
 import 'core/live/live.dart';
 import 'core/routing/router.dart';
 import 'design/design.dart';
+import 'shell/route_change.dart';
 
 class HomeganizrApp extends ConsumerWidget {
   const HomeganizrApp({super.key});
@@ -14,6 +15,7 @@ class HomeganizrApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!opensOnComponentSheet) ref.watch(liveUpdatesProvider);
+    final router = ref.watch(routerProvider);
     return MaterialApp.router(
       title: 'Homeganizr',
       debugShowCheckedModeBanner: false,
@@ -21,7 +23,8 @@ class HomeganizrApp extends ConsumerWidget {
       locale: ref.watch(currentLanguageProvider),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      routerConfig: ref.watch(routerProvider),
+      routerConfig: router,
+      builder: (context, child) => RouteChange(router: router, child: child!),
     );
   }
 }

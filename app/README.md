@@ -2,7 +2,7 @@
 
 The Flutter app that replaces the React app in `web/` once it has every feature. It targets the web first, then phones and tablets. It is online only: no local database.
 
-Status: the project, the API client, the texts, the session, the live connection, the routes (with plain text in the place of each screen), the development origin and the CI job are in place. The sections marked "To complete" are for the work that follows.
+Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, the sign-in screen and Now (read-only) are in place.
 
 ## Commands
 
@@ -17,7 +17,7 @@ Run everything through `mise`, from any folder of the repository. Flutter and Da
 | `mise run app:fmt`, `app:lint`, `app:test` | Format; check format and analyse; test. Parts of `fmt`, `lint` and `test`. |
 | `mise run app:build` | Web release in `build/web`. |
 | `mise run app:build:sheet` | The same release with the component sheet, in `build/web-sheet`. |
-| `mise run app:serve [folder]` | Serves a release build on `APP_PORT`. The default folder is `build/web`. |
+| `mise run app:serve [folder]` | Serves a release build on `APP_PORT`, compressed with gzip and with an `ETag` for each file, as a real server does. The default folder is `build/web`. |
 | `mise run app:ios <simulator id>` | Debug build with the component sheet, installed on that iOS simulator. |
 
 `app:ios` needs Xcode, which `mise` cannot provide. The native packages come through Swift Package Manager, so CocoaPods is not needed.
@@ -49,7 +49,7 @@ tool/          Dart scripts
 - A feature never imports a screen of another feature.
 - Import Material from `package:material_ui/material_ui.dart`. `package:flutter/material.dart` is deprecated, and its classes are different types with the same names.
 - The analyser is strict (`analysis_options.yaml`). Lines are 120 characters long.
-- Every dependency has a version range. Generated files (`gen/`, `*.g.dart`, `*.freezed.dart`) are committed and never edited. `mise run check-generated` fails when one is stale.
+- Every dependency has a version range. Generated files (`gen/`, `*.g.dart`, `*.freezed.dart`) are committed and never edited. `mise run check-generated` fails when one is stale, and names it. Run it while nobody else generates or edits in the same working tree: a half-written source, or a second generation, makes it fail once.
 
 ## The API client
 
@@ -95,7 +95,7 @@ A text with tags, such as `Signed in as <b>{{name}}</b>`, goes through `richText
 
 - Flutter does not join two files into one family. Every text style names the `Ext` family in `fontFamilyFallback`.
 - The files are the React app's own, unpacked to TrueType by `tool/fonts.dart`.
-- The family `Roboto` in `pubspec.yaml` is Atkinson Hyperlegible under another name. Without a family of that name, the web engine downloads Roboto from Google at start-up.
+- The family `Roboto` in `pubspec.yaml` is Atkinson Hyperlegible under another name. Without a family of that name, the web engine downloads Roboto from Google at start-up. The engine asks for the file twice, once for each name. A server that sends an `ETag` answers the second time with "not modified", so the file is downloaded once.
 - Flutter on the web cannot use the computer's fonts. For a character that no family has, the engine loads a font from `web/fallback_fonts/`: emoji, symbols, Greek and Cyrillic. Other scripts show as boxes. After a change of Flutter version, run `dart run tool/fallback_fonts.dart` in `app/`; a test fails until you do.
 - The Material icon font is not in the app, so `Icons.…` draws nothing.
 - The font licences are on the licence page (`core/licences.dart`).
@@ -129,16 +129,17 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 
 | File in `design/widgets/` | Widgets |
 |---|---|
-| `button.dart` | `ArcadeButton`, and `ArcadeButton.link` for a link that looks like a key |
+| `button.dart` | `ArcadeButton`, and `ArcadeButton.link` for a link that looks like a key. `square: true` is for one sign, as the keys beside a quantity |
 | `text_input.dart`, `select.dart`, `time_zone.dart` | `ArcadeTextInput`, `ArcadeSelect`, `TimeZoneRow`, `TimeZonePicker` |
 | `checkbox.dart`, `toggle.dart` | `ArcadeCheckbox`, `ArcadeToggle` |
 | `segmented_control.dart`, `option_cards.dart` | `SegmentedControl` (and `.multiple`), `OptionCards` |
-| `task_card.dart`, `undo_row.dart`, `list_row.dart` | `TaskCard`, `UndoRow`, `ArcadeRow` with `MemberMark`, `Tag` and `HandleKey` |
+| `task_card.dart`, `undo_row.dart`, `list_row.dart` | `TaskCard`, `UndoRow`, `RowList` around the rows of a list, `ArcadeRow` with `MemberMark`, `Tag` and `HandleKey` |
 | `chip.dart`, `time_plate.dart`, `schedule_plain.dart` | `ArcadeChip`, `TimePlate`, `SchedulePlain` |
 | `type.dart`, `section_header.dart`, `page_head.dart`, `panel.dart` | `Heading`, `SmallLabel`, `Logo`, `SectionHeader`, `PageHead`, `Panel` |
 | `note.dart`, `loading.dart`, `empty_state.dart` | `Note`, `NoteRegion`, `NewVersionNote`, `LoadingLine`, `EmptyState` |
 | `dialog.dart` | `showConfirmation`, `showArcadeDialog`, `ArcadeDialog` |
-| `page_scroll.dart` | `PageScroll`: the scrolling page of a screen. Every screen puts its content in one, in a `Scaffold` |
+| `page_scroll.dart` | `PageScroll`: the scrolling page of a screen, in a `Scaffold`. `ShellPage` has it |
+| `synthwave_floor.dart` | `SynthwaveFloor`: the magenta floor at the foot of the rail and of the sign-in screen |
 | `nav_key.dart`, `page_grid.dart` | `NavKey`, and `PageGrid`: the surface of a page, whose text can be selected (`PageScroll` has it) |
 
 ### Behaviour
@@ -147,7 +148,9 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 - **Disabled and busy differ.** `onPressed: null` is disabled and takes no focus. `busy: true` is a request on its way: the control keeps the focus and does nothing.
 - **One press, one request.** Two presses can come before the next frame, when nothing shows busy yet. Send through `OnceGuard` (`once_guard.dart`), and give its `busy` to the control. `showConfirmation` does this by itself.
 - `PageScroll` holds the focus while no control has it. So Page Down, Space, Home and End scroll from the start, a tap beside a field closes a phone's keyboard, and the page takes the focus of a control that goes away.
-- A note that comes and goes stands in a `NoteRegion` that is always there, so that a screen reader hears it. Its `gap` is the room above the note: do not put the region in a column with a `spacing`, which counts while it is empty too.
+- A note that comes and goes stands in a `NoteRegion` that is always there, so that a screen reader hears it. Its `gap` is the room above the note (none under a field): do not put the region in a column with a `spacing`, which counts while it is empty too.
+- `ArcadeTextInput.error` draws its note under the field. When one note above the form says it for all the fields, use `invalidBecause`: a screen reader still hears the reason with the field.
+- `FocusTarget` (`base/focus_target.dart`) is for a text that the app moves the focus to. It is no stop for the Tab key.
 - A symbol is a shape in `icons.dart`, not a letter: a letter that no font has shows as an empty box.
 - `base/web_press_web.dart` works round Flutter's web engine, which holds back a press for up to 200 ms while the semantics tree is on. Read its comment before a change of Flutter version, and try a quick click on the sheet after it.
 
@@ -164,9 +167,11 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `choice.kind`, `choice.kind.one` | A segmented control or option cards, and an option |
 | `row.<id>`, `checkbox.done.<id>`, `link.task.<id>`, `button.discard.<id>`, `button.undo.<id>` | A task row and its controls |
 | `link.<row id>`, `handle.<id>` | The name of another row, and the handle that moves it |
-| `link.nav.now` | A key of the menu |
+| `link.nav.now`, `link.nav.add` | A key of the menu |
+| `link.skip`, `link.logo`, `link.add-task`, `button.sign-out` | The other controls of the frame |
 | `dialog.delete`, `button.delete.keep`, `button.delete.confirm` | A confirmation and its keys |
-| `heading.<id>`, `note.<id>`, `loading.<id>` | A heading, the place of a note, a loading line |
+| `section.<id>` | A part of a screen, under its own heading |
+| `heading.<id>` (`heading.page` is the title of the screen), `note.<id>`, `loading.<id>` | A heading, the place of a note, a loading line |
 
 In Playwright: `page.locator('[flt-semantics-identifier="button.save"]')`. In a widget test: `find.bySemanticsIdentifier('button.save')`.
 
@@ -177,6 +182,69 @@ In Playwright: `page.locator('[flt-semantics-identifier="button.save"]')`. In a 
 3. Let it grow: no fixed height around a text. Add it with long French words to `test/design/wrapping_test.dart`, which tries it from 260px and with text twice as large.
 4. Show it on the component sheet, in each of its states (`features/components_sheet/`).
 5. Write its test in `test/design/widgets/`. `test/design/support.dart` has the helpers.
+
+## Shell
+
+`lib/shell/` is the frame around the screens of a member. Import `shell/shell.dart`. From 1000px the menu is a rail on the left. Below, a bar with the logo and House scrolls away with the page, and the menu is a bar at the bottom.
+
+**A screen behind the gate** returns one `ShellPage`. Its content starts with a `ShellHead`:
+
+```dart
+ShellPage(
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ShellHead(context.l10n.screensNowTitle, eyebrow: '…', sub: context.l10n.screensNowSub),
+      …
+    ],
+  ),
+)
+```
+
+| Widget | What it does |
+|---|---|
+| `ShellPage` | The `Scaffold`, the `PageScroll`, the menu, the margins of the page, the skip link, the app-wide notes and the safe areas of a phone. Add none of these yourself. `menuOnPhone: false` is for a form (a task, an item), which has no bottom bar on a phone. |
+| `ShellHead` | The title, its small label and its line. On the computer it draws "Add task" too. `showAdd: false` leaves the key out, `action: ShellAction(...)` puts another in its place, `look: HeadingLook.h1` is for the inner screens. |
+| `ScreenHeading` | Goes around the first heading of a page that has no `ShellHead`, such as sign-in. |
+| `ComingScreen` | Stands in for a screen that is not built yet. |
+
+- **Title and focus.** On each change of screen, the title of the document follows the heading, and the focus moves to the heading (`route_change.dart`). A control of the new screen with `autofocus` keeps the focus. A change of filter in the same address moves nothing.
+- **The menu** is the list in `places.dart`. Now, Upcoming and All tasks carry the filters `who` and `room` to each other. Every "Add task" key calls `goToNewTask`, also there.
+- **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `new_version_slot.dart` and `picture_slot.dart` are empty: the work that knows when to speak fills its own file, and changes no other. Give a note 16px below it, as `sign_out_slot.dart` does.
+- **"Sign out"** keys share `signOutProvider`: one request, one note on a failure.
+- An address that no route has shows `NotFoundScreen`: in the frame for a member, alone for anybody else.
+- In a test, `openApp` (`test/features/support.dart`) opens the whole app at an address, with the frame.
+
+## How a screen is built
+
+Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
+
+| File | What is in it |
+|---|---|
+| `now_query.dart` | The read: one class with `Query`, and one line that names the live events it follows. No widget. |
+| `now_screen.dart` | `NowScreen`, and private widgets for its parts. No request. |
+| `schedule_words.dart` | Words that more than one screen shows. Plain Dart, with a plain test. |
+| `routes.dart` | The addresses of the feature. |
+
+1. **The query first.** Name every event that can change what the screen shows, also through a name on it: Now shows members and places, so it follows both. Give `dayOf` when the answer depends on today. `keepAlive: true` keeps the last answer for a screen that people come back to.
+2. **The screen** watches the query and picks one of these, in this order:
+
+   | The answer has | The screen shows |
+   |---|---|
+   | `data` | The content. If a later read failed, a `Note` with "Try again" above it, in a `NoteRegion` that is always there |
+   | no `data`, and `errorView` gives an error | `EmptyState` with "Try again" |
+   | neither | `LoadingLine` |
+
+   "Try again" is `busy` while the query reads, so it keeps the focus.
+3. **Only the widget that needs a provider watches it.** The parts get their data through the constructor.
+4. **Order and lists come from the server.** Do not sort or count on the screen.
+5. **Texts** come from `context.l10n`, dates and times from `formatProvider`. An unknown value of the contract shows nothing, rather than something wrong.
+6. **Semantics.** A part with a heading is a `Semantics` region with the heading's words as its label and `section.<id>` as its identifier. `SectionHeader` makes the heading, `RowList` the list, and each row gets a `ValueKey` with the id of its data.
+7. **Navigation** is `context.go(address)`. Give the same address to the widget's `url`, so that the browser has a real link.
+
+**A form** follows `lib/features/auth/sign_in_screen.dart`. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store.
+
+**Browser password managers** see a field only with `autofillHints`, inside an `AutofillGroup`. Call `TextInput.finishAutofillContext()` when the password was right, not before: it makes the browser offer to keep it. A manager that fills the page as it opens fills the browser's own fields; the app shows and sends the values from the moment the email field has the focus.
 
 ## Session and live connection
 
@@ -206,7 +274,7 @@ On phones, storage lasts only while the app runs, and the device does not know t
 
 ### Add a route
 
-Each feature exports its list of routes from `features/<area>/routes.dart`, and `core/routing/router.dart` joins the lists. Replace the `PlaceholderPage` of an address with its screen:
+Each feature exports its list of routes from `features/<area>/routes.dart`, and `core/routing/router.dart` joins the lists. Replace the `ComingScreen` of an address with its screen:
 
 ```dart
 screenRoute('/tasks', (context, state) => const AllTasksScreen()),
@@ -259,4 +327,21 @@ class TaskLists extends _$TaskLists with Query<TaskList> {
 - `test/core/support.dart` has a server, a socket and a clock that the test holds. `coreTest` starts it, `core.wait(duration)` moves the time, and `Held` keeps an answer back until the test gives it. Await a request with `core.done(...)`: a plain `await` never ends, because the time stands still. Copy `test/core/query/example_test.dart` for the first test of a screen.
 - One press, one request: each control that sends has a test that presses twice and counts the requests.
 
-To complete: widget tests with the theme and the texts.
+### How screens are tested
+
+`test/features/support.dart` opens the whole app: theme, texts, routes and frame. Only the server, the socket and the clock are replaced.
+
+```dart
+screenTest('an empty day says so', (core) async {
+  core.server.handlers['GET /api/v1/now'] = (_) => json(200, sent.now());
+  await openApp(core, '/now', me: member());
+  expect(find.text('Nothing planned for today'), findsOneWidget);
+}, size: phone);
+```
+
+- `setUpAll(loadFonts)`: without the fonts, no measure of a text is right.
+- Find a control by its identifier (`byId('button.now.retry')`), and read what a person sees as text.
+- Build the server's JSON in one file for the feature (`test/features/tasks/entries.dart`). It goes through the generated client, so a field that the contract does not have fails the test.
+- Each screen has a test for: its content and order (`linksIn`) on the phone and the computer; loading, empty and failed; "Try again" and where the focus is after it; each live event that it follows; and one press, one request.
+- `expectWordsApart` finds texts that lie on each other. Try it with French and Spanish too.
+- A widget test does not see the browser. Try the screen in Chromium beside the React app as well, at 375px and 1280px and in the three languages. A signed-in member's own language wins over the browser's: change it on the member. Compare password managers there too.

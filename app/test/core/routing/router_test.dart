@@ -6,24 +6,27 @@ import 'package:go_router/go_router.dart';
 import 'package:homeganizr/app.dart';
 import 'package:homeganizr/core/api/api.dart';
 import 'package:homeganizr/core/routing/router.dart';
+import 'package:homeganizr/design/design.dart';
 import 'package:homeganizr/features/components_sheet/components_screen.dart';
 import 'package:homeganizr/features/components_sheet/routes.dart';
+import 'package:homeganizr/shell/shell.dart';
 
 import '../support.dart';
 
-const _member = [
-  '/now',
-  '/upcoming',
-  '/tasks',
-  '/tasks/new',
-  '/tasks/t1',
-  '/things',
-  '/things/items/i1',
-  '/things/lists',
-  '/things/p1',
-  '/things/p1/label',
-  '/house',
-];
+/// The addresses of a member, each with the heading of its screen.
+const _member = {
+  '/now': 'Now',
+  '/upcoming': 'Upcoming',
+  '/tasks': 'All tasks',
+  '/tasks/new': 'New task',
+  '/tasks/t1': 'Edit task',
+  '/things': 'Things',
+  '/things/items/i1': 'Things',
+  '/things/lists': 'Expiring soon',
+  '/things/p1': 'Things',
+  '/things/p1/label': 'Print label',
+  '/house': 'House',
+};
 const _signedOut = ['/signin', '/create'];
 const _links = ['/confirm', '/join', '/forgot-password', '/reset-password'];
 
@@ -47,11 +50,21 @@ void main() {
 
   String at(GoRouter router) => router.routerDelegate.currentConfiguration.uri.toString();
 
-  for (final path in [..._member, ..._links]) {
+  Finder heading(String text) => find.widgetWithText(Heading, text);
+
+  for (final MapEntry(key: path, value: title) in _member.entries) {
     screenTest('a member can open $path', (core) async {
       final router = await openApp(core, path, me: member());
       expect(at(router), path);
-      expect(find.text(path), findsOneWidget);
+      expect(heading(title), findsOneWidget);
+      expect(find.byType(ShellPage), findsOneWidget);
+    });
+  }
+
+  for (final path in _links) {
+    screenTest('a member can open $path', (core) async {
+      expect(at(await openApp(core, path, me: member())), path);
+      expect(find.byType(ShellPage), findsNothing);
     });
   }
 
@@ -68,11 +81,11 @@ void main() {
   for (final path in [..._signedOut, ..._links]) {
     screenTest('$path needs no session', (core) async {
       expect(at(await openApp(core, path)), path);
-      expect(find.text(path), findsOneWidget);
+      expect(find.byType(ShellPage), findsNothing);
     });
   }
 
-  for (final path in _member.skip(1)) {
+  for (final path in _member.keys.skip(1)) {
     screenTest('nobody signed in: $path leads to sign-in, and a sign-in comes back to it', (core) async {
       final router = await openApp(core, '$path?who=me');
       expect(router.state.uri.path, '/signin');
@@ -157,12 +170,12 @@ void main() {
     final held = Held();
     final router = await openApp(core, '/house', answer: held.call);
     expect(at(router), '/house');
-    expect(find.text('/house'), findsNothing);
+    expect(heading('House'), findsNothing);
     expect(find.text('Checking who is signed in…'), findsOneWidget);
     held.answer(json(200, member()));
     await core.wait();
     await core.tester.pump();
-    expect(find.text('/house'), findsOneWidget);
+    expect(heading('House'), findsOneWidget);
   });
 
   screenTest('when the server cannot say who is signed in, "Try again" asks again', (core) async {
@@ -171,7 +184,7 @@ void main() {
     core.server.handlers['GET /api/v1/me'] = (_) => json(200, member());
     await core.tester.tap(find.text('Try again'));
     await core.wait();
-    expect(find.text('/house'), findsOneWidget);
+    expect(heading('House'), findsOneWidget);
   });
 
   for (final me in [null, member()]) {
@@ -180,7 +193,9 @@ void main() {
     ) async {
       final router = await openApp(core, '/no/such/page', me: me);
       expect(at(router), '/no/such/page');
-      expect(find.text('There is no page at this address.'), findsOneWidget);
+      expect(heading('There is no page here'), findsOneWidget);
+      // The menu of a member is not there for somebody else.
+      expect(find.byType(ShellPage), me == null ? findsNothing : findsOneWidget);
     });
   }
 

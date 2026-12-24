@@ -5914,6 +5914,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Try again in a moment.'**
   String get pictureRetry;
+
+  /// coming.text
+  ///
+  /// In en, this message translates to:
+  /// **'This screen is not in the app yet.'**
+  String get comingText;
+
+  /// notFound.title
+  ///
+  /// In en, this message translates to:
+  /// **'There is no page here'**
+  String get notFoundTitle;
+
+  /// notFound.text
+  ///
+  /// In en, this message translates to:
+  /// **'This address does not lead to a page of Homeganizr.'**
+  String get notFoundText;
+
+  /// notFound.toNow
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Now'**
+  String get notFoundToNow;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

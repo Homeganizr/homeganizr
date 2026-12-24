@@ -8,10 +8,10 @@ import '../../features/components_sheet/routes.dart';
 import '../../features/house/routes.dart';
 import '../../features/tasks/routes.dart';
 import '../../features/things/routes.dart';
+import '../../shell/not_found_screen.dart';
 import '../build_flags.dart';
 import '../session/session.dart';
 import 'gates.dart';
-import 'placeholder.dart';
 
 part 'router.g.dart';
 
@@ -25,7 +25,7 @@ GoRouter router(Ref ref) {
       if (hasComponentSheet) ...componentsSheetRoutes,
       if (!opensOnComponentSheet) ...[
         ...authRoutes,
-        // The frame with the menu goes around the child here.
+        // Each screen draws the frame with the menu itself, as a `ShellPage` (shell/shell_page.dart).
         ShellRoute(
           redirect: requireMember,
           pageBuilder: (context, state, child) => NoTransitionPage(
@@ -36,8 +36,11 @@ GoRouter router(Ref ref) {
         ),
       ],
     ],
-    // An unknown address. The not-found screen replaces this text.
-    errorBuilder: (context, state) => const PlaceholderPage('There is no page at this address.'),
+    // An unknown address. Not `errorBuilder`: the change to that page would slide.
+    errorPageBuilder: (context, state) => NoTransitionPage(
+      key: state.pageKey,
+      child: NotFoundScreen(address: state.uri),
+    ),
   );
   ref.onDispose(router.dispose);
   // The redirects run again when somebody signs in or a session ends. The new address takes the place of the old one in

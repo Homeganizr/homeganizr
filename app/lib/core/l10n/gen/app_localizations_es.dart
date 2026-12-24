@@ -3401,4 +3401,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get pictureRetry => 'Inténtalo de nuevo en un momento.';
+
+  @override
+  String get comingText => 'Esta pantalla todavía no está en la aplicación.';
+
+  @override
+  String get notFoundTitle => 'Aquí no hay ninguna página';
+
+  @override
+  String get notFoundText => 'Esta dirección no lleva a ninguna página de Homeganizr.';
+
+  @override
+  String get notFoundToNow => 'Ir a Ahora';
 }

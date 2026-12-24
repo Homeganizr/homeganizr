@@ -969,5 +969,9 @@
   "pictureUnsent": "La foto de «{name}» no se ha guardado.",
   "pictureUnremoved": "Puede que la foto de «{name}» no se haya quitado.",
   "pictureDismiss": "Cerrar",
-  "pictureRetry": "Inténtalo de nuevo en un momento."
+  "pictureRetry": "Inténtalo de nuevo en un momento.",
+  "comingText": "Esta pantalla todavía no está en la aplicación.",
+  "notFoundTitle": "Aquí no hay ninguna página",
+  "notFoundText": "Esta dirección no lleva a ninguna página de Homeganizr.",
+  "notFoundToNow": "Ir a Ahora"
 }
