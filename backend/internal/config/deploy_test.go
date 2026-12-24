@@ -58,7 +58,7 @@ func TestTheProductionStackPassesTheOperatorsSettings(t *testing.T) {
 
 	fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
 	config.AddFlags(fs)
-	settings := []string{"agent-tokens.", "counters.", "invites.", "live.", "password-resets.", "passwords.", "pictures.", "places.", "setup.", "sign-in.", "sweep.",
+	settings := []string{"agent-tokens.", "invites.", "live.", "password-resets.", "passwords.", "pictures.", "places.", "setup.", "sign-in.", "sweep.",
 		"http.upload-timeout", "log.level", "session.cookie-secure", "smtp.timeout"}
 	checked := 0
 	fs.VisitAll(func(f *pflag.Flag) {

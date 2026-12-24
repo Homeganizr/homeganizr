@@ -55,9 +55,6 @@ var (
 	ErrCurrentDevice = errors.New("the device is the one making the request")
 )
 
-// keySweptDevices is the log key of how many devices a sweep deleted.
-const keySweptDevices = "swept_devices"
-
 // deviceGrant is what starting a session gave the browser.
 type deviceGrant struct {
 	deviceID uuid.UUID
@@ -243,22 +240,52 @@ func (s *AccountService) sessionStarted(ctx context.Context, householdID, member
 
 // deviceRule is the ladder of a device's wrong tries: that of the email and
 // address pair (5 wrong tries, then pauses of 1, 2, 4, 8 and 15 minutes).
-var deviceRule = throttleRule{threshold: PairThreshold}
+var deviceRule = triesRule{threshold: PairThreshold}
+
+// countDeviceTry counts one try on d, whose row the caller holds and then
+// saves the result to. While the device is paused it counts nothing and
+// returns a *TooManyError.
+func (s *AccountService) countDeviceTry(ctx context.Context, d store.Device, now time.Time) (store.Tries, error) {
+	if wait := pausedFor(d.Tries, now); wait > 0 {
+		return store.Tries{}, &TooManyError{Limit: LimitSignIn, RetryAfter: wait}
+	}
+	t := countTry(d.Tries, now, deviceRule)
+	if pause := pausedFor(t, now); pause > 0 {
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "sign-in tries paused",
+			slog.String(keyLimit, triesDevice), slog.String(observability.KeyDeviceID, d.ID.String()), observability.Millis(keyPauseMS, pause))
+	}
+	return t, nil
+}
+
+// checkDevicePassword tells whether password is that of cred, for a try
+// counted on a device. Hashing is admitted one try at a time per device,
+// outside the caps on addresses and on the waiting room (Passwords.
+// AdmitRemembered). An error means that nothing was compared.
+func (s *AccountService) checkDevicePassword(ctx context.Context, deviceID uuid.UUID, password string, cred store.Credential) (bool, error) {
+	release, err := s.Passwords.AdmitRemembered(deviceID.String())
+	if err != nil {
+		if n := s.hashingWarn.note(hashingDevice, s.now()); n > 0 {
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "password hashing refused: a remembered device already has a try",
+				slog.String(keyLimit, hashingDevice), slog.Int(keyRefused, n))
+		}
+		return false, &TooManyError{Limit: LimitSignIn, RetryAfter: hashingRetryAfter}
+	}
+	defer release()
+	return s.Passwords.Verify(ctx, password, cred.PasswordHash)
+}
 
 // signInRemembered is the sign-in of a browser that presents device markers,
 // when one of them is a current device of the member who has the typed email
 // (docs/tenancy.md, "Remembered devices"). handled is false when none is: the
-// request is then an ordinary one, and nothing has been written. The lookup
+// request is then an ordinary one, and nothing has been counted. The lookup
 // joins on the typed email, so it finds a row or nothing, whether the email
 // has an account or not: a marker is no way to ask.
 //
-// It reads and writes no row of the sign-in counters. The device's own count
-// is kept on its row: a try is counted before the password is hashed, under
-// the row's lock, so tries sent together cannot exceed the ladder, and a try
-// during a pause is refused without being checked. Hashing is admitted
-// outside the caps on addresses and on the waiting room (Passwords.
-// AdmitRemembered). On success the device's count is cleared in the
-// transaction that renews it.
+// It touches none of the counts a stranger can spend (tryCounter). The
+// device's own count is kept on its row: a try is counted before the password
+// is hashed, under the row's lock, so tries sent together cannot exceed the
+// ladder, and a try during a pause is refused without being checked. On
+// success the device's count is cleared in the transaction that renews it.
 func (s *AccountService) signInRemembered(ctx context.Context, email, password string, now time.Time) (out SignedIn, handled bool, err error) {
 	if s.Devices == nil {
 		return SignedIn{}, false, nil
@@ -268,190 +295,84 @@ func (s *AccountService) signInRemembered(ctx context.Context, email, password s
 		return SignedIn{}, false, nil
 	}
 	var (
-		dev           store.Device
-		cred          store.Credential
-		found         bool
-		retry         time.Duration
-		before, after store.Throttle
+		dev     store.Device
+		cred    store.Credential
+		counted store.Tries
 	)
 	err = s.IdentityTx.Do(lookup.WithDeviceMarkers(lookup.WithEmail(ctx, email), hashes), func(ctx context.Context) error {
-		found = false // a retried transaction starts afresh
-		d, err := s.Devices.FindForSignIn(ctx, email, now.Add(-DeviceLifetime))
-		if errors.Is(err, store.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
+		var err error
+		if dev, err = s.Devices.FindForSignIn(ctx, email, now.Add(-DeviceLifetime)); err != nil {
 			return err
 		}
-		c, err := s.Credentials.FindByEmail(ctx, email)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
+		if cred, err = s.Credentials.FindByEmail(ctx, email); err != nil {
 			return err
 		}
-		found = true
-		if wait := pausedFor(d.Tries, now); wait > 0 {
-			retry = wait
-			return errPaused
-		}
-		t := countTry(d.Tries, now, deviceRule)
-		if wait := pausedFor(t, now); wait > 0 {
-			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "sign-in tries paused",
-				slog.String(keyLimit, throttleDevice), slog.String(observability.KeyDeviceID, d.ID.String()), observability.Millis(keyPauseMS, wait))
-		}
-		if err := s.Devices.SaveTries(ctx, d.ID, t); err != nil {
+		if counted, err = s.countDeviceTry(ctx, dev, now); err != nil {
 			return err
 		}
-		dev, cred, before, after = d, c, d.Tries, t
-		return nil
+		return s.Devices.SaveTries(ctx, dev.ID, counted)
 	})
-	switch {
-	case errors.Is(err, errPaused):
-		return SignedIn{}, true, &TooManyError{Limit: LimitSignIn, RetryAfter: retry}
-	case err != nil:
-		return SignedIn{}, true, err
-	case !found:
+	if errors.Is(err, store.ErrNotFound) {
 		return SignedIn{}, false, nil
 	}
-
-	// One try in flight per device on this instance, and no other cap of the
-	// hashing queue; it still waits for its turn to hash. A try the queue
-	// refuses never reaches the password check: it is given back.
-	release, err := s.Passwords.AdmitRemembered(dev.ID.String())
 	if err != nil {
-		if n := s.hashingWarn.note(hashingDevice, s.now()); n > 0 {
-			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "password hashing refused: a remembered device already has a try",
-				slog.String(keyLimit, hashingDevice), slog.Int(keyRefused, n))
-		}
-		if gerr := s.settleDeviceBounded(ctx, hashes, dev.ID, before, after, now, false); gerr != nil {
-			return SignedIn{}, true, gerr
-		}
-		return SignedIn{}, true, &TooManyError{Limit: LimitSignIn, RetryAfter: hashingRetryAfter}
-	}
-	ok, err := s.Passwords.Verify(ctx, password, cred.PasswordHash)
-	release()
-	if err != nil {
-		// The password was never compared (a wait for a hashing slot that
-		// timed out): the try is given back, as a refusal by the queue's is.
-		s.giveBackDeviceUnchecked(ctx, cred, hashes, dev.ID, before, after, now)
 		return SignedIn{}, true, err
 	}
-	if !ok {
+
+	right, err := s.checkDevicePassword(ctx, dev.ID, password, cred)
+	if err != nil {
+		s.settleDevice(ctx, cred, hashes, dev, counted, false)
+		return SignedIn{}, true, err
+	}
+	if !right {
 		return SignedIn{}, true, ErrInvalidCredentials
 	}
-
-	token, tokenHash, err := newSessionToken()
-	if err != nil {
-		return SignedIn{}, true, err
+	out, err = s.openSession(ctx, cred, &dev, now)
+	if err != nil && !errors.Is(err, ErrInvalidCredentials) {
+		// As for an ordinary sign-in: this failure says nothing against the
+		// password.
+		s.settleDevice(ctx, cred, hashes, dev, counted, true)
 	}
-	ctx = auth.With(ctx, auth.Identity{MemberID: cred.MemberID, HouseholdID: cred.HouseholdID, SessionKey: tokenHash})
-	var (
-		me    Me
-		grant deviceGrant
-	)
-	err = s.HouseholdTx.Do(ctx, func(ctx context.Context) error {
-		// As an ordinary sign-in: refused as for a wrong password when the
-		// member was removed, or the password changed, since it was checked.
-		if err := s.Members.HoldExclusive(ctx, cred.MemberID); errors.Is(err, store.ErrNotFound) {
-			return ErrInvalidCredentials
-		} else if err != nil {
-			return err
-		}
-		if err := s.Credentials.HoldVerifier(ctx, cred.MemberID, cred.PasswordHash); errors.Is(err, store.ErrNotFound) {
-			return ErrInvalidCredentials
-		} else if err != nil {
-			return err
-		}
-		grant, err = s.startSession(ctx, cred.MemberID, tokenHash, now, &dev)
-		if errors.Is(err, store.ErrNotFound) {
-			// The device was removed or forgotten since: a reset or a removal.
-			return ErrInvalidCredentials
-		}
-		if err != nil {
-			return err
-		}
-		me, err = s.load(ctx, cred.MemberID)
-		return err
-	})
-	if err != nil {
-		// As for the pair: refused here as for a wrong password, the try stays
-		// counted; any other failure says nothing against the password, and
-		// the device's count starts again.
-		if !errors.Is(err, ErrInvalidCredentials) {
-			s.settleDeviceRight(ctx, cred, hashes, dev.ID, before, after, now)
-		}
-		return SignedIn{}, true, err
-	}
-	s.sessionStarted(ctx, cred.HouseholdID, cred.MemberID, grant)
-	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member signed in",
-		slog.String(observability.KeyHouseholdID, cred.HouseholdID.String()), slog.String(observability.KeyMemberID, cred.MemberID.String()),
-		slog.String(observability.KeyDeviceID, grant.deviceID.String()))
-	return SignedIn{Me: me, Token: token}, true, nil
+	return out, true, err
 }
-
-// throttleDevice names the device's count in the log (sign-in tries paused).
-const throttleDevice = "device"
 
 // hashingDevice names the bound of the hashing queue a remembered device
 // meets (log only).
 const hashingDevice = "hashing_per_device"
 
-// settleDeviceRight starts the device's count again after a try whose
-// password was right but whose sign-in failed for another reason, and logs
-// the failure at Warn (the try then stays counted) without failing anything.
-func (s *AccountService) settleDeviceRight(ctx context.Context, cred store.Credential, hashes [][]byte, id uuid.UUID, before, after store.Throttle, now time.Time) {
-	if err := s.settleDeviceBounded(ctx, hashes, id, before, after, now, true); err != nil {
-		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "sign-in try not given back",
-			slog.String(observability.KeyHouseholdID, cred.HouseholdID.String()), slog.String(observability.KeyMemberID, cred.MemberID.String()),
-			slog.String(observability.KeyDeviceID, id.String()), observability.Err(err))
+// settleTimeout bounds giving back a try counted on a device, which runs even
+// when the client has gone away.
+const settleTimeout = 5 * time.Second
+
+// settledTries is the count of a device, current, once the try that made it
+// counted is settled: it starts again when the password was right, and the
+// try alone is taken back when it never reached the password check. before is
+// the count before the try.
+func settledTries(current, before, counted store.Tries, right bool) store.Tries {
+	if right {
+		return store.Tries{}
 	}
+	return giveBackTry(current, before, counted)
 }
 
-// giveBackDeviceUnchecked gives back the try counted on a device when the
-// password check ended in an error, so that the password was never compared.
-// It runs even when the request's context is done; a failure is logged at
-// Warn (the try then stays counted) and fails nothing.
-func (s *AccountService) giveBackDeviceUnchecked(ctx context.Context, cred store.Credential, hashes [][]byte, id uuid.UUID, before, after store.Throttle, now time.Time) {
-	if err := s.settleDeviceBounded(ctx, hashes, id, before, after, now, false); err != nil {
-		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "sign-in try not given back",
-			slog.String(observability.KeyHouseholdID, cred.HouseholdID.String()), slog.String(observability.KeyMemberID, cred.MemberID.String()),
-			slog.String(observability.KeyDeviceID, id.String()), observability.Err(err))
-	}
-}
-
-// settleDeviceBounded is settleDevice that runs even when the client has gone
-// away, within settleTimeout: a try counted and never checked must not stay
-// counted because the request was cancelled.
-func (s *AccountService) settleDeviceBounded(ctx context.Context, hashes [][]byte, id uuid.UUID, before, after store.Throttle, now time.Time, right bool) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
+// settleDevice settles a sign-in's try counted on dev (settledTries). A
+// device that is gone, or whose marker has been replaced since, has nothing
+// to give back. A failure is logged at Warn, and the try then stays counted.
+func (s *AccountService) settleDevice(ctx context.Context, cred store.Credential, hashes [][]byte, dev store.Device, counted store.Tries, right bool) {
+	settling, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
 	defer cancel()
-	return s.settleDevice(ctx, hashes, id, before, after, now, right)
-}
-
-// settleDevice gives back a try counted on a device: the count starts again
-// when the password was right, and the try alone is taken back when it never
-// reached the password check. A device that is gone, or whose marker has been
-// replaced since, has nothing to give back.
-func (s *AccountService) settleDevice(ctx context.Context, hashes [][]byte, id uuid.UUID, before, after store.Throttle, now time.Time, right bool) error {
-	return s.IdentityTx.Do(lookup.WithDeviceMarkers(ctx, hashes), func(ctx context.Context) error {
-		d, err := s.Devices.LockPresented(ctx, id)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil
-		}
+	err := s.IdentityTx.Do(lookup.WithDeviceMarkers(settling, hashes), func(ctx context.Context) error {
+		d, err := s.Devices.LockPresented(ctx, dev.ID)
 		if err != nil {
 			return err
 		}
-		t := giveBack(d.Tries, before, after)
-		if right {
-			t = forgetTries(d.Tries)
-		}
-		err = s.Devices.SaveTries(ctx, id, t)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil
-		}
-		return err
+		return s.Devices.SaveTries(ctx, dev.ID, settledTries(d.Tries, dev.Tries, counted, right))
 	})
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "sign-in try not given back",
+			slog.String(observability.KeyHouseholdID, cred.HouseholdID.String()), slog.String(observability.KeyMemberID, cred.MemberID.String()),
+			slog.String(observability.KeyDeviceID, dev.ID.String()), observability.Err(err))
+	}
 }
 
 // DeviceService lists a member's devices and lets them remove one.

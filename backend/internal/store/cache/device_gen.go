@@ -110,13 +110,13 @@ func (r *DeviceRepository) Rotate(ctx context.Context, id uuid.UUID, markerHash 
 
 // SaveOwnTries passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) SaveOwnTries(ctx context.Context, memberID uuid.UUID, id uuid.UUID, t store.Throttle) error {
+func (r *DeviceRepository) SaveOwnTries(ctx context.Context, memberID uuid.UUID, id uuid.UUID, t store.Tries) error {
 	return r.next.SaveOwnTries(ctx, memberID, id, t)
 }
 
 // SaveTries passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) SaveTries(ctx context.Context, id uuid.UUID, t store.Throttle) error {
+func (r *DeviceRepository) SaveTries(ctx context.Context, id uuid.UUID, t store.Tries) error {
 	return r.next.SaveTries(ctx, id, t)
 }
 

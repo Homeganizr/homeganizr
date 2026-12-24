@@ -51,11 +51,6 @@ const (
 	// (TooManyError.Limit): the household's day.
 	LimitInviteDaily = "invite_daily"
 
-	limitInviteHourly      = "invite_household"
-	limitInviteDaily       = "invite_household_daily"
-	limitInviteRecipient   = "invite_household_recipient"
-	limitAcceptInviteToken = "accept_invite_token"
-
 	inviteMailWindow        = time.Hour
 	inviteMailDay           = 24 * time.Hour
 	inviteRecipientCooldown = time.Minute
@@ -102,13 +97,18 @@ type MembershipService struct {
 	// a member is removed (store.TaskRepository's Lock).
 	tasks TasksLock
 	cfg   MembershipConfig
+	// mails counts the invite emails, and joins the tries at joining with a
+	// link. They are apart, so that no flood of strangers makes room at the
+	// expense of the emails counted.
+	mails, joins *requestCounter
 }
 
 // NewMembershipService returns the service. mail is the invite
 // emails' own delivery queue, and origin the public web address their links
 // open.
 func NewMembershipService(accounts *AccountService, mail *MailQueue, origin string, invites store.InviteRepository, tasks TasksLock, redeemTx InviteRedemptionTransactor, delivery MemberDelivery, cfg MembershipConfig) *MembershipService {
-	return &MembershipService{accounts: accounts, mail: mail, origin: origin, invites: invites, tasks: tasks, redeemTx: redeemTx, delivery: delivery, cfg: cfg}
+	return &MembershipService{accounts: accounts, mail: mail, origin: origin, invites: invites, tasks: tasks, redeemTx: redeemTx, delivery: delivery, cfg: cfg,
+		mails: newRequestCounter(maxCounters), joins: newRequestCounter(maxCounters)}
 }
 
 // owner returns the signed-in member, inside a household transaction, when
@@ -219,14 +219,14 @@ func (s *MembershipService) Invite(ctx context.Context, name, email, password st
 	defer slot.release()
 	// Counted only once the refusals that need nothing but the request are
 	// past; a refusal after this point gives the count back.
-	hits, err := s.mailLimits(ctx, id.HouseholdID, email)
+	giveBack, err := s.countMail(email)
 	if err != nil {
 		return store.Invite{}, err
 	}
 	stored := false
 	defer func() {
 		if !stored {
-			s.giveBack(ctx, hits)
+			giveBack()
 		}
 	}()
 	token, hash, err := newSessionToken()
@@ -297,8 +297,7 @@ func (s *MembershipService) room(ctx context.Context, email string) error {
 // answer is the invite as it stands now, with the link in use and its own
 // end: the new end shows in the list once the new link has taken its place.
 func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (store.Invite, error) {
-	id, ok := auth.From(ctx)
-	if !ok {
+	if _, ok := auth.From(ctx); !ok {
 		return store.Invite{}, errNotSignedIn
 	}
 	var inviter store.Member
@@ -326,14 +325,14 @@ func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (sto
 		return store.Invite{}, ErrInviteUnavailable
 	}
 	defer slot.release()
-	hits, err := s.mailLimits(ctx, id.HouseholdID, invite.Email)
+	giveBack, err := s.countMail(invite.Email)
 	if err != nil {
 		return store.Invite{}, err
 	}
 	renewed := false
 	defer func() {
 		if !renewed {
-			s.giveBack(ctx, hits)
+			giveBack()
 		}
 	}()
 	token, hash, err := newSessionToken()
@@ -389,22 +388,12 @@ func (s *MembershipService) Withdraw(ctx context.Context, inviteID uuid.UUID) er
 	return nil
 }
 
-// rateLimitHit is one hit counted on a key, in the window that started at
-// start.
-type rateLimitHit struct {
-	key   []byte
-	start time.Time
-}
-
-// errMailRefused rolls back the counts of an email that a limit refuses.
-var errMailRefused = errors.New("invite email refused by a limit")
-
-// mailboxKey is the value the mailbox's counter is keyed by: the
+// mailboxKey is the value one mailbox's emails are counted by: the
 // stored form of the address (StoredEmail, which every caller has already
 // applied) with the tag after the first plus sign of its local part cut off,
 // so that kim+home@x and kim+work@x are one mailbox for counting mail, and
 // with simple case folding (caseFold), so that "νικος@x" and "νικοσ@x" are
-// one too. It serves only that counter: the invite keeps the stored form
+// one too. It serves only that count: the invite keeps the stored form
 // whole, and "Already invited" compares it whole. A local part that is empty
 // once cut (+tag@x) keeps its tag.
 func mailboxKey(email string) string {
@@ -420,88 +409,19 @@ func mailboxKey(email string) string {
 	return base + "@" + domain
 }
 
-// mailLimits counts one invite email against the household's limits, in this
-// order, the same for an invite and for sending again, so that two requests
-// never lock the counters' rows in opposite orders:
-//
-//  1. the mailbox: one a minute, two spellings that differ by a plus tag
-//     being one mailbox;
-//  2. the hour: at most HouseholdMailLimit;
-//  3. the day (24 hours from its first message): at most
-//     HouseholdDailyMailLimit.
-//
-// Beyond one of them it returns a *TooManyError, nothing is sent and nothing
-// stays counted: the transaction rolls back. The mailbox's minute comes
-// first, so that a retry it refuses does not reach the hour. The limits run
-// before anything looks the address up. It is called once every refusal that
-// needs only the request is past; a refusal after it gives back the hits it
-// returns (giveBack).
-func (s *MembershipService) mailLimits(ctx context.Context, household uuid.UUID, email string) ([]rateLimitHit, error) {
-	a := s.accounts
-	now := a.now()
-	// Protected: the household's signed-in owner is asking, so flooding the
-	// flow never erases a count while its window runs.
-	limits := []windowLimit{
-		{key: rateLimitKey(limitInviteRecipient, household.String()+"\x00"+mailboxKey(email)), max: 1, window: inviteRecipientCooldown, protected: true},
-		{key: rateLimitKey(limitInviteHourly, household.String()), max: s.cfg.HouseholdMailLimit, window: inviteMailWindow, protected: true},
-		{key: rateLimitKey(limitInviteDaily, household.String()), max: s.cfg.HouseholdDailyMailLimit, window: inviteMailDay, protected: true},
-	}
-	// What the answer names when each refuses.
-	names := []string{LimitInvites, LimitInvites, LimitInviteDaily}
-	full, err := a.roomFor(ctx, LimitInvites, now, limits)
-	if err != nil {
-		return nil, err
-	}
-	var (
-		refused *TooManyError
-		created int64
-		hits    []rateLimitHit
+// countMail counts one invite email to email, for an invite and for sending
+// one again alike: one a minute to a mailbox (spellings that differ by a plus
+// tag are one mailbox), HouseholdMailLimit in an hour, and
+// HouseholdDailyMailLimit in the 24 hours that start at the day's first.
+// Beyond one of them it returns a *TooManyError and counts nothing. It runs
+// before anything looks the address up. A request refused after it calls
+// giveBack: the counts are then as if it had not come.
+func (s *MembershipService) countMail(email string) (giveBack func(), err error) {
+	return s.mails.count(s.accounts.now(),
+		requestLimit{name: LimitInvites, per: perMailbox, value: mailboxKey(email), max: 1, window: inviteRecipientCooldown},
+		requestLimit{name: LimitInvites, per: perHousehold, max: s.cfg.HouseholdMailLimit, window: inviteMailWindow},
+		requestLimit{name: LimitInviteDaily, per: perHousehold, max: s.cfg.HouseholdDailyMailLimit, window: inviteMailDay},
 	)
-	err = a.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		refused, created, hits = nil, 0, nil
-		for i, l := range limits {
-			wait, start, err := a.hitLimit(ctx, LimitInvites, l, now, full, &created)
-			if err != nil {
-				return err
-			}
-			if wait > 0 {
-				refused = &TooManyError{Limit: names[i], RetryAfter: wait}
-				return errMailRefused
-			}
-			hits = append(hits, rateLimitHit{l.key, start})
-		}
-		return nil
-	})
-	if errors.Is(err, errMailRefused) {
-		return nil, refused
-	}
-	if err != nil {
-		return nil, err
-	}
-	a.ceiling.added(tableRateLimits, LimitInvites, created)
-	return hits, nil
-}
-
-// giveBack takes back what mailLimits counted for a request refused after
-// it (the household's lock was busy, the household was full, the address
-// was already invited, the invite was gone): the mailbox's minute, the hour
-// and the day are as if the request had not come. It runs even when the
-// request has been cancelled; a failure is logged, and the request keeps its
-// own answer.
-func (s *MembershipService) giveBack(ctx context.Context, hits []rateLimitHit) {
-	ctx = context.WithoutCancel(ctx)
-	a := s.accounts
-	err := a.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		for _, h := range hits {
-			if err := a.RateLimits.GiveBack(ctx, h.key, h.start); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "invite email count not given back", observability.Err(err))
-	}
 }
 
 // inviteDelivery is one invite email to send: no password, no name, and the
@@ -752,8 +672,7 @@ func (s *MembershipService) Accept(ctx context.Context, token, password, languag
 		return SignedIn{}, ErrInviteSignedIn
 	}
 	a := s.accounts
-	limits := networkLimits(LimitAcceptInvite, client, linkAddressTries, linkNetworkTries, linkAttemptWindow)
-	if err := a.checkLimits(ctx, LimitAcceptInvite, limits); err != nil {
+	if _, err := s.joins.count(a.now(), clientLimits(LimitAcceptInvite, client, linkAddressTries, linkNetworkTries, linkAttemptWindow)...); err != nil {
 		return SignedIn{}, err
 	}
 	proof, ok := decodeSessionToken(token)
@@ -777,9 +696,8 @@ func (s *MembershipService) Accept(ctx context.Context, token, password, languag
 	if !a.now().Before(invite.ExpiresAt) {
 		return SignedIn{}, ErrInviteLink
 	}
-	// Only a known, live token can add a counter.
-	perToken := windowLimit{key: rateLimitKey(limitAcceptInviteToken, string(hash)), max: linkTokenAttempts, window: linkAttemptWindow, protected: true}
-	if err := a.checkLimits(ctx, LimitAcceptInvite, []windowLimit{perToken}); err != nil {
+	// Only a known, live link is counted.
+	if _, err := s.joins.count(a.now(), linkLimit(LimitAcceptInvite, hash)); err != nil {
 		return SignedIn{}, err
 	}
 	if err := checkNewPassword(password); err != nil {

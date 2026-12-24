@@ -55,7 +55,6 @@ type Config struct {
 	AgentTokens     AgentTokensConfig    `mapstructure:"agent-tokens"`
 	Passwords       PasswordsConfig      `mapstructure:"passwords"`
 	SignIn          SignInConfig         `mapstructure:"sign-in"`
-	Counters        CountersConfig       `mapstructure:"counters"`
 	Sweep           SweepConfig          `mapstructure:"sweep"`
 	Live            LiveConfig           `mapstructure:"live"`
 	PublicWebOrigin MaskedString         `mapstructure:"public-web-origin"`
@@ -79,19 +78,7 @@ type LiveConfig struct {
 	MaxConnections int `mapstructure:"max-connections"`
 }
 
-// CountersConfig bounds the tables that count wrong tries and requests.
-type CountersConfig struct {
-	// MaxRows is the ceiling on rows. It applies to sign_in_throttles as a
-	// whole and to each flow of rate_limits on its own (five flows, so that
-	// table can hold up to five times the value). Counters
-	// that name a member, a household or a live link count against it like any
-	// other but are never evicted. At the ceiling a request that needs a new row makes room by evicting old
-	// unprotected rows, and is refused with the usual wait answer only when
-	// no room can be made.
-	MaxRows int `mapstructure:"max-rows"`
-}
-
-// SignInConfig is the ceiling on wrong sign-in tries per email and per IPv6
+// SignInConfig is the limit on wrong sign-in tries per email and per IPv6
 // /48. The other limits (5 wrong tries for one email from one network
 // address, 20 from one address) are product rules, fixed in the service.
 type SignInConfig struct {
@@ -104,8 +91,8 @@ type SignInConfig struct {
 	NetworkLimit int `mapstructure:"network-limit"`
 }
 
-// SweepConfig is the background clean-up of expired sessions and stale
-// counters.
+// SweepConfig is the background clean-up of expired sessions and links, and
+// of devices long unused.
 type SweepConfig struct {
 	// Interval between two sweeps; the first runs at start-up.
 	Interval time.Duration `mapstructure:"interval"`
@@ -307,14 +294,13 @@ const (
 	MinSetupCodeChars = 12
 	MaxSetupCodeChars = 256
 	// MinSweepInterval is the shortest sweep.interval: each sweep runs
-	// several transactions, and most counters only go stale after an hour (a
-	// household's invite day counter after 24).
+	// several transactions.
 	MinSweepInterval = time.Minute
 	// MinLiveInterval is the shortest live.ping-interval and
 	// live.session-check-interval: each tick costs every connection a frame
 	// or a database transaction.
 	MinLiveInterval = time.Second
-	// MaxEmailWindow is the longest sign-in.email-window: a counter starts
+	// MaxEmailWindow is the longest sign-in.email-window: a count starts
 	// again from zero after an hour without a wrong try (service.ForgetAfter),
 	// so tries further apart never add up whatever the window.
 	MaxEmailWindow = time.Hour
@@ -424,7 +410,7 @@ func (c Config) Validate() error {
 		errs = append(errs, settingError{"password-resets.lifetime", "must be a whole number of minutes, from 5 minutes to 24 hours"})
 	}
 	if c.SignIn.EmailWindow > MaxEmailWindow {
-		errs = append(errs, settingError{"sign-in.email-window", "must be at most one hour: a counter starts again after an hour without a wrong try"})
+		errs = append(errs, settingError{"sign-in.email-window", "must be at most one hour: a count starts again after an hour without a wrong try"})
 	}
 	if c.HTTP.MaxHeaderBytes <= 0 {
 		errs = append(errs, settingError{"http.max-header-bytes", "must be positive"})
@@ -460,7 +446,6 @@ func (c Config) Validate() error {
 		"passwords.max-per-address":             c.Passwords.MaxPerAddress,
 		"sign-in.email-limit":                   c.SignIn.EmailLimit,
 		"sign-in.network-limit":                 c.SignIn.NetworkLimit,
-		"counters.max-rows":                     c.Counters.MaxRows,
 		"live.max-connections-per-member":       c.Live.MaxConnectionsPerMember,
 		"live.max-connections":                  c.Live.MaxConnections,
 	} {
@@ -564,8 +549,7 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Int("sign-in.email-limit", 50, "wrong sign-in tries for one email, from all network addresses together, within sign-in.email-window that pause that email")
 	fs.Duration("sign-in.email-window", time.Hour, "the window of sign-in.email-limit")
 	fs.Int("sign-in.network-limit", 200, "wrong sign-in tries from one IPv6 /48, whatever the emails, within an hour that pause that /48")
-	fs.Int("counters.max-rows", 1000000, "most rows sign_in_throttles may hold as a whole and each flow of rate_limits may hold on its own (five flows, so up to five times this in rate_limits); at the ceiling, a request that needs a new row makes room by evicting old rows of that table or flow, never one that names a member, a household or a live link, which count against it but are not evicted; it is refused only when no room can be made")
-	fs.Duration("sweep.interval", time.Hour, "how often expired sessions and stale counters are deleted (also once at start-up)")
+	fs.Duration("sweep.interval", time.Hour, "how often expired sessions and links, and devices long unused, are deleted (also once at start-up)")
 	fs.Duration("live.ping-interval", 30*time.Second, "how often the server pings each live connection; one that does not answer within it is dropped")
 	fs.Duration("live.session-check-interval", time.Minute, "how often each live connection checks that its session is still on, and renews it as a request does")
 	fs.Int("live.max-connections-per-member", 10, "live connections one member may hold at once; one more is refused with 429")

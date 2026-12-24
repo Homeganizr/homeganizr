@@ -78,10 +78,8 @@ const (
 	LimitAgentTokens = "agent_tokens"
 	LimitAgentWrites = "agent_writes"
 
-	// limitAgentTokenFailures is the counters' key namespace.
-	limitAgentTokenFailures = "agent_token_failures"
 	// agentTokenFailureWindow is the window failed token uses are counted
-	// in; a counter is swept once it is over.
+	// in.
 	agentTokenFailureWindow = time.Hour
 
 	// DefaultAgentTokenFailureLimit failed token uses from one network
@@ -135,17 +133,19 @@ type AgentService struct {
 	// limiter limits a member's changes to agent access. Nil limits nothing.
 	limiter *MemberLimiter
 	cfg     AgentConfig
+	// failures counts the failed token uses.
+	failures *requestCounter
 	// warn keeps the Warns about failed token uses to a few lines.
 	warn *warnLimiter
 }
 
 // NewAgentService returns the service. It uses the account service's
-// repositories, transactors, clock, events and counter ceiling.
+// repositories, transactors, clock and events.
 func NewAgentService(accounts *AccountService, tokens store.AgentTokenRepository, limiter *MemberLimiter, cfg AgentConfig) *AgentService {
 	if cfg.CreationLimit <= 0 {
 		cfg.CreationLimit = DefaultAgentTokenCreationLimit
 	}
-	return &AgentService{accounts: accounts, tokens: tokens, limiter: limiter, cfg: cfg, warn: newWarnLimiter(agentWarnEvery)}
+	return &AgentService{accounts: accounts, tokens: tokens, limiter: limiter, cfg: cfg, failures: newRequestCounter(maxCounters), warn: newWarnLimiter(agentWarnEvery)}
 }
 
 // allow takes one change from the member's bucket.
@@ -549,8 +549,7 @@ func (s *AgentService) RevokeToken(ctx context.Context, tokenID uuid.UUID) error
 // counted per address and per network: up to the limit it is
 // auth.ErrNotSignedIn, whichever case it was; past the limit, on the address
 // or the network, it is a *TooManyError saying how long until the hour is
-// over. Each counter is one atomic upsert, so uses at the same moment are
-// counted exactly, and every failure past the limit gets the wait.
+// over.
 func (s *AgentService) AuthenticateToken(ctx context.Context, token, address, network string) (auth.Identity, error) {
 	if hash, ok := agentTokenHash(token); ok {
 		id, err := s.identify(ctx, hash, true)
@@ -559,70 +558,22 @@ func (s *AgentService) AuthenticateToken(ctx context.Context, token, address, ne
 		}
 	}
 	now := s.accounts.now()
-	limits := networkLimits(limitAgentTokenFailures, Client{Address: address, Network: network},
-		s.cfg.FailureLimit, s.cfg.FailureNetworkLimit, agentTokenFailureWindow)
-	wait, err := s.countFailure(ctx, limits, now)
-	if err != nil {
-		return auth.Identity{}, err
-	}
+	_, err := s.failures.count(now, clientLimits(LimitAgentTokens, Client{Address: address, Network: network},
+		s.cfg.FailureLimit, s.cfg.FailureNetworkLimit, agentTokenFailureWindow)...)
 	// A failed use, logged a few times a minute at most. The line never
 	// carries the token, nor which case it was.
-	if wait > 0 {
+	if refused := (*TooManyError)(nil); errors.As(err, &refused) {
 		if n := s.warn.note("paused", now); n > 0 {
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "agent token uses paused",
-				slog.String(keyLimit, LimitAgentTokens), slog.Int(keyRefused, n), observability.Millis(observability.KeyRetryInMS, wait))
+				slog.String(keyLimit, LimitAgentTokens), slog.Int(keyRefused, n), observability.Millis(observability.KeyRetryInMS, refused.RetryAfter))
 		}
-		return auth.Identity{}, &TooManyError{Limit: LimitAgentTokens, RetryAfter: wait}
+		return auth.Identity{}, refused
 	}
 	if n := s.warn.note("refused", now); n > 0 {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "agent token refused",
 			slog.String(keyLimit, LimitAgentTokens), slog.Int(keyRefused, n))
 	}
 	return auth.Identity{}, auth.ErrNotSignedIn
-}
-
-// countFailure counts one failed use on the network and the address, in one
-// transaction, widest first (the order of limits, as networkLimits gives it),
-// and stops at the first limit already exceeded. It returns how long the use
-// must wait: zero while all are within their limits, otherwise until the end
-// of that limit's window. When the network and the address are both over, the
-// wait is the network's, the first one found over, not the later of the two.
-// An address inside a network over its limit is not counted, so it gets no
-// row of its own. When failed agent tokens hold the ceiling of rows of the
-// counter table (see counterCeiling) and a counter needs a new row, room is
-// made by evicting the flow's old rows; only when none can be made is the
-// use refused with the wait answer (*TooManyError). Other flows' rows do not
-// count against that ceiling and are never evicted for it. Rows the transaction created count
-// towards the ceiling only once it committed.
-func (s *AgentService) countFailure(ctx context.Context, limits []windowLimit, now time.Time) (time.Duration, error) {
-	a := s.accounts
-	full, err := a.roomFor(ctx, LimitAgentTokens, now, limits)
-	if err != nil {
-		return 0, err
-	}
-	var wait time.Duration
-	var created int64
-	err = a.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		wait, created = 0, 0 // a retried transaction counts afresh
-		for _, l := range limits {
-			// The widest block first, and no further once one is over: a
-			// paused network adds no counter row for each new address in it.
-			w, _, err := a.hitLimit(ctx, LimitAgentTokens, l, now, full, &created)
-			if err != nil {
-				return err
-			}
-			if w > 0 {
-				wait = w
-				break
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return 0, err
-	}
-	a.ceiling.added(tableRateLimits, LimitAgentTokens, created)
-	return wait, nil
 }
 
 // Authenticate is the authenticator for a token the pipeline's carrier read

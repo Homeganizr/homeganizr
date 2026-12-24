@@ -163,7 +163,7 @@ func TestNonPositiveLimitsAreRejected(t *testing.T) {
 
 // Settings that would misbehave or do nothing are refused at start-up, each
 // named in the message: zero or negative limits, a sweep that would loop
-// tightly, an email window longer than a counter lives.
+// tightly, an email window longer than a count lives.
 func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("HOMEGANIZR_DATABASE_URL", "postgres://env")
@@ -179,7 +179,6 @@ func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
 		"email window too long":     {[]string{"--sign-in.email-window", "24h"}, "sign-in.email-window (HOMEGANIZR_SIGN_IN_EMAIL_WINDOW) must be at most one hour"},
 		"negative email limit":      {[]string{"--sign-in.email-limit", "-1"}, "sign-in.email-limit (HOMEGANIZR_SIGN_IN_EMAIL_LIMIT) must be positive"},
 		"no network limit":          {[]string{"--sign-in.network-limit", "0"}, "sign-in.network-limit (HOMEGANIZR_SIGN_IN_NETWORK_LIMIT) must be positive"},
-		"no counter rows":           {[]string{"--counters.max-rows", "0"}, "counters.max-rows (HOMEGANIZR_COUNTERS_MAX_ROWS) must be positive"},
 		"no daily invite mail":      {[]string{"--invites.household-daily-mail-limit", "0"}, "invites.household-daily-mail-limit (HOMEGANIZR_INVITES_HOUSEHOLD_DAILY_MAIL_LIMIT) must be positive"},
 		"no hashing at all":         {[]string{"--passwords.max-concurrent", "0"}, "passwords.max-concurrent (HOMEGANIZR_PASSWORDS_MAX_CONCURRENT) must be positive"},
 		"live pings too often":      {[]string{"--live.ping-interval", "10ms"}, "live.ping-interval (HOMEGANIZR_LIVE_PING_INTERVAL) must be at least one second"},

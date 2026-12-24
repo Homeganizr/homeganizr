@@ -78,7 +78,6 @@ func TestTheFirstRunWithTheCodeInTheLog(t *testing.T) {
 	rec = s.call(t, http.MethodPost, setupPath, setupBody(t, "  "+code+"\n", " Ada Lovelace ", " Ada@Example.COM ", testPassword, "Europe/Paris", "fr"),
 		"Cookie", s.cookieName+"=stale")
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	assert.Zero(t, s.rows(t, "sign_in_throttles"), "a right code is not a wrong try")
 	me := decodeMe(t, rec)
 	assert.Equal(t, "Ada Lovelace", me.Member.Name)
 	assert.Equal(t, "ada@example.com", me.Member.Email)
@@ -324,7 +323,6 @@ func TestTheFirstRunRefusesAnotherOrigin(t *testing.T) {
 		requireRefusal(t, s.call(t, http.MethodPost, setupPath, adasSetup(t, testSetupCode), headers...), http.StatusForbidden, "cross_origin")
 	}
 	assert.Zero(t, s.rows(t, "households"))
-	assert.Zero(t, s.rows(t, "sign_in_throttles"), "nothing was counted")
 	assert.Equal(t, http.StatusCreated, s.call(t, http.MethodPost, setupPath, adasSetup(t, testSetupCode), "Sec-Fetch-Site", "same-origin").Code)
 }
 

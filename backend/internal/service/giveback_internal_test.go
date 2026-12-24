@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,16 +18,11 @@ import (
 // A give-back takes back one try; it must never take back a try that another
 // request counted in a count that started again meanwhile.
 
-// signInCountedThen starts a sign-in whose only hashing slot is taken, waits
-// until its try is counted on its three keys (the address, the pair and the
-// email; no network), and returns what ends it: cancel
-// ends its wait, and done reports its answer. Nothing sleeps: the saves signal.
+// signInCountedThen starts a sign-in whose only hashing slot is taken and
+// waits until its try is counted. It returns what ends it: cancel ends its
+// wait, and done reports its answer.
 func (u *uncheckedStack) signInCountedThen(t *testing.T, addr string) (cancel func(), done func() error) {
 	t.Helper()
-	counted := make(chan struct{}, 8)
-	u.th.mu.Lock()
-	u.th.onSave = func() { counted <- struct{}{} }
-	u.th.mu.Unlock()
 	ctx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
 	result := make(chan error, 1)
@@ -36,34 +30,15 @@ func (u *uncheckedStack) signInCountedThen(t *testing.T, addr string) (cancel fu
 		_, err := u.s.SignIn(ctx, uncheckedEmail, "wrong guess", Client{Address: addr})
 		result <- err
 	}()
-	for range 3 {
-		select {
-		case <-counted:
-		case err := <-result:
-			if err != nil {
-				t.Fatalf("the sign-in ended before it was counted: %v", err)
-			}
-		case <-time.After(10 * time.Second):
-			t.Fatal("the try was not counted")
-		}
-	}
-	return stop, func() error {
-		select {
-		case err := <-result:
-			return err
-		case <-time.After(10 * time.Second):
-			t.Fatal("the sign-in did not end")
-			return nil
-		}
-	}
+	u.waitUntilCounted(t, addr, 1)
+	return stop, func() error { return <-result }
 }
 
-// seedEmailRow gives the member's email a count of failures, in a window that
+// seedEmail gives the member's email a count of failures, in a window that
 // ends in a few seconds.
-func (u *uncheckedStack) seedEmailRow(failures int) {
-	key := throttleKey(throttleEmail, uncheckedEmail)
+func (u *uncheckedStack) seedEmail(failures int) {
 	since, last := u.clock().Add(-time.Hour+5*time.Second), u.clock().Add(-time.Second)
-	u.th.rows[string(key)] = store.Throttle{Key: key, Failures: failures, CountingSince: &since, LastFailureAt: &last, Protected: true}
+	u.s.tries.counts.put(triesKey{triesEmail, uncheckedEmail}, store.Tries{Failures: failures, CountingSince: &since, LastFailureAt: &last}, true, u.clock())
 }
 
 // A try held waiting for a hashing slot across the end of the email's window
@@ -71,39 +46,19 @@ func (u *uncheckedStack) seedEmailRow(failures int) {
 // keeps that try, which was compared.
 func TestAGivenBackTryDoesNotLowerTheCountOfANewWindow(t *testing.T) {
 	u := newUncheckedStack(t, nil)
-	u.seedEmailRow(5)
+	u.seedEmail(5)
 	u.hold(t)
 
 	cancelFirst, firstDone := u.signInCountedThen(t, "192.0.2.10")
-	require.Equal(t, 6, u.failures(throttleEmail, uncheckedEmail), "the waiting try is counted")
+	require.Equal(t, 6, u.failures(triesEmail, uncheckedEmail), "the waiting try is counted")
 	u.advance(10 * time.Second) // the window has ended
 	u.signInCountedThen(t, "198.51.100.10")
-	require.Equal(t, 1, u.failures(throttleEmail, uncheckedEmail), "the new window holds one try")
+	require.Equal(t, 1, u.failures(triesEmail, uncheckedEmail), "the new window holds one try")
 
 	cancelFirst() // the first try is given back, in the new window
 	require.ErrorIs(t, firstDone(), context.Canceled)
 
-	assert.Equal(t, 1, u.failures(throttleEmail, uncheckedEmail), "the second try is still counted")
-}
-
-// The same when the row was swept and made again by another try.
-func TestAGivenBackTryDoesNotLowerTheCountOfARowMadeAgain(t *testing.T) {
-	u := newUncheckedStack(t, nil)
-	u.seedEmailRow(5)
-	u.hold(t)
-
-	cancelFirst, firstDone := u.signInCountedThen(t, "192.0.2.10")
-	u.th.mu.Lock()
-	delete(u.th.rows, string(throttleKey(throttleEmail, uncheckedEmail))) // swept
-	u.th.mu.Unlock()
-	u.advance(time.Second)
-	u.signInCountedThen(t, "198.51.100.10")
-	require.Equal(t, 1, u.failures(throttleEmail, uncheckedEmail), "the new row holds one try")
-
-	cancelFirst()
-	require.ErrorIs(t, firstDone(), context.Canceled)
-
-	assert.Equal(t, 1, u.failures(throttleEmail, uncheckedEmail), "the second try is still counted")
+	assert.Equal(t, 1, u.failures(triesEmail, uncheckedEmail), "the second try is still counted")
 }
 
 // A device's count can start again between the count and the give-back (a
@@ -122,7 +77,7 @@ func TestAGivenBackTryDoesNotLowerTheNewCountOfARememberedDevice(t *testing.T) {
 	require.Equal(t, 1, u.devices.tries().Failures)
 	// Another request: a right password clears the count, then a try counts.
 	u.advance(time.Second)
-	u.devices.restart(countTry(forgetTries(u.devices.tries()), u.clock(), deviceRule))
+	u.devices.restart(countTry(store.Tries{}, u.clock(), deviceRule))
 
 	cancel()
 	require.ErrorIs(t, <-result, context.Canceled)
@@ -142,7 +97,7 @@ func TestAGivenBackPasswordAskedAgainDoesNotLowerTheNewCountOfTheDevice(t *testi
 	<-counted
 	require.Equal(t, 1, u.devices.tries().Failures)
 	u.advance(time.Second)
-	u.devices.restart(countTry(forgetTries(u.devices.tries()), u.clock(), deviceRule))
+	u.devices.restart(countTry(store.Tries{}, u.clock(), deviceRule))
 
 	cancel()
 	require.ErrorIs(t, <-result, context.Canceled)
@@ -192,25 +147,20 @@ func TestAFailedGiveBackOnADeviceIsLoggedAtWarn(t *testing.T) {
 	}
 }
 
-// A try the hashing queue refuses is given back although the client has gone
-// away meanwhile, and the answer is the refusal.
-func TestARefusedSignInIsGivenBackAfterTheClientLeft(t *testing.T) {
+// A try the hashing queue refuses is given back to the member's own counts,
+// and the answer is the refusal.
+func TestASignInTheHashingQueueRefusesIsGivenBack(t *testing.T) {
 	u := newUncheckedStack(t, nil)
 	u.passwords.cfg.MaxPerClient = 1
 	release, err := u.passwords.Admit(uncheckedAddress)
 	require.NoError(t, err)
 	defer release()
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	var saved atomic.Int32
-	u.th.onSave = endAfter(4, &saved, cancel)
 
-	err = u.signIn(ctx)
+	err = u.signIn(t.Context())
 
 	var tooMany *TooManyError
 	require.ErrorAs(t, err, &tooMany)
-	require.Error(t, ctx.Err())
-	assert.Zero(t, u.failures(throttlePair, uncheckedEmail, uncheckedAddress), "the pair")
-	assert.Zero(t, u.failures(throttleEmail, uncheckedEmail), "the email")
-	assert.Equal(t, 1, u.failures(throttleAddress, uncheckedAddress), "the address stays counted")
+	assert.Zero(t, u.failures(triesPair, uncheckedPair), "the pair")
+	assert.Zero(t, u.failures(triesEmail, uncheckedEmail), "the email")
+	assert.Equal(t, 1, u.failures(triesAddress, uncheckedAddress), "the address stays counted")
 }

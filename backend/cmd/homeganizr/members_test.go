@@ -710,63 +710,6 @@ func TestARefusedInviteCostsNoMail(t *testing.T) {
 	assert.Len(t, ada.invites(t), 2)
 }
 
-// While the invites' counters are at their ceiling and none may be evicted, a
-// mailbox that needs a counter of its own is refused and sent nothing; one
-// whose counters exist is answered as usual. With room again, the refused
-// invite goes out.
-func TestInviteMailAtTheCounterCeiling(t *testing.T) {
-	t.Parallel()
-	cfg := appConfig(testHTTPConfig())
-	cfg.Counters.MaxRows = 50
-	s := newInviteAppStack(t, cfg)
-	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	kim := ada.invite(t, "Kim", "kim@example.com")
-	s.mailbox.receive(t)
-	// Rows without an end of window are never evicted.
-	_, err := s.superuser.Exec(t.Context(), `INSERT INTO rate_limits (key, namespace, window_start, hits)
-		SELECT sha256(convert_to('filler ' || i, 'UTF8')), 'invites', $1, 1 FROM generate_series(1, 50) i`,
-		s.clock.Now())
-	require.NoError(t, err)
-
-	s.clock.Advance(time.Minute)
-	ada.resend(t, kim.Id)
-	s.mailbox.receive(t)
-	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Lou", "lou@example.com")), http.StatusTooManyRequests, "too_many_requests")
-	s.noMail(t)
-	assert.Len(t, ada.invites(t), 1, "nothing is stored either")
-
-	_, err = s.superuser.Exec(t.Context(), `DELETE FROM rate_limits
-		WHERE key IN (SELECT sha256(convert_to('filler ' || i, 'UTF8')) FROM generate_series(1, 50) i)`)
-	require.NoError(t, err)
-	s.clock.Advance(time.Minute)
-	ada.invite(t, "Lou", "lou@example.com")
-	s.mailbox.receive(t)
-}
-
-// At the ceiling, with counters that count nothing any more among the
-// flow's rows, an invite's counters are made room for by evicting them, and
-// the message is sent.
-func TestInviteMailMakesRoomAtTheCounterCeiling(t *testing.T) {
-	t.Parallel()
-	cfg := appConfig(testHTTPConfig())
-	cfg.Counters.MaxRows = 50
-	s := newInviteAppStack(t, cfg)
-	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	_, err := s.superuser.Exec(t.Context(), `INSERT INTO rate_limits (key, namespace, window_start, hits, ends_at)
-		SELECT sha256(convert_to('filler ' || i, 'UTF8')), 'invites', $1, 1, $1 FROM generate_series(1, 50) i`,
-		s.clock.Now().Add(-time.Hour))
-	require.NoError(t, err)
-
-	s.clock.Advance(time.Minute) // the ceiling counts again
-	ada.invite(t, "Kim", "kim@example.com")
-	inviteToken(t, s.mailbox.receive(t))
-	var fillers int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM rate_limits WHERE key IN (
-		SELECT sha256(convert_to('filler ' || i, 'UTF8')) FROM generate_series(1, 50) i)`).Scan(&fillers))
-	assert.Equal(t, 47, fillers, "three made way: the mailbox's minute, the hour and the day")
-	assert.Equal(t, 50, s.rows(t, "rate_limits WHERE namespace = 'invites'"))
-}
-
 // Removing a member ends their sessions and live connections, unassigns
 // their tasks and keeps the history.
 func TestRemovingAMember(t *testing.T) {

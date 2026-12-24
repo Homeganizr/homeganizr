@@ -138,14 +138,14 @@ func (r *DeviceRepository) Rotate(ctx context.Context, id uuid.UUID, markerHash 
 	return err
 }
 
-func (r *DeviceRepository) SaveOwnTries(ctx context.Context, memberID uuid.UUID, id uuid.UUID, t store.Throttle) error {
+func (r *DeviceRepository) SaveOwnTries(ctx context.Context, memberID uuid.UUID, id uuid.UUID, t store.Tries) error {
 	start := time.Now()
 	err := r.next.SaveOwnTries(ctx, memberID, id, t)
 	r.c.observe("device", "SaveOwnTries", start, err)
 	return err
 }
 
-func (r *DeviceRepository) SaveTries(ctx context.Context, id uuid.UUID, t store.Throttle) error {
+func (r *DeviceRepository) SaveTries(ctx context.Context, id uuid.UUID, t store.Tries) error {
 	start := time.Now()
 	err := r.next.SaveTries(ctx, id, t)
 	r.c.observe("device", "SaveTries", start, err)

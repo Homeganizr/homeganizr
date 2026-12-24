@@ -148,7 +148,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	// Each job's goroutine is guarded, so that a panic never prints its value
 	// or ends the process. The jobs that loop also recover within one turn
 	// of the loop, so that later turns still run.
-	// The sweep of expired sessions and stale counters runs beside the
+	// The sweep of expired sessions runs beside the
 	// servers, from now until they have stopped.
 	sweepCtx, stopSweep := context.WithCancel(ctx)
 	swept := make(chan struct{})
@@ -263,8 +263,6 @@ type app struct {
 	// pictureEraser erases the files of the pictures that are gone; its Run
 	// must run beside the servers.
 	pictureEraser service.PictureEraser
-	// uploads bounds the pictures received at once.
-	uploads *service.UploadGate
 	// setup is the first run, which serve announces in the log.
 	setup *service.Setup
 	// resetMail and inviteMail are the delivery queues of the emails
@@ -451,26 +449,6 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	if w.wrapDevices != nil {
 		devices = w.wrapDevices(devices)
 	}
-	throttles := wire(c, store.ThrottleRepository(postgres.NewThrottleRepository()),
-		func(r store.ThrottleRepository, l querylog.QueryLog) store.ThrottleRepository {
-			return querylog.NewThrottleRepository(r, l)
-		},
-		func(r store.ThrottleRepository, g prometheus.Registerer) store.ThrottleRepository {
-			return querymetrics.NewThrottleRepository(r, g)
-		},
-		func(r store.ThrottleRepository) store.ThrottleRepository {
-			return cache.NewThrottleRepository(r)
-		})
-	rateLimits := wire(c, store.RateLimitRepository(postgres.NewRateLimitRepository()),
-		func(r store.RateLimitRepository, l querylog.QueryLog) store.RateLimitRepository {
-			return querylog.NewRateLimitRepository(r, l)
-		},
-		func(r store.RateLimitRepository, g prometheus.Registerer) store.RateLimitRepository {
-			return querymetrics.NewRateLimitRepository(r, g)
-		},
-		func(r store.RateLimitRepository) store.RateLimitRepository {
-			return cache.NewRateLimitRepository(r)
-		})
 	invites := wire(c, store.InviteRepository(postgres.NewInviteRepository()),
 		func(r store.InviteRepository, l querylog.QueryLog) store.InviteRepository {
 			return querylog.NewInviteRepository(r, l)
@@ -523,16 +501,14 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	}
 	accounts = service.NewAccountService(service.AccountDeps{
 		Households: households, Members: members, Credentials: credentials,
-		Sessions: sessions, Throttles: throttles, RateLimits: rateLimits,
+		Sessions:    sessions,
 		HouseholdTx: householdTx, IdentityTx: postgres.NewIdentityTransactor(pool),
 		Passwords: passwords, Now: now, Events: hub,
 		PasswordResets: passwordResets, Devices: devices, Places: places,
 	}, service.AccountConfig{
-		EmailLimit:     cfg.SignIn.EmailLimit,
-		EmailWindow:    cfg.SignIn.EmailWindow,
-		NetworkLimit:   cfg.SignIn.NetworkLimit,
-		MaxCounterRows: int64(cfg.Counters.MaxRows),
-		SweepInterval:  cfg.Sweep.Interval,
+		EmailLimit:   cfg.SignIn.EmailLimit,
+		EmailWindow:  cfg.SignIn.EmailWindow,
+		NetworkLimit: cfg.SignIn.NetworkLimit,
 	})
 	schedules := service.NewScheduleService(now, households, householdTx,
 		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now)).WithTasks(tasks, occurrences)
@@ -610,7 +586,6 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			Erasures: pictureErasures, Tx: identityTx, Files: w.pictures, Now: now,
 			Interval: service.PictureErasureInterval, Metrics: observability.NewPictureErasureMetrics(w.reg),
 		},
-		uploads:   pictureService.Gate,
 		passwords: passwords,
 		hub:       hub,
 	}, nil

@@ -375,7 +375,7 @@ func TestEveryBadTokenGetsOneAnswer(t *testing.T) {
 	assert.Len(t, refused, 1, "failed uses are logged a few times a minute at most")
 }
 
-// Failed token uses are limited per network address, in the database: past
+// Failed token uses are limited per network address: past
 // the limit a failed use from there is answered with the wait instead of
 // 401, until the hour is over. A valid token is always accepted, from there
 // too; other addresses are not held back.
@@ -402,15 +402,9 @@ func TestFailedTokenUsesAreLimitedPerAddress(t *testing.T) {
 	isError, text := useTool(t, agent(t, s.served(t), valid), "get_now", nil)
 	assert.False(t, isError, text)
 
-	// The hour over, a failure is answered again; the sweep removes the
-	// counters.
+	// The hour over, a failure is answered again.
 	s.clock.Advance(time.Hour)
 	assert.Equal(t, http.StatusUnauthorized, s.rawMCP(t, "Authorization", "Bearer "+wrong).Code)
-	require.Positive(t, s.rows(t, "rate_limits"))
-	s.clock.Advance(time.Hour + time.Second)
-	_, err := s.sweeper.Accounts.Sweep(t.Context())
-	require.NoError(t, err)
-	assert.Zero(t, s.rows(t, "rate_limits"), "the failure counters are swept")
 	paused := s.logs.Find("agent token uses paused")
 	require.NotEmpty(t, paused)
 	assert.Equal(t, "WARN", paused[0].Level)
@@ -440,32 +434,6 @@ func TestFailedTokenUsesAreLimitedPerIPv6Network(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, from("2001:db8:7:3::1", wrong), "a third /64 of the same /48")
 	assert.Equal(t, http.StatusOK, from("2001:db8:7:3::1", "Bearer "+valid), "a valid token is accepted")
 	assert.Equal(t, http.StatusUnauthorized, from("2001:db8:8::1", wrong), "another /48 is not held back")
-}
-
-// Once an IPv6 /48 is over its limit, failed uses from further /64s inside it
-// are refused without a counter row of their own: a paused network cannot
-// fill the counter table one /64 at a time.
-func TestAPausedIPv6NetworkAddsNoCounterRows(t *testing.T) {
-	t.Parallel()
-	cfg := proxiedConfig()
-	cfg.AgentTokens.FailureLimit = 3
-	cfg.AgentTokens.FailureNetworkLimit = 4
-	s := newAppStack(t, cfg)
-	wrong := "Bearer hgz_" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
-	from := func(addr string) int {
-		t.Helper()
-		return s.rawMCP(t, "X-Forwarded-For", addr, "Authorization", wrong).Code
-	}
-	// Four failures from two /64s: the /48 is at its limit of 4.
-	for _, addr := range []string{"2001:db8:9:1::1", "2001:db8:9:2::1", "2001:db8:9:1::2", "2001:db8:9:2::2"} {
-		require.Equal(t, http.StatusUnauthorized, from(addr), addr)
-	}
-	require.Equal(t, http.StatusTooManyRequests, from("2001:db8:9:3::1"), "the /48 is over its limit")
-	before := s.rows(t, "rate_limits")
-	for i := 4; i < 12; i++ {
-		assert.Equal(t, http.StatusTooManyRequests, from(fmt.Sprintf("2001:db8:9:%d::1", i)))
-	}
-	assert.Equal(t, before, s.rows(t, "rate_limits"), "new /64s of a paused /48 get no counter row")
 }
 
 // The household's limits and the token's scope decide which tools an agent

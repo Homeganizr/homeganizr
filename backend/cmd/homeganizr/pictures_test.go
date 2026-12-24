@@ -326,20 +326,20 @@ func TestPicturesAreCappedPerHousehold(t *testing.T) {
 func TestTheCeilingHoldsForPicturesAddedAtOnce(t *testing.T) {
 	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
-	cfg.Pictures.MaxPerHousehold = 2
+	cfg.Pictures.MaxPerHousehold = 1
 	files := &meeting{Store: blobtest.Disk(t), all: make(chan struct{})}
-	files.missing.Store(3)
+	files.missing.Store(2)
 	s := newAppStack(t, cfg, picturesIn(files))
 	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home, photo := ada.home(t), picturetest.JPEG(t, 16, 16)
-	statuses := make(chan int, 3)
-	for n := range 3 {
+	statuses := make(chan int, 2)
+	for n := range 2 {
 		target := itemPicture(ada.addItem(t, home, fmt.Sprintf("Item %d", n), "").Id)
 		go func() { statuses <- ada.send(t, target, photo).Code }()
 	}
-	got := []int{<-statuses, <-statuses, <-statuses}
-	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusOK, http.StatusConflict}, got)
-	assert.Equal(t, 2, s.rows(t, "pictures"))
+	got := []int{<-statuses, <-statuses}
+	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, got)
+	assert.Equal(t, 1, s.rows(t, "pictures"))
 }
 
 // meeting is a storage whose first files wait for each other.
@@ -686,7 +686,7 @@ type upload struct{ conn net.Conn }
 
 // startUpload sends the headers of a request that announces a file of size
 // bytes, or one of an unknown size when it is negative.
-func (s liveStack) startUpload(t *testing.T, target string, cookie *http.Cookie, size int) upload {
+func (s liveStack) startUpload(t *testing.T, target string, cookie *http.Cookie, size int, headers ...string) upload {
 	t.Helper()
 	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", s.host)
 	require.NoError(t, err)
@@ -699,6 +699,9 @@ func (s liveStack) startUpload(t *testing.T, target string, cookie *http.Cookie,
 		head += "Transfer-Encoding: chunked\r\n"
 	} else {
 		head += fmt.Sprintf("Content-Length: %d\r\n", size)
+	}
+	for _, header := range headers {
+		head += header + "\r\n"
 	}
 	u := upload{conn}
 	u.write(t, []byte(head+"\r\n"))
@@ -738,25 +741,30 @@ func TestAnUploadIsRefusedBeforeItsFileIsRead(t *testing.T) {
 	status, body = s.startUpload(t, placePicture(uuid.New()), cookie, picture.MaxBytes).result(t)
 	assert.Equal(t, http.StatusNotFound, status, body)
 
-	// Three at once for a household; a fourth is told to try again.
+	// Two at once for a member; a third is told to try again. The server says
+	// "continue" when it begins to read a file, so when that one has its place.
 	photo := picturetest.JPEG(t, 16, 16)
 	var waiting []upload
-	for range 3 {
-		u := s.startUpload(t, placePicture(home), cookie, len(photo))
+	for range 2 {
+		u := s.startUpload(t, placePicture(home), cookie, len(photo), "Expect: 100-continue")
+		status, body = u.result(t)
+		require.Equal(t, http.StatusContinue, status, body)
 		u.write(t, photo[:10])
 		waiting = append(waiting, u)
 	}
-	require.Eventually(t, func() bool { return s.uploads.InUse() == 3 }, 5*time.Second, 5*time.Millisecond)
 	status, body = s.startUpload(t, placePicture(home), cookie, picture.MaxBytes).result(t)
 	assert.Equal(t, http.StatusServiceUnavailable, status, body)
-	status, body = s.startUpload(t, placePicture(home), cookie, picture.MaxBytes).result(t)
-	assert.Equal(t, http.StatusTooManyRequests, status, body)
 	for _, u := range waiting {
 		u.write(t, photo[10:])
 		status, body = u.result(t)
 		assert.Equal(t, http.StatusOK, status, body)
 	}
-	assert.Zero(t, s.uploads.InUse())
+	next := s.startUpload(t, placePicture(home), cookie, len(photo))
+	next.write(t, photo)
+	status, body = next.result(t)
+	assert.Equal(t, http.StatusOK, status, body)
+	status, body = s.startUpload(t, placePicture(home), cookie, picture.MaxBytes).result(t)
+	assert.Equal(t, http.StatusTooManyRequests, status, body)
 }
 
 // A slow phone has far more time than another request, but not for ever.

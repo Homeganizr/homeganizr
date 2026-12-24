@@ -74,9 +74,8 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 		SignIn: config.SignInConfig{
 			EmailLimit: service.DefaultEmailLimit, EmailWindow: service.DefaultEmailWindow, NetworkLimit: service.DefaultNetworkLimit,
 		},
-		Counters: config.CountersConfig{MaxRows: service.DefaultMaxCounterRows},
-		Sweep:    config.SweepConfig{Interval: time.Hour},
-		Live:     config.LiveConfig{PingInterval: 30 * time.Second, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10, MaxConnections: 10000},
+		Sweep: config.SweepConfig{Interval: time.Hour},
+		Live:  config.LiveConfig{PingInterval: 30 * time.Second, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10, MaxConnections: 10000},
 	}
 }
 
@@ -101,7 +100,6 @@ type appStack struct {
 	// pictureEraser is the job that erases the files of the pictures that are
 	// gone, which serve runs on a ticker; tests call it directly.
 	pictureEraser service.PictureEraser
-	uploads       *service.UploadGate
 	// logger is the stack's logger, whose lines logs records.
 	logger *slog.Logger
 	// cookieName is the session cookie's name for the configuration.
@@ -245,7 +243,6 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		sweeper:       a.sweeper,
 		rollForwarder: a.rollForwarder,
 		pictureEraser: a.pictureEraser,
-		uploads:       a.uploads,
 		logger:        logger,
 		cookieName:    cookieName,
 		passwords:     a.passwords,

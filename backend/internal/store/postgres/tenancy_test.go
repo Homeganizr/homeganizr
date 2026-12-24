@@ -401,7 +401,7 @@ func TestCheckApplicationRole(t *testing.T) {
 		assert.ErrorIs(t, CheckApplicationRole(t.Context(), role(t, "BYPASSRLS")), ErrRoleBypassesRLS)
 	})
 	t.Run("owns a table", func(t *testing.T) {
-		pool := role(t, "", `ALTER TABLE rate_limits OWNER TO`)
+		pool := role(t, "", `ALTER TABLE devices OWNER TO`)
 		assert.ErrorIs(t, CheckApplicationRole(t.Context(), pool), ErrRoleOwnsRelation)
 	})
 	t.Run("can become the tables' owner", func(t *testing.T) {

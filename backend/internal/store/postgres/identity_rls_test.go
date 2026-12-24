@@ -205,8 +205,6 @@ func TestIdentityTablesShowOnlyWhatIsPresented(t *testing.T) {
 			`DELETE FROM credentials`,
 			`UPDATE sessions SET household_id = household_id`,
 			`TRUNCATE sessions`,
-			`UPDATE sign_in_throttles SET key = key`,
-			`UPDATE rate_limits SET key = key`,
 		} {
 			t.Run(sql, func(t *testing.T) {
 				d.asApp(t, ctx, func(tx pgx.Tx) {

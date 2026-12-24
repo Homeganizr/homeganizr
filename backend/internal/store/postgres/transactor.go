@@ -32,7 +32,7 @@ var (
 	// identity transaction, which names no household (and would see no row).
 	ErrNotHouseholdTransaction = errors.New("household repository call outside a household transaction")
 	// ErrNotIdentityTransaction: a lookup made before any household is known
-	// (by email, by session token, on a counter) ran in a household
+	// (by email, by session token) ran in a household
 	// transaction.
 	ErrNotIdentityTransaction = errors.New("identity repository call outside an identity transaction")
 	// ErrNotInviteRedemption: an invite claim ran outside a redemption transaction.
@@ -137,7 +137,7 @@ func (t *Transactor) DoSnapshot(ctx context.Context, fn func(ctx context.Context
 }
 
 // IdentityTransactor runs the lookups made before a household is known: a
-// credential by email, a session by token hash, the sign-in counters. Its
+// credential by email or a session by token hash. Its
 // transaction sets no household: a household repository called inside it
 // fails with ErrNotHouseholdTransaction, and the forced row-level security
 // of the household tables would show it no row anyway. It sets, for that

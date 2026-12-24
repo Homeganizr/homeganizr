@@ -138,7 +138,7 @@ func TestPlacesRollbackRefusesToLoseDeeperPlaces(t *testing.T) {
 			assert.Equal(t, "places rollback would lose places deeper than a room", pgErr.Message)
 			assert.Equal(t, before, text(t, db, all))
 			assert.Equal(t, schemaBefore, text(t, db, schema))
-			assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 5, "it is still applied: only what came after it comes back")
+			assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 6, "it is still applied: only what came after it comes back")
 		})
 	}
 }

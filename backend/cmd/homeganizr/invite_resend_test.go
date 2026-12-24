@@ -255,17 +255,20 @@ func TestAFailedResendIsStillCounted(t *testing.T) {
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")
 	s.mailbox.receive(t)
-	before := ada.caps(t, "kim@example.com")
 
 	sender.refuse.Store(true)
 	s.clock.Advance(time.Minute)
 	ada.resend(t, inv.Id)
 	require.Eventually(t, func() bool { return len(s.logs.Find("invite delivery failed")) == 1 }, 5*time.Second, 5*time.Millisecond)
-	after := ada.caps(t, "kim@example.com")
-	assert.Equal(t, before.hour+1, after.hour)
-	assert.Equal(t, before.day+1, after.day)
-	assert.Equal(t, 1, after.mailbox, "the mailbox's minute started again")
 
 	// The minute holds: the next try is refused, though the first failed.
+	requireRefusal(t, ada.tryResend(t, inv.Id), http.StatusTooManyRequests, "too_many_requests")
+
+	// So does the hour of 20 messages: 18 are left after the two.
+	for range 18 {
+		s.clock.Advance(time.Minute)
+		ada.resend(t, inv.Id)
+	}
+	s.clock.Advance(time.Minute)
 	requireRefusal(t, ada.tryResend(t, inv.Id), http.StatusTooManyRequests, "too_many_requests")
 }

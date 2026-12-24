@@ -173,7 +173,6 @@ func TestARememberedDeviceSignsInWhileTheEmailIsPaused(t *testing.T) {
 	requireRefusal(t, rec, http.StatusTooManyRequests, "too_many_attempts")
 	assert.Nil(t, deviceCookie(rec), "a refusal sets no device cookie")
 
-	before := s.rows(t, "sign_in_throttles")
 	rec = s.signInAs(t, ada, home, "ada@example.com", testPassword)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, "ada@example.com", decodeMe(t, rec).Member.Email)
@@ -181,7 +180,6 @@ func TestARememberedDeviceSignsInWhileTheEmailIsPaused(t *testing.T) {
 	renewed := deviceCookie(rec)
 	require.NotNil(t, renewed, "the marker is renewed")
 	assert.NotEqual(t, oldMarkers, ada.markers(t))
-	assert.Equal(t, before, s.rows(t, "sign_in_throttles"), "the remembered path writes no counter")
 
 	// The marker that was just used is spent.
 	stale := newBrowser()
@@ -262,8 +260,12 @@ func TestAMarkerNeverSignsInWithoutThePassword(t *testing.T) {
 	assert.Nil(t, deviceCookie(rec))
 	assert.Nil(t, sessionCookie(rec))
 	assert.Empty(t, rec.Header().Values("Set-Cookie"))
-	// The wrong try is the device's: the sign-in counters have none.
-	assert.Zero(t, s.rows(t, "sign_in_throttles"))
+	// The wrong try is the device's alone: without the marker, five more from
+	// the same address are answered before the pause.
+	for range 5 {
+		require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, "ada@example.com", "guess"))
+	}
+	require.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, home, "ada@example.com", "guess"))
 	// The marker still works afterwards.
 	assert.Equal(t, http.StatusOK, s.signInAs(t, ada, home, "ada@example.com", testPassword).Code)
 }
@@ -299,7 +301,7 @@ func TestADevicePausesAfterFiveWrongTriesAndGrows(t *testing.T) {
 		require.Equal(t, http.StatusUnauthorized, wrong().Code, "one wrong try after the pause starts the next")
 	}
 	assert.Equal(t, []string{"60", "120", "240", "480", "900", "900"}, waits)
-	assert.Zero(t, s.rows(t, "sign_in_throttles"), "the device's tries never touch the counters of the sign-in")
+	assert.Equal(t, http.StatusOK, s.signInFrom(t, home, "ada@example.com", testPassword), "the device's tries pause nobody else")
 	s.clock.Advance(time.Hour)
 	assert.Equal(t, http.StatusOK, s.signInAs(t, ada, home, "ada@example.com", testPassword).Code, "after an hour of quiet the count started again")
 }
@@ -343,27 +345,10 @@ func TestTheDeviceCountIsExactUnderConcurrency(t *testing.T) {
 	var failures int
 	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT failures FROM devices WHERE marker_hash IS NOT NULL`).Scan(&failures))
 	assert.Equal(t, 5, failures)
-	assert.Zero(t, s.rows(t, "sign_in_throttles"))
-}
-
-// tally is what the counters hold: how many rows, and the sum of what they
-// count, with no key.
-type tally struct{ throttles, failures, limits, hits int }
-
-func (s appStack) tally(t *testing.T) tally {
-	t.Helper()
-	var c tally
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*), coalesce(sum(failures), 0) FROM sign_in_throttles`).Scan(&c.throttles, &c.failures))
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*), coalesce(sum(hits), 0) FROM rate_limits`).Scan(&c.limits, &c.hits))
-	return c
-}
-
-func (c tally) minus(o tally) tally {
-	return tally{c.throttles - o.throttles, c.failures - o.failures, c.limits - o.limits, c.hits - o.hits}
 }
 
 // A marker that is not a live marker of the member whose email is typed is
-// as if it were not there: the answer, and what is written, are those of a
+// as if it were not there: the answer, and what is counted, are those of a
 // request without it, for an email with an account and for one without.
 func TestAMarkerThatDoesNotMatchTheEmailChangesNothing(t *testing.T) {
 	t.Parallel()
@@ -430,23 +415,22 @@ func TestAMarkerThatDoesNotMatchTheEmailChangesNothing(t *testing.T) {
 					email = "nobody@example.com"
 				}
 				carried := sc.prepare(t, s, ada, bea)
-				base := s.tally(t)
 
-				// The same address, so that the second request meets the rows the
-				// first made: what it adds is what a request adds to rows that exist.
 				plain := s.signInAs(t, newBrowser(), home, email, "guess")
-				afterPlain := s.tally(t)
-				plainAgain := s.signInAs(t, newBrowser(), home, email, "guess")
-				afterPlainAgain := s.tally(t)
 				marked := s.signInAs(t, carried.copyOf(), home, email, "guess")
-				afterMarked := s.tally(t)
 
 				assert.Equal(t, plain.Code, marked.Code)
 				assert.Equal(t, plain.Body.String(), marked.Body.String())
-				assert.Equal(t, plainAgain.Header().Get("Retry-After"), marked.Header().Get("Retry-After"))
 				assert.Empty(t, marked.Header().Values("Set-Cookie"))
-				assert.Positive(t, afterPlain.minus(base).failures)
-				assert.Equal(t, afterPlainAgain.minus(afterPlain), afterMarked.minus(afterPlainAgain), "it counted as a request without the marker does")
+				// It counted as a request without the marker does: three more
+				// tries are answered, and then the pause holds for both.
+				for range 3 {
+					require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, email, "guess"))
+				}
+				plain = s.signInAs(t, newBrowser(), home, email, "guess")
+				marked = s.signInAs(t, carried.copyOf(), home, email, "guess")
+				assert.Equal(t, http.StatusTooManyRequests, plain.Code)
+				requireSameAnswer(t, plain, marked)
 			})
 		}
 	}

@@ -36,24 +36,18 @@ func TestSignInWithAnotherSpellingOfTheEmail(t *testing.T) {
 		assert.Equal(t, zoeStored, decodeMe(t, rec).Member.Email)
 	}
 
-	base := s.rows(t, "sign_in_throttles")
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, zoeStored, "guess"))
-	assert.Equal(t, 2, s.rows(t, "sign_in_throttles")-base, "the address, and the email from that address: the email's own row exists")
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, zoeWide, "guess"))
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, zoePunycode, "guess"))
-	assert.Equal(t, 2, s.rows(t, "sign_in_throttles")-base, "the other spellings are counted on the same rows")
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, zoeDecomposed, "guess"))
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, zoeStored, "guess"), "the fifth wrong try")
 	assert.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, stranger, zoePunycode, testPassword), "paused for every spelling")
 	assert.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, stranger, zoeWide, testPassword))
 	assert.Equal(t, http.StatusOK, s.signInFrom(t, home, zoeWide, testPassword), "at home")
 
-	// An invisible character is refused, whatever else the email is: it
-	// counts on the address only, as a control character always did.
-	before := s.rows(t, "sign_in_throttles")
+	// An invisible character is refused, whatever else the email is.
 	rec := s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "zo\u034fe@bücher.de", testPassword), "X-Forwarded-For", "198.51.100.77")
 	requireRefusal(t, rec, http.StatusUnprocessableEntity, "invalid_email")
-	assert.Equal(t, 1, s.rows(t, "sign_in_throttles")-before, "the address alone")
 	for _, text := range []string{zoeStored, "bücher", "xn--"} {
 		assert.NotContains(t, s.logs.Text(), text, "no email in the log")
 	}
@@ -73,12 +67,10 @@ func TestARememberedDeviceMatchesAnotherSpellingOfTheEmail(t *testing.T) {
 	s.exhaustEmail(t, zoePunycode, 8)
 	requireRefusal(t, s.signInAs(t, newBrowser(), home, zoeStored, testPassword), http.StatusTooManyRequests, "too_many_attempts")
 
-	before := s.rows(t, "sign_in_throttles")
 	rec := s.signInAs(t, zoe, home, zoeWide, testPassword)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, zoeStored, decodeMe(t, rec).Member.Email)
 	assert.NotNil(t, deviceCookie(rec), "the marker is renewed")
-	assert.Equal(t, before, s.rows(t, "sign_in_throttles"), "the remembered path writes no counter")
 }
 
 // An invite to another spelling of a waiting invite's address is "Already
@@ -107,7 +99,7 @@ func TestAnInviteToAnotherSpellingIsAlreadyInvited(t *testing.T) {
 }
 
 // A reset link asked for with another spelling goes to the stored address,
-// and the spellings share the recipient's counters.
+// and the spellings share the recipient's limits.
 func TestAResetForAnotherSpellingGoesToTheStoredAddress(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
@@ -118,12 +110,6 @@ func TestAResetForAnotherSpellingGoesToTheStoredAddress(t *testing.T) {
 	assert.Equal(t, zoeStored, m.To)
 	s.askedReset(t, zoeWide, "X-Forwarded-For", "198.51.100.2")
 	s.noMail(t)
-	for _, limit := range []string{"password_reset_recipient_minute", "password_reset_recipient"} {
-		assert.Positive(t, s.counterHits(t, limit, zoeStored), limit)
-		for _, spelling := range []string{zoeWide, zoePunycode} {
-			assert.Equal(t, -1, s.counterHits(t, limit, spelling), "no counter of its own: %s %q", limit, spelling)
-		}
-	}
 
 	rec := s.resetPassword(t, resetToken(t, m), newPassword)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())

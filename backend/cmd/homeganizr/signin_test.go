@@ -123,30 +123,51 @@ func TestPausesGrowWithEachWrongTryAfterAPause(t *testing.T) {
 		"after an hour without a wrong try, the count started again")
 }
 
-// A refused try writes nothing: once an address is paused, any number of
-// tries with new emails adds no row. Counted tries write the same rows
-// whether the email has an account or not.
-func TestRefusedSignInsWriteNothing(t *testing.T) {
+// Wrong tries at an email with an account and at one without get the same
+// answers, with the same waits, from one address and from everywhere.
+func TestAnEmailWithAnAccountIsCountedAsOneWithoutIs(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, proxiedConfig())
+	cfg := proxiedConfig()
+	cfg.SignIn.EmailLimit = 8
+	s := newAppStack(t, cfg)
 	s.createHousehold(t, "ada@example.com", "en")
 
-	base := s.rows(t, "sign_in_throttles")
-	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, "ada@example.com", "guess"))
-	known := s.rows(t, "sign_in_throttles") - base
-	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, "nobody@example.com", "guess"))
-	unknown := s.rows(t, "sign_in_throttles") - base - known
-	assert.Equal(t, 3, known, "address, email from that address, email")
-	assert.Equal(t, known, unknown, "an email with an account writes what one without does")
+	answers := func(email, network string) []string {
+		var out []string
+		for i := range 20 {
+			// Seven tries from the first address, then a new one each time.
+			addr := fmt.Sprintf("%s.%d", network, max(1, i-5))
+			rec := s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, email, "guess"), "X-Forwarded-For", addr)
+			out = append(out, fmt.Sprintf("%d %s %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body.String()))
+		}
+		return out
+	}
+	known, unknown := answers("ada@example.com", "203.0.113"), answers("nobody@example.com", "198.51.100")
+	assert.Equal(t, known, unknown)
+	assert.Contains(t, known[5], "429 60 ", "five from one address, then a pause")
+	assert.Contains(t, known[7], "401 ", "another address")
+	assert.Contains(t, known[19], "429 60 ", "the email is paused from everywhere")
+}
 
-	for i := range 19 {
+// A try refused because its address is paused does not count against the
+// email it names.
+func TestRefusedSignInsCountNowhere(t *testing.T) {
+	t.Parallel()
+	cfg := proxiedConfig()
+	cfg.SignIn.EmailLimit = 5
+	s := newAppStack(t, cfg)
+	s.createHousehold(t, "ada@example.com", "en")
+
+	for i := range 20 {
 		require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, fmt.Sprintf("guess%d@example.com", i), "guess"))
 	}
-	paused := s.rows(t, "sign_in_throttles")
-	for i := range 200 {
-		require.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, stranger, fmt.Sprintf("flood%d@example.com", i), "guess"))
+	for range 50 {
+		require.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, stranger, "ada@example.com", "guess"))
 	}
-	assert.Equal(t, paused, s.rows(t, "sign_in_throttles"), "refused tries add no row")
+	for range 4 {
+		require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, "ada@example.com", "guess"))
+	}
+	assert.Equal(t, http.StatusOK, s.signInFrom(t, home, "ada@example.com", testPassword))
 }
 
 // Tries sent at the same moment cannot slip past the limit: each is counted
@@ -207,7 +228,6 @@ func TestControlCharactersInASignInAreRefused(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, stranger, "b\x00@example.com", "x"), "counted as wrong tries from the address")
 	assert.Equal(t, http.StatusUnprocessableEntity, s.signInFrom(t, home, "c\u202e@example.com", "x"), "an invisible formatting character too")
 	assert.Empty(t, s.logs.AtLevel("ERROR"))
-	assert.Equal(t, 2, s.rows(t, "sign_in_throttles"), "only the addresses' counters: nothing is kept for such an email")
 }
 
 // A sign-in that waits for a hashing slot past the request's deadline gets
@@ -302,8 +322,7 @@ func TestCrossSiteSignInIsRefused(t *testing.T) {
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", testPassword)).Code, "a client that is not a browser")
 }
 
-// The sweep deletes expired sessions and the counters that count nothing
-// any more, and keeps the rest.
+// The sweep deletes expired sessions and keeps the rest.
 func TestTheSweepDeletesWhatHasExpired(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
@@ -311,19 +330,14 @@ func TestTheSweepDeletesWhatHasExpired(t *testing.T) {
 	// past, ending two days before now.
 	s.clock.Advance(time.Now().Add(-31 * 24 * time.Hour).Sub(s.clock.Now()))
 	old := s.createHousehold(t, "ada@example.com", "en")
-	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, "ada@example.com", "guess"))
 
 	s.clock.Advance(29 * 24 * time.Hour)
 	fresh := s.signIn(t, "ada@example.com").cookie
-	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, "ada@example.com", "guess"))
-	s.askedReset(t, "nobody@example.com")
 	s.clock.Advance(2 * 24 * time.Hour)
 
 	r, err := s.sweeper.Accounts.Sweep(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), r.Sessions, "the first session ended")
-	assert.Equal(t, int64(7), r.Throttles, "every try is over an hour old: three addresses, alone and with the email, and the email")
-	assert.Equal(t, int64(3), r.RateLimits, "the reset request's address, and its recipient's minute and hour")
 	assert.Equal(t, 1, s.rows(t, "sessions"))
 	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(old)).Code)
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(fresh)).Code)

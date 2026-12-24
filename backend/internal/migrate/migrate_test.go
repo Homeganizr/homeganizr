@@ -54,6 +54,7 @@ var migrations = []string{
 	"00030_pictures.sql",
 	"00031_app_devices.sql",
 	"00032_one_household.sql",
+	"00033_counters_in_memory.sql",
 }
 
 // rollBackEmailStoredForm rolls back the migrations from the emails' stored
@@ -84,6 +85,7 @@ func rollBackItems(t *testing.T, url string) {
 
 func rollBackAppDevices(t *testing.T, url string) {
 	t.Helper()
+	assert.Equal(t, "00033_counters_in_memory.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	assert.Equal(t, "00032_one_household.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	assert.Equal(t, "00031_app_devices.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 }
@@ -142,7 +144,7 @@ func TestUpDownUp(t *testing.T) {
 	}
 	summary := rec.One("migrations up to date")
 	assert.InDelta(t, len(migrations), summary.Attrs["count"], 0)
-	assert.InDelta(t, 32, summary.Attrs["db_version"], 0)
+	assert.InDelta(t, 33, summary.Attrs["db_version"], 0)
 
 	rec = run(t, url, migrate.Up)
 	assert.Empty(t, rec.Find("migration applied"))
@@ -791,12 +793,6 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"places UPDATE(parent_id)",
 		"places UPDATE(position)",
 		"places UPDATE(updated_at)",
-		"rate_limits DELETE",
-		"rate_limits INSERT",
-		"rate_limits SELECT",
-		"rate_limits UPDATE(ends_at)",
-		"rate_limits UPDATE(hits)",
-		"rate_limits UPDATE(window_start)",
 		"sessions DELETE",
 		"sessions INSERT(created_at)",
 		"sessions INSERT(device_id)",
@@ -814,16 +810,6 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"sessions SELECT(token_hash)",
 		"sessions UPDATE(expires_at)",
 		"sessions UPDATE(last_used_at)",
-		"sign_in_throttles DELETE",
-		"sign_in_throttles INSERT",
-		"sign_in_throttles SELECT",
-		"sign_in_throttles UPDATE(blocked_until)",
-		"sign_in_throttles UPDATE(counting_since)",
-		"sign_in_throttles UPDATE(failures)",
-		"sign_in_throttles UPDATE(last_failure_at)",
-		"sign_in_throttles UPDATE(level)",
-		"sign_in_throttles UPDATE(protected)",
-		"sign_in_throttles UPDATE(updated_at)",
 		"tasks INSERT",
 		"tasks SELECT",
 		"tasks UPDATE(after_completion_every)",
@@ -1067,7 +1053,7 @@ func TestSoftDeleteRollbackRefusesToLoseRetainedRows(t *testing.T) {
 		'read', ARRAY['list_rooms'], now(), now() + interval '1 day')`, household, member)
 	require.NoError(t, err)
 
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 20, "00013 to 00032")
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 21, "00013 to 00033")
 	rollBackEvictableCounters(t, url)
 	assert.Equal(t, "00018_rate_limit_namespaces.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	assert.Equal(t, "00017_sweep_without_waiting.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
@@ -1075,7 +1061,7 @@ func TestSoftDeleteRollbackRefusesToLoseRetainedRows(t *testing.T) {
 	assert.Equal(t, "00015_task_completions.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	require.Len(t, run(t, url, migrate.Down).Find("migration rolled back"), 1)
 	require.Len(t, run(t, url, migrate.Down).Find("migration rolled back"), 1, "live rows alone permit downgrade")
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 20)
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 21)
 	rollBackPlaces(t, url) // the removals below are of the time of the rooms
 	app, err := migrate.OpenDB(appURL, migrate.LockTimeout)
 	require.NoError(t, err)
@@ -1132,7 +1118,7 @@ func TestSoftDeleteRollbackRefusesToLoseRetainedRows(t *testing.T) {
 	assert.Equal(t, "55000", pgErr.Code)
 	assert.Equal(t, "soft-delete rollback would lose retained data", pgErr.Message)
 	assert.Equal(t, before, snapshot("rooms"), "audit, identity metadata and replacements survive the refused rollback")
-	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 19, "00014 to 00032 are applied again; 00013 remained applied")
+	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 20, "00014 to 00033 are applied again; 00013 remained applied")
 	var forced bool
 	require.NoError(t, admin.QueryRowContext(ctx, `
 		SELECT bool_and(relforcerowsecurity) FROM pg_class
@@ -1157,102 +1143,7 @@ func TestSoftDeleteRollbackRefusesToLoseRetainedRows(t *testing.T) {
 		SELECT has_table_privilege('public.invites', 'DELETE')
 		   AND to_regprocedure('public.claim_invite(uuid,uuid,bytea)') IS NULL`).Scan(&oldClaimPath))
 	assert.True(t, oldClaimPath)
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 20)
-}
-
-// A counter that exists when the namespaces arrive belongs to none, and the
-// way down drops the column with the rows kept.
-func TestRateLimitsWithoutANamespaceKeepWorking(t *testing.T) {
-	url := testdb.New(t)
-	testdb.AppURL(t, url)
-	run(t, url, migrate.Up)
-	rollBackEvictableCounters(t, url)
-	assert.Equal(t, "00018_rate_limit_namespaces.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
-	ctx := t.Context()
-	// Counters live in a table without row-level security, but the migration role sees them all.
-	db, err := migrate.OpenDB(testdb.SuperuserURL(t, url), migrate.LockTimeout)
-	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
-	_, err = db.ExecContext(ctx, `INSERT INTO rate_limits (key, window_start, hits) VALUES (sha256('old'::bytea), now(), 3)`)
-	require.NoError(t, err)
-
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 15, "00018 to 00032")
-	var namespace string
-	var hits int
-	require.NoError(t, db.QueryRowContext(ctx, `SELECT namespace, hits FROM rate_limits`).Scan(&namespace, &hits))
-	assert.Empty(t, namespace)
-	assert.Equal(t, 3, hits)
-	_, err = db.ExecContext(ctx, `INSERT INTO rate_limits (key, namespace, window_start, hits) VALUES (sha256('long'::bytea), repeat('x', 65), now(), 1)`)
-	require.Error(t, err, "a namespace is a short name")
-
-	rollBackEvictableCounters(t, url)
-	assert.Equal(t, "00018_rate_limit_namespaces.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
-	var rows int
-	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM rate_limits`).Scan(&rows))
-	assert.Equal(t, 1, rows)
-}
-
-// The migrations that make counter rows evictable add their columns and
-// indexes, let an instance of the previous version go on inserting rows
-// without them, give the application role only the writes it needs, and go
-// down and up again.
-func TestEvictableCountersMigrations(t *testing.T) {
-	url := testdb.New(t)
-	appURL := testdb.AppURL(t, url)
-	run(t, url, migrate.Up)
-	ctx := t.Context()
-	admin, err := migrate.OpenDB(url, migrate.LockTimeout)
-	require.NoError(t, err)
-	defer func() { _ = admin.Close() }()
-	app, err := migrate.OpenDB(appURL, migrate.LockTimeout)
-	require.NoError(t, err)
-	defer func() { _ = app.Close() }()
-
-	indexes := func() []string {
-		rows, err := admin.QueryContext(ctx, `SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
-			WHERE i.indisvalid AND c.relname LIKE '%\_evict\_%' ORDER BY 1`)
-		require.NoError(t, err)
-		defer func() { _ = rows.Close() }()
-		var names []string
-		for rows.Next() {
-			var n string
-			require.NoError(t, rows.Scan(&n))
-			names = append(names, n)
-		}
-		require.NoError(t, rows.Err())
-		return names
-	}
-	assert.Equal(t, []string{"rate_limits_evict_idx", "rate_limits_evict_live_idx", "sign_in_throttles_evict_paused_idx", "sign_in_throttles_evict_unpaused_idx"}, indexes())
-
-	// An instance of the previous version inserts without the new columns.
-	_, err = app.ExecContext(ctx, `INSERT INTO sign_in_throttles (key) VALUES (sha256('old'::bytea))`)
-	require.NoError(t, err)
-	_, err = app.ExecContext(ctx, `INSERT INTO rate_limits (key, namespace, window_start, hits) VALUES (sha256('old'::bytea), 'invites', now(), 1)`)
-	require.NoError(t, err)
-	var throttleProtected, rateProtected bool
-	var endsAt *time.Time
-	require.NoError(t, admin.QueryRowContext(ctx, `SELECT protected FROM sign_in_throttles`).Scan(&throttleProtected))
-	require.NoError(t, admin.QueryRowContext(ctx, `SELECT protected, ends_at FROM rate_limits`).Scan(&rateProtected, &endsAt))
-	assert.False(t, throttleProtected, "a row of the previous version is unprotected")
-	assert.False(t, rateProtected)
-	assert.Nil(t, endsAt, "and has no end of window: never evicted")
-
-	// The application role writes what it needs and no more.
-	_, err = app.ExecContext(ctx, `UPDATE sign_in_throttles SET protected = true`)
-	require.NoError(t, err, "a save promotes a member's row")
-	_, err = app.ExecContext(ctx, `UPDATE rate_limits SET ends_at = now()`)
-	require.NoError(t, err, "a window that restarts moves its end")
-	_, err = app.ExecContext(ctx, `UPDATE rate_limits SET protected = true`)
-	require.Error(t, err, "a counter keeps the protection it was made with")
-
-	rollBackEvictableCounters(t, url)
-	assert.Empty(t, indexes())
-	var columns int
-	require.NoError(t, admin.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.columns
-		WHERE table_schema = 'public' AND column_name IN ('protected', 'ends_at') AND table_name IN ('sign_in_throttles', 'rate_limits')`).Scan(&columns))
-	assert.Zero(t, columns)
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 14)
-	assert.Len(t, indexes(), 4)
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 21)
 }
 
 // Every session that exists when devices arrive is given a device of its own,

@@ -33,10 +33,6 @@ const (
 	// LimitPasswordReset names the limits on using a link.
 	LimitPasswordReset = "password_reset"
 
-	limitPasswordResetRecipientMinute = "password_reset_recipient_minute"
-	limitPasswordResetRecipient       = "password_reset_recipient"
-	limitPasswordResetToken           = "password_reset_token"
-
 	// passwordResetWindow is the window of every hourly password reset
 	// limit; passwordResetRecipientCooldown the one-a-minute rule per
 	// address.
@@ -85,13 +81,15 @@ type PasswordResetService struct {
 	resets   store.PasswordResetRepository
 	resetTx  PasswordResetTransactor
 	cfg      PasswordResetConfig
+	// requests counts the links asked for and the tries at using one.
+	requests *requestCounter
 }
 
 // NewPasswordResetService returns the service. mail is the reset
 // emails' own delivery queue, and origin the public web address their links
 // open.
 func NewPasswordResetService(accounts *AccountService, mail *MailQueue, origin string, resets store.PasswordResetRepository, resetTx PasswordResetTransactor, cfg PasswordResetConfig) *PasswordResetService {
-	return &PasswordResetService{accounts: accounts, mail: mail, origin: origin, resets: resets, resetTx: resetTx, cfg: cfg}
+	return &PasswordResetService{accounts: accounts, mail: mail, origin: origin, resets: resets, resetTx: resetTx, cfg: cfg, requests: newRequestCounter(maxCounters)}
 }
 
 // passwordResetDelivery is one reset email to send: the address in its
@@ -103,7 +101,7 @@ type passwordResetDelivery struct {
 }
 
 // Request asks for a reset link to be emailed to email. It does the same
-// work, writes the same rows and gives the same answer whether or not the
+// work, counts the same and gives the same answer whether or not the
 // email belongs to a member: it checks the address's shape
 // (ErrInvalidEmail), counts the request against the network address and its
 // IPv6 /48 (*TooManyError, whatever the email), reserves a place in the
@@ -117,22 +115,25 @@ func (s *PasswordResetService) Request(ctx context.Context, email string, client
 	if err != nil {
 		return err
 	}
-	a := s.accounts
-	limits := networkLimits(LimitPasswordResetRequest, client, s.cfg.RequestLimit, s.cfg.RequestNetworkLimit, passwordResetWindow)
-	if err := a.checkLimits(ctx, LimitPasswordResetRequest, limits); err != nil {
+	now := s.accounts.now()
+	if _, err := s.requests.count(now, clientLimits(LimitPasswordResetRequest, client, s.cfg.RequestLimit, s.cfg.RequestNetworkLimit, passwordResetWindow)...); err != nil {
 		return err
 	}
-	// Reserve delivery capacity before the recipient's counters are read or
-	// written: while the queue is full, every request gets
-	// the same answer.
+	// Reserve delivery capacity before the recipient is counted: while the
+	// queue is full, every request gets the same answer.
 	slot, err := s.mail.reserve()
 	if err != nil {
 		return ErrPasswordResetUnavailable
 	}
 	defer slot.release()
-	deliver, err := s.recipientLimits(ctx, email, limits)
-	if err != nil || !deliver {
-		return err
+	// Past the recipient's limits the email is silently not sent. They go by
+	// the address alone, so a member's and any other are counted alike.
+	_, err = s.requests.count(now,
+		requestLimit{name: LimitPasswordResetRequest, per: perMailbox, value: email, max: 1, window: passwordResetRecipientCooldown},
+		requestLimit{name: LimitPasswordResetRequest, per: perMailbox, value: email, max: s.cfg.RecipientLimit, window: passwordResetWindow},
+	)
+	if err != nil {
+		return nil
 	}
 	token, hash, err := newSessionToken()
 	if err != nil {
@@ -143,53 +144,6 @@ func (s *PasswordResetService) Request(ctx context.Context, email string, client
 	// the request has since been cancelled.
 	slot.send(mailJob{run: func(ctx context.Context) { s.deliver(ctx, job) }})
 	return nil
-}
-
-// recipientLimits counts one reset email to email: at most one a minute and
-// RecipientLimit an hour. It never refuses: past either, or when the
-// counters are at their ceiling, no room can be made and the address has no
-// counter yet, deliver is false and the email is silently not sent. The
-// counters are keyed by the address alone, so members and other addresses are
-// counted, made room for and evicted alike (a member's are not protected:
-// nothing here may tell a member from another address).
-func (s *PasswordResetService) recipientLimits(ctx context.Context, email string, own []windowLimit) (bool, error) {
-	a := s.accounts
-	now := a.now()
-	limits := []windowLimit{
-		{key: rateLimitKey(limitPasswordResetRecipientMinute, email), max: 1, window: passwordResetRecipientCooldown},
-		{key: rateLimitKey(limitPasswordResetRecipient, email), max: s.cfg.RecipientLimit, window: passwordResetWindow},
-	}
-	full, err := a.roomFor(ctx, LimitPasswordResetRequest, now, limits, own...)
-	if err != nil {
-		return false, err
-	}
-	var deliver bool
-	var created int64
-	err = a.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		deliver, created = false, 0
-		for _, l := range limits {
-			wait, _, err := a.hitLimit(ctx, LimitPasswordResetRequest, l, now, full, &created)
-			var ceiling *TooManyError
-			if errors.As(err, &ceiling) {
-				// At the counters' ceiling, without a row for the address:
-				// not sent, with the same answer.
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if wait > 0 {
-				return nil
-			}
-		}
-		deliver = true
-		return nil
-	})
-	if err != nil {
-		return false, err
-	}
-	a.ceiling.added(tableRateLimits, LimitPasswordResetRequest, created)
-	return deliver, nil
 }
 
 // deliver runs in the delivery worker, after the request was answered. It
@@ -327,7 +281,7 @@ func (s *PasswordResetService) message(job passwordResetDelivery, language strin
 // new password: in one transaction it uses the link up (and every other link
 // of the member), writes the new password verifier, ends every session of
 // the member and creates the session it returns. The member's access tokens
-// are left as they are, and so are the sign-in counters. Every unusable link
+// are left as they are, and so are the counts of wrong sign-in tries. Every unusable link
 // (unknown, used, replaced, expired, of a removed member) gets
 // ErrPasswordResetLink; a password shorter than the rule,
 // ErrPasswordTooShort, with the link still usable. A request presenting an
@@ -338,8 +292,7 @@ func (s *PasswordResetService) Reset(ctx context.Context, token, password string
 		return SignedIn{}, ErrPasswordResetSignedIn
 	}
 	a := s.accounts
-	limits := networkLimits(LimitPasswordReset, client, linkAddressTries, linkNetworkTries, linkAttemptWindow)
-	if err := a.checkLimits(ctx, LimitPasswordReset, limits); err != nil {
+	if _, err := s.requests.count(a.now(), clientLimits(LimitPasswordReset, client, linkAddressTries, linkNetworkTries, linkAttemptWindow)...); err != nil {
 		return SignedIn{}, err
 	}
 	hash, ok := sessionTokenHash(token)
@@ -358,10 +311,9 @@ func (s *PasswordResetService) Reset(ctx context.Context, token, password string
 	if err != nil {
 		return SignedIn{}, err
 	}
-	// Only a known, live link can add a counter. The canonical decoded hash
-	// is the key, so other encodings of a token cannot start a new one.
-	perToken := windowLimit{key: rateLimitKey(limitPasswordResetToken, string(hash)), max: linkTokenAttempts, window: linkAttemptWindow, protected: true}
-	if err := a.checkLimits(ctx, LimitPasswordReset, []windowLimit{perToken}); err != nil {
+	// Only a known, live link is counted. The hash of the decoded token is the
+	// key, so other encodings of a token cannot start a new count.
+	if _, err := s.requests.count(a.now(), linkLimit(LimitPasswordReset, hash)); err != nil {
 		return SignedIn{}, err
 	}
 	if err := checkNewPassword(password); err != nil {

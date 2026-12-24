@@ -146,43 +146,21 @@ func (s *Setup) SetUp(ctx context.Context, in FirstRun) (SignedIn, error) {
 	return out, err
 }
 
-// errRightCode ends the counting transaction of a right code, rolled back: it
-// is not a wrong try, so nothing of it stays.
-var errRightCode = errors.New("the setup code is right")
-
-// checkCode compares code with the server's. Tries are counted like a
-// sign-in's, on the same counters of the network address and its IPv6 /48
-// (throttle.go), and before the comparison, so that tries sent together
-// cannot exceed the limit.
+// checkCode compares code with the server's. Wrong tries are counted with
+// those at signing in, for the network address and its IPv6 /48 (tries.go),
+// and before the comparison, so that tries sent together cannot exceed the
+// limit.
 func (s *Setup) checkCode(ctx context.Context, code string, client Client) error {
 	a := s.accounts
-	now := a.now()
-	keys := a.clientKeys(client)
-	full, err := a.roomForThrottles(ctx, keys, now)
+	try, err := a.countTry(ctx, LimitSetup, a.clientTryLimits(client), a.now())
 	if err != nil {
 		return err
 	}
-	err = a.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		if _, _, err := a.countTries(ctx, keys, now, full, false); err != nil {
-			return err
-		}
-		if sameCode(code, s.code) {
-			return errRightCode
-		}
-		return nil
-	})
-	var paused *pausedError
-	switch {
-	case errors.Is(err, errRightCode):
-		return nil
-	case errors.As(err, &paused):
-		return &TooManyError{Limit: LimitSetup, RetryAfter: paused.wait}
-	case errors.Is(err, errCountersFull):
-		return &TooManyError{Limit: LimitSetup, RetryAfter: a.ceiling.retryAfter(now)}
-	case err != nil:
-		return err
+	if !sameCode(code, s.code) {
+		return ErrWrongSetupCode
 	}
-	return ErrWrongSetupCode
+	try.right()
+	return nil
 }
 
 // sameCode compares two codes, spaces around them aside, in a time that says

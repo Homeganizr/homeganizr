@@ -75,11 +75,13 @@ func TestASignInWithTheOldPasswordRacingAReset(t *testing.T) {
 	assert.Nil(t, sessionCookie(rec))
 	assert.Zero(t, s.rows(t, "sessions"), "no session made from the old password outlives the reset")
 	assert.Empty(t, s.logs.Find("handler failed"))
-	var failures int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT coalesce(sum(failures), 0) FROM sign_in_throttles`).Scan(&failures))
-	assert.Positive(t, failures, "counted as a wrong try")
 
-	assert.Equal(t, http.StatusOK, s.signInFrom(t, home, "ada@example.com", newPassword))
+	assert.Equal(t, http.StatusOK, s.signInFrom(t, stranger, "ada@example.com", newPassword))
+
+	for range 4 {
+		require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, "ada@example.com", testPassword))
+	}
+	assert.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, home, "ada@example.com", newPassword), "it counted as the first of five wrong tries")
 }
 
 // A member removed between the delivery worker's lookup of the address and

@@ -108,24 +108,6 @@ func NewSessionRepository(next store.SessionRepository) *SessionRepository {
 	return &SessionRepository{next: next}
 }
 
-// ThrottleRepository wraps a store.ThrottleRepository.
-type ThrottleRepository struct {
-	next store.ThrottleRepository
-}
-
-func NewThrottleRepository(next store.ThrottleRepository) *ThrottleRepository {
-	return &ThrottleRepository{next: next}
-}
-
-// RateLimitRepository wraps a store.RateLimitRepository.
-type RateLimitRepository struct {
-	next store.RateLimitRepository
-}
-
-func NewRateLimitRepository(next store.RateLimitRepository) *RateLimitRepository {
-	return &RateLimitRepository{next: next}
-}
-
 // PasswordResetRepository wraps a store.PasswordResetRepository.
 type PasswordResetRepository struct {
 	next store.PasswordResetRepository

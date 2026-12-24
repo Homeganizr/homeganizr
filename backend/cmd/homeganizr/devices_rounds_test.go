@@ -68,7 +68,7 @@ func (h *hookedDevices) Current(ctx context.Context, memberID uuid.UUID, after t
 	return out, err
 }
 
-func (h *hookedDevices) SaveTries(ctx context.Context, id uuid.UUID, t store.Throttle) error {
+func (h *hookedDevices) SaveTries(ctx context.Context, id uuid.UUID, t store.Tries) error {
 	err := h.DeviceRepository.SaveTries(ctx, id, t)
 	if fn := h.take(&h.afterSaveTries); err == nil && fn != nil {
 		fn()
@@ -501,7 +501,6 @@ func TestATryTurnedAwayWhileAnotherIsBeingCheckedIsGivenBack(t *testing.T) {
 		assert.Nil(t, deviceCookie(rec))
 	}
 	assert.Zero(t, s.failuresOfTheMarkedDevice(t), "the turned-away tries were given back, not counted")
-	assert.Zero(t, s.rows(t, "sign_in_throttles"))
 
 	release()
 	release() // once more: harmless

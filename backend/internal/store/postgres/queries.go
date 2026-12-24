@@ -8,8 +8,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 

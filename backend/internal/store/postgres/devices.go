@@ -46,14 +46,14 @@ func device(id, household, member uuid.UUID, marker []byte, browser, system stri
 	blockedUntil, lastFailureAt, countingSince *time.Time) store.Device {
 	return store.Device{
 		ID: id, HouseholdID: household, MemberID: member, MarkerHash: marker, Browser: browser, System: system, LastUsedAt: lastUsed,
-		Tries: store.Throttle{
+		Tries: store.Tries{
 			Failures: int(failures), Level: int(level),
 			BlockedUntil: blockedUntil, LastFailureAt: lastFailureAt, CountingSince: countingSince,
 		},
 	}
 }
 
-func (r *DeviceRepository) SaveTries(ctx context.Context, id uuid.UUID, t store.Throttle) error {
+func (r *DeviceRepository) SaveTries(ctx context.Context, id uuid.UUID, t store.Tries) error {
 	q, err := identityQueries(ctx)
 	if err != nil {
 		return err
@@ -80,7 +80,7 @@ func (r *DeviceRepository) LockOwn(ctx context.Context, memberID, id uuid.UUID) 
 	return device(d.ID, d.HouseholdID, d.MemberID, d.MarkerHash, d.Browser, d.System, d.LastUsedAt, d.Failures, d.Level, d.BlockedUntil, d.LastFailureAt, d.CountingSince), nil
 }
 
-func (r *DeviceRepository) SaveOwnTries(ctx context.Context, memberID, id uuid.UUID, t store.Throttle) error {
+func (r *DeviceRepository) SaveOwnTries(ctx context.Context, memberID, id uuid.UUID, t store.Tries) error {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return err

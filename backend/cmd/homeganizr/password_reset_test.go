@@ -159,28 +159,22 @@ func TestAskingForAResetLooksTheSameWhateverTheEmail(t *testing.T) {
 	s.clock.Advance(time.Minute)
 	owner.invite(t, "Lee", "lee@example.com")
 	s.mailbox.receive(t)
-	throttles := s.rows(t, "sign_in_throttles")
 
-	// The network address's counter exists from here on, so that every
-	// request below counts the same rows.
-	s.askedReset(t, "warm-up@example.com")
 	type answer struct {
 		status  int
 		body    string
 		headers http.Header
-		counted int
 	}
 	var answers []answer
 	for _, email := range []string{"nobody@example.com", "ada@example.com", "kim@example.com", "lee@example.com"} {
-		before := s.rows(t, "rate_limits")
 		rec := s.askReset(t, email)
 		h := rec.Header().Clone()
 		h.Del("Date")
 		h.Del("X-Request-Id")
-		answers = append(answers, answer{rec.Code, rec.Body.String(), h, s.rows(t, "rate_limits") - before})
+		answers = append(answers, answer{rec.Code, rec.Body.String(), h})
 	}
 	for _, a := range answers[1:] {
-		assert.Equal(t, answers[0], a, "the same answer, and the same counters, whatever the email")
+		assert.Equal(t, answers[0], a, "the same answer, whatever the email")
 	}
 	assert.Equal(t, http.StatusAccepted, answers[0].status)
 
@@ -191,7 +185,6 @@ func TestAskingForAResetLooksTheSameWhateverTheEmail(t *testing.T) {
 	var member string
 	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT member_id::text FROM password_resets`).Scan(&member))
 	assert.NotEqual(t, kim.Member.Id.String(), member)
-	assert.Equal(t, throttles, s.rows(t, "sign_in_throttles"), "asking is not a sign-in try")
 	assert.Len(t, s.logs.Find("password reset email sent"), 1)
 	assert.Empty(t, s.logs.Find("password reset delivery failed"))
 	text := s.logs.Text()
@@ -204,12 +197,14 @@ func TestAskingForAResetLooksTheSameWhateverTheEmail(t *testing.T) {
 // counted.
 func TestAskingForAResetChecksTheEmailsShape(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	cfg := appConfig(testHTTPConfig())
+	cfg.PasswordResets.RequestLimit = 1
+	s := newAppStack(t, cfg)
 	for _, email := range []string{"not an email", "@example.com", "ada@", "ada\u200b@example.com"} {
 		requireRefusal(t, s.askReset(t, email), http.StatusUnprocessableEntity, "invalid_email")
 	}
 	requireRefusal(t, s.call(t, http.MethodPost, requestResetPath, `{"email":""}`), http.StatusBadRequest, "invalid_request")
-	assert.Zero(t, s.rows(t, "rate_limits"))
+	s.askedReset(t, "nobody@example.com")
 }
 
 // One address is sent at most one email a minute and RecipientLimit an
@@ -475,18 +470,15 @@ func TestAResetLeavesTheSignInPauseAlone(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, "ada@example.com", "wrong password"))
 	}
 	require.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, home, "ada@example.com", testPassword), "paused")
-	var before string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT string_agg(encode(key, 'hex') || failures || level, ',' ORDER BY key) FROM sign_in_throttles`).Scan(&before))
 
 	s.askedReset(t, "ada@example.com", "X-Forwarded-For", home)
 	link := resetToken(t, s.mailbox.receive(t))
 	rec := s.resetPassword(t, link, newPassword, "X-Forwarded-For", home)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
-	var after string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT string_agg(encode(key, 'hex') || failures || level, ',' ORDER BY key) FROM sign_in_throttles`).Scan(&after))
-	assert.Equal(t, before, after, "no sign-in counter was counted or cleared")
-	assert.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, home, "ada@example.com", newPassword), "the pause stays")
+	rec = s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", newPassword), "X-Forwarded-For", home)
+	requireRefusal(t, rec, http.StatusTooManyRequests, "too_many_attempts")
+	assert.Equal(t, "60", rec.Header().Get("Retry-After"), "the pause stays as it was")
 	assert.Equal(t, http.StatusOK, s.signInFrom(t, stranger, "ada@example.com", newPassword))
 }
 
@@ -587,17 +579,18 @@ func TestNoAgentToolResetsAPassword(t *testing.T) {
 // the app it neither reads nor renews a session the browser presents.
 func TestAskingForAResetIsSameOriginAndIgnoresTheSession(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	cfg := appConfig(testHTTPConfig())
+	cfg.PasswordResets.RequestLimit = 1
+	s := newAppStack(t, cfg)
 	cookie := s.createHousehold(t, "ada@example.com", "en")
-	counters := s.rows(t, "rate_limits")
 	for _, h := range [][]string{{"Origin", "https://different.example.test"}, {"Sec-Fetch-Site", "cross-site"}, {"Sec-Fetch-Site", "same-site"}} {
 		rec := s.askReset(t, "ada@example.com", append(h, "Cookie", cookieHeader(cookie))...)
 		requireRefusal(t, rec, http.StatusForbidden, "cross_origin")
 		assert.Empty(t, rec.Header().Values("Set-Cookie"))
 	}
-	assert.Equal(t, counters, s.rows(t, "rate_limits"), "a refused request is not counted")
 	s.noMail(t)
 	assert.Zero(t, s.rows(t, "password_resets"))
+	s.askedReset(t, "nobody@example.com") // the refused requests did not count
 
 	session := func() string {
 		var row string
@@ -609,7 +602,7 @@ func TestAskingForAResetIsSameOriginAndIgnoresTheSession(t *testing.T) {
 	s.askedReset(t, "ada@example.com", "Cookie", cookieHeader(cookie))
 	s.mailbox.receive(t)
 	assert.Equal(t, before, session(), "the session is not read, so not renewed")
-	s.clock.Advance(time.Minute)
+	s.clock.Advance(time.Hour)
 	s.askedReset(t, "nobody@example.com", "Cookie", s.cookieName+"=made-up")
 
 	// The same session through an operation that reads it is renewed: the

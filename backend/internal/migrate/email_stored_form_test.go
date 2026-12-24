@@ -212,7 +212,7 @@ func TestLiveCredentialsNeverStopTheMigration(t *testing.T) {
 	assert.Equal(t, "i\u0301vy@example.com", emailOf(t, db, credential, emailOwner), "kept as it was")
 	var version int
 	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT max(version_id) FROM goose_db_version`).Scan(&version))
-	assert.Equal(t, 32, version)
+	assert.Equal(t, 33, version)
 	var notValid []string
 	rows, err := db.QueryContext(t.Context(), `SELECT conname FROM pg_constraint WHERE conname LIKE '%\_email\_%' AND contype = 'c' AND NOT convalidated ORDER BY conname`)
 	require.NoError(t, err)

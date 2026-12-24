@@ -1,0 +1,271 @@
+package service
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
+)
+
+// The rules for too many wrong sign-in tries (docs/product.md, "Too many
+// wrong tries"). A wrong try is counted under three keys at once, four for
+// an IPv6 address:
+//   - an email from one network address (the pair): PairThreshold wrong tries
+//     pause that email from that address only, so a stranger's wrong tries
+//     do not pause the member on their own connection;
+//   - a network address, whatever the emails: AddressThreshold wrong tries;
+//   - an email, from every address together: EmailLimit wrong tries within
+//     EmailWindow (AccountConfig), so that guessing spread over many
+//     addresses is bounded too;
+//   - for an IPv6 address, its /48 network (clientaddr.NetworkKey), whatever
+//     the emails: NetworkLimit wrong tries within an hour (AccountConfig).
+//     IPv6 /64s are cheap and one site usually holds a whole /48, so without
+//     it the limit per address would multiply with every /64 an attacker
+//     takes.
+//
+// A key's first pause lasts FirstPause. Once a pause has ended, each further
+// wrong try starts the next pause, twice as long as the one before, up to
+// MaxPause. ForgetAfter without a wrong try starts a key again from zero, and
+// a right password does so for its pair. An account is never locked for
+// good: once the pause is over, a right password works as usual.
+const (
+	PairThreshold    = 5
+	AddressThreshold = 20
+	FirstPause       = time.Minute
+	MaxPause         = 15 * time.Minute
+	// ForgetAfter is how long without a wrong try it takes for a key's count
+	// and the length of its pauses to start again from zero. It is longer
+	// than MaxPause, so the pauses can grow.
+	ForgetAfter = time.Hour
+)
+
+// The default limit per email (sign-in.email-limit, sign-in.email-window).
+const (
+	DefaultEmailLimit  = 50
+	DefaultEmailWindow = time.Hour
+)
+
+// DefaultNetworkLimit is the default of sign-in.network-limit: wrong tries
+// from one IPv6 /48 within NetworkWindow before that /48 is paused. It is
+// far above what people sharing one network mistype in an hour.
+const (
+	DefaultNetworkLimit = 200
+	NetworkWindow       = time.Hour
+)
+
+// maxLevel caps the doubling, which reaches MaxPause long before.
+const maxLevel = 8
+
+// What a wrong try is counted by, also in the log (sign-in tries paused).
+const (
+	triesPair    = "email_and_address"
+	triesAddress = "address"
+	triesEmail   = "email"
+	triesNetwork = "network"
+	triesDevice  = "device"
+)
+
+// triesRule is when a count starts a pause: at threshold wrong tries; with a
+// window, only when they fall within it (the count starts again when its
+// first try is older).
+type triesRule struct {
+	threshold int
+	window    time.Duration
+}
+
+// pausedFor is how long t still refuses tries at now, or zero.
+func pausedFor(t store.Tries, now time.Time) time.Duration {
+	if t.BlockedUntil == nil || !now.Before(*t.BlockedUntil) {
+		return 0
+	}
+	return t.BlockedUntil.Sub(now)
+}
+
+// countTry counts one wrong try against t, which is not paused, before the
+// password is checked, so that tries sent at the same moment cannot all slip
+// in before the pause: the try that reaches the threshold starts it. A try
+// that then turns out right is given back.
+func countTry(t store.Tries, now time.Time, rule triesRule) store.Tries {
+	if triesForgotten(t, now) {
+		t = store.Tries{}
+	}
+	if rule.window > 0 && t.Level == 0 && t.CountingSince != nil && now.Sub(*t.CountingSince) >= rule.window {
+		t.Failures, t.CountingSince = 0, nil
+	}
+	if t.CountingSince == nil {
+		t.CountingSince = &now
+	}
+	t.Failures++
+	t.LastFailureAt = &now
+	// A pause has come and gone since the last reset: each further wrong
+	// try starts the next one. Otherwise the threshold starts the first.
+	if t.Level > 0 || t.Failures >= rule.threshold {
+		until := now.Add(min(FirstPause<<min(t.Level, maxLevel), MaxPause))
+		t.BlockedUntil = &until
+		t.Level = min(t.Level+1, maxLevel)
+	}
+	return t
+}
+
+// triesForgotten tells whether t counts nothing any more: the next wrong try
+// starts from zero.
+func triesForgotten(t store.Tries, now time.Time) bool {
+	return t.LastFailureAt == nil || now.Sub(*t.LastFailureAt) >= ForgetAfter
+}
+
+// giveBackTry takes back one try, counted when before became after. When
+// nothing has changed since (current is still after), the count goes back to
+// exactly what it was: number, time of the last wrong try and any pause the
+// try started. Otherwise other tries were counted in between, and only the
+// number is lowered; any pause stays.
+//
+// A count that started again since (CountingSince differs: its window ended,
+// ForgetAfter passed, a right password cleared it) does not hold the try:
+// taking it back would remove another try's count and give its sender a free
+// guess. Such a count is left as it is.
+func giveBackTry(current, before, after store.Tries) store.Tries {
+	if sameTries(current, after) {
+		return before
+	}
+	if !sameTime(current.CountingSince, after.CountingSince) {
+		return current
+	}
+	current.Failures = max(0, current.Failures-1)
+	return current
+}
+
+func sameTries(a, b store.Tries) bool {
+	return a.Failures == b.Failures && a.Level == b.Level &&
+		sameTime(a.BlockedUntil, b.BlockedUntil) && sameTime(a.LastFailureAt, b.LastFailureAt) &&
+		sameTime(a.CountingSince, b.CountingSince)
+}
+
+// sameTime compares two instants as the database keeps them, to the
+// microsecond.
+func sameTime(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Truncate(time.Microsecond).Equal(b.Truncate(time.Microsecond))
+}
+
+// tryLimit is one of the keys a try is counted under, and its rule.
+type tryLimit struct {
+	key  triesKey
+	rule triesRule
+	// member: the key is a member's email. Its count is never dropped to make
+	// room, so that no flood gives an attacker fresh guesses at a member's
+	// password. A household has five members at most.
+	member bool
+}
+
+type triesKey struct{ by, value string }
+
+// tryCounter counts the wrong tries at a password or at the setup code, but
+// for those of remembered devices, which are counted on their row.
+type tryCounter struct {
+	mu     sync.Mutex
+	counts *counterMemory[triesKey, store.Tries]
+}
+
+func newTryCounter(size int) *tryCounter {
+	return &tryCounter{counts: newCounterMemory[triesKey](size, triesForgotten)}
+}
+
+// countedTry is a try that was counted, with each count before and after it.
+type countedTry struct {
+	counter       *tryCounter
+	limits        []tryLimit
+	before, after []store.Tries
+}
+
+// count counts one try under every one of limits. When one of them is paused
+// it counts nothing and returns how long that pause still lasts.
+func (c *tryCounter) count(limits []tryLimit, now time.Time) (countedTry, time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	try := countedTry{counter: c, limits: limits}
+	for _, l := range limits {
+		t, _ := c.counts.get(l.key)
+		if wait := pausedFor(t, now); wait > 0 {
+			return countedTry{}, wait
+		}
+		try.before = append(try.before, t)
+		try.after = append(try.after, countTry(t, now, l.rule))
+	}
+	for i, l := range limits {
+		c.counts.put(l.key, try.after[i], l.member, now)
+	}
+	return try, 0
+}
+
+// right settles a try that was right: the pair starts again from zero, and the
+// try is given back to the others, where other people's wrong tries still
+// count.
+func (t countedTry) right() {
+	t.giveBack(triesNetwork, triesAddress, triesEmail)
+	t.counter.mu.Lock()
+	defer t.counter.mu.Unlock()
+	for _, l := range t.limits {
+		if l.key.by == triesPair {
+			t.counter.counts.drop(l.key)
+		}
+	}
+}
+
+// giveBack takes the try back from the counts kept by what is named.
+func (t countedTry) giveBack(by ...string) {
+	t.counter.mu.Lock()
+	defer t.counter.mu.Unlock()
+	for i, l := range t.limits {
+		current, ok := t.counter.counts.get(l.key)
+		if !ok || !slices.Contains(by, l.key.by) {
+			continue
+		}
+		restored := giveBackTry(current, t.before[i], t.after[i])
+		if restored == (store.Tries{}) {
+			t.counter.counts.drop(l.key)
+			continue
+		}
+		t.counter.counts.set(l.key, restored)
+	}
+}
+
+// countTry counts one try under limits. While one of them is paused it counts
+// nothing and returns a *TooManyError of refusal.
+func (s *AccountService) countTry(ctx context.Context, refusal string, limits []tryLimit, now time.Time) (countedTry, error) {
+	try, wait := s.tries.count(limits, now)
+	if wait > 0 {
+		return countedTry{}, &TooManyError{Limit: refusal, RetryAfter: wait}
+	}
+	for i, l := range limits {
+		if pause := pausedFor(try.after[i], now); pause > 0 {
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "sign-in tries paused",
+				slog.String(keyLimit, l.key.by), observability.Millis(keyPauseMS, pause))
+		}
+	}
+	return try, nil
+}
+
+// clientTryLimits are the keys a try from client is counted under whatever it
+// is a try at: its IPv6 /48, if it has one, and its address.
+func (s *AccountService) clientTryLimits(client Client) []tryLimit {
+	var limits []tryLimit
+	if client.Network != "" {
+		limits = append(limits, tryLimit{key: triesKey{triesNetwork, client.Network}, rule: triesRule{threshold: s.cfg.NetworkLimit, window: NetworkWindow}})
+	}
+	return append(limits, tryLimit{key: triesKey{triesAddress, client.Address}, rule: triesRule{threshold: AddressThreshold}})
+}
+
+// signInLimits are the keys a sign-in from client with email is counted
+// under. member tells whether the email is a member's.
+func (s *AccountService) signInLimits(client Client, email string, member bool) []tryLimit {
+	return append(s.clientTryLimits(client),
+		tryLimit{key: triesKey{triesPair, email + "\x00" + client.Address}, rule: triesRule{threshold: PairThreshold}},
+		tryLimit{key: triesKey{triesEmail, email}, rule: triesRule{threshold: s.cfg.EmailLimit, window: s.cfg.EmailWindow}, member: member},
+	)
+}

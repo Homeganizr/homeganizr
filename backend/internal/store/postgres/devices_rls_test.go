@@ -146,7 +146,7 @@ func TestDevicesCanBeChangedOnlyInTheAllowedWays(t *testing.T) {
 		presenting := lookup.WithDeviceMarkers(t.Context(), [][]byte{hash})
 		// The count of wrong tries is what it may change.
 		require.NoError(t, d.inIdentityPresenting(t, presenting, func(ctx context.Context) error {
-			return repo.SaveTries(ctx, id, store.Throttle{Failures: 3, Level: 1, CountingSince: ptr(at)})
+			return repo.SaveTries(ctx, id, store.Tries{Failures: 3, Level: 1, CountingSince: &at})
 		}))
 		var failures int
 		require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT failures FROM devices WHERE id = $1`, id).Scan(&failures))
@@ -169,7 +169,7 @@ func TestDevicesCanBeChangedOnlyInTheAllowedWays(t *testing.T) {
 		}
 		// Not presented, not changed: nothing is found, nothing is written.
 		err := d.inIdentityPresenting(t, t.Context(), func(ctx context.Context) error {
-			return repo.SaveTries(ctx, id, store.Throttle{Failures: 9})
+			return repo.SaveTries(ctx, id, store.Tries{Failures: 9})
 		})
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		err = d.inIdentity(t, func(ctx context.Context) error {
@@ -243,10 +243,10 @@ func TestADevicesTriesAreTheMembersOwnAndSurviveARotationThatAsksNotToClearThem(
 	repo := NewDeviceRepository()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	until := now.Add(time.Minute)
-	tries := store.Throttle{Failures: 5, Level: 1, BlockedUntil: &until, LastFailureAt: &now, CountingSince: &now}
+	tries := store.Tries{Failures: 5, Level: 1, BlockedUntil: &until, LastFailureAt: &now, CountingSince: &now}
 
 	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error { return repo.SaveOwnTries(ctx, memberA, id, tries) }))
-	assert.ErrorIs(t, d.inHousehold(t, a, func(ctx context.Context) error { return repo.SaveOwnTries(ctx, memberB, id, store.Throttle{}) }), store.ErrNotFound, "another member's")
+	assert.ErrorIs(t, d.inHousehold(t, a, func(ctx context.Context) error { return repo.SaveOwnTries(ctx, memberB, id, store.Tries{}) }), store.ErrNotFound, "another member's")
 	assert.ErrorIs(t, d.inHousehold(t, a, func(ctx context.Context) error {
 		_, err := repo.LockOwn(ctx, memberB, id)
 		return err

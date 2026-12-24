@@ -21,9 +21,20 @@ type Device struct {
 	// "other"), worked out at each sign-in.
 	Browser, System string
 	LastUsedAt      time.Time
-	// Tries is the device's own count of wrong tries, with the ladder of the
-	// sign-in counters. Its Key and Protected are unused.
-	Tries Throttle
+	// Tries is the device's own count of wrong tries.
+	Tries Tries
+}
+
+// Tries is a count of wrong tries at a password, and the pauses it started
+// (service/tries.go has the rules).
+type Tries struct {
+	Failures int
+	// Level is how many pauses there were so far: each one is longer.
+	Level         int
+	BlockedUntil  *time.Time
+	LastFailureAt *time.Time
+	// CountingSince is when the current count of Failures started.
+	CountingSince *time.Time
 }
 
 // NewDevice is a device to create for a member of the transaction's
@@ -75,7 +86,7 @@ type DeviceRepository interface {
 	// SaveTries writes the device's count of wrong tries, which is all an
 	// identity transaction may change of it; ErrNotFound when no presented
 	// device has that id.
-	SaveTries(ctx context.Context, id uuid.UUID, t Throttle) error
+	SaveTries(ctx context.Context, id uuid.UUID, t Tries) error
 	// LockOwn returns a current device of the member, in the transaction's
 	// household, by id, locked until the transaction ends, so that tries at
 	// the member's password made from a session (not a sign-in) are counted
@@ -85,7 +96,7 @@ type DeviceRepository interface {
 	// SaveOwnTries writes the count of wrong tries of a current device of the
 	// member (household transaction); ErrNotFound when it is gone, removed or
 	// another member's.
-	SaveOwnTries(ctx context.Context, memberID, id uuid.UUID, t Throttle) error
+	SaveOwnTries(ctx context.Context, memberID, id uuid.UUID, t Tries) error
 	// Create makes a device for a member of the transaction's household
 	// (household transaction).
 	Create(ctx context.Context, d NewDevice) error

@@ -61,8 +61,7 @@ func TestServeRefusesTheMigrationRole(t *testing.T) {
 	assert.Empty(t, rec.Find("listener bound"), "nothing was served")
 }
 
-// serve sweeps expired sessions and stale counters at start-up and then on
-// its ticker, with the server's context, and stops the sweeper on shutdown.
+// serve sweeps expired sessions at start-up and then on its ticker, with the server's context, and stops the sweeper on shutdown.
 func TestServeSweepsOnATicker(t *testing.T) {
 	t.Parallel()
 	_, appURL := testdb.Migrated(t)
@@ -74,7 +73,7 @@ func TestServeSweepsOnATicker(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, cfg, "t") }()
-	require.Eventually(t, func() bool { return len(rec.Find("expired sessions and counters swept")) >= 3 }, 10*time.Second, 10*time.Millisecond,
+	require.Eventually(t, func() bool { return len(rec.Find("expired sessions swept")) >= 3 }, 10*time.Second, 10*time.Millisecond,
 		"the first sweep at start-up, then one per tick")
 	cancel()
 	select {
@@ -84,7 +83,7 @@ func TestServeSweepsOnATicker(t *testing.T) {
 		t.Fatal("serve did not stop")
 	}
 	rec.One("sweeper stopped")
-	line := rec.Find("expired sessions and counters swept")[0]
+	line := rec.Find("expired sessions swept")[0]
 	assert.Equal(t, "DEBUG", line.Level, "a sweep that found nothing")
 	assert.Contains(t, line.Attrs, "swept_sessions")
 	assert.Empty(t, rec.AtLevel("ERROR"))

@@ -82,7 +82,7 @@ type PictureService struct {
 	// Limiter limits the removals of one member: the PlaceService's own.
 	// UploadLimiter limits the pictures one member sends. Nil limits nothing.
 	Limiter, UploadLimiter *MemberLimiter
-	// Gate shares out the places and the memory for pictures being received.
+	// Gate bounds the pictures received and decoded at once.
 	Gate *UploadGate
 	// Max is the most pictures a household can have.
 	Max int
@@ -141,7 +141,7 @@ func (s *PictureService) item(ctx context.Context, id uuid.UUID) (store.Item, er
 // refuses.
 //
 // Everything that can refuse the request without its file comes first: the
-// member's limit (TooManyError), the uploads made at once (ErrPicturesBusy),
+// member's limit (TooManyError), their uploads under way (ErrPicturesBusy),
 // then in the database whether there is such a thing and room for one more
 // picture (TooManyPicturesError; replacing one needs no room). Only then is the
 // file read, into memory and nowhere else. No database connection is held while
@@ -159,11 +159,11 @@ func (s *PictureService) set(ctx context.Context, of store.PictureOf, file io.Re
 	if err := allowed(s.UploadLimiter, id.MemberID, LimitPictures); err != nil {
 		return store.Picture{}, err
 	}
-	upload, err := s.Gate.enter(ctx, id.HouseholdID, file)
+	leave, err := s.Gate.enter(ctx, id.MemberID)
 	if err != nil {
 		return store.Picture{}, err
 	}
-	defer s.Gate.leave(upload)
+	defer leave()
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		if err := find(ctx); err != nil {
 			return err
@@ -178,7 +178,7 @@ func (s *PictureService) set(ctx context.Context, of store.PictureOf, file io.Re
 		return store.Picture{}, err
 	}
 
-	copies, err := s.receive(ctx, upload)
+	copies, err := s.receive(ctx, file)
 	if err != nil {
 		return store.Picture{}, err
 	}
@@ -204,12 +204,12 @@ func (s *PictureService) set(ctx context.Context, of store.PictureOf, file io.Re
 
 // receive reads the file and makes the copies. The file is garbage when it
 // returns.
-func (s *PictureService) receive(ctx context.Context, upload *pictureUpload) (picture.Copies, error) {
-	file, err := s.Gate.receive(upload)
+func (s *PictureService) receive(ctx context.Context, from io.Reader) (picture.Copies, error) {
+	file, err := readPicture(from)
 	if err != nil {
 		return picture.Copies{}, err
 	}
-	copies, err := s.Gate.decode(ctx, upload, file)
+	copies, err := s.Gate.decode(ctx, file)
 	switch {
 	case errors.Is(err, picture.ErrDecoderFault):
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "the picture decoder failed on a file", observability.Err(err))

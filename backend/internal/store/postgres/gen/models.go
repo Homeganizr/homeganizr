@@ -171,15 +171,6 @@ type Place struct {
 	ParentID     *uuid.UUID
 }
 
-type RateLimit struct {
-	Key         []byte
-	WindowStart time.Time
-	Hits        int32
-	Namespace   string
-	Protected   bool
-	EndsAt      *time.Time
-}
-
 type Session struct {
 	TokenHash   []byte
 	MemberID    uuid.UUID
@@ -188,17 +179,6 @@ type Session struct {
 	LastUsedAt  time.Time
 	ExpiresAt   time.Time
 	DeviceID    *uuid.UUID
-}
-
-type SignInThrottle struct {
-	Key           []byte
-	Failures      int32
-	Level         int32
-	BlockedUntil  *time.Time
-	LastFailureAt *time.Time
-	CountingSince *time.Time
-	UpdatedAt     time.Time
-	Protected     bool
 }
 
 type Task struct {
