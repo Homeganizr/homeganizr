@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs><linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#8c8c8c"/></linearGradient><mask id="cut"><rect width="1024" height="1024" fill="#fff"/><g fill="#000"><rect x="100" y="560" width="824" height="20"/><rect x="100" y="630" width="824" height="30"/><rect x="100" y="712" width="824" height="42"/><rect x="100" y="806" width="824" height="56"/><path fill-rule="evenodd" d="M512 270 L612 354 V300 H682 V413 L762 480 H722 V760 H302 V480 H262 Z M462 600 H562 V760 H462 Z"/></g></mask></defs>
+<circle cx="512" cy="500" r="380" fill="url(#sun)" mask="url(#cut)"/>
+</svg>

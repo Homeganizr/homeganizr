@@ -261,6 +261,11 @@ run = [
   "dart run build_runner build",
 ]
 
+[tasks."app:icons"]
+description = "Make every icon and launch image of the app (iOS, Android, web) from the SVG files in assets/. Run it after a change of one of them"
+dir = "app"
+run = "dart run tool/icons.dart"
+
 [tasks."app:member"]
 description = "Set up the household of the backend that mise run dev started, with one member (sam@example.test, or the email given); prints the password. A backend has one household only"
 depends = ["worktree:guard"]

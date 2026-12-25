@@ -1,11 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by tool/icons.dart. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="96"
-    android:viewportHeight="96">
-    <group android:translateX="16" android:translateY="16">
-        <path android:fillColor="#ffffff" android:pathData="M22.4,20.7h4.2v22.6h-4.2zM37.4,20.7h4.2v22.6h-4.2zM26.6,30h10.8v3.5h-10.8z" />
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.073684"
+        android:scaleY="0.073684"
+        android:translateX="16.274"
+        android:translateY="17.158">
+        <path
+            android:fillType="evenOdd"
+            android:pathData="M512,120H512A380,380 0,0 1 887.233,560H136.767A380,380 0,0 1 512,120zM512,270L612,354L612,300L682,300L682,413L762,480L722,480L722,560L302,560L302,480L262,480zM140.516,580H883.484A380,380 0,0 1 869.071,630H154.929A380,380 0,0 1 140.516,580zM722,580L722,630L302,630L302,580zM462,600L562,600L562,630L462,630zM167.326,660H856.674A380,380 0,0 1 827.366,712H196.634A380,380 0,0 1 167.326,660zM722,660L722,712L302,712L302,660zM562,660L562,712L462,712L462,660zM229.362,754H794.638A380,380 0,0 1 737.309,806H286.691A380,380 0,0 1 229.362,754zM722,754L722,760L302,760L302,754zM562,754L562,760L462,760L462,754zM396.432,862H627.568A380,380 0,0 1 512,880H512A380,380 0,0 1 396.432,862z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="512"
+                    android:startY="120"
+                    android:endX="512"
+                    android:endY="880"
+                    android:startColor="#ffe345"
+                    android:endColor="#ff2e9a" />
+            </aapt:attr>
+        </path>
     </group>
 </vector>
