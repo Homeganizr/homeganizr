@@ -33,6 +33,23 @@ void main() {
     });
   });
 
+  test('a source with something the script does not draw is refused', () {
+    for (final name in ['icon.svg', 'icon-foreground.svg', 'icon-tinted.svg']) {
+      final svg = File('../assets/$name').readAsStringSync();
+      void parse(String from, String to) {
+        expect(svg, contains(from));
+        Artwork.parse(name, svg.replaceFirst(from, to));
+      }
+
+      parse('', '');
+      expect(() => parse('</svg>', '<circle cx="1" cy="1" r="1" fill="#ffffff"/></svg>'), throwsFormatException);
+      expect(() => parse('height="30"', 'height="30.5"'), throwsFormatException);
+      expect(() => parse('y="630"', 'y="570"'), throwsFormatException, reason: 'overlapping stripes');
+      expect(() => parse('L612 354', 'L612 354 620 360'), throwsFormatException);
+      expect(() => parse('L762 480', 'L1000 480'), throwsFormatException, reason: 'a house outside the sun');
+    }
+  });
+
   test('iOS has its three looks in the form Apple asks for', () {
     const grey = 0, opaque = 2, transparent = 6;
     final images = (jsonDecode(File('$appIcon/Contents.json').readAsStringSync()) as Map)['images'] as List;

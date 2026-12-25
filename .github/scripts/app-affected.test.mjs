@@ -13,7 +13,7 @@ const SCRIPT = path.join(HERE, "app-affected.sh");
 const decide = (paths) => spawnSync("sh", [SCRIPT], { input: paths.join("\n") + "\n", encoding: "utf8" }).stdout.trim();
 
 test("the app, its sources, its tools and its job affect the app", () => {
-  for (const p of ["app/lib/main.dart", "app/pubspec.lock", "app/README.md", "app/l10n/fr.json", "api/openapi.yaml", "backend/internal/toolcatalog/catalog_gen.go", "mise.toml", "mise.lock", ".github/workflows/ci.yml", ".github/scripts/app-affected.sh", ".github/actions/setup-tools/action.yml"]) {
+  for (const p of ["app/lib/main.dart", "app/pubspec.lock", "app/README.md", "app/l10n/fr.json", "api/openapi.yaml", "backend/internal/toolcatalog/catalog_gen.go", "assets/icon.svg", "mise.toml", "mise.lock", ".github/workflows/ci.yml", ".github/scripts/app-affected.sh", ".github/actions/setup-tools/action.yml"]) {
     assert.equal(decide([p]), "app", p);
     assert.equal(decide(["backend/go.mod", "docs/index.md", p]), "app", `last: ${p}`);
   }

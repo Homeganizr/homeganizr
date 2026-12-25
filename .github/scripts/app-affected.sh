@@ -6,7 +6,8 @@
 #
 # The app is affected when ANY path is one of
 #   app/**, or what the app is generated from: api/openapi.yaml
-#   what one of its tests reads, the list of the agent tools: backend/internal/toolcatalog/**
+#   what one of its tests reads: the list of the agent tools, backend/internal/toolcatalog/**, and the sources of the
+#   icons, assets/**
 #   what it is built with: mise.toml, mise.lock
 #   what runs the job: .github/** (this workflow, its scripts and the composite action)
 # It fails towards running the job: no paths at all, a path that git had to quote (odd characters), an absolute path or
@@ -23,7 +24,7 @@ while IFS= read -r path || [ -n "$path" ]; do
       echo app
       exit 0
       ;;
-    app/* | app | api/openapi.yaml | backend/internal/toolcatalog/* | mise.toml | mise.lock | .github/*)
+    app/* | app | api/openapi.yaml | backend/internal/toolcatalog/* | assets/* | mise.toml | mise.lock | .github/*)
       echo "app: $path" >&2
       echo app
       exit 0

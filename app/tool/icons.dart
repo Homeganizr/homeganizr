@@ -28,15 +28,15 @@ const _adaptiveSun = 56;
 /// The corners of the icon where the system does not cut them, as a part of its width.
 const _cornerRadius = 14 / 64;
 
-typedef _Ring = List<Point<double>>;
-typedef _Fade = ({int top, int bottom});
+typedef Ring = List<Point<double>>;
+typedef Fade = ({int top, int bottom});
 
 /// Where a shape begins and ends on the horizontal line at [y]: an even number of places, from left to right.
 typedef _Spans = List<double> Function(double y);
 
 /// What one SVG file shows.
-class _Artwork {
-  _Artwork._({
+class Artwork {
+  Artwork._({
     required this.size,
     required this.sky,
     required this.sun,
@@ -48,55 +48,79 @@ class _Artwork {
     required this.houseColour,
   });
 
-  /// Throws when the file has a form that this script does not know.
-  factory _Artwork.read(String name) {
-    final svg = File('$_sources/$name').readAsStringSync();
-    Match find(String pattern) =>
-        RegExp(pattern).firstMatch(svg) ??
-        (throw FormatException('assets/$name has a new form: change tool/icons.dart with it', pattern));
-    _Fade fade(String id) {
-      final found = find(
-        '<linearGradient id="$id" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0" stop-color="#([0-9a-f]{6})"/><stop offset="1" stop-color="#([0-9a-f]{6})"/>',
+  /// What the SVG file [name] in assets/ says. Throws when it holds anything that this script does not draw.
+  factory Artwork.parse(String name, String svg) {
+    var rest = svg;
+    Never refuse(String reason) => throw FormatException('assets/$name: $reason. Change tool/icons.dart with it');
+    Match take(String pattern) {
+      final found = RegExp(pattern).firstMatch(rest) ?? refuse('nothing matches $pattern');
+      rest = rest.replaceRange(found.start, found.end, '');
+      return found;
+    }
+
+    Fade fade(String id) {
+      final found = take(
+        '<linearGradient id="$id" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#([0-9a-f]{6})"/>'
+        '<stop offset="1" stop-color="#([0-9a-f]{6})"/></linearGradient>',
       );
       return (top: int.parse(found[1]!, radix: 16), bottom: int.parse(found[2]!, radix: 16));
     }
 
-    final isCut = svg.contains('mask="url(#cut)"');
-    final circle = find(r'<circle cx="(\d+)" cy="(\d+)" r="(\d+)" fill="url\(#sun\)"');
-    return _Artwork._(
-      size: double.parse(find(r'viewBox="0 0 (\d+) \1"')[1]!),
+    final isCut = svg.contains('<mask');
+    final size = double.parse(take(r'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 (\d+) \1">')[1]!);
+    final side = _number(size);
+    take('<rect width="$side" height="$side" fill="${isCut ? '#fff' : r'url\(#sky\)'}"/>');
+    final circle = take(
+      r'<circle cx="(\d+)" cy="(\d+)" r="(\d+)" fill="url\(#sun\)"'
+      '${isCut ? r' mask="url\(#cut\)"' : ''}/>',
+    );
+    final centre = Point(double.parse(circle[1]!), double.parse(circle[2]!));
+    final radius = double.parse(circle[3]!);
+    final group = take('<g fill="#([0-9a-f]+)">');
+    final path = take('<path fill-rule="evenodd"${isCut ? '()' : ' fill="#([0-9a-f]{6})"'} d="([^"]+)"/>');
+    final house = _rings(path[2]!);
+    final stripes = <Rectangle<double>>[];
+    final stripe = RegExp(r'<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/>');
+    for (final found in stripe.allMatches(rest)) {
+      final [x, y, width, height] = [for (var i = 1; i <= 4; i++) double.parse(found[i]!)];
+      stripes.add(Rectangle(x, y, width, height));
+    }
+    final artwork = Artwork._(
+      size: size,
       sky: isCut ? null : fade('sky'),
       sun: fade('sun'),
-      centre: Point(double.parse(circle[1]!), double.parse(circle[2]!)),
-      radius: double.parse(circle[3]!),
-      stripes: [
-        for (final stripe in RegExp(r'<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/>').allMatches(svg))
-          Rectangle(
-            double.parse(stripe[1]!),
-            double.parse(stripe[2]!),
-            double.parse(stripe[3]!),
-            double.parse(stripe[4]!),
-          ),
-      ],
-      stripeColour: isCut ? null : int.parse(find('<g fill="#([0-9a-f]{6})">')[1]!, radix: 16),
-      house: _rings(find(r'<path fill-rule="evenodd"[^>]* d="([^"]+)"')[1]!),
-      houseColour: isCut ? null : int.parse(find('<path [^>]*fill="#([0-9a-f]{6})"')[1]!, radix: 16),
+      centre: centre,
+      radius: radius,
+      stripes: stripes,
+      stripeColour: isCut ? null : int.parse(group[1]!, radix: 16),
+      house: house,
+      houseColour: isCut ? null : int.parse(path[1]!, radix: 16),
     );
+
+    rest = rest.replaceAll(stripe, '').replaceAll(RegExp(r'<!--.*?-->|</?defs>|</g>|</svg>|\s'), '');
+    if (isCut) rest = rest.replaceFirst('<maskid="cut">', '').replaceFirst('</mask>', '');
+    if (rest.isNotEmpty) refuse('unknown: $rest');
+    for (var i = 1; i < stripes.length; i++) {
+      if (stripes[i].top < stripes[i - 1].bottom) refuse('the stripes must go from top to bottom');
+    }
+    if (house.any((ring) => ring.any((point) => point.distanceTo(centre) > radius))) {
+      refuse('the house must lie inside the sun');
+    }
+    return artwork;
   }
 
   final double size;
 
   /// Null in a file where the stripes and the house are holes in the sun; so are the two other colours.
-  final _Fade? sky;
-  final _Fade sun;
+  final Fade? sky;
+  final Fade sun;
   final Point<double> centre;
   final double radius;
   final List<Rectangle<double>> stripes;
   final int? stripeColour;
 
   /// The outline of the house, then its door.
-  final List<_Ring> house;
+  final List<Ring> house;
   final int? houseColour;
 
   double get _sunTop => centre.y - radius;
@@ -126,9 +150,9 @@ class _Artwork {
       : ([..._sunSpans(y), ..._houseSpans(y)]..sort());
 
   /// The shapes from back to front. A fade runs from the first number to the second.
-  List<(_Spans, _Fade, double, double)> get _layers {
+  List<(_Spans, Fade, double, double)> get _layers {
     if (sky == null) return [(_cutSunSpans, sun, _sunTop, _sunBottom)];
-    _Fade plain(int colour) => (top: colour, bottom: colour);
+    Fade plain(int colour) => (top: colour, bottom: colour);
     return [
       ((_) => [0, size], sky!, 0, size),
       (_sunSpans, sun, _sunTop, _sunBottom),
@@ -172,7 +196,7 @@ class _Artwork {
 }
 
 /// The part of [ring] above the horizontal line at [y] when [side] is 1, or below it when [side] is -1.
-_Ring _above(_Ring ring, double y, int side) {
+Ring _above(Ring ring, double y, int side) {
   final part = <Point<double>>[];
   for (var i = 0; i < ring.length; i++) {
     final a = ring[i], b = ring[(i + 1) % ring.length];
@@ -184,14 +208,20 @@ _Ring _above(_Ring ring, double y, int side) {
 }
 
 /// The rings of a path of straight lines: M, L, H, V and Z.
-List<_Ring> _rings(String path) {
+List<Ring> _rings(String path) {
   if (RegExp(r'[^MLHVZ\d. ]').hasMatch(path)) throw FormatException('only M, L, H, V and Z are known', path);
-  final rings = <_Ring>[];
+  final rings = <Ring>[];
   for (final step in RegExp(r'([MLHVZ])([\d. ]*)').allMatches(path)) {
     final to = [
       for (final number in step[2]!.trim().split(' '))
         if (number.isNotEmpty) double.parse(number),
     ];
+    final wanted = switch (step[1]) {
+      'Z' => 0,
+      'H' || 'V' => 1,
+      _ => 2,
+    };
+    if (to.length != wanted) throw FormatException('${step[1]} takes $wanted numbers', path);
     switch (step[1]) {
       case 'M':
         rings.add([Point(to[0], to[1])]);
@@ -206,6 +236,8 @@ List<_Ring> _rings(String path) {
   return rings;
 }
 
+Artwork _read(String name) => Artwork.parse(name, File('$_sources/$name').readAsStringSync());
+
 void main() {
   for (final MapEntry(key: path, value: bytes) in makeIcons().entries) {
     File(path)
@@ -216,9 +248,9 @@ void main() {
 
 /// Every file this script makes: its path in app/, and its bytes.
 Map<String, List<int>> makeIcons() {
-  final icon = _Artwork.read('icon.svg');
-  final foreground = _Artwork.read('icon-foreground.svg');
-  final tinted = _Artwork.read('icon-tinted.svg');
+  final icon = _read('icon.svg');
+  final foreground = _read('icon-foreground.svg');
+  final tinted = _read('icon-tinted.svg');
   return {
     // Xcode makes the other sizes. iOS cuts the corners and refuses transparency in the first; it puts its own
     // background behind the dark one, and reads the tinted one as shades of grey on black.
@@ -260,7 +292,7 @@ enum _Pixels {
 }
 
 /// A PNG file of [width] by [width] pixels.
-Uint8List _draw(_Artwork art, int width, _Pixels pixels, {bool rounded = false}) {
+Uint8List _draw(Artwork art, int width, _Pixels pixels, {bool rounded = false}) {
   final raw = BytesBuilder();
   for (var y = 0; y < width; y++) {
     final colours = Float64List(width * 3); // each multiplied by its opacity
@@ -354,7 +386,7 @@ String _hex(int colour) => '#${colour.toRadixString(16).padLeft(6, '0')}';
 
 const _made = '<?xml version="1.0" encoding="utf-8"?>\n<!-- Made by tool/icons.dart. -->\n';
 
-String _fadeShape(_Fade fade) =>
+String _fadeShape(Fade fade) =>
     '''
 $_made<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <gradient android:angle="270" android:startColor="${_hex(fade.top)}" android:endColor="${_hex(fade.bottom)}" />
@@ -362,13 +394,13 @@ $_made<shape xmlns:android="http://schemas.android.com/apk/res/android" android:
 ''';
 
 /// A layer of the adaptive icon: 108 dp wide, with the middle of the sun in its middle.
-String _adaptiveLayer(_Artwork art) {
+String _adaptiveLayer(Artwork art) {
   final scale = _adaptiveSun / (2 * art.radius);
   return _vector(art, dp: 108, view: 108, scale: scale, x: 54 - art.centre.x * scale, y: 54 - art.centre.y * scale);
 }
 
 String _vector(
-  _Artwork art, {
+  Artwork art, {
   required int dp,
   required double view,
   required double scale,
