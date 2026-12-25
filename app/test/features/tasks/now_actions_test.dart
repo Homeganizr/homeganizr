@@ -65,6 +65,7 @@ void main() {
   Finder discard(String name) => byId('button.discard.o-$name');
   Finder undo(String name) => byId('button.undo.o-$name');
   late final note = byId('note.actions');
+  Finder rowNote(String name) => byId('note.row.o-$name');
 
   Future<void> press(Core core, Finder finder) async {
     await core.tester.tap(finder);
@@ -250,26 +251,73 @@ void main() {
         expect(core.server.count(_now), reads + 1);
         expect(undo('B'), findsNothing);
         expect(linksIn(core.tester, byId('section.open')), words == null ? ['A', 'C'] : ['A', 'B', 'C']);
-        expect(
-          find.descendant(of: note, matching: find.byType(RichText)),
-          words == null ? findsNothing : findsOneWidget,
-        );
-        if (words != null) expect(find.text(words), findsOneWidget);
+        // The note stands at the row, not above the list, and is said once.
+        expect(find.descendant(of: note, matching: find.byType(RichText)), findsNothing);
+        expect(rowNote('B'), words == null ? findsNothing : findsOneWidget);
+        if (words != null) {
+          expect(find.descendant(of: rowNote('B'), matching: find.text(words)), findsOneWidget);
+          expect(core.tester.getTopLeft(rowNote('B')).dy, greaterThan(core.tester.getBottomLeft(discard('B')).dy));
+          expect(core.tester.getTopLeft(rowNote('B')).dy, lessThan(core.tester.getTopLeft(check('C')).dy));
+          expect(spoken(core).where((said) => said == words), hasLength(1));
+        }
         expectFocus(core, words == null ? check('C') : discard('B'));
         // The next action takes the note away.
         await press(core, check('A'));
-        expect(find.descendant(of: note, matching: find.byType(RichText)), findsNothing);
+        expect(rowNote('B'), findsNothing);
       });
     }
 
-    screenTest('of an undo that is too late says so, and the row goes', (core) async {
+    screenTest('of a press just above the bar of a phone brings its note into view', size: phone, (core) async {
+      final house = _House(core);
+      house.answer('B', 'complete', (_) => refusal(429, 'too_many_requests'));
+      await home.openList(core, '/now', me: member());
+      final bar = core.tester.getTopLeft(byId('link.nav.now')).dy;
+      final page = core.tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      page.jumpTo(page.pixels + core.tester.getBottomLeft(byId('row.o-B')).dy - bar + ArcadeSpace.s2);
+      await core.wait();
+      await core.tester.tap(check('B'));
+      await core.wait();
+      expect(core.tester.getBottomLeft(rowNote('B')).dy, lessThanOrEqualTo(bar));
+      expect(core.tester.getTopLeft(rowNote('B')).dy, greaterThanOrEqualTo(0));
+    });
+
+    screenTest('of an undo that is too late says so where the row was, once, and the row goes', size: phone, (
+      core,
+    ) async {
       final house = _House(core)..answer('B', 'undo', (_) => refusal(409, 'cannot_undo'));
       await home.openList(core, '/now', me: member());
+      await core.tester.ensureVisible(check('B'));
+      await core.wait();
       await press(core, check('B'));
+      spoken(core);
+      await core.tester.ensureVisible(undo('B'));
+      await core.wait();
       await press(core, undo('B'));
       expect(house.count('B', 'undo'), 1);
-      expect(find.text('It is too late to undo that now.'), findsOneWidget);
+      const words = 'It is too late to undo that now.';
+      expect(find.descendant(of: rowNote('B'), matching: find.text(words)), findsOneWidget);
+      expect(find.text(words), findsOneWidget);
+      expect(spoken(core).where((said) => said == words), hasLength(1));
       expect(linksIn(core.tester, byId('section.open')), ['A', 'C']);
+      final at = core.tester.getTopLeft(rowNote('B')).dy;
+      expect(at, greaterThan(core.tester.getTopLeft(check('A')).dy));
+      expect(at, lessThan(core.tester.getTopLeft(check('C')).dy));
+      // It is on the screen: the member is at the row.
+      expect(core.tester.getRect(rowNote('B')).bottom, lessThanOrEqualTo(phone.height));
+      expect(at, greaterThanOrEqualTo(0));
+    });
+
+    screenTest('of the last row of a section says so in its place', (core) async {
+      final house = _House(core)..answer('P', 'undo', (_) => refusal(409, 'cannot_undo'));
+      house.groups['any'] = ['P'];
+      await home.openList(core, '/now', me: member());
+      await core.tester.ensureVisible(check('P'));
+      await core.wait();
+      await press(core, check('P'));
+      await core.tester.ensureVisible(undo('P'));
+      await core.wait();
+      await press(core, undo('P'));
+      expect(find.descendant(of: byId('section.any'), matching: rowNote('P')), findsOneWidget);
     });
 
     screenTest('that comes after the member left and came back shows on the Now that is open', (core) async {

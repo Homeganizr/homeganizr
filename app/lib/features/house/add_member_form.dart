@@ -40,6 +40,9 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
   final _form = FocusNode(debugLabel: 'add a member', canRequestFocus: false, skipTraversal: true);
   final _sending = OnceGuard();
 
+  /// The note at a field is the server's refusal of the invite: a change of any field takes it away.
+  bool _refusedInvite = false;
+
   FormProblem<AddMemberField> get _problem => widget.problem;
 
   @override
@@ -63,6 +66,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
       readBrowserFields();
       final texts = context.l10n;
       _problem.clear();
+      _refusedInvite = false;
       final name = trimSpaces(_name.text);
       final email = _email.text.trim();
       final password = _password.text;
@@ -96,8 +100,11 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
     }
     // A limit stands at the address too.
     final field = refused.code == 'invalid_name' ? AddMemberField.name : AddMemberField.email;
+    _refusedInvite = true;
     _problem.show(inviteRefusal(texts, refused), field, isHere);
   }
+
+  void _changed(AddMemberField field) => _refusedInvite ? _problem.clear() : _problem.changed(field);
 
   /// Enter in a field.
   void _submitFrom(AddMemberField field) {
@@ -131,7 +138,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
               error: _problem.at(AddMemberField.name),
               busy: _sending.busy,
               textInputAction: TextInputAction.go,
-              onChanged: (_) => _problem.changed(AddMemberField.name),
+              onChanged: (_) => _changed(AddMemberField.name),
               onSubmitted: (_) => _submitFrom(AddMemberField.name),
             ),
             const SizedBox(height: 14),
@@ -146,7 +153,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
               textInputAction: TextInputAction.go,
-              onChanged: (_) => _problem.changed(AddMemberField.email),
+              onChanged: (_) => _changed(AddMemberField.email),
               onSubmitted: (_) => _submitFrom(AddMemberField.email),
             ),
             const SizedBox(height: 10),
@@ -158,7 +165,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
                 focusNode: _problem.node(AddMemberField.password),
                 error: _problem.at(AddMemberField.password),
                 busy: _sending.busy,
-                onChanged: () => _problem.changed(AddMemberField.password),
+                onChanged: () => _changed(AddMemberField.password),
                 onSubmitted: () => _submit(AddMemberField.password),
               ),
             ),

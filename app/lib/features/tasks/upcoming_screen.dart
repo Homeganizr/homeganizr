@@ -79,7 +79,7 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
     final upcoming = answer.data;
     final lists = ref.watch(taskActionsProvider).overUpcoming(answer);
     void tryAgain() => ref.read(upcomingTasksProvider.notifier).tryAgain();
-    final note = window.note?.words(texts, format);
+    final note = window.topNote?.words(texts, format);
 
     final all = lists == null ? const <String, List<_Named>>{} : _named(window.over(lists));
 
@@ -91,6 +91,7 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
           final shown = [
             for (final row in rows)
               if (row.item.waiting != null ||
+                  row.item.note != null ||
                   filters.matches(assignee: row.item.row.assignee?.id, room: row.item.row.room?.id))
                 row,
           ];
@@ -99,7 +100,13 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
         _dates.removeWhere((date, _) => !dates.containsKey(date));
         _focus.drawn([
           for (final MapEntry(key: date, value: rows) in dates.entries)
-            (id: date, rows: [for (final (:name, :item) in rows) (name: name, waiting: item.waiting?.action)]),
+            (
+              id: date,
+              rows: [
+                for (final (:name, :item) in rows)
+                  if (!item.gone) (name: name, waiting: item.waiting?.action),
+              ],
+            ),
         ]);
 
         return ShellPage(
@@ -250,7 +257,11 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
                       UpcomingCalendar(
                         today: today,
                         to: to,
-                        planned: dates.keys.toSet(),
+                        // A date that holds only the note about a row that is gone has nothing planned.
+                        planned: {
+                          for (final MapEntry(key: date, value: rows) in dates.entries)
+                            if (rows.any((row) => !row.item.gone)) date,
+                        },
                         onJump: (date) => _dates[date]?.currentState?.open(),
                         todayUrl: ShellPlace.now.addressFrom(GoRouterState.of(context).uri),
                       ),

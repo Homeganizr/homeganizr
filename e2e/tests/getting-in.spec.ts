@@ -36,7 +36,7 @@ for (const viewport of sizes) {
       await fill(page, "email", owner.email);
       await fill(page, "password", password);
       await press(page, "button.setup");
-      await expect(byId(page, "note.setup")).not.toBeEmpty();
+      await expect(byId(page, "note.field.code")).not.toBeEmpty();
       await expect(page).toHaveURL("/setup");
 
       await fill(page, "code", setupCode);

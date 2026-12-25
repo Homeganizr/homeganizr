@@ -90,6 +90,9 @@ void main() {
     overrides: [deviceTimeZonesProvider.overrideWithValue(DeviceZones(zone))],
   );
 
+  const missing = 'What should we call you? Add your name to start.';
+  const malformed = "That email doesn't look quite right. Check it and try again.";
+  const short = 'That password is a bit short. Use at least 10 characters.';
   // The windows are high, so that every part is in view.
   for (final width in [320.0, 375.0, 800.0, 1280.0]) {
     for (final language in ['en', 'fr', 'es']) {
@@ -228,9 +231,6 @@ void main() {
     expect(core.server.count(_setUp), 0);
   });
 
-  const missing = 'What should we call you? Add your name to start.';
-  const malformed = "That email doesn't look quite right. Check it and try again.";
-  const short = 'That password is a bit short. Use at least 10 characters.';
   for (final (what, typedName, typedEmail, typedPassword, said, field) in [
     ('an empty name', '  ', 'sam@example.test', 'correct horse', missing, 'field.name'),
     ('a name that nobody sees', '\u200B\u2060', 'sam@example.test', 'correct horse', missing, 'field.name'),
@@ -249,12 +249,31 @@ void main() {
     setupTest('$what: nothing is sent, and the note is at the field', (core) async {
       await fill(core, name: typedName, email: typedEmail, password: typedPassword);
       await press(core, key);
-      expect(find.descendant(of: note, matching: find.text(said)), findsOneWidget);
-      expect(core.tester.getSemantics(note).getSemanticsData().role, SemanticsRole.alert);
+      expect(find.descendant(of: byId('note.$field'), matching: find.text(said)), findsOneWidget);
       expectAtField(core, field, contains(said));
       expect(core.server.count(_setUp), 0);
     });
   }
+
+  setupTest('every note that applies shows at its field at once, and goes when the field is changed', (core) async {
+    await fill(core, code: '', name: 'n' * 81, email: 'sam', password: 'short');
+    await press(core, key);
+    final said = {
+      'code': 'Type the setup code first. The server’s log or its settings have it.',
+      'name': 'A name needs at least one visible character, up to 80.',
+      'email': malformed,
+      'password': short,
+    };
+    for (final MapEntry(key: field, value: words) in said.entries) {
+      expect(find.descendant(of: byId('note.field.$field'), matching: find.text(words)), findsOneWidget);
+    }
+    expectAtField(core, 'field.code', contains(said['code']));
+    expect(core.server.count(_setUp), 0);
+    await core.tester.enterText(find.byType(TextField).at(1), 'Sam');
+    await core.wait();
+    expect(find.text(said['name']!), findsNothing);
+    expect(find.text(said['email']!), findsOneWidget);
+  });
 
   setupTest('a name of 80 characters and a password of 10 emoji are sent as they are', (core) async {
     await fill(core, name: 'n' * 80, password: '😀' * 10);
@@ -271,10 +290,9 @@ void main() {
   ]) {
     setupTest('$code: the words of the server at $field, until the form is sent again', (core) async {
       core.server.handlers[_setUp] = (_) => refusal(422, code);
-      await fill(core, name: 'n' * 81);
+      await fill(core);
       await press(core, key);
-      expect(bodies(core).single, containsPair('name', 'n' * 81));
-      expect(find.descendant(of: note, matching: find.text('Server words.')), findsOneWidget);
+      expect(find.descendant(of: byId('note.$field'), matching: find.text('Server words.')), findsOneWidget);
       expectAtField(core, field, contains('Server words.'));
       final held = Held();
       core.server.handlers[_setUp] = held.call;

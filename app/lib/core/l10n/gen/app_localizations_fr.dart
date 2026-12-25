@@ -1102,6 +1102,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get screensSetupZoneLabel => 'Fuseau horaire';
 
   @override
+  String get screensSetupZoneSearch => 'Chercher un fuseau';
+
+  @override
+  String get screensSetupZoneNoMatch => 'Aucun fuseau horaire ne correspond.';
+
+  @override
   String screensSetupBrowserZone({required String zone}) {
     return 'Navigateur ($zone)';
   }

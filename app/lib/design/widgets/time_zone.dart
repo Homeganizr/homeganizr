@@ -56,6 +56,9 @@ class TimeZonePicker extends StatefulWidget {
     required this.zones,
     required this.value,
     required this.onChanged,
+    required this.searchLabel,
+    required this.noMatch,
+    required this.matches,
     this.alternate,
     this.busy = false,
     this.focusNode,
@@ -69,6 +72,11 @@ class TimeZonePicker extends StatefulWidget {
   final List<String> zones;
   final String value;
   final ValueChanged<String>? onChanged;
+
+  /// The search at the top of the list: see [SelectSearch]. [matches] says whether a zone's name holds what was typed.
+  final String searchLabel;
+  final String noMatch;
+  final bool Function(String name, String typed) matches;
 
   /// The name that the device reported when the server does not know it, offered so that the person can choose it.
   final SelectOption? alternate;
@@ -115,6 +123,11 @@ class _TimeZonePickerState extends State<TimeZonePicker> {
         options: [?widget.alternate, for (final zone in widget.zones) SelectOption(zone)],
         value: widget.value,
         onChanged: widget.onChanged,
+        search: SelectSearch(
+          label: widget.searchLabel,
+          noMatch: widget.noMatch,
+          matches: (option, typed) => widget.matches(option.label, typed),
+        ),
       ),
       ...widget.children,
     ],

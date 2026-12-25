@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'input_modality.dart';
+import 'mouse_scroll.dart';
 import 'page_text.dart';
 import 'web_press.dart';
 
@@ -235,7 +236,7 @@ class _PressableState extends State<Pressable> {
   }
 
   void _onTapUp(TapUpDetails details) {
-    if (!_active || !_isInside(details.globalPosition)) return;
+    if (!_active || !_isInside(details.globalPosition) || MouseScroll.draggedIn(context)) return;
     if (details.kind == PointerDeviceKind.touch && !widget.keepsFocus) _node.requestFocus();
     if (widget.keys == PressKeys.link && _opensNewTab) return;
     _press(at: details.globalPosition);

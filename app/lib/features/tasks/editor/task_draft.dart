@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../../core/api/gen/homeganizr_api.dart';
@@ -169,6 +170,100 @@ abstract class Draft with _$Draft {
     if (missPolicy != before.missPolicy) return next.copyWith(policyTouched: true);
     if (kind != before.kind && !policyTouched) return next.copyWith(missPolicy: defaultPolicyOf(kind));
     return next;
+  }
+
+  /// What the form holds after the task changed elsewhere, from [base] to [theirs]: a field that the member changed
+  /// keeps what they typed, and every other field follows the task. The place follows until the member has chosen one
+  /// ([placeChosen]), even if they chose the one it had.
+  ///
+  /// An untouched choice (the kind, the date mode, the pattern or a switch) is kept only when the one of [theirs] would
+  /// hide what the member typed, or count it in another unit.
+  Draft merged({required Draft base, required Draft theirs, required bool placeChosen}) {
+    bool mine(Object? Function(Draft draft) field) => field(this) != field(base);
+    T pick<T>(T Function(Draft draft) field, {bool keep = false}) => field(keep || mine(field) ? this : theirs);
+
+    final daysChanged = !setEquals(chosenDays, base.chosenDays);
+    final newKind = mine((d) => d.kind);
+    final newMode = mine((d) => d.mode);
+    final newPattern = mine((d) => d.pattern);
+    final typedDate = mine((d) => d.date);
+    final typedTime = hasTime && (mine((d) => d.hasTime) || mine((d) => d.timeOfDay));
+    final typedEnd = hasEnd && (mine((d) => d.hasEnd) || mine((d) => d.endDate));
+    final theirsOnce = theirs.kind == Kind.oneOff;
+    final theirsUndated = theirsOnce && theirs.mode == DateMode.noDate;
+
+    final keepsKind =
+        (typedTime && !theirs.hasDay) ||
+        (typedEnd && theirsOnce) ||
+        switch (kind) {
+          Kind.oneOff => newMode || typedDate,
+          Kind.afterCompletion =>
+            mine((d) => d.every) || mine((d) => d.unit) || mine((d) => d.firstDue) || usesLastDone,
+          Kind.calendar =>
+            newPattern ||
+                daysChanged ||
+                mine((d) => d.calEvery) ||
+                mine((d) => d.calUnit) ||
+                mine((d) => d.day) ||
+                mine((d) => d.ordinal) ||
+                mine((d) => d.weekday) ||
+                mine((d) => d.calFrom),
+        };
+    final shownKind = newKind || keepsKind ? kind : theirs.kind;
+    // [theirs] is about another kind: what it holds for this one is not what the task has.
+    final ours = shownKind != theirs.kind;
+    final once = ours && shownKind == Kind.oneOff;
+    final after = ours && shownKind == Kind.afterCompletion;
+    final calendar = ours && shownKind == Kind.calendar;
+
+    // What "every N" counts under the pattern of a draft.
+    IntervalUnit counted(Draft draft) => switch (draft.pattern) {
+      Pattern.interval => draft.calUnit,
+      Pattern.weekdays => IntervalUnit.weeks,
+      Pattern.dayOfMonth || Pattern.nthWeekday => IntervalUnit.months,
+    };
+    bool hidden(bool typed, Set<Pattern> shownBy) => typed && !shownBy.contains(theirs.pattern);
+    final keepsPattern =
+        newPattern ||
+        hidden(mine((d) => d.calUnit), {Pattern.interval}) ||
+        hidden(daysChanged, {Pattern.weekdays}) ||
+        hidden(mine((d) => d.day), {Pattern.dayOfMonth}) ||
+        hidden(mine((d) => d.ordinal) || mine((d) => d.weekday), {Pattern.nthWeekday}) ||
+        (mine((d) => d.calEvery) && theirs.pattern != pattern && counted(theirs) != counted(this));
+    // [theirs] is about another pattern: the same holds for the fields of this one.
+    final rule = calendar || (keepsPattern && theirs.pattern != pattern);
+    final otherCount = calendar || (rule && counted(theirs) != counted(this));
+
+    return theirs.copyWith(
+      title: pick((d) => d.title),
+      notes: pick((d) => d.notes),
+      kind: shownKind,
+      // A task with no date has neither a mode that shows one nor a date of its own.
+      mode: pick((d) => d.mode, keep: once || (theirsUndated && (typedDate || typedTime))),
+      date: pick((d) => d.date, keep: once || (theirsUndated && (newMode || typedDate || typedTime))),
+      hasTime: pick((d) => d.hasTime, keep: mine((d) => d.timeOfDay)),
+      timeOfDay: pick((d) => d.timeOfDay),
+      every: pick((d) => d.every, keep: after),
+      unit: pick((d) => d.unit, keep: after),
+      firstDue: pick((d) => d.firstDue, keep: after),
+      afterStart: pick((d) => d.afterStart),
+      lastDone: pick((d) => d.lastDone),
+      // A one-off task has no end of its own.
+      hasEnd: pick((d) => d.hasEnd, keep: (theirsOnce && (after || calendar)) || mine((d) => d.endDate)),
+      endDate: pick((d) => d.endDate, keep: theirsOnce && (after || calendar)),
+      pattern: pick((d) => d.pattern, keep: calendar || keepsPattern),
+      calEvery: pick((d) => d.calEvery, keep: otherCount),
+      calUnit: pick((d) => d.calUnit, keep: rule),
+      chosenDays: rule || daysChanged ? chosenDays : theirs.chosenDays,
+      day: pick((d) => d.day, keep: rule),
+      ordinal: pick((d) => d.ordinal, keep: rule),
+      weekday: pick((d) => d.weekday, keep: rule),
+      calFrom: pick((d) => d.calFrom, keep: calendar),
+      missPolicy: pick((d) => d.missPolicy),
+      policyTouched: pick((d) => d.policyTouched),
+      assigneeId: pick((d) => d.assigneeId),
+      placeId: placeChosen ? placeId : theirs.placeId,
+    );
   }
 
   /// A one-off task with no date has neither a time nor a miss policy.

@@ -1781,6 +1781,18 @@ abstract class AppLocalizations {
   /// **'Time zone'**
   String get screensSetupZoneLabel;
 
+  /// screens.setup.zoneSearch
+  ///
+  /// In en, this message translates to:
+  /// **'Search time zones'**
+  String get screensSetupZoneSearch;
+
+  /// screens.setup.zoneNoMatch
+  ///
+  /// In en, this message translates to:
+  /// **'No time zone matches.'**
+  String get screensSetupZoneNoMatch;
+
   /// screens.setup.browserZone
   ///
   /// In en, this message translates to:

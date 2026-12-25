@@ -58,6 +58,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   /// The name that the device gave the zone, once the server has refused the current one.
   String? _reportedZone;
+
+  /// What is wrong at each field, all of it at once.
+  final _notes = <_Field, FormNote<_Field>>{};
+
+  /// What is wrong with no field, in the note above the form.
   FormNote<_Field>? _note;
 
   @override
@@ -75,17 +80,32 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     super.dispose();
   }
 
-  void _show(FormNote<_Field> note) {
+  /// Puts each note at its field, and the focus at the first of them.
+  void _show(Iterable<FormNote<_Field>> notes) {
     setState(() {
-      _note = note;
-      if (note.field == _Field.timeZone) _zoneRow.open = true;
+      for (final note in notes) {
+        if (note.field case final field?) {
+          _notes[field] = note;
+        } else {
+          _note = note;
+        }
+      }
+      if (_notes.containsKey(_Field.timeZone)) _zoneRow.open = true;
     });
-    if (note.field == _Field.timeZone) {
+    final first = _Field.values.where(_notes.containsKey).firstOrNull;
+    if (first == _Field.timeZone) {
       _zoneRow.focusInside();
-    } else {
-      if (_nodes[note.field] case final node?) focusWhenAnswered(node);
+    } else if (_nodes[first] case final node?) {
+      focusWhenAnswered(node);
     }
   }
+
+  /// The field was changed: what was said about it goes.
+  void _changed(_Field field) {
+    if (_notes.containsKey(field)) setState(() => _notes.remove(field));
+  }
+
+  String? _error(_Field field) => _notes[field]?.words(context.l10n);
 
   void _toggle(_OpenRow row) {
     setState(() => row.open = !row.open);
@@ -104,19 +124,21 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final name = trimSpaces(_name.text);
     final email = _email.text.trim();
     final password = _password.text;
-    if (code.isEmpty) {
-      return _show(FormNote((texts) => texts.screensSetupCodeMissing, field: _Field.code));
-    }
-    if (!_visible.hasMatch(name)) {
-      return _show(FormNote((texts) => texts.screensSetupNameMissing, field: _Field.name));
-    }
-    if (!_emailShape.hasMatch(email)) {
-      return _show(FormNote((texts) => texts.screensSetupEmailInvalid, field: _Field.email));
-    }
-    if (newPasswordProblem(password) case final problem?) {
-      return _show(FormNote((texts) => texts.passwordProblem(problem), field: _Field.password));
-    }
-    setState(() => _note = null);
+    final problems = [
+      if (code.isEmpty) FormNote((texts) => texts.screensSetupCodeMissing, field: _Field.code),
+      if (!_visible.hasMatch(name))
+        FormNote((texts) => texts.screensSetupNameMissing, field: _Field.name)
+      else if (name.runes.length > _longestName)
+        FormNote((texts) => texts.membersNoteInvalidName, field: _Field.name),
+      if (!_emailShape.hasMatch(email)) FormNote((texts) => texts.screensSetupEmailInvalid, field: _Field.email),
+      if (newPasswordProblem(password) case final problem?)
+        FormNote((texts) => texts.passwordProblem(problem), field: _Field.password),
+    ];
+    setState(() {
+      _note = null;
+      _notes.clear();
+    });
+    if (problems.isNotEmpty) return _show(problems);
     final request = SetupRequest(
       code: code,
       name: name,
@@ -137,14 +159,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     } on RequestFailure catch (failure) {
       if (!mounted) return;
       if (failure is! ServerMessage || !failure.isExpectedRefusal) {
-        return _show(FormNote((texts) => texts.screensSetupUnavailable));
+        return _show([FormNote((texts) => texts.screensSetupUnavailable)]);
       }
       final field = _fieldOfCode[failure.code];
       if (field == _Field.timeZone) {
         final reported = ref.read(deviceTimeZonesProvider).reported();
         if (reported != request.timeZone && currentZoneName(reported) == request.timeZone) _reportedZone = reported;
       }
-      _show(FormNote.server(failure.text, texts, field: field));
+      _show([FormNote.server(failure.text, texts, field: field)]);
     }
   }
 
@@ -177,7 +199,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   hintBefore: true,
                   controller: _code,
                   focusNode: _nodes[_Field.code],
-                  invalidBecause: _note.about(_Field.code, texts),
+                  error: _error(_Field.code),
+                  onChanged: (_) => _changed(_Field.code),
                   autocorrect: false,
                   textInputAction: TextInputAction.go,
                   onSubmitted: (_) => _submitFrom(_Field.code),
@@ -190,7 +213,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   placeholder: texts.screensSetupNamePlaceholder,
                   controller: _name,
                   focusNode: _nodes[_Field.name],
-                  invalidBecause: _note.about(_Field.name, texts),
+                  error: _error(_Field.name),
+                  onChanged: (_) => _changed(_Field.name),
                   autofillHints: const [AutofillHints.name],
                   textInputAction: TextInputAction.go,
                   onSubmitted: (_) => _submitFrom(_Field.name),
@@ -203,7 +227,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   placeholder: texts.screensSignInEmailPlaceholder,
                   controller: _email,
                   focusNode: _nodes[_Field.email],
-                  invalidBecause: _note.about(_Field.email, texts),
+                  error: _error(_Field.email),
+                  onChanged: (_) => _changed(_Field.email),
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
                   autofillHints: const [AutofillHints.username, AutofillHints.email],
@@ -218,7 +243,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   controller: _password,
                   focusNode: _nodes[_Field.password],
                   hint: texts.screensSetupPasswordHint,
-                  invalidBecause: _note.about(_Field.password, texts),
+                  error: _error(_Field.password),
+                  onChanged: (_) => _changed(_Field.password),
                   isNew: true,
                   textInputAction: TextInputAction.go,
                   onSubmitted: (_) => _submitFrom(_Field.password),
@@ -244,13 +270,27 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               label: texts.screensSetupZoneLabel,
               zones: ref.watch(deviceTimeZonesProvider).choices(_zone),
               value: _zone,
-              invalidBecause: _note.about(_Field.timeZone, texts),
-              onChanged: (zone) => setState(() => _zone = zone),
+              searchLabel: texts.screensSetupZoneSearch,
+              noMatch: texts.screensSetupZoneNoMatch,
+              matches: zoneMatches,
+              invalidBecause: _error(_Field.timeZone),
+              onChanged: (zone) => setState(() {
+                _zone = zone;
+                _notes.remove(_Field.timeZone);
+              }),
               alternate: switch (_reportedZone) {
                 final zone? => SelectOption(zone, texts.screensSetupBrowserZone(zone: zone)),
                 null => null,
               },
             ),
+          ),
+          NoteRegion(
+            id: 'time-zone',
+            gap: 6,
+            child: switch (_error(_Field.timeZone)) {
+              final words? => Note(words, look: NoteLook.field),
+              null => null,
+            },
           ),
         ],
         SizedBox(height: gaps.field),
@@ -338,3 +378,6 @@ String _before(String line) => plainText(line).trimRight();
 /// Something other than white space and characters that nobody sees. The server has the last word.
 final _visible = RegExp(r'[^\s\p{Cf}]', unicode: true);
 final _emailShape = RegExp(r'^[^\s@]+@[^\s@]+$');
+
+/// The longest name that the server takes, counted in characters as it does.
+const _longestName = 80;

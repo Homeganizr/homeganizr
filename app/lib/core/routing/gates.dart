@@ -61,6 +61,9 @@ String? redirectIfMember(BuildContext context, GoRouterState state) => switch (_
 ///
 /// When another member takes over, everything below goes for one frame: a new key alone would not do, because the
 /// navigator of the member's screens has a global key and would keep its state, with the open forms in it.
+///
+/// A screen for nobody is bound to its server. On a phone that goes to another one, it starts empty, also when the new
+/// server answers before a frame was drawn.
 class SessionGate extends ConsumerStatefulWidget {
   const SessionGate({super.key, this.member = true, required this.child});
 
@@ -82,10 +85,13 @@ class _SessionGateState extends ConsumerState<SessionGate> {
       sessionProvider.select((s) => (s is! SessionUnknown, s is SessionUnknown && s.failed)),
     );
     final session = ref.watch(sessionNumberProvider);
+    final child = widget.member
+        ? widget.child
+        : KeyedSubtree(key: ValueKey(ref.watch(serverOriginProvider)), child: widget.child);
     if (known && (session != null) == widget.member) {
       final before = _shown;
       _shown = session;
-      if (before == null || before == session) return widget.child;
+      if (before == null || before == session) return child;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() {});
       });

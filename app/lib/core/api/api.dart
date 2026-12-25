@@ -83,6 +83,23 @@ Future<Uint8List> fetchBytes(Dio dio, String path, {CancelToken? cancelToken}) a
   return answer.data!;
 }
 
+/// The text of an answer. A cancel also ends the wait for a body that is slow or never ends, and closes it.
+Future<String> _text(Stream<List<int>> body, CancelToken? cancelToken) async {
+  final text = StringBuffer();
+  final done = Completer<void>();
+  final parts = body
+      .cast<List<int>>()
+      .transform(utf8.decoder)
+      .listen(text.write, onError: done.completeError, onDone: done.complete, cancelOnError: true);
+  try {
+    await Future.any([done.future, if (cancelToken != null) cancelToken.whenCancel.then<void>((error) => throw error)]);
+  } finally {
+    // Not awaited: a server that hangs could hold it up.
+    unawaited(parts.cancel());
+  }
+  return text.toString();
+}
+
 /// A request that must reach the server also when the page closes: a sign-out, a count. It leaves in the moment of this
 /// call. The generated client cannot do that: dio starts a request in a timer, and a closing page runs none.
 ///
@@ -104,7 +121,7 @@ Future<Object?> sendAtOnce(Ref ref, String method, String path, {Object? body, C
       dio.httpClientAdapter.fetch(options, sent, cancelToken?.whenCancel),
       if (cancelToken != null) cancelToken.whenCancel.then<ResponseBody>((error) => throw error),
     ]);
-    final text = await utf8.decodeStream(answer.stream);
+    final text = await _text(answer.stream, cancelToken);
     final ok = answer.statusCode >= 200 && answer.statusCode < 300;
     final response = Response<Object?>(
       requestOptions: options,

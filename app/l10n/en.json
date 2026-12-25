@@ -326,6 +326,8 @@
       "languageChangeName": "Change language",
       "languageDoneName": "Done with language",
       "zoneLabel": "Time zone",
+      "zoneSearch": "Search time zones",
+      "zoneNoMatch": "No time zone matches.",
       "browserZone": "Browser time zone ({{zone}})",
       "languageLine": "Language: <b>{{language}}</b>",
       "submit": "Create household",

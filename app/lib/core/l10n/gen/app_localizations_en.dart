@@ -1080,6 +1080,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screensSetupZoneLabel => 'Time zone';
 
   @override
+  String get screensSetupZoneSearch => 'Search time zones';
+
+  @override
+  String get screensSetupZoneNoMatch => 'No time zone matches.';
+
+  @override
   String screensSetupBrowserZone({required String zone}) {
     return 'Browser time zone ($zone)';
   }

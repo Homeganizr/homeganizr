@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../base/arcade_text.dart';
 import '../base/bleed.dart';
 import '../base/face.dart';
 import '../base/flex_wrap.dart';
+import '../base/mouse_scroll.dart';
 import '../base/pressable.dart';
 import '../theme.dart';
 import '../tokens.dart';
@@ -48,7 +51,7 @@ enum SegmentedLook {
   /// Keys that share the width equally.
   fill,
 
-  /// Square keys for the days of the week.
+  /// Keys for the days of the week, on one line. Where seven do not fit, four stand over three.
   days,
 }
 
@@ -172,6 +175,11 @@ class _SegmentedControlState extends State<SegmentedControl> {
           child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: keys),
         ),
       );
+    } else if (widget.look == SegmentedLook.days) {
+      row = Padding(
+        padding: slabRoom,
+        child: _DayRows(labels: [for (final o in options) o.label], keys: keys),
+      );
     } else if (widget.look == SegmentedLook.fill) {
       row = Padding(
         padding: slabRoom,
@@ -275,7 +283,6 @@ class _SegmentedControlState extends State<SegmentedControl> {
           return Face(
             look: latchedLook(colors, state, on: on, off: off),
             ringed: state.focused,
-            minWidth: widget.look == SegmentedLook.days ? 40 : 0,
             minHeight: withExamples
                 ? 58
                 : widget.tall
@@ -354,6 +361,49 @@ class _SegmentedControlState extends State<SegmentedControl> {
   }
 }
 
+/// The keys of the days: 40px wide where there is room, narrower where a week would not fit on a line otherwise, and on
+/// two lines only when a name no longer fits in such a key. No key is ever alone on its line.
+class _DayRows extends StatelessWidget {
+  const _DayRows({required this.labels, required this.keys});
+
+  static const double _width = 40;
+  static const double _gap = 8;
+  static const double _narrowGap = 4;
+
+  final List<String> labels;
+  final List<Widget> keys;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.type.display(13, height: 1.5);
+    // A name and the two edges of its key.
+    final needed = labels.fold(0.0, (most, label) => math.max(most, naturalWidth(context, label, style) + 6));
+    final full = math.max(_width, needed);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        double widthAt(double gap) => (constraints.maxWidth - gap * (keys.length - 1)) / keys.length;
+        final gap = widthAt(_gap) >= full ? _gap : _narrowGap;
+        final oneLine = widthAt(gap) >= needed;
+        final width = oneLine ? math.min(full, widthAt(gap).floorToDouble()) : full;
+        final perLine = oneLine ? keys.length : (keys.length + 1) ~/ 2;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
+          children: [
+            for (var at = 0; at < keys.length; at += perLine)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: oneLine ? gap : _gap,
+                children: [for (final key in keys.skip(at).take(perLine)) SizedBox(width: width, child: key)],
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// The look of a key that latches: raised, hovered, pressed, chosen or off. The option cards use it too.
 FaceLook latchedLook(ArcadeColors colors, PressState state, {required bool on, required bool off}) {
   const down = Offset(ArcadeDepth.md, ArcadeDepth.md);
@@ -383,7 +433,7 @@ FaceLook latchedLook(ArcadeColors colors, PressState state, {required bool on, r
   );
 }
 
-/// One line of keys that scrolls sideways. An edge with more keys behind it fades, so that it can be seen.
+/// One line of keys that scrolls sideways, also by the wheel and the drag of a mouse ([MouseScroll]). An edge with more keys behind it fades, so that it can be seen.
 class _ScrollRow extends StatefulWidget {
   const _ScrollRow({required this.controller, required this.child});
 
@@ -436,11 +486,14 @@ class _ScrollRowState extends State<_ScrollRow> {
                 stops: [0, edge, 1 - edge, 1],
               ).createShader(rect);
             },
-            child: SingleChildScrollView(
+            child: MouseScroll(
               controller: widget.controller,
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: widget.child,
+              child: SingleChildScrollView(
+                controller: widget.controller,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: widget.child,
+              ),
             ),
           ),
         ),

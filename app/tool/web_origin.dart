@@ -136,11 +136,20 @@ Future<void> forward(HttpRequest request, Uri target, HttpClient client) async {
     _join(server, browser);
     return;
   }
+  // These answers have no body. Dart would still end a body of unknown length with an empty chunk.
+  if (_hasNoBody(request, answer.statusCode)) {
+    if (answer.contentLength < 0) response.headers.chunkedTransferEncoding = false;
+    await answer.drain<void>();
+    return response.close();
+  }
   // Without this, a streamed answer waits for a full buffer.
   response.bufferOutput = false;
   await response.addStream(answer);
   await response.close();
 }
+
+bool _hasNoBody(HttpRequest request, int status) =>
+    request.method == 'HEAD' || status == HttpStatus.noContent || status == HttpStatus.notModified;
 
 void _copyHeaders(HttpHeaders from, HttpHeaders to) {
   from.forEach((name, values) {

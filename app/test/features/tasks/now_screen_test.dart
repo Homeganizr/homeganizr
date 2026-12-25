@@ -78,6 +78,17 @@ void main() {
     expect(find.textContaining(RegExp(r'late|overdue|missed|expired|days? ago', caseSensitive: false)), findsNothing);
   });
 
+  screenTest('each Done control is a checkbox with the title of its task in its name', (core) async {
+    core.server.handlers[_now] = (_) => json(200, _sample);
+    await home.openList(core, '/now', me: member());
+    for (final name in ['Recycling', 'Bins', 'Filter', 'Gutters', 'Boiler', 'Plants']) {
+      expect(
+        core.tester.getSemantics(byId('checkbox.done.o-$name')),
+        isSemantics(label: 'Done: $name', value: '', hasCheckedState: true, isChecked: false, hasToggledState: false),
+      );
+    }
+  });
+
   screenTest('a title opens its task', (core) async {
     core.server.handlers[_now] = (_) => json(200, _sample);
     final router = await home.openList(core, '/now', me: member());

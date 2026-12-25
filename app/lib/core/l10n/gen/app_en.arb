@@ -1398,6 +1398,14 @@
   "@screensSetupZoneLabel": {
     "description": "screens.setup.zoneLabel"
   },
+  "screensSetupZoneSearch": "Search time zones",
+  "@screensSetupZoneSearch": {
+    "description": "screens.setup.zoneSearch"
+  },
+  "screensSetupZoneNoMatch": "No time zone matches.",
+  "@screensSetupZoneNoMatch": {
+    "description": "screens.setup.zoneNoMatch"
+  },
   "screensSetupBrowserZone": "Browser time zone ({zone})",
   "@screensSetupBrowserZone": {
     "description": "screens.setup.browserZone",

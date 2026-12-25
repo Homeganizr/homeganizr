@@ -98,7 +98,7 @@ void main() {
 
   /// What a screen reader was told since the last time this was asked.
   List<String> spoken(Core core) => [for (final said in core.tester.takeAnnouncements()) said.message];
-  Finder noteText() => find.descendant(of: note, matching: find.byType(RichText));
+  Finder rowNote(String row) => byId('note.row.$row');
 
   /// Brings it into view as the app does. `ensureVisible` would leave it under the heading that stays at the top.
   Future<void> press(Core core, Finder finder) async {
@@ -272,23 +272,28 @@ void main() {
       await press(core, check(_lights));
       expect(undo(_lights), findsNothing);
       expect(title(_lights), words == null ? findsNothing : findsOneWidget);
-      expect(noteText(), words == null ? findsNothing : findsOneWidget);
+      expect(rowNote(_lights), words == null ? findsNothing : findsOneWidget);
       if (words == null) return;
-      expect(find.text(words), findsOneWidget);
+      expect(find.descendant(of: rowNote(_lights), matching: find.text(words)), findsOneWidget);
+      expect(find.descendant(of: note, matching: find.byType(RichText)), findsNothing);
       // Long enough after the first press to be no second click.
       await core.wait(const Duration(seconds: 1));
       await press(core, check(_oven));
-      expect(noteText(), findsNothing);
+      expect(rowNote(_lights), findsNothing);
     });
   }
 
-  screenTest('too late to undo: a plain note, and the row goes', (core) async {
+  screenTest('too late to undo: a plain note where the row was, and the row goes', (core) async {
     _House(core);
     core.server.handlers[_post('o-Lights', 'undo')] = (_) => refusal(409, 'cannot_undo');
     await home.openList(core, '/upcoming', me: member());
     await press(core, check(_lights));
     await core.tester.pump(const Duration(seconds: 1));
     await press(core, undo(_lights));
+    expect(
+      find.descendant(of: rowNote(_lights), matching: find.text('It is too late to undo that now.')),
+      findsOneWidget,
+    );
     expect(find.text('It is too late to undo that now.'), findsOneWidget);
     expect(title(_lights), findsNothing);
   });
@@ -355,7 +360,7 @@ void main() {
           expect(title(other), findsNothing);
           done.answer(refusal(429, 'too_many_requests'));
           await core.wait();
-          expect(find.descendant(of: note, matching: find.text('Server words.')), findsOneWidget);
+          expect(find.descendant(of: rowNote(other), matching: find.text('Server words.')), findsOneWidget);
           expect(core.tester.getSemantics(check(other)), isSemantics(isEnabled: true, isChecked: false));
         },
       );

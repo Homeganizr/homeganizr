@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart' show RequestOptions, ResponseBody;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -152,6 +155,162 @@ void main() {
     await core.wait();
     expect(record.origin, 'https://new.example');
     expect(addressOf(router), '/signin');
+  });
+
+  group('another server while a session is kept', () {
+    const old = 'https://old.example';
+    const signOut = 'DELETE /api/v1/session';
+
+    /// The old server does not say who is signed in, so the member can ask for another one.
+    Future<void> askForNew(Core core) async {
+      record.hear(record.carriedTo(Uri.parse(old)), [
+        '__Host-homeganizr_session=a1; Path=/; Secure',
+        '__Host-homeganizr_devices=d1; Path=/; Secure',
+      ]);
+      core.server.handlers['GET /api/v1/me'] = (_) => json(503, null);
+      await openApp(core, '/now');
+      await core.tester.tap(find.text('Change the server'));
+      await core.wait();
+      await type(core, 'new.example');
+      core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+    }
+
+    List<RequestOptions> signOuts(Core core) => [
+      for (final request in core.server.sent)
+        if (request.method == 'DELETE') request,
+    ];
+
+    void expectForgotten(Core core) {
+      expect(record.origin, 'https://new.example');
+      expect(vault.held, {'origin': 'https://new.example'});
+      for (final request in core.server.sent) {
+        if (request.uri.host != 'new.example') continue;
+        expect(request.method, isNot('DELETE'));
+        expect(request.headers['cookie'], isNull);
+      }
+    }
+
+    phoneTest('the old one is asked to sign out first, and its cookies are forgotten', origin: old, (core) async {
+      final held = Held();
+      core.server.handlers[signOut] = held.call;
+      await askForNew(core);
+      await press(core, 'button.server');
+      // Twice: one request.
+      await press(core, 'button.server');
+      expect(signOuts(core), hasLength(1));
+      expect(signOuts(core).single.uri.toString(), '$old/api/v1/session');
+      expect(signOuts(core).single.headers['cookie'], contains('a1'));
+      expect(signOuts(core).single.followRedirects, isFalse);
+      expect(record.origin, old);
+      held.answer(noContent());
+      await core.wait();
+      await core.wait();
+      expectForgotten(core);
+    });
+
+    phoneTest('a server that hangs is given up after 3 seconds', origin: old, (core) async {
+      core.server.handlers[signOut] = Held().call;
+      await askForNew(core);
+      await press(core, 'button.server');
+      await core.wait(const Duration(milliseconds: 2900));
+      expect(record.origin, old);
+      await core.wait(const Duration(milliseconds: 200));
+      await core.wait();
+      expectForgotten(core);
+    });
+
+    phoneTest('a server that stalls after the headers is given up after 3 seconds too', origin: old, (core) async {
+      var closed = false;
+      final body = StreamController<Uint8List>(onCancel: () => closed = true);
+      core.server.handlers[signOut] = (_) => ResponseBody(body.stream, 200);
+      addTearDown(body.close);
+      await askForNew(core);
+      await press(core, 'button.server');
+      body.add(Uint8List.fromList([32]));
+      await core.wait(const Duration(milliseconds: 2900));
+      expect(record.origin, old);
+      await core.wait(const Duration(milliseconds: 200));
+      await core.wait();
+      expectForgotten(core);
+      expect(closed, isTrue);
+    });
+
+    /// From the screen of the address back to the sign-in of the old server, which now says that nobody is signed in.
+    Future<void> goBack(Core core) async {
+      core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+      await press(core, 'link.back');
+      await core.tester.tap(find.text('Try again'));
+      await core.wait();
+    }
+
+    phoneTest('leaving during the wait stays at the old server, with what is typed for it', origin: old, (core) async {
+      const signIn = 'POST /api/v1/session';
+      core.server.handlers[signOut] = Held().call;
+      core.server.handlers[signIn] = (_) => refusal(401, 'wrong_credentials');
+      await askForNew(core);
+      await press(core, 'button.server');
+      await goBack(core);
+      final fields = find.byType(EditableText, skipOffstage: false);
+      await core.tester.enterText(fields.at(0), 'sam@example.test');
+      await core.tester.enterText(fields.at(1), 'password of the old one');
+      await core.wait(const Duration(seconds: 4));
+      expect(record.origin, old);
+      await press(core, 'button.signin');
+      final sent = [
+        for (final request in core.server.sent)
+          if (request.method == 'POST') request.uri.host,
+      ];
+      expect(sent, ['old.example']);
+    });
+
+    phoneTest('a second server chosen during the wait is the one', origin: old, (core) async {
+      final first = Held();
+      var asked = 0;
+      core.server.handlers[signOut] = (request) => asked++ == 0 ? first.call(request) : noContent();
+      await askForNew(core);
+      await press(core, 'button.server');
+      core.server.handlers['GET /api/v1/me'] = (_) => json(503, null);
+      await press(core, 'link.back');
+      await core.tester.tap(find.text('Change the server'));
+      await core.wait();
+      await type(core, 'right.example');
+      core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+      await press(core, 'button.server');
+      await core.wait(const Duration(seconds: 4));
+      expect(record.origin, 'https://right.example');
+    });
+
+    phoneTest('a server that cannot be reached changes nothing else', origin: old, (core) async {
+      await askForNew(core);
+      await press(core, 'button.server');
+      await core.wait();
+      expect(signOuts(core), hasLength(1));
+      expectForgotten(core);
+    });
+  });
+
+  phoneTest('what was typed to sign in goes with its server, also when no frame came between', origin: homeOrigin, (
+    core,
+  ) async {
+    await openApp(core, '/signin');
+    final fields = find.byType(EditableText, skipOffstage: false);
+    await core.tester.enterText(fields.at(0), 'sam@example.test');
+    await core.tester.enterText(fields.at(1), 'password of the old one');
+    record.moveTo('https://new.example');
+    // Time passes and the new server answers, but nothing is drawn.
+    await core.tester.binding.delayed(const Duration(seconds: 1));
+    await core.wait();
+    expect([for (final field in core.tester.widgetList<EditableText>(fields)) field.controller.text], ['', '']);
+  });
+
+  phoneTest('without a session there is nothing to sign out of', origin: 'https://old.example', (core) async {
+    await openApp(core, '/signin');
+    await press(core, 'link.server');
+    await type(core, 'new.example');
+    await press(core, 'button.server');
+    await core.wait();
+    expect(record.origin, 'https://new.example');
+    expect(core.server.requests.where((request) => request.startsWith('DELETE')), isEmpty);
   });
 
   phoneTest('the same address again asks who is signed in, and keeps the session', origin: homeOrigin, (core) async {

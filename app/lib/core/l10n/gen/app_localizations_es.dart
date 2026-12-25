@@ -1102,6 +1102,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screensSetupZoneLabel => 'Zona horaria';
 
   @override
+  String get screensSetupZoneSearch => 'Buscar zona horaria';
+
+  @override
+  String get screensSetupZoneNoMatch => 'Ninguna zona horaria coincide.';
+
+  @override
   String screensSetupBrowserZone({required String zone}) {
     return 'Navegador ($zone)';
   }

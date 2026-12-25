@@ -46,7 +46,8 @@ class ArcadeButton extends StatelessWidget {
     this.tallTarget = false,
     this.square = false,
     this.preview,
-  }) : linkUrl = null;
+  }) : linkUrl = null,
+       snug = false;
 
   /// A link that looks and presses like a button. [url] is the address that the browser shows and can open in a new tab;
   /// [onPressed] goes there inside the app.
@@ -66,6 +67,7 @@ class ArcadeButton extends StatelessWidget {
     this.focusNode,
     this.autofocus = false,
     this.preview,
+    this.snug = false,
   }) : linkUrl = url,
        busy = false,
        expanded = null,
@@ -116,6 +118,9 @@ class ArcadeButton extends StatelessWidget {
   /// [semanticLabel], and [ButtonSize.sm]. One with [expanded] is narrower, with a smaller sign. With an [icon], that is
   /// the sign, and the [label] is read but not drawn.
   final bool square;
+
+  /// Less room beside the words: for keys that share a narrow line, so that a label stays on one line.
+  final bool snug;
   final String? linkUrl;
 
   double get _depth => size == ButtonSize.sm ? ArcadeDepth.sm : ArcadeDepth.md;
@@ -129,7 +134,7 @@ class ArcadeButton extends StatelessWidget {
   double get _padding => switch (size) {
     _ when square => 0,
     ButtonSize.sm => icon == null || icon == ArcadeIcons.back ? 12 : 10,
-    ButtonSize.md => 18,
+    ButtonSize.md => snug ? 10 : 18,
     ButtonSize.lg => 24,
   };
   double get _height => switch (size) {

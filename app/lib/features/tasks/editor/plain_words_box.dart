@@ -101,12 +101,14 @@ class _PlainWordsBoxState extends ConsumerState<PlainWordsBox> {
     if (words == null) return SchedulePlain.waiting(label: label, message: texts.schedulePlainLoading, extra: extra);
     final (:schedule, :preview) = words;
     final dates = preview.nextDates;
-    final note = preview.note;
+    // A series that repeats after completion and has no next date has ended. The server's note is about a next one.
+    final ended = schedule is AfterCompletionInput && dates.isEmpty;
+    final note = ended ? null : preview.note;
     return SchedulePlain(
       label: label,
       sentence: preview.sentence,
       note: note == null || note.isEmpty ? null : note,
-      datesLabel: dates.isEmpty && schedule is! CalendarSchedule ? null : texts.schedulePlainNextDates,
+      datesLabel: dates.isEmpty && !ended && schedule is! CalendarSchedule ? null : texts.schedulePlainNextDates,
       dates: [
         for (final day in dates)
           NextDate(
@@ -134,6 +136,7 @@ class _PlainWordsBoxState extends ConsumerState<PlainWordsBox> {
       ScheduleProblem.lastDone => texts.screensEditorPickLastDone,
       ScheduleProblem.date => texts.screensEditorPickDay,
       ScheduleProblem.end => texts.screensEditorNoteEnd,
+      ScheduleProblem.day => texts.screensEditorNoteDay(min: '$dayMin', max: '$dayMax'),
       _ => texts.screensEditorPickRule,
     };
   }

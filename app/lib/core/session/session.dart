@@ -79,6 +79,9 @@ final class SignedIn extends SessionState {
 class Session extends _$Session {
   /// How long a sign-out, and the check after `session.ended`, wait for the server.
   static const patience = Duration(seconds: 10);
+
+  /// How long a change of server waits for the sign-out at the old one.
+  static const leavingPatience = Duration(seconds: 3);
   static const _staleAfter = Duration(minutes: 1);
 
   late SigningOutOthers _others;
@@ -100,6 +103,9 @@ class Session extends _$Session {
   /// One press of "Sign out": the waits, and the request.
   Future<void>? _signingOut;
   SignOutWait? _wait;
+
+  /// How often [moveTo] was asked for.
+  int _choices = 0;
 
   /// The request alone. It can still be on its way in the next session.
   Future<void>? _signOutRequest;
@@ -227,6 +233,35 @@ class Session extends _$Session {
         if (goesOn && ref.mounted) _queries.connected(first: false);
       }),
     );
+  }
+
+  /// Goes to the server at [origin], on a phone. A session at the server before is first signed out there, with
+  /// [leavingPatience] at most. Whatever comes of that, the cookies of that server are then forgotten.
+  ///
+  /// Only the latest choice counts, and only while it is wanted: cancel [abandoned] when the member leaves the screen
+  /// where they made it. The wait then ends, and the app stays where it is.
+  Future<void> moveTo(String origin, {required CancelToken abandoned}) async {
+    final record = _record;
+    final choice = ++_choices;
+    final sameServer = record.mark();
+    if (origin != record.origin && record.hasSession) {
+      final cancel = CancelToken();
+      final timer = Timer(leavingPatience, cancel.cancel);
+      unawaited(abandoned.whenCancel.then((_) => cancel.cancel()));
+      // It leaves in the moment of this call, for the server that the record still names. The adapter gives its cookies
+      // to that server alone, and follows no redirect.
+      final request = _signOutRequest = sendAtOnce(ref, 'DELETE', '/api/v1/session', cancelToken: cancel);
+      try {
+        await request;
+      } on Object {
+        // A server that cannot be reached is left all the same.
+      } finally {
+        timer.cancel();
+        if (identical(_signOutRequest, request)) _signOutRequest = null;
+      }
+    }
+    if (choice != _choices || abandoned.isCancelled || !sameServer()) return;
+    record.moveTo(origin);
   }
 
   /// Sends "Sign out everywhere else". Send it through this and in no other way: until [send] is answered, this window

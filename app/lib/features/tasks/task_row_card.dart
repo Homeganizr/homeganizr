@@ -48,11 +48,13 @@ class TaskRowCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = context.l10n;
     final format = ref.watch(formatProvider);
-    final TaskItem(:row, :waiting) = item;
+    final TaskItem(:row, :waiting, :note, :gone) = item;
     final TaskRow(:title, :address, occurrenceId: id) = row;
     final busy = ref.watch(taskActionsProvider.select((asked) => asked.isBusy(id)));
     UndoWindow window() => ref.read(undoWindowProvider(surface).notifier);
-    return TaskCard(
+    final said = note == null ? null : _RowNote(id: name, words: note.words(texts, format));
+    if (gone) return said!;
+    final card = TaskCard(
       id: name,
       compact: compact,
       title: title,
@@ -104,5 +106,46 @@ class TaskRowCard extends ConsumerWidget {
         if (row.place case final place?) ArcadeChip.place(place.name),
       ],
     );
+    // The column is there without a note too, so that the card stays the same widget when one comes.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        if (said != null)
+          Padding(
+            padding: const EdgeInsets.only(top: ArcadeSpace.s2),
+            child: said,
+          ),
+      ],
+    );
   }
+}
+
+/// Why what was pressed on the row did not happen. It is brought into view when it comes: a row at the foot of the
+/// window would get it behind the bar of a phone, or below the fold. At once, so there is no motion to reduce.
+class _RowNote extends StatefulWidget {
+  const _RowNote({required this.id, required this.words});
+
+  final String id;
+  final String words;
+
+  @override
+  State<_RowNote> createState() => _RowNoteState();
+}
+
+class _RowNoteState extends State<_RowNote> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? context.findRenderObject()?.showOnScreen() : null);
+  }
+
+  // No region: the window announces it. See `UndoWindow`.
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    identifier: 'note.row.${widget.id}',
+    child: Note(widget.words, look: NoteLook.field),
+  );
 }

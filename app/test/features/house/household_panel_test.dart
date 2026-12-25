@@ -100,11 +100,14 @@ void main() {
     expect(line('Time zone: Tokyo'), findsOneWidget);
   }, overrides: zones);
 
-  screenTest('Keep sends nothing and leaves the picker with the choice', (core) async {
+  screenTest('Keep sends nothing and the picker shows the zone in use again, also in its list', (core) async {
     await openApp(core, '/house', me: me());
     await chooseTokyo(core);
     await press(core, 'button.time-zone.keep');
-    expect(core.tester.getSemantics(byId('select.time-zone')).value, 'Asia/Tokyo');
+    expect(core.tester.getSemantics(byId('select.time-zone')).value, 'Europe/Paris');
+    await press(core, 'select.time-zone');
+    expect(core.tester.getSemantics(byId('select.time-zone.Europe/Paris')), isSemantics(isChecked: true));
+    expect(core.tester.getSemantics(byId('select.time-zone.Asia/Tokyo')), isSemantics(isChecked: false));
     expect(core.server.count(patch), 0);
   }, overrides: zones);
 
