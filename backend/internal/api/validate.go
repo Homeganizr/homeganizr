@@ -50,6 +50,7 @@ type contract struct {
 	origin  *http.CrossOriginProtection
 	upgrade map[string]bool  // by "METHOD /path/{template}": switches protocols (a 101 answer)
 	agents  map[string]bool  // by "METHOD /path/{template}": offered to agents (not x-mcp: false)
+	anyApp  map[string]bool  // by "METHOD /path/{template}": answers an app of any version (x-any-app-version)
 	files   map[string]int64 // by "METHOD /path/{template}": takes a file of at most this many bytes (see upload.go)
 	options *openapi3filter.Options
 	// fileOptions leave the body alone: the handler reads it.
@@ -68,6 +69,7 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 		origin:  http.NewCrossOriginProtection(),
 		upgrade: map[string]bool{},
 		agents:  map[string]bool{},
+		anyApp:  map[string]bool{},
 		files:   map[string]int64{},
 		auth:    cfg.Authenticator,
 		readers: cfg.Carriers,
@@ -92,6 +94,7 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 			c.secured[method+" "+path] = secured(spec, op)
 			c.issues[method+" "+path] = setsProof(op)
 			c.upgrade[method+" "+path] = upgrades(op)
+			c.anyApp[method+" "+path] = op.Extensions["x-any-app-version"] == true
 			c.files[method+" "+path] = fileLimit(op)
 			c.agents[method+" "+path] = op.Extensions["x-mcp"] != false
 		}

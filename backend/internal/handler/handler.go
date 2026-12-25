@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/appversion"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
@@ -56,5 +57,5 @@ func (h *Handler) GetHealth(ctx context.Context, _ gen.GetHealthRequestObject) (
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "health check failed", observability.Err(err))
 		return gen.GetHealth503JSONResponse{Code: "unavailable", Message: i18n.RenderContext(ctx, i18n.ErrorUnavailableDependency, nil)}, nil
 	}
-	return gen.GetHealth200JSONResponse{Status: gen.Ok, Version: st.Version}, nil
+	return gen.GetHealth200JSONResponse{Status: gen.Ok, Version: st.Version, MinimumAppVersion: appversion.Minimum}, nil
 }

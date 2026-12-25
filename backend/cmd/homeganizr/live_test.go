@@ -69,6 +69,12 @@ func (s liveStack) sameOrigin() string { return "http://" + s.host }
 // given ("" leaves it out).
 func (s liveStack) dial(t *testing.T, c *http.Cookie, headers ...string) (*websocket.Conn, *http.Response, error) {
 	t.Helper()
+	return s.dialAt(t, "/api/v1/live", c, headers...)
+}
+
+// dialAt is dial at the address given, which may carry a query.
+func (s liveStack) dialAt(t *testing.T, target string, c *http.Cookie, headers ...string) (*websocket.Conn, *http.Response, error) {
+	t.Helper()
 	h := http.Header{}
 	h.Set("Origin", s.sameOrigin())
 	if c != nil {
@@ -83,7 +89,7 @@ func (s liveStack) dial(t *testing.T, c *http.Cookie, headers ...string) (*webso
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	ws, resp, err := websocket.Dial(ctx, "ws://"+s.host+"/api/v1/live", &websocket.DialOptions{HTTPHeader: h})
+	ws, resp, err := websocket.Dial(ctx, "ws://"+s.host+target, &websocket.DialOptions{HTTPHeader: h})
 	if ws != nil {
 		t.Cleanup(func() { _ = ws.CloseNow() })
 	}

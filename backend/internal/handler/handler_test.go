@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/appversion"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
@@ -26,6 +27,7 @@ func TestGetHealthOK(t *testing.T) {
 	require.True(t, isOK, "unexpected response %#v", resp)
 	assert.Equal(t, gen.Ok, ok.Status)
 	assert.Equal(t, "9.9.9", ok.Version)
+	assert.Equal(t, appversion.Minimum, ok.MinimumAppVersion)
 }
 
 func TestGetHealthUnavailable(t *testing.T) {

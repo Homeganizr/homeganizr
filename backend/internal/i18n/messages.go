@@ -180,6 +180,7 @@ const (
 	ErrorUnsupportedMediaTypeNoJSON MessageID = "error.unsupported_media_type.not_json"
 	ErrorUnsupportedMediaTypeNoFile MessageID = "error.unsupported_media_type.not_a_file"
 	ErrorNotSignedIn                MessageID = "error.not_signed_in.required"
+	ErrorAppTooOld                  MessageID = "error.app_too_old.update"
 	ErrorPayloadTooLargeBody        MessageID = "error.payload_too_large.body"
 	ErrorUnavailableDependency      MessageID = "error.unavailable.dependency"
 	ErrorTimeoutDeadline            MessageID = "error.timeout.deadline"

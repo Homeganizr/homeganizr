@@ -60,7 +60,8 @@ type Mount struct {
 }
 
 // NewPipeline builds the one handler every API operation goes through, over
-// HTTP and over MCP alike: routing, body limit, contract validation of the
+// HTTP and over MCP alike: routing, the check of the app's version
+// (appversion.go), body limit, contract validation of the
 // operation the router chose, identifying the member for the operations the
 // contract secures (authenticate.go), contract validation (a JSON body read
 // once, strictly, with exact property names; see strictjson.go), parameter
@@ -80,7 +81,7 @@ func NewPipeline(spec *openapi3.T, cfg PipelineConfig, mount func(Mount)) (http.
 	r.MethodNotAllowed(MethodNotAllowed)
 	mount(Mount{
 		Router:           r,
-		RouteMiddlewares: []func(http.Handler) http.Handler{c.maxBody(cfg.MaxBodyBytes), c.middleware},
+		RouteMiddlewares: []func(http.Handler) http.Handler{c.appVersion, c.maxBody(cfg.MaxBodyBytes), c.middleware},
 		BindError:        BindError,
 		Strict:           cfg.Strict,
 		RequestError:     RequestError,
