@@ -5,12 +5,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/gen/homeganizr_api.dart';
-import '../../core/format/days.dart';
 import '../../core/format/format.dart';
 import '../../core/household/member_color.dart';
 import '../../core/l10n/l10n.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
+import 'next_words.dart';
 import 'schedule_words.dart';
 
 /// The running tasks of All tasks, with the keys that sort them.
@@ -58,7 +58,7 @@ class RunningTasks extends ConsumerWidget {
             id: task.id,
             title: task.title,
             schedule: _schedule(task.schedule, texts, format),
-            next: _next(task, texts, format),
+            next: nextWords(task.next, task.nextDate, today: today, texts: texts, format: format),
             time: switch (task.timeOfDay) {
               final time? => TimePlate(
                 format.time(time.value),
@@ -71,24 +71,6 @@ class RunningTasks extends ConsumerWidget {
           ),
       ],
     );
-  }
-
-  /// When it is next, and whether it is on Now already. Never since when.
-  (String, bool)? _next(RunningTask task, AppLocalizations texts, Format format) {
-    final date = task.nextDate;
-    return switch (task.next) {
-      TaskNext.nextToday => (texts.screensTasksNextToday, true),
-      TaskNext.nextOnListNow => (texts.screensTasksNextListNow, true),
-      TaskNext.nextDate when date == addDays(today, 1) => (texts.screensTasksNextTomorrow, false),
-      TaskNext.nextDate when date != null => (format.shortDay(date, today: today), false),
-      TaskNext.nextDeadline when date != null => (
-        texts.screensTasksNextBy(date: format.shortDay(date, today: today)),
-        false,
-      ),
-      TaskNextKnown() => (texts.screensTasksNextAnyTime, false),
-      // A word of a newer server.
-      TaskNextUnknown() => null,
-    };
   }
 }
 
