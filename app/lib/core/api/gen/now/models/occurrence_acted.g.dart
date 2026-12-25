@@ -7,9 +7,13 @@ part of 'occurrence_acted.dart';
 // **************************************************************************
 
 OccurrenceActed _$OccurrenceActedFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, disallowNullValues: const ['next_date']);
+  $checkKeys(
+    json,
+    disallowNullValues: const ['next_date', 'next_occurrence_id'],
+  );
   return OccurrenceActed(
     nextDate: json['next_date'] as String?,
+    nextOccurrenceId: json['next_occurrence_id'] as String?,
     additionalProperties:
         OccurrenceActed._extras(json, 'additionalProperties') == null
         ? const {}
@@ -20,4 +24,7 @@ OccurrenceActed _$OccurrenceActedFromJson(Map<String, dynamic> json) {
 }
 
 Map<String, dynamic> _$OccurrenceActedToJson(OccurrenceActed instance) =>
-    <String, dynamic>{'next_date': ?instance.nextDate};
+    <String, dynamic>{
+      'next_date': ?instance.nextDate,
+      'next_occurrence_id': ?instance.nextOccurrenceId,
+    };

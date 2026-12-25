@@ -2777,8 +2777,8 @@ paths:
         Now at once. For a task that repeats after completion, the next
         occurrence is set at the same time, one interval after today. For a
         task that repeats on the calendar, the following calendar date is set,
-        and doing it does not move that date. Either way the date is returned
-        as next_date; nothing follows when it would fall after the task's end
+        and doing it does not move that date. Either way its date and id are returned
+        as next_date and next_occurrence_id; nothing follows when it would fall after the task's end
         date, and nothing follows a one-off task. It
         can be undone for a short time (10 seconds by default), which also
         takes the next occurrence back. Any signed-in member may do it. Every
@@ -2821,7 +2821,8 @@ paths:
         completion, the next occurrence is set at the same time, one interval
         after today. For a task that repeats on the calendar, the following
         calendar date is set, and discarding it does not move that date.
-        Either way the date is returned as next_date; nothing follows when it
+        Either way its date and id are returned
+        as next_date and next_occurrence_id; nothing follows when it
         would fall after the task's end date, and nothing follows a one-off
         task. It can be undone for a short time (10 seconds
         by default), which also takes the next occurrence back. Any signed-in
@@ -4541,6 +4542,11 @@ components:
             action never moves). Absent for a one-off task, and when nothing
             follows because the next date would fall after the task's end
             date.
+        next_occurrence_id:
+          type: string
+          format: uuid
+          description: >-
+            The id of that next occurrence. Present exactly when next_date is.
     Invite:
       type: object
       description: >-

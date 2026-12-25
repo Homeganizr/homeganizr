@@ -81,7 +81,7 @@ class NowClient {
 
   /// Mark an occurrence done
   ///
-  /// Marks an open occurrence (an entry of Now) as done, today. It leaves Now at once. For a task that repeats after completion, the next occurrence is set at the same time, one interval after today. For a task that repeats on the calendar, the following calendar date is set, and doing it does not move that date. Either way the date is returned as next_date; nothing follows when it would fall after the task's end date, and nothing follows a one-off task. It can be undone for a short time (10 seconds by default), which also takes the next occurrence back. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+  /// Marks an open occurrence (an entry of Now) as done, today. It leaves Now at once. For a task that repeats after completion, the next occurrence is set at the same time, one interval after today. For a task that repeats on the calendar, the following calendar date is set, and doing it does not move that date. Either way its date and id are returned as next_date and next_occurrence_id; nothing follows when it would fall after the task's end date, and nothing follows a one-off task. It can be undone for a short time (10 seconds by default), which also takes the next occurrence back. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
   Future<models.OccurrenceActed> completeOccurrence({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -125,7 +125,7 @@ class NowClient {
 
   /// Discard an occurrence
   ///
-  /// Takes an open occurrence (an entry of Now) off Now without doing it. Nothing about it is shown afterwards. For a task that repeats after completion, the next occurrence is set at the same time, one interval after today. For a task that repeats on the calendar, the following calendar date is set, and discarding it does not move that date. Either way the date is returned as next_date; nothing follows when it would fall after the task's end date, and nothing follows a one-off task. It can be undone for a short time (10 seconds by default), which also takes the next occurrence back. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+  /// Takes an open occurrence (an entry of Now) off Now without doing it. Nothing about it is shown afterwards. For a task that repeats after completion, the next occurrence is set at the same time, one interval after today. For a task that repeats on the calendar, the following calendar date is set, and discarding it does not move that date. Either way its date and id are returned as next_date and next_occurrence_id; nothing follows when it would fall after the task's end date, and nothing follows a one-off task. It can be undone for a short time (10 seconds by default), which also takes the next occurrence back. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
   Future<models.OccurrenceActed> discardOccurrence({
     Map<String, Object?> extra = const {
       "openapi.servers": [

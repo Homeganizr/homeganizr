@@ -12,10 +12,13 @@ class const OccurrenceActed({
   /// The date of the next occurrence this action set, for a task that repeats after completion (one interval after the day of the action) or on the calendar (the following calendar date, which the action never moves). Absent for a one-off task, and when nothing follows because the next date would fall after the task's end date.
   @JsonKey(name: "next_date", disallowNullValue: true, includeIfNull: false) final String? nextDate,
 
+  /// The id of that next occurrence. Present exactly when next_date is.
+  @JsonKey(name: "next_occurrence_id", disallowNullValue: true, includeIfNull: false) final String? nextOccurrenceId,
+
   @JsonKey(readValue: OccurrenceActed._extras, fromJson: OccurrenceActed._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$OccurrenceActed {
-  static const _knownKeys = <String>{"next_date"};
+  static const _knownKeys = <String>{"next_date", "next_occurrence_id"};
 
   factory OccurrenceActed.fromJson(Map<String, Object?> json) => _$OccurrenceActedFromJson(json);
 
