@@ -398,6 +398,27 @@ void main() {
       });
     }
 
+    for (final (state, shows, answer) in <(String, String, Handler)>[
+      ('that is still loading', 'loading.item', Held().call),
+      ('that is not there any more', 'link.item.gone', (_) => refusal(404, 'item_not_found')),
+    ]) {
+      screenTest('the system back on an item $state leads to the task, which leads where it came from', size: tall, (
+        core,
+      ) async {
+        final router = await core.openEditor(task: _task([_on('Filter')]), from: '/house');
+        core.server.handlers['GET /api/v1/items/filter'] = answer;
+        await core.press('link.item.filter');
+        expect(addressOf(router), '/things/items/filter');
+        expect(byId(shows), findsOneWidget);
+        await core.tester.binding.handlePopRoute();
+        await core.settle();
+        expect(addressOf(router), '/tasks/$taskId');
+        expect(core.typed('title'), 'Mow');
+        await core.press('link.cancel');
+        expect(addressOf(router), '/house');
+      });
+    }
+
     screenTest('a deleted item leads back to the task without it', size: tall, (core) async {
       final router = await open(core);
       core.server.handlers['DELETE /api/v1/items/filter'] = (_) => noContent();
