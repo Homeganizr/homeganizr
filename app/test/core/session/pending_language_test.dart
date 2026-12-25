@@ -88,6 +88,33 @@ void main() {
     expect((language(core), pending(core)), ('en', null));
   });
 
+  coreTest('a second choice is sent only when the save on its way is over, so the latest one ends on the account', (
+    core,
+  ) async {
+    final save = await open(core);
+    final first = core.session.chooseLanguage('fr');
+    core.session.chooseLanguage('es').ignore();
+    await core.wait();
+    expect((core.server.count(_save), language(core)), (1, 'es'));
+    save.answer(json(200, member(version: 2, language: 'fr')));
+    await core.done(first);
+    expect((core.server.count(_save), core.server.sent.last.data, language(core)), (2, '{"language":"es"}', 'es'));
+    save.answer(json(200, member(version: 3, language: 'es', timeFormat: 'h24')));
+    await core.wait();
+    expect((language(core), pending(core), core.state.me!.version), ('es', null, 3));
+  });
+
+  coreTest('a copy from before the save on its way does not end the choice to go back', (core) async {
+    final save = await open(core);
+    final first = core.session.chooseLanguage('fr');
+    core.session.chooseLanguage('en').ignore();
+    core.socket.say('me.updated', {'me': member()});
+    expect(pending(core), isNotNull);
+    save.answer(json(200, member(version: 2, language: 'fr')));
+    await core.done(first);
+    expect((core.server.count(_save), core.server.sent.last.data, language(core)), (2, '{"language":"en"}', 'en'));
+  });
+
   coreTest('without an answer the choice stays, and wins over other copies until one confirms it', (core) async {
     await core.open(me: member());
     await core.done(core.session.chooseLanguage('fr'));
