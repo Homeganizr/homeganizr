@@ -521,6 +521,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Limiter:    service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
 		UndoWindow: cfg.Tasks.UndoWindow,
 	}
+	taskService.Items, itemService.Tasks = itemService, taskService
 	householdService := &service.HouseholdService{Tasks: taskService, Members: members}
 	memberService := &service.MemberService{Members: members, Tx: tx}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)

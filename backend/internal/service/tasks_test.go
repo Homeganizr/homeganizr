@@ -407,7 +407,7 @@ func newTasksFixture(t *testing.T) (tasksFixture, context.Context) {
 	clock := &settableClock{t: fixedClock()}
 	return tasksFixture{
 		svc: &service.TaskService{
-			Places: repo,
+			Places: repo, Items: repo,
 			Tasks: repo, Occurrences: memOccurrences{repo}, Households: oneHousehold{timeZone: "Pacific/Auckland"},
 			Members: memMembers{repo}, Tx: lockedTx{&repo.mu}, Now: clock.Now, Events: pub, UndoWindow: service.DefaultUndoWindow,
 		},

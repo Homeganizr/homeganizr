@@ -47,6 +47,7 @@ const (
 	codeInvalidTitle       = "invalid_title"
 	codeInvalidNotes       = "invalid_notes"
 	codeMemberNotFound     = "member_not_found"
+	codeTooManyTaskItems   = "too_many_task_items"
 	codeTooManyTasks       = "too_many_tasks"
 	codeTaskNotFound       = "task_not_found"
 	codeOccurrenceNotFound = "occurrence_not_found"
@@ -100,7 +101,7 @@ func (h *Handler) GetTask(ctx context.Context, req gen.GetTaskRequestObject) (ge
 	task, err := h.tasks.Get(ctx, req.TaskId)
 	switch {
 	case err == nil:
-		out, err := taskToAPI(task.Task)
+		out, err := taskToAPI(task.Task, task.Items)
 		if err != nil {
 			return nil, err
 		}
@@ -111,7 +112,7 @@ func (h *Handler) GetTask(ctx context.Context, req gen.GetTaskRequestObject) (ge
 		return gen.GetTask200JSONResponse{
 			Id: out.Id, Title: out.Title, Notes: out.Notes, Schedule: out.Schedule,
 			TimeOfDay: out.TimeOfDay, MissPolicy: out.MissPolicy, Paused: out.Paused,
-			AssigneeId: out.AssigneeId, PlaceId: out.PlaceId, RoomId: out.RoomId, DoneBefore: done,
+			AssigneeId: out.AssigneeId, PlaceId: out.PlaceId, RoomId: out.RoomId, Items: out.Items, DoneBefore: done,
 		}, nil
 	case errors.Is(err, service.ErrTaskNotFound):
 		return gen.GetTask404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
@@ -126,7 +127,7 @@ func (h *Handler) CreateTask(ctx context.Context, req gen.CreateTaskRequestObjec
 	}
 	task, err := h.tasks.Create(ctx, in)
 	if err == nil {
-		out, err := taskToAPI(task.Task)
+		out, err := taskToAPI(task.Task, task.Items)
 		if err != nil {
 			return nil, err
 		}
@@ -159,7 +160,7 @@ func (h *Handler) UpdateTask(ctx context.Context, req gen.UpdateTaskRequestObjec
 	}
 	task, err := h.tasks.Update(ctx, req.TaskId, in)
 	if err == nil {
-		out, err := taskToAPI(task.Task)
+		out, err := taskToAPI(task.Task, task.Items)
 		if err != nil {
 			return nil, err
 		}
@@ -255,7 +256,7 @@ func (h *Handler) ListTasks(ctx context.Context, _ gen.ListTasksRequestObject) (
 func (h *Handler) PauseTask(ctx context.Context, req gen.PauseTaskRequestObject) (gen.PauseTaskResponseObject, error) {
 	task, err := h.tasks.Pause(ctx, req.TaskId)
 	if err == nil {
-		out, err := taskToAPI(task.Task)
+		out, err := taskToAPI(task.Task, task.Items)
 		if err != nil {
 			return nil, err
 		}
@@ -283,7 +284,7 @@ func (h *Handler) PauseTask(ctx context.Context, req gen.PauseTaskRequestObject)
 func (h *Handler) ResumeTask(ctx context.Context, req gen.ResumeTaskRequestObject) (gen.ResumeTaskResponseObject, error) {
 	task, err := h.tasks.Resume(ctx, req.TaskId)
 	if err == nil {
-		out, err := taskToAPI(task.Task)
+		out, err := taskToAPI(task.Task, task.Items)
 		if err != nil {
 			return nil, err
 		}
@@ -361,6 +362,10 @@ func taskRefusal(err error) (refusal, bool) {
 		return unprocessable(codeMemberNotFound, "/assignee_id", i18n.ErrorTaskMemberNotFound)
 	case errors.Is(err, service.ErrTaskPlaceNotFound):
 		return unprocessable(codePlaceNotFound, "/place_id", i18n.ErrorTaskPlaceNotFound)
+	case errors.Is(err, service.ErrTooManyTaskItems):
+		return unprocessable(codeTooManyTaskItems, "/item_ids", i18n.ErrorTooManyTaskItems)
+	case errors.Is(err, service.ErrTaskItemNotFound):
+		return unprocessable(codeItemNotFound, "/item_ids", i18n.ErrorTaskItemNotFound)
 	case errors.Is(err, service.ErrTooManyTasks):
 		return refusal{status: http.StatusConflict, code: codeTooManyTasks, id: i18n.ErrorTooManyTasks}, true
 	case errors.Is(err, service.ErrTasksBusy):
@@ -440,6 +445,7 @@ func taskInputFromAPI(body *gen.TaskInput) (service.TaskInput, bool) {
 		AssigneeID: body.AssigneeId,
 		PlaceID:    body.PlaceId,
 		NoPlace:    body.NoPlace != nil && *body.NoPlace,
+		ItemIDs:    body.ItemIds,
 	}
 	if body.MissPolicy != nil {
 		in.Policy = missPolicyFromAPI(*body.MissPolicy)
@@ -616,7 +622,7 @@ var errNotOneOff = errors.New("the task's schedule is not one-off")
 func savedTaskToAPI(t gen.Task, showsOnNowFrom schedule.Date) gen.SavedTask {
 	out := gen.SavedTask{
 		Id: t.Id, Title: t.Title, Notes: t.Notes, Schedule: t.Schedule, TimeOfDay: t.TimeOfDay, MissPolicy: t.MissPolicy,
-		Paused: t.Paused, AssigneeId: t.AssigneeId, PlaceId: t.PlaceId, RoomId: t.RoomId,
+		Paused: t.Paused, AssigneeId: t.AssigneeId, PlaceId: t.PlaceId, RoomId: t.RoomId, Items: t.Items,
 	}
 	if !showsOnNowFrom.IsZero() {
 		d := dateToAPI(showsOnNowFrom)
@@ -625,7 +631,7 @@ func savedTaskToAPI(t gen.Task, showsOnNowFrom schedule.Date) gen.SavedTask {
 	return out
 }
 
-func taskToAPI(t store.Task) (gen.Task, error) {
+func taskToAPI(t store.Task, items []service.LocatedItem) (gen.Task, error) {
 	sch, err := taskScheduleToAPI(t.Schedule)
 	if err != nil {
 		return gen.Task{}, err
@@ -633,6 +639,7 @@ func taskToAPI(t store.Task) (gen.Task, error) {
 	out := gen.Task{
 		Id: t.ID, Title: t.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(t.TimeOfDay),
 		MissPolicy: missPolicyToAPI(t.Policy), Paused: t.Paused, AssigneeId: t.AssigneeID, PlaceId: t.PlaceID, RoomId: t.RoomID,
+		Items: locatedItemsToAPI(items),
 	}
 	if t.Notes != "" {
 		notes := t.Notes

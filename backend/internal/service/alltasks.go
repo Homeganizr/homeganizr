@@ -94,7 +94,13 @@ func (s *TaskService) ListTasks(ctx context.Context) (TaskList, error) {
 	if err != nil {
 		return TaskList{}, err
 	}
-	list := TaskList{Today: today, Running: make([]RunningTask, 0, len(open)), Paused: paused}
+	sortByTitle(ctx, paused)
+	return TaskList{Today: today, Running: runningTasks(open, today, loc), Paused: paused}, nil
+}
+
+// runningTasks is the tasks of open, the household's open occurrences on
+// today, in the order of their next date (see ListTasks).
+func runningTasks(open []store.NowOccurrence, today schedule.Date, loc *time.Location) []RunningTask {
 	// Sorted with the open occurrence each task is next by.
 	type ranked struct {
 		r RunningTask
@@ -130,15 +136,80 @@ func (s *TaskService) ListTasks(ctx context.Context) (TaskList, error) {
 		}
 		return due.compare(a.o, b.o)
 	})
+	out := make([]RunningTask, 0, len(running))
 	for _, r := range running {
-		list.Running = append(list.Running, r.r)
+		out = append(out, r.r)
 	}
+	return out
+}
+
+// sortByTitle orders paused tasks by title, in the context's language,
+// ignoring case and accents, then the oldest first.
+func sortByTitle(ctx context.Context, paused []store.ListedTask) {
 	byTitle := collate.New(i18n.Language(ctx), collate.IgnoreCase, collate.IgnoreDiacritics)
-	slices.SortFunc(list.Paused, func(a, b store.ListedTask) int {
+	slices.SortFunc(paused, func(a, b store.ListedTask) int {
 		return cmp.Or(byTitle.CompareString(a.Task.Title, b.Task.Title),
 			a.Task.CreatedAt.Compare(b.Task.CreatedAt), slices.Compare(a.Task.ID[:], b.Task.ID[:]))
 	})
-	return list, nil
+}
+
+// MaxItemTasks is the most tasks an item is shown with.
+const MaxItemTasks = 100
+
+// ItemTask is a task that names an item, as the item's page shows it. Next and
+// Date are RunningTask's, and zero for a paused task.
+type ItemTask struct {
+	ID     uuid.UUID
+	Title  string
+	Paused bool
+	Next   Next
+	Date   schedule.Date
+}
+
+// NamingItem returns the tasks that name the item, brought up to date on today
+// first by the read ListTasks shares (and with the same ErrTasksBusy): those
+// with something to do, then the paused ones, each in ListTasks' order, at
+// most MaxItemTasks, and whether there are more. A task that has ended or was
+// deleted is not among them. read runs in the snapshot that is answered, and
+// again when a new one is taken; its error ends the call.
+func (s *TaskService) NamingItem(ctx context.Context, item uuid.UUID, read func(ctx context.Context) error) (tasks []ItemTask, more bool, err error) {
+	if _, ok := auth.From(ctx); !ok {
+		return nil, false, errNotSignedIn
+	}
+	var naming []uuid.UUID
+	var paused []store.ListedTask
+	today, loc, open, err := s.readCurrent(ctx, func(ctx context.Context) error {
+		if err := read(ctx); err != nil {
+			return err
+		}
+		var err error
+		if naming, err = s.Tasks.ListNaming(ctx, item); err != nil {
+			return err
+		}
+		paused = nil
+		if len(naming) > 0 {
+			paused, err = s.Tasks.ListPaused(ctx)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	names := make(map[uuid.UUID]bool, len(naming))
+	for _, id := range naming {
+		names[id] = true
+	}
+	open = slices.DeleteFunc(open, func(o store.NowOccurrence) bool { return !names[o.Task.ID] })
+	paused = slices.DeleteFunc(paused, func(t store.ListedTask) bool { return !names[t.Task.ID] })
+	sortByTitle(ctx, paused)
+	tasks = make([]ItemTask, 0, len(open)+len(paused))
+	for _, r := range runningTasks(open, today, loc) {
+		tasks = append(tasks, ItemTask{ID: r.Task.ID, Title: r.Task.Title, Next: r.Next, Date: r.Date})
+	}
+	for _, t := range paused {
+		tasks = append(tasks, ItemTask{ID: t.Task.ID, Title: t.Task.Title, Paused: true})
+	}
+	return tasks[:min(len(tasks), MaxItemTasks)], len(tasks) > MaxItemTasks, nil
 }
 
 // nextGroup is where a running task's kind of next date puts it in the list:
@@ -194,7 +265,10 @@ func (s *TaskService) Pause(ctx context.Context, taskID uuid.UUID) (SavedTask, e
 		if old.Paused {
 			// Paused already: nothing changes. Read for the answer, which
 			// shows the room.
-			task.Task, err = s.Tasks.Get(ctx, taskID)
+			if task.Task, err = s.Tasks.Get(ctx, taskID); err != nil {
+				return err
+			}
+			task.Items, err = s.itemsOf(ctx, taskID)
 			return err
 		}
 		n, err := s.Tasks.CountPaused(ctx)
@@ -222,7 +296,8 @@ func (s *TaskService) Pause(ctx context.Context, taskID uuid.UUID) (SavedTask, e
 			return err
 		}
 		changed = true
-		return nil
+		task.Items, err = s.itemsOf(ctx, taskID)
+		return err
 	})
 	if err != nil {
 		return SavedTask{}, err
@@ -277,6 +352,9 @@ func (s *TaskService) Resume(ctx context.Context, taskID uuid.UUID) (SavedTask, 
 			if task.Task, err = s.Tasks.Get(ctx, taskID); err != nil {
 				return err
 			}
+			if task.Items, err = s.itemsOf(ctx, taskID); err != nil {
+				return err
+			}
 			open, err := s.openOf(ctx, taskID)
 			if err != nil || open == nil {
 				return err
@@ -302,7 +380,8 @@ func (s *TaskService) Resume(ctx context.Context, taskID uuid.UUID) (SavedTask, 
 		}
 		task.ShowsOnNowFrom = showsOnNowFrom(task.Task, res.Open, today)
 		changed = true
-		return nil
+		task.Items, err = s.itemsOf(ctx, taskID)
+		return err
 	})
 	if err != nil {
 		return SavedTask{}, err

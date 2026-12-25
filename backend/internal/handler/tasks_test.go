@@ -110,7 +110,7 @@ func TestTaskAnswers(t *testing.T) {
 	}
 	wantTask := `{"id":"` + task.ID.String() + `","title":"Bins","notes":"Blue",
 		"schedule":{"kind":"oneOff","when":{"mode":"deadline","date":"2026-12-09"}},
-		"miss_policy":"staysUntilHandled","paused":false,
+		"miss_policy":"staysUntilHandled","paused":false,"items":[],
 		"assignee_id":"` + member.String() + `","place_id":"` + shelf.String() + `","room_id":"` + room.String() + `"}`
 
 	t.Run("get", func(t *testing.T) {
@@ -126,7 +126,7 @@ func TestTaskAnswers(t *testing.T) {
 		require.NoError(t, err)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"staysUntilHandled","paused":false,"done_before":[]}`, string(raw))
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"staysUntilHandled","paused":false,"items":[],"done_before":[]}`, string(raw))
 	})
 	t.Run("create maps the body", func(t *testing.T) {
 		var got service.TaskInput
@@ -185,7 +185,7 @@ func TestTaskAnswers(t *testing.T) {
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Filter",
 			"schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"},
-			"miss_policy":"staysUntilHandled","paused":false,"done_before":[]}`, string(raw))
+			"miss_policy":"staysUntilHandled","paused":false,"items":[],"done_before":[]}`, string(raw))
 
 		var body gen.TaskInput
 		require.NoError(t, json.Unmarshal([]byte(`{"title":"Filter","schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"}}`), &body))
@@ -241,7 +241,7 @@ func TestTaskAnswers(t *testing.T) {
 				require.NoError(t, err)
 				raw, err := json.Marshal(resp)
 				require.NoError(t, err)
-				assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Bins","schedule":`+sch+`,"miss_policy":"autoDiscard","paused":false,"done_before":[]}`, string(raw))
+				assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Bins","schedule":`+sch+`,"miss_policy":"autoDiscard","paused":false,"items":[],"done_before":[]}`, string(raw))
 				now := service.Now{DueToday: []store.NowOccurrence{{ID: uuid.New(), Due: from, Task: cal}}}
 				nowResp, err := tasksHandler(stubTasks{now: now}).GetNow(ctx, gen.GetNowRequestObject{})
 				require.NoError(t, err)
@@ -366,6 +366,8 @@ func TestTaskAnswers(t *testing.T) {
 		"notes too long":   {service.ErrNotesTooLong, "invalid_notes", i18n.ErrorInvalidNotesTooLong, "/notes"},
 		"notes characters": {service.ErrNotesUnusable, "invalid_notes", i18n.ErrorInvalidNotesCharacters, "/notes"},
 		"member not found": {service.ErrAssigneeNotFound, "member_not_found", i18n.ErrorTaskMemberNotFound, "/assignee_id"},
+		"item not found":   {service.ErrTaskItemNotFound, "item_not_found", i18n.ErrorTaskItemNotFound, "/item_ids"},
+		"too many items":   {service.ErrTooManyTaskItems, "too_many_task_items", i18n.ErrorTooManyTaskItems, "/item_ids"},
 		"place not found":  {service.ErrTaskPlaceNotFound, "place_not_found", i18n.ErrorTaskPlaceNotFound, "/place_id"},
 	} {
 		cases["create "+name] = refusalCase{c.err, create, gen.CreateTask422JSONResponse{}, c.code, c.msg, c.field}
