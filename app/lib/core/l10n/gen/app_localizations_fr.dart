@@ -1328,7 +1328,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get tooOldRefresh => 'Actualise la page pour charger la nouvelle version.';
 
   @override
-  String get tooOldInstall => 'Installe la nouvelle version depuis l\'endroit où tu as obtenu cette appli, puis rouvre l\'appli.';
+  String get tooOldInstall => 'Récupère la nouvelle version là où tu as obtenu cette appli et installe-la, puis rouvre l\'appli.';
 
   @override
   String get undoDone => 'Terminée';

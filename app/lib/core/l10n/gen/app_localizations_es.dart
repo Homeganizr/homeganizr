@@ -1321,14 +1321,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String tooOldVersions({required String own, required String needed}) {
-    return 'Esta app tiene la versión $own. El servidor necesita la versión $needed o una más reciente.';
+    return 'La versión de esta app es la $own. El servidor necesita la versión $needed o una más reciente.';
   }
 
   @override
   String get tooOldRefresh => 'Actualiza la página para cargar la nueva versión.';
 
   @override
-  String get tooOldInstall => 'Instala la nueva versión desde el lugar donde obtuviste esta app. Después, abre la app de nuevo.';
+  String get tooOldInstall => 'Instala la nueva versión desde donde obtuviste esta app. Después, vuelve a abrir la app.';
 
   @override
   String get undoDone => 'Hecha';
