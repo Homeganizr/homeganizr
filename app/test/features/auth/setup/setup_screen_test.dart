@@ -142,13 +142,52 @@ void main() {
     expect(addressOf(router), '/now');
   });
 
-  setupTest('somebody else was faster: sign-in', (core) async {
-    core.server.handlers[_setUp] = (_) => refusal(404, 'not_found');
-    await fill(core);
-    await press(core, key);
-    await core.wait();
-    expect(addressOf(router), '/signin');
-    expect(find.text('Server words.'), findsNothing);
+  group('somebody else was faster', () {
+    const words = 'This server is set up already. Sign in.';
+
+    void isSetUp(Core core) {
+      for (final request in [_setUp, 'GET /api/v1/setup']) {
+        core.server.handlers[request] = (_) => refusal(404, 'not_found');
+      }
+    }
+
+    setupTest('sign-in, which says so', (core) async {
+      isSetUp(core);
+      await fill(core);
+      await press(core, key);
+      await core.wait();
+      expect(addressOf(router), '/signin');
+      expect(find.text(words), findsOneWidget);
+      final intro = core.tester.getRect(find.textContaining('Sign in with the email'));
+      expect(core.tester.getTopLeft(find.byType(Note)).dy, greaterThan(intro.bottom + 8));
+      expect(find.text('Server words.'), findsNothing);
+    });
+
+    setupTest('in another window of this browser: Now, for the member who is signed in', (core) async {
+      isSetUp(core);
+      core.server.handlers['GET /api/v1/me'] = (_) => json(200, member());
+      await fill(core);
+      await press(core, key);
+      await core.wait();
+      expect(core.state, isA<SignedIn>());
+      expect(addressOf(router), '/now');
+    });
+
+    setupTest('and the server does not say who is signed in: the form is gone, and the app can ask again', (
+      core,
+    ) async {
+      isSetUp(core);
+      core.server.handlers['GET /api/v1/me'] = (_) => refusal(503, 'unavailable');
+      await fill(core);
+      await press(core, key);
+      await core.wait();
+      expect(key, findsNothing);
+      expect(core.state, isA<SessionUnknown>().having((s) => s.failed, 'failed', isTrue));
+      core.server.handlers['GET /api/v1/me'] = (_) => json(200, member());
+      await core.done(core.session.refresh());
+      await core.wait();
+      expect(addressOf(router), '/now');
+    });
   });
 
   setupTest('a pause after too many tries: the words of the server, and what was typed stays', (core) async {

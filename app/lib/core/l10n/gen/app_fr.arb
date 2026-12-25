@@ -249,6 +249,7 @@
   "screensSignInPlayer": "Connexion joueur",
   "screensSignInWelcome": "Bienvenue à la maison",
   "screensSignInIntro": "Connecte-toi avec l'e-mail que ton foyer a utilisé pour t'ajouter.",
+  "screensSignInAlreadySetUp": "Ce serveur est déjà configuré. Connecte-toi.",
   "screensSignInCountNotSaved": "Un décompte n'a peut-être pas été enregistré.",
   "screensSignInPictureNotSaved": "Une photo n'a peut-être pas été enregistrée.",
   "screensSignInEmail": "E-mail",

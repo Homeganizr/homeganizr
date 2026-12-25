@@ -314,6 +314,7 @@
       "player": "Connexion joueur",
       "welcome": "Bienvenue à la maison",
       "intro": "Connecte-toi avec l'e-mail que ton foyer a utilisé pour t'ajouter.",
+      "alreadySetUp": "Ce serveur est déjà configuré. Connecte-toi.",
       "countNotSaved": "Un décompte n'a peut-être pas été enregistré.",
       "pictureNotSaved": "Une photo n'a peut-être pas été enregistrée.",
       "email": "E-mail",

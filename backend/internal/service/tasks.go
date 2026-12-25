@@ -709,8 +709,8 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		}
 		// What must come after the occurrence: its next one, or nothing.
 		// "Latest" is ordered by created_at, stamped from this service's
-		// clock: it relies on the clocks of the instances agreeing (and not
-		// stepping back) within the time three actions on one task take.
+		// clock: it relies on that clock not stepping back within the time
+		// three actions on one task take.
 		latest, err := s.Occurrences.Latest(ctx, task.ID)
 		if err != nil {
 			return err

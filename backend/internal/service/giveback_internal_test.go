@@ -38,7 +38,7 @@ func (u *uncheckedStack) signInCountedThen(t *testing.T, addr string) (cancel fu
 // ends in a few seconds.
 func (u *uncheckedStack) seedEmail(failures int) {
 	since, last := u.clock().Add(-time.Hour+5*time.Second), u.clock().Add(-time.Second)
-	u.s.tries.counts.put(triesKey{triesEmail, uncheckedEmail}, store.Tries{Failures: failures, CountingSince: &since, LastFailureAt: &last}, true, u.clock())
+	u.s.tries.put(triesKey{triesEmail, uncheckedEmail}, store.Tries{Failures: failures, CountingSince: &since, LastFailureAt: &last}, u.clock())
 }
 
 // A try held waiting for a hashing slot across the end of the email's window

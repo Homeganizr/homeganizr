@@ -1,11 +1,11 @@
 // Databases and a cache of their own for the browser tests, so that they never touch the development data.
 //
-// scripts/e2e.mjs makes one migrated database at the start. Each test runs on a copy of it (support/server.ts), because a
-// server has one household only. A copy takes a moment, the migrations take much longer. All are made inside the Compose PostgreSQL
-// that `mise run db:up` starts (the same on a developer machine and on the CI runner). The bootstrap superuser only creates
-// and drops them; they belong to the owner role, which migrates the first. The backend connects as the application role, which
-// cannot change the schema, so its start-up role check passes as in production. The name carries
-// the Compose project's hash, so two worktrees (each has its own PostgreSQL anyway) can never share one.
+// scripts/e2e.mjs makes one migrated database at the start. Each test runs on a copy of it (support/server.ts), because
+// a server has one household only. A copy takes a moment, the migrations take much longer. All are made inside the
+// Compose PostgreSQL that `mise run db:up` starts (the same on a developer machine and on the CI runner). The bootstrap
+// superuser only creates and drops them; they belong to the owner role, which migrates the first. The backend connects
+// as the application role, which cannot change the schema, so its start-up role check passes as in production. The name
+// carries the Compose project's hash, so two worktrees (each has its own PostgreSQL anyway) can never share one.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 

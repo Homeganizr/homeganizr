@@ -226,9 +226,8 @@ func (c *conn) enqueueTerminal(ctx context.Context, out outgoing) {
 // writer, here.
 //
 // No wait on the browser is unbounded, and none holds a place. The
-// connection's places (the member's and the instance's) are given back the
-// moment it is decided to end (stop), before anything waits on the
-// browser. A write waits writeTimeout at most, session.ended the hub's
+// connection's place is given back the moment it is decided to end (stop),
+// before anything waits on the browser. A write waits writeTimeout at most, session.ended the hub's
 // grace; a ping waits one ping interval, a session check checkTimeout. A
 // close handshake is cut if the browser has not answered within the grace;
 // a misbehaving, slow or vanished browser gets no close handshake at all.

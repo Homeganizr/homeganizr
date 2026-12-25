@@ -1265,6 +1265,10 @@
   "@screensSignInIntro": {
     "description": "screens.signIn.intro"
   },
+  "screensSignInAlreadySetUp": "This server is set up already. Sign in.",
+  "@screensSignInAlreadySetUp": {
+    "description": "screens.signIn.alreadySetUp"
+  },
   "screensSignInCountNotSaved": "A count may not have been saved.",
   "@screensSignInCountNotSaved": {
     "description": "screens.signIn.countNotSaved"

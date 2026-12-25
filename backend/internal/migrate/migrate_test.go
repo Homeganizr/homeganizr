@@ -119,6 +119,31 @@ func TestUpStopsOnADatabaseThatIsNotInUTF8(t *testing.T) {
 	assert.Empty(t, rec.Find("migration applied"))
 }
 
+// A database that records a migration this program does not have is refused by
+// every action, with an error that says what to do, and is left as it is.
+func TestEveryActionRefusesADatabaseNewerThanTheProgram(t *testing.T) {
+	url := testdb.New(t)
+	testdb.AppURL(t, url)
+	run(t, url, migrate.Up)
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	_, err = db.ExecContext(t.Context(), `INSERT INTO goose_db_version (version_id, is_applied) VALUES ($1, true)`, len(migrations)+1)
+	require.NoError(t, err)
+
+	for _, action := range []migrate.Action{migrate.Up, migrate.Down, migrate.DownAll, migrate.CheckEmpty, migrate.Status} {
+		t.Run(string(action), func(t *testing.T) {
+			ctx, rec := logtest.Context(t, t.Context())
+			err := migrate.Run(ctx, cfg(url), action, io.Discard)
+			require.ErrorIs(t, err, migrate.ErrNewerDatabase)
+			assert.Contains(t, err.Error(), "create it again and migrate")
+			assert.InDelta(t, len(migrations)+1, rec.One("the database is newer than this program").Attrs["db_version"], 0)
+			var households int
+			require.NoError(t, db.QueryRowContext(t.Context(), `SELECT count(*) FROM household`).Scan(&households), "the schema is still there")
+		})
+	}
+}
+
 // goose's own output goes nowhere but slog: made to write its lines, goose
 // writes them as JSON through the run's logger, and nothing reaches the
 // standard library's log (where goose writes when it has no slog logger).

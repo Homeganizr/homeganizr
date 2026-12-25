@@ -314,6 +314,7 @@
       "player": "Acceso de jugador",
       "welcome": "Te damos la bienvenida",
       "intro": "Inicia sesión con el correo con el que tu hogar te añadió.",
+      "alreadySetUp": "Este servidor ya está configurado. Inicia sesión.",
       "countNotSaved": "Puede que un recuento no se haya guardado.",
       "pictureNotSaved": "Puede que una foto no se haya guardado.",
       "email": "Correo electrónico",

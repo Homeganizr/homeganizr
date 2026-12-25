@@ -181,8 +181,7 @@ func endAfter(n int, saved *atomic.Int32, cancel context.CancelFunc) func() {
 func (u *uncheckedStack) failures(by, value string) int {
 	u.s.tries.mu.Lock()
 	defer u.s.tries.mu.Unlock()
-	counted, _ := u.s.tries.counts.get(triesKey{by, value})
-	return counted.Failures
+	return u.s.tries.get(triesKey{by, value}).Failures
 }
 
 // waitUntilCounted waits until n tries are counted on address. With the
@@ -259,7 +258,7 @@ func TestTwoTimedOutTriesForOneEmailTakeBackOnlyTheirOwn(t *testing.T) {
 	u.hold(t)
 	at := u.clock()
 	for _, k := range []triesKey{{triesPair, uncheckedPair}, {triesEmail, uncheckedEmail}} {
-		u.s.tries.counts.put(k, store.Tries{Failures: 1, LastFailureAt: &at, CountingSince: &at}, false, at)
+		u.s.tries.put(k, store.Tries{Failures: 1, LastFailureAt: &at, CountingSince: &at}, at)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -304,6 +303,7 @@ func TestARememberedDeviceSignInWhoseHashWaitEndsGivesTheTryBack(t *testing.T) {
 	assert.Equal(t, 2, int(saved.Load()), "counted once, then given back")
 	assert.Zero(t, u.devices.tries().Failures)
 	assert.Empty(t, u.s.tries.counts.counters)
+	assert.Zero(t, u.failures(triesEmail, uncheckedEmail))
 }
 
 // The same on the path where a signed-in member is asked for their password

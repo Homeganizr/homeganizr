@@ -169,33 +169,32 @@ func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
 	t.Setenv("HOMEGANIZR_DATABASE_URL", "postgres://env")
 	cfg, err := config.Load(newFlags(t))
 	require.NoError(t, err)
-	assert.Equal(t, config.LiveConfig{PingInterval: 30 * time.Second, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10, MaxConnections: 10000}, cfg.Live, "the live defaults")
+	assert.Equal(t, config.LiveConfig{PingInterval: 30 * time.Second, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10}, cfg.Live, "the live defaults")
 
 	for name, c := range map[string]struct {
 		args []string
 		want string
 	}{
-		"sweep too often":           {[]string{"--sweep.interval", "1ms"}, "sweep.interval (HOMEGANIZR_SWEEP_INTERVAL) must be at least one minute"},
-		"email window too long":     {[]string{"--sign-in.email-window", "24h"}, "sign-in.email-window (HOMEGANIZR_SIGN_IN_EMAIL_WINDOW) must be at most one hour"},
-		"negative email limit":      {[]string{"--sign-in.email-limit", "-1"}, "sign-in.email-limit (HOMEGANIZR_SIGN_IN_EMAIL_LIMIT) must be positive"},
-		"no network limit":          {[]string{"--sign-in.network-limit", "0"}, "sign-in.network-limit (HOMEGANIZR_SIGN_IN_NETWORK_LIMIT) must be positive"},
-		"no daily invite mail":      {[]string{"--invites.household-daily-mail-limit", "0"}, "invites.household-daily-mail-limit (HOMEGANIZR_INVITES_HOUSEHOLD_DAILY_MAIL_LIMIT) must be positive"},
-		"no hashing at all":         {[]string{"--passwords.max-concurrent", "0"}, "passwords.max-concurrent (HOMEGANIZR_PASSWORDS_MAX_CONCURRENT) must be positive"},
-		"live pings too often":      {[]string{"--live.ping-interval", "10ms"}, "live.ping-interval (HOMEGANIZR_LIVE_PING_INTERVAL) must be at least one second"},
-		"live checks too often":     {[]string{"--live.session-check-interval", "10ms"}, "live.session-check-interval (HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL) must be at least one second"},
-		"no live check":             {[]string{"--live.session-check-interval", "0s"}, "live.session-check-interval (HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL) must be positive"},
-		"no live connections":       {[]string{"--live.max-connections-per-member", "0"}, "live.max-connections-per-member (HOMEGANIZR_LIVE_MAX_CONNECTIONS_PER_MEMBER) must be positive"},
-		"no live connection at all": {[]string{"--live.max-connections", "0"}, "live.max-connections (HOMEGANIZR_LIVE_MAX_CONNECTIONS) must be positive"},
-		"no token creations":        {[]string{"--agent-tokens.creation-limit", "0"}, "agent-tokens.creation-limit (HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT) must be positive"},
-		"negative token creations":  {[]string{"--agent-tokens.creation-limit", "-1"}, "agent-tokens.creation-limit (HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT) must be positive"},
-		"no failed token uses":      {[]string{"--agent-tokens.failure-limit", "0"}, "agent-tokens.failure-limit (HOMEGANIZR_AGENT_TOKENS_FAILURE_LIMIT) must be positive"},
-		"no failed network uses":    {[]string{"--agent-tokens.failure-network-limit", "0"}, "agent-tokens.failure-network-limit (HOMEGANIZR_AGENT_TOKENS_FAILURE_NETWORK_LIMIT) must be positive"},
-		"no agent access writes":    {[]string{"--agent-tokens.write-rate-per-minute", "0"}, "agent-tokens.write-rate-per-minute (HOMEGANIZR_AGENT_TOKENS_WRITE_RATE_PER_MINUTE) must be positive"},
-		"no pictures":               {[]string{"--pictures.max-per-household", "0"}, "pictures.max-per-household (HOMEGANIZR_PICTURES_MAX_PER_HOUSEHOLD) must be positive"},
-		"no uploads":                {[]string{"--pictures.upload-rate-per-minute", "0"}, "pictures.upload-rate-per-minute (HOMEGANIZR_PICTURES_UPLOAD_RATE_PER_MINUTE) must be positive"},
-		"no upload burst":           {[]string{"--pictures.upload-burst", "0"}, "pictures.upload-burst (HOMEGANIZR_PICTURES_UPLOAD_BURST) must be positive"},
-		"no time to upload":         {[]string{"--http.upload-timeout", "0s"}, "http.upload-timeout (HOMEGANIZR_HTTP_UPLOAD_TIMEOUT) must be positive"},
-		"no agent access burst":     {[]string{"--agent-tokens.write-burst", "0"}, "agent-tokens.write-burst (HOMEGANIZR_AGENT_TOKENS_WRITE_BURST) must be positive"},
+		"sweep too often":          {[]string{"--sweep.interval", "1ms"}, "sweep.interval (HOMEGANIZR_SWEEP_INTERVAL) must be at least one minute"},
+		"email window too long":    {[]string{"--sign-in.email-window", "24h"}, "sign-in.email-window (HOMEGANIZR_SIGN_IN_EMAIL_WINDOW) must be at most one hour"},
+		"negative email limit":     {[]string{"--sign-in.email-limit", "-1"}, "sign-in.email-limit (HOMEGANIZR_SIGN_IN_EMAIL_LIMIT) must be positive"},
+		"no network limit":         {[]string{"--sign-in.network-limit", "0"}, "sign-in.network-limit (HOMEGANIZR_SIGN_IN_NETWORK_LIMIT) must be positive"},
+		"no daily invite mail":     {[]string{"--invites.household-daily-mail-limit", "0"}, "invites.household-daily-mail-limit (HOMEGANIZR_INVITES_HOUSEHOLD_DAILY_MAIL_LIMIT) must be positive"},
+		"no hashing at all":        {[]string{"--passwords.max-concurrent", "0"}, "passwords.max-concurrent (HOMEGANIZR_PASSWORDS_MAX_CONCURRENT) must be positive"},
+		"live pings too often":     {[]string{"--live.ping-interval", "10ms"}, "live.ping-interval (HOMEGANIZR_LIVE_PING_INTERVAL) must be at least one second"},
+		"live checks too often":    {[]string{"--live.session-check-interval", "10ms"}, "live.session-check-interval (HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL) must be at least one second"},
+		"no live check":            {[]string{"--live.session-check-interval", "0s"}, "live.session-check-interval (HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL) must be positive"},
+		"no live connections":      {[]string{"--live.max-connections-per-member", "0"}, "live.max-connections-per-member (HOMEGANIZR_LIVE_MAX_CONNECTIONS_PER_MEMBER) must be positive"},
+		"no token creations":       {[]string{"--agent-tokens.creation-limit", "0"}, "agent-tokens.creation-limit (HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT) must be positive"},
+		"negative token creations": {[]string{"--agent-tokens.creation-limit", "-1"}, "agent-tokens.creation-limit (HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT) must be positive"},
+		"no failed token uses":     {[]string{"--agent-tokens.failure-limit", "0"}, "agent-tokens.failure-limit (HOMEGANIZR_AGENT_TOKENS_FAILURE_LIMIT) must be positive"},
+		"no failed network uses":   {[]string{"--agent-tokens.failure-network-limit", "0"}, "agent-tokens.failure-network-limit (HOMEGANIZR_AGENT_TOKENS_FAILURE_NETWORK_LIMIT) must be positive"},
+		"no agent access writes":   {[]string{"--agent-tokens.write-rate-per-minute", "0"}, "agent-tokens.write-rate-per-minute (HOMEGANIZR_AGENT_TOKENS_WRITE_RATE_PER_MINUTE) must be positive"},
+		"no pictures":              {[]string{"--pictures.max-per-household", "0"}, "pictures.max-per-household (HOMEGANIZR_PICTURES_MAX_PER_HOUSEHOLD) must be positive"},
+		"no uploads":               {[]string{"--pictures.upload-rate-per-minute", "0"}, "pictures.upload-rate-per-minute (HOMEGANIZR_PICTURES_UPLOAD_RATE_PER_MINUTE) must be positive"},
+		"no upload burst":          {[]string{"--pictures.upload-burst", "0"}, "pictures.upload-burst (HOMEGANIZR_PICTURES_UPLOAD_BURST) must be positive"},
+		"no time to upload":        {[]string{"--http.upload-timeout", "0s"}, "http.upload-timeout (HOMEGANIZR_HTTP_UPLOAD_TIMEOUT) must be positive"},
+		"no agent access burst":    {[]string{"--agent-tokens.write-burst", "0"}, "agent-tokens.write-burst (HOMEGANIZR_AGENT_TOKENS_WRITE_BURST) must be positive"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := config.Load(newFlags(t, c.args...))
@@ -203,7 +202,7 @@ func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
 			assert.Contains(t, err.Error(), c.want)
 		})
 	}
-	for _, args := range [][]string{{"--sweep.interval", "1m"}, {"--sign-in.email-window", "1h"}, {"--live.ping-interval", "1s", "--live.session-check-interval", "1s"}, {"--live.max-connections", "1"}} {
+	for _, args := range [][]string{{"--sweep.interval", "1m"}, {"--sign-in.email-window", "1h"}, {"--live.ping-interval", "1s", "--live.session-check-interval", "1s"}} {
 		_, err := config.Load(newFlags(t, args...))
 		require.NoError(t, err, "the bound itself is allowed: %v", args)
 	}

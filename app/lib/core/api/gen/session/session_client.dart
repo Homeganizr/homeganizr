@@ -42,7 +42,7 @@ class SessionClient {
 
   /// Set up the server's household
   ///
-  /// Public, and only while the server has no household. Creates the household and its owner, and signs the owner in. The setup code proves that the person runs the server: it is in the server's log at start, or is the one its settings give. Wrong codes are limited like wrong passwords at sign-in. No email is sent. Once the household exists the code is worthless and the answer is 404 (code not_found), whatever is sent. Of two requests at once, one creates the household and the other gets that 404. Browser requests from another site or origin are refused before anything is done.
+  /// Public, and only while the server has no household. Creates the household and its owner, and signs the owner in. The setup code proves that the person runs the server: it is in the server's log at start, or is the one its settings give. Wrong codes are limited like wrong passwords at sign-in. No email is sent. Once the household exists, a request that matches the contract is answered 404 (code not_found), whatever its code. Of two requests at once, one creates the household and the other gets that 404. Browser requests from another site or origin are refused before anything is done.
   Future<models.Me> setUpHousehold({
     Map<String, Object?> extra = const {
       "openapi.servers": [

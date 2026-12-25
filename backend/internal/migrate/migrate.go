@@ -69,6 +69,10 @@ var ErrAppRoleMissing = errors.New("the application role named by migrate.app-ro
 // encoding: the checks on emails need UTF-8.
 var ErrNotUTF8 = errors.New("the database is not in the UTF8 server encoding: create it with ENCODING 'UTF8' (see docs/deployment.md), then migrate again")
 
+// ErrNewerDatabase is returned by every action on a database that records a
+// version this program does not know: it cannot tell what is in there.
+var ErrNewerDatabase = errors.New("the database was migrated by another version of homeganizr, with migrations this one does not have: run that version, or, if the data does not matter, delete the database, create it again and migrate")
+
 // OpenDB opens the database for migrations with lock_timeout set on every
 // connection.
 func OpenDB(databaseURL string, lockTimeout time.Duration) (*sql.DB, error) {
@@ -115,7 +119,8 @@ const (
 // A failure is returned, not logged: the command logs it once.
 //
 // Every action first refuses a PostgreSQL older than 15
-// (pgversion.ErrTooOld). Before it takes the lock, Up refuses a database that
+// (pgversion.ErrTooOld) and a database at a version newer than the newest
+// migration here (ErrNewerDatabase). Before it takes the lock, Up refuses a database that
 // is not in UTF-8 (ErrNotUTF8) and an application role that does not exist
 // (ErrAppRoleMissing).
 func Run(ctx context.Context, cfg Config, action Action, out io.Writer) error {
@@ -167,6 +172,16 @@ func Run(ctx context.Context, cfg Config, action Action, out io.Writer) error {
 		goose.WithSlog(log))
 	if err != nil {
 		return err
+	}
+
+	current, newest, err := provider.GetVersions(ctx)
+	if err != nil {
+		return fmt.Errorf("read database version: %w", err)
+	}
+	if current > newest {
+		log.LogAttrs(ctx, slog.LevelError, "the database is newer than this program",
+			slog.Int64(keyDBVersion, current), slog.Int64(keyMigrationVersion, newest))
+		return ErrNewerDatabase
 	}
 
 	start := time.Now()

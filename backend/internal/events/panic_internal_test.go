@@ -33,7 +33,7 @@ func (h testHub) panicked(t *testing.T) {
 // place was given back.
 func (h testHub) survives(t *testing.T, id, other int, sockets []*fakeSocket, members []uuid.UUID) {
 	t.Helper()
-	res, err := h.Reserve(h.ctx, identity(members[id], "again"))
+	res, err := h.Reserve(identity(members[id], "again"))
 	require.NoError(t, err, "the place is free")
 	res.Release()
 	h.Publish(h.ctx, ToHousehold(), Message{Type: TypeTasksChanged})

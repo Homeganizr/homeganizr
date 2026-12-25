@@ -982,6 +982,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screensSignInIntro => 'Sign in with the email your household added you with.';
 
   @override
+  String get screensSignInAlreadySetUp => 'This server is set up already. Sign in.';
+
+  @override
   String get screensSignInCountNotSaved => 'A count may not have been saved.';
 
   @override

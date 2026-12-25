@@ -1004,6 +1004,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get screensSignInIntro => 'Connecte-toi avec l\'e-mail que ton foyer a utilisé pour t\'ajouter.';
 
   @override
+  String get screensSignInAlreadySetUp => 'Ce serveur est déjà configuré. Connecte-toi.';
+
+  @override
   String get screensSignInCountNotSaved => 'Un décompte n\'a peut-être pas été enregistré.';
 
   @override

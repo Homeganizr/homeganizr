@@ -15,8 +15,8 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/testdb"
 )
 
-// serve refuses every role that could change the schema, by itself or by
-// becoming another role.
+// serve refuses every role that could change the schema or get around its
+// grants, by itself or by becoming another role.
 func TestCheckApplicationRole(t *testing.T) {
 	d := newTestDB(t)
 	superuser, err := NewPool(t.Context(), testdb.SuperuserURL(t, d.ownerURL), testPoolCfg)
@@ -30,20 +30,20 @@ func TestCheckApplicationRole(t *testing.T) {
 	require.ErrorIs(t, CheckApplicationRole(t.Context(), d.owner), ErrRoleOwns)
 	require.ErrorIs(t, CheckApplicationRole(t.Context(), d.owner), ErrRoleCanCreate)
 
-	// role makes a login role, runs setup, in which ROLE is its name, and
+	// role makes a login role, runs setup, in which ROLE_NAME is its name, and
 	// returns a pool connected as it.
 	role := func(t *testing.T, setup ...string) (pool *pgxpool.Pool, name string) {
 		t.Helper()
 		name = "hz_test_role_" + strings.ToLower(rand.Text())
 		run := func(ctx context.Context, sql string) error {
-			_, err := superuser.Exec(ctx, strings.ReplaceAll(sql, "ROLE", name))
+			_, err := superuser.Exec(ctx, strings.ReplaceAll(sql, "ROLE_NAME", name))
 			return err
 		}
 		_, err := superuser.Exec(t.Context(), `CREATE ROLE `+name+` LOGIN NOINHERIT PASSWORD 'test-only'`)
 		require.NoError(t, err)
 		t.Cleanup(func() {
 			ctx := context.WithoutCancel(t.Context())
-			assert.NoError(t, run(ctx, `DROP OWNED BY ROLE CASCADE`))
+			assert.NoError(t, run(ctx, `DROP OWNED BY ROLE_NAME CASCADE`))
 			_, err := superuser.Exec(ctx, `DROP ROLE `+name)
 			assert.NoError(t, err)
 		})
@@ -62,11 +62,15 @@ func TestCheckApplicationRole(t *testing.T) {
 		setup string
 		want  error
 	}{
-		"owns a table":                    {`CREATE TABLE theirs (); ALTER TABLE theirs OWNER TO ROLE`, ErrRoleOwns},
-		"owns a schema":                   {`CREATE SCHEMA theirs AUTHORIZATION ROLE`, ErrRoleOwns},
-		"may create in schema public":     {`GRANT CREATE ON SCHEMA public TO ROLE`, ErrRoleCanCreate},
-		"may create schemas":              {`GRANT CREATE ON DATABASE ` + database + ` TO ROLE`, ErrRoleCanCreate},
-		"can become the owner of a table": {`CREATE TABLE others (); GRANT ` + ownerRole(t, d) + ` TO ROLE`, ErrRoleOwns},
+		"owns a table":                    {`CREATE TABLE theirs (); ALTER TABLE theirs OWNER TO ROLE_NAME`, ErrRoleOwns},
+		"owns a schema":                   {`CREATE SCHEMA theirs AUTHORIZATION ROLE_NAME`, ErrRoleOwns},
+		"may create in schema public":     {`GRANT CREATE ON SCHEMA public TO ROLE_NAME`, ErrRoleCanCreate},
+		"may create schemas":              {`GRANT CREATE ON DATABASE ` + database + ` TO ROLE_NAME`, ErrRoleCanCreate},
+		"can give itself other roles":     {`ALTER ROLE ROLE_NAME CREATEROLE`, ErrRolePowerful},
+		"can write all data":              {`GRANT pg_write_all_data TO ROLE_NAME`, ErrRolePowerful},
+		"can write files on the server":   {`GRANT pg_write_server_files TO ROLE_NAME`, ErrRolePowerful},
+		"can run programs on the server":  {`GRANT pg_execute_server_program TO ROLE_NAME`, ErrRolePowerful},
+		"can become the owner of a table": {`CREATE TABLE others (); GRANT ` + ownerRole(t, d) + ` TO ROLE_NAME`, ErrRoleOwns},
 	} {
 		t.Run(name, func(t *testing.T) {
 			pool, _ := role(t, c.setup)
@@ -77,7 +81,7 @@ func TestCheckApplicationRole(t *testing.T) {
 		_, super := role(t)
 		_, err := superuser.Exec(t.Context(), `ALTER ROLE `+super+` SUPERUSER`)
 		require.NoError(t, err)
-		pool, _ := role(t, `GRANT `+super+` TO ROLE`)
+		pool, _ := role(t, `GRANT `+super+` TO ROLE_NAME`)
 		assert.ErrorIs(t, CheckApplicationRole(t.Context(), pool), ErrRoleSuperuser)
 	})
 	t.Run("everybody may create in schema public", func(t *testing.T) {

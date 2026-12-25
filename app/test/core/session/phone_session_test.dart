@@ -4,7 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/api/api.dart';
-import 'package:homeganizr/core/api/gen/homeganizr_api.dart' show Item, Place;
+import 'package:homeganizr/core/api/gen/homeganizr_api.dart' show Item, Language, Place, SetupRequest;
 import 'package:homeganizr/core/household/places.dart';
 import 'package:homeganizr/core/household/today.dart';
 import 'package:homeganizr/core/query/write.dart';
@@ -66,6 +66,29 @@ void main() {
     await core.done(core.session.signOut());
     expect(core.state, isA<SignedOut>());
     expect(vault.held, {'origin': homeOrigin, 'devices': 'x'});
+  });
+
+  phoneTest('a question that finds the household which this phone sets up does not end its session', (core) async {
+    core.server.handlers['GET /api/v1/setup'] = (_) => noContent();
+    await core.open();
+    expect(core.state, isA<NotSetUp>());
+    final asked = Held();
+    core.server.handlers['GET /api/v1/setup'] = asked.call;
+    core.session.windowShown();
+    await core.wait();
+    final answer = Held();
+    core.server.handlers['POST /api/v1/setup'] = answer.call;
+    final entered = core.session.setUp(
+      const SetupRequest(code: 'c', name: 'Sam', email: 'a', password: 'b', timeZone: 'UTC', language: Language.en),
+    );
+    await core.wait();
+    asked.answer(refusal(404, 'not_found'));
+    await core.wait();
+    answer.answer(_with(json(201, member()), ['$_cookie=a1; $_safe']));
+    expect(await core.done(entered), isTrue);
+    await core.wait();
+    expect(core.state, isA<SignedIn>());
+    expect(sent(), '$_cookie=a1');
   });
 
   phoneTest('a member who is removed loses the session on the device', (core) async {

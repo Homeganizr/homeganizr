@@ -92,7 +92,7 @@ func (c *requestCounter) count(now time.Time, limits ...requestLimit) (giveBack 
 		windows[i] = w
 	}
 	for i, key := range keys {
-		c.windows.put(key, windows[i], false, now)
+		c.windows.put(key, windows[i], now)
 	}
 	return func() { c.giveBack(keys, windows) }, nil
 }

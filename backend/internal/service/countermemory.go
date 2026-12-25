@@ -21,73 +21,65 @@ const clearCountersEvery = time.Minute
 // tokens a member creates (agents.go).
 //
 // It holds max counters. Full, it makes room for a new one: the counters
-// that are over go first, then the one touched longest ago. A counter that is
-// kept is only dropped once it is over.
+// that are over go first, then the one touched longest ago, whoever it counts.
 type counterMemory[K comparable, V any] struct {
 	max int
 	// over tells whether a counter counts nothing any more at now.
-	over     func(v V, now time.Time) bool
-	counters map[K]*memoryCounter[V]
-	// touched holds the keys that are not kept, the one touched longest ago
-	// first.
+	over func(v V, now time.Time) bool
+	// touched holds a *memoryCounter for each counter, the one touched longest
+	// ago first; counters finds them by key.
 	touched   *list.List
+	counters  map[K]*list.Element
 	clearedAt time.Time
 }
 
-type memoryCounter[V any] struct {
+type memoryCounter[K comparable, V any] struct {
+	key   K
 	value V
-	// place is the key's place in touched, nil for a counter that is kept.
-	place *list.Element
 }
 
 func newCounterMemory[K comparable, V any](size int, over func(v V, now time.Time) bool) *counterMemory[K, V] {
-	return &counterMemory[K, V]{max: size, over: over, counters: map[K]*memoryCounter[V]{}, touched: list.New()}
+	return &counterMemory[K, V]{max: size, over: over, touched: list.New(), counters: map[K]*list.Element{}}
+}
+
+func (m *counterMemory[K, V]) at(e *list.Element) *memoryCounter[K, V] {
+	c, _ := e.Value.(*memoryCounter[K, V])
+	return c
 }
 
 // get returns the counter of key; the zero value, and false, when it has none.
 func (m *counterMemory[K, V]) get(key K) (V, bool) {
-	c, ok := m.counters[key]
+	e, ok := m.counters[key]
 	if !ok {
 		var none V
 		return none, false
 	}
-	return c.value, true
+	return m.at(e).value, true
 }
 
 // put stores the counter of key, as the one touched last.
-func (m *counterMemory[K, V]) put(key K, value V, keep bool, now time.Time) {
-	c, ok := m.counters[key]
-	if !ok {
-		m.makeRoom(now)
-		c = &memoryCounter[V]{}
-		m.counters[key] = c
+func (m *counterMemory[K, V]) put(key K, value V, now time.Time) {
+	if e, ok := m.counters[key]; ok {
+		m.at(e).value = value
+		m.touched.MoveToBack(e)
+		return
 	}
-	c.value = value
-	if c.place != nil {
-		m.touched.Remove(c.place)
-		c.place = nil
-	}
-	if !keep {
-		c.place = m.touched.PushBack(key)
-	}
+	m.makeRoom(now)
+	m.counters[key] = m.touched.PushBack(&memoryCounter[K, V]{key: key, value: value})
 }
 
 // set replaces the value of a counter that exists, without touching it.
 func (m *counterMemory[K, V]) set(key K, value V) {
-	if c, ok := m.counters[key]; ok {
-		c.value = value
+	if e, ok := m.counters[key]; ok {
+		m.at(e).value = value
 	}
 }
 
 func (m *counterMemory[K, V]) drop(key K) {
-	c, ok := m.counters[key]
-	if !ok {
-		return
+	if e, ok := m.counters[key]; ok {
+		m.touched.Remove(e)
+		delete(m.counters, key)
 	}
-	if c.place != nil {
-		m.touched.Remove(c.place)
-	}
-	delete(m.counters, key)
 }
 
 // makeRoom leaves room for one more counter.
@@ -97,14 +89,13 @@ func (m *counterMemory[K, V]) makeRoom(now time.Time) {
 	}
 	if now.Sub(m.clearedAt) >= clearCountersEvery {
 		m.clearedAt = now
-		for key, c := range m.counters {
-			if m.over(c.value, now) {
+		for key, e := range m.counters {
+			if m.over(m.at(e).value, now) {
 				m.drop(key)
 			}
 		}
 	}
-	for len(m.counters) >= m.max && m.touched.Len() > 0 {
-		key, _ := m.touched.Front().Value.(K)
-		m.drop(key)
+	if len(m.counters) >= m.max {
+		m.drop(m.at(m.touched.Front()).key)
 	}
 }

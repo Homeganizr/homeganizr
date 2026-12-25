@@ -73,8 +73,10 @@ func TestTheFirstRunWithTheCodeInTheLog(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, rec.Code)
 	assert.Empty(t, rec.Body.String())
 
-	// Spaces around a pasted code do not matter. A stale cookie in the
-	// browser does not either.
+	// A code read on another screen is typed as the person likes: its case,
+	// spaces and hyphens do not matter. A stale cookie in the browser does not
+	// either.
+	code = strings.ToLower(strings.ReplaceAll(code, "-", " "))
 	rec = s.call(t, http.MethodPost, setupPath, setupBody(t, "  "+code+"\n", " Ada Lovelace ", " Ada@Example.COM ", testPassword, "Europe/Paris", "fr"),
 		"Cookie", s.cookieName+"=stale")
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -125,7 +127,9 @@ func TestTheConfiguredSetupCode(t *testing.T) {
 	assert.Equal(t, "WARN", s.logs.One(announceConfigured).Level)
 	assert.Empty(t, s.logs.Find(announceMade))
 
-	requireRefusal(t, s.call(t, http.MethodPost, setupPath, adasSetup(t, "another code")), http.StatusUnprocessableEntity, "wrong_setup_code")
+	for _, wrong := range []string{"another code", strings.ToUpper(code), strings.ReplaceAll(code, " ", "")} {
+		requireRefusal(t, s.call(t, http.MethodPost, setupPath, adasSetup(t, wrong)), http.StatusUnprocessableEntity, "wrong_setup_code")
+	}
 	require.Equal(t, http.StatusCreated, s.call(t, http.MethodPost, setupPath, adasSetup(t, code)).Code)
 	assert.NotContains(t, s.logs.Text(), code)
 }

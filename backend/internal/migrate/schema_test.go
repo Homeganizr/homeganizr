@@ -74,6 +74,7 @@ func TestTheApplicationRoleCannotDeleteWhatIsKeptNorChangeTheSchema(t *testing.T
 	for _, table := range []string{"devices", "sessions", "password_resets", "invites", "occurrences", "pictures", "picture_erasures"} {
 		exec(t, app, "DELETE FROM "+table)
 	}
+	refused(t, app, insufficientPrivilege, "", "UPDATE pictures SET width = 1")
 	for _, statement := range []string{
 		"TRUNCATE tasks CASCADE",
 		"CREATE TABLE planted (id int)",

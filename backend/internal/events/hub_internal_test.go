@@ -274,9 +274,6 @@ func newTestHub(t *testing.T, cfg Config, sessions SessionChecker) testHub {
 	if cfg.MaxConnectionsPerMember == 0 {
 		cfg.MaxConnectionsPerMember = 10
 	}
-	if cfg.MaxConnections == 0 {
-		cfg.MaxConnections = 1000
-	}
 	if cfg.PingInterval == 0 {
 		cfg.PingInterval = time.Hour
 	}
@@ -316,7 +313,7 @@ func (h testHub) open(t *testing.T, id auth.Identity) *fakeSocket {
 
 func (h testHub) openSocket(t *testing.T, id auth.Identity, f *fakeSocket) {
 	t.Helper()
-	res, err := h.Reserve(h.ctx, id)
+	res, err := h.Reserve(id)
 	require.NoError(t, err)
 	ctx, err := res.begin(auth.With(h.ctx, id))
 	require.NoError(t, err)
@@ -406,7 +403,7 @@ func TestTerminalEventRevokesPendingHandshake(t *testing.T) {
 			checking := make(chan context.Context, 1)
 			release := make(chan struct{})
 			defer close(release)
-			h := newTestHub(t, Config{MaxConnectionsPerMember: 1, MaxConnections: 2}, func(ctx context.Context) error {
+			h := newTestHub(t, Config{MaxConnectionsPerMember: 1}, func(ctx context.Context) error {
 				id, _ := auth.From(ctx)
 				if string(id.SessionKey) == string(revoked.SessionKey) {
 					checking <- ctx
@@ -428,7 +425,7 @@ func TestTerminalEventRevokesPendingHandshake(t *testing.T) {
 			h.Publish(h.ctx, to, Message{Type: TypeSessionEnded})
 			require.ErrorIs(t, checkCtx.Err(), context.Canceled)
 
-			// The pending check is still paused. Both places are already free.
+			// The pending check is still paused. Its place is already free.
 			replacement := h.open(t, identity(member, "replacement"))
 			code, _ := f.waitClosed(t)
 			assert.Equal(t, websocket.StatusNormalClosure, code)
@@ -444,7 +441,7 @@ func TestTerminalEventRevokesPendingHandshake(t *testing.T) {
 
 func startPending(t *testing.T, h testHub, id auth.Identity, f *fakeSocket) <-chan struct{} {
 	t.Helper()
-	res, err := h.Reserve(h.ctx, id)
+	res, err := h.Reserve(id)
 	require.NoError(t, err)
 	ctx, err := res.begin(auth.With(h.ctx, id))
 	require.NoError(t, err)
@@ -491,7 +488,7 @@ func TestShutdownDrainsPendingHandshakeWithPausedChecker(t *testing.T) {
 	code, _ := f.waitClosed(t)
 	assert.Equal(t, websocket.StatusGoingAway, code)
 	assert.Empty(t, f.written)
-	assert.Zero(t, h.total)
+	assert.Empty(t, h.members)
 }
 
 func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
@@ -578,7 +575,7 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 				assert.Empty(t, newcomer.written, "a new upgrade closes before hello")
 			case "unconfirmed":
 				id := identity(member, "reserved")
-				res, err := h.Reserve(h.ctx, id)
+				res, err := h.Reserve(id)
 				require.NoError(t, err)
 
 				pause.resume(true)
@@ -661,7 +658,7 @@ func TestHandshakeFailsClosedOnSessionRecheck(t *testing.T) {
 			code, _ := f.waitClosed(t)
 			assert.Equal(t, tc.code, code)
 			require.Empty(t, f.written)
-			res, err := h.Reserve(h.ctx, id)
+			res, err := h.Reserve(id)
 			require.NoError(t, err, "a failed handshake releases the slot")
 			res.Release()
 		})
@@ -742,11 +739,11 @@ func TestADataFrameFromTheBrowserCutsTheConnection(t *testing.T) {
 	assert.Equal(t, "client_message", h.logs.One("live connection closed").Str(keyCloseReason))
 }
 
-// A connection gives its places back as soon as it is decided to end, not
+// A connection gives its place back as soon as it is decided to end, not
 // once the browser has answered the close, and a close the browser never
 // answers is cut once the hub's grace is over.
 func TestAClosingConnectionGivesItsPlaceBackAtOnce(t *testing.T) {
-	h := newTestHub(t, Config{MaxConnectionsPerMember: 1, MaxConnections: 1}, nil)
+	h := newTestHub(t, Config{MaxConnectionsPerMember: 1}, nil)
 	h.grace = time.Second
 	m := uuid.New()
 	f := newFakeSocket()
@@ -761,8 +758,8 @@ func TestAClosingConnectionGivesItsPlaceBackAtOnce(t *testing.T) {
 		return f.closeCode != 0
 	}, 5*time.Second, time.Millisecond, "the close handshake has begun")
 
-	r, err := h.Reserve(h.ctx, identity(m, "s"))
-	require.NoError(t, err, "the member's place and the instance's are free")
+	r, err := h.Reserve(identity(m, "s"))
+	require.NoError(t, err, "the member's place is free")
 	r.Release()
 	assert.False(t, f.isClosed(), "while the close is still unanswered")
 	assert.InDelta(t, 0, testutil.ToFloat64(h.metrics.connections), 0)
@@ -894,7 +891,7 @@ func TestASessionEndedBehindAHungWriteFreesThePlaceWithinTheGrace(t *testing.T) 
 	<-f.writing // hello is being written, and hangs
 	h.Publish(h.ctx, ToSession(m, []byte("s")), Message{Type: TypeSessionEnded})
 	require.Eventually(t, func() bool {
-		r, err := h.Reserve(h.ctx, identity(m, "s"))
+		r, err := h.Reserve(identity(m, "s"))
 		if err == nil {
 			r.Release()
 		}
@@ -1056,84 +1053,32 @@ func TestShutdownDoesNotWaitOnAStuckClient(t *testing.T) {
 	}
 }
 
-// The server holds at most live.max-connections connections, reserved ones
-// included; one more is refused with ErrFull. Refusals are logged at Warn at
-// most once a minute, with how many there were.
-func TestTheInstanceLimit(t *testing.T) {
-	h := newTestHub(t, Config{MaxConnections: 2}, nil)
-	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	h.now = func() time.Time { return now }
-	reserved, err := h.Reserve(h.ctx, identity(uuid.New(), "a"))
-	require.NoError(t, err)
-	open := h.open(t, identity(uuid.New(), "b"))
-
-	full := uuid.New()
-	for range 3 {
-		_, err = h.Reserve(h.ctx, identity(full, "c"))
-		require.ErrorIs(t, err, ErrFull)
-	}
-	warn := h.logs.One("live connections at the instance limit: refused")
-	assert.Equal(t, "WARN", warn.Level)
-	assert.InDelta(t, 1, warn.Attrs[observability.KeyCount], 0)
-	assert.InDelta(t, 2, warn.Attrs[keyLimit], 0)
-	h.mu.Lock()
-	assert.NotContains(t, h.members, full, "a refusal leaves nothing behind")
-	h.mu.Unlock()
-
-	now = now.Add(time.Minute)
-	_, err = h.Reserve(h.ctx, identity(full, "c"))
-	require.ErrorIs(t, err, ErrFull)
-	warns := h.logs.Find("live connections at the instance limit: refused")
-	require.Len(t, warns, 2, "a minute on, the next refusal is logged")
-	assert.InDelta(t, 3, warns[1].Attrs[observability.KeyCount], 0, "with the two held back")
-
-	// A released place, and a closed connection's, are free again.
-	reserved.Release()
-	again, err := h.Reserve(h.ctx, identity(full, "c"))
-	require.NoError(t, err)
-	_, err = h.Reserve(h.ctx, identity(full, "c"))
-	require.ErrorIs(t, err, ErrFull)
-	open.frames <- errors.New("gone")
-	open.waitClosed(t)
-	require.Eventually(t, func() bool {
-		r, err := h.Reserve(h.ctx, identity(full, "d"))
-		if err == nil {
-			r.Release()
-		}
-		return err == nil
-	}, 5*time.Second, time.Millisecond, "the closed connection's place is free")
-	again.Release()
-	h.mu.Lock()
-	assert.Zero(t, h.total)
-	h.mu.Unlock()
-}
-
 // A member holds at most the configured number of connections; a place is
 // given back when its connection closes, or when it is released unused.
 func TestTheConnectionLimitPerMember(t *testing.T) {
 	h := newTestHub(t, Config{MaxConnectionsPerMember: 2}, nil)
 	m := uuid.New()
 	first := h.open(t, identity(m, "s"))
-	unused, err := h.Reserve(h.ctx, identity(m, "s"))
+	unused, err := h.Reserve(identity(m, "s"))
 	require.NoError(t, err)
-	_, err = h.Reserve(h.ctx, identity(m, "s"))
+	_, err = h.Reserve(identity(m, "s"))
 	require.ErrorIs(t, err, ErrTooManyConnections)
 
 	// Another member is not held back.
-	_, err = h.Reserve(h.ctx, identity(uuid.New(), "x"))
+	_, err = h.Reserve(identity(uuid.New(), "x"))
 	require.NoError(t, err)
 
 	unused.Release()
 	unused.Release()
-	second, err := h.Reserve(h.ctx, identity(m, "s"))
+	second, err := h.Reserve(identity(m, "s"))
 	require.NoError(t, err)
-	_, err = h.Reserve(h.ctx, identity(m, "s"))
+	_, err = h.Reserve(identity(m, "s"))
 	require.ErrorIs(t, err, ErrTooManyConnections)
 
 	first.frames <- errors.New("gone")
 	first.waitClosed(t)
 	require.Eventually(t, func() bool {
-		r, err := h.Reserve(h.ctx, identity(m, "s"))
+		r, err := h.Reserve(identity(m, "s"))
 		if err == nil {
 			r.Release()
 		}
@@ -1148,7 +1093,7 @@ func TestShutdownClosesEveryConnection(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
 	a := h.open(t, identity(uuid.New(), "a"))
 	b := h.open(t, identity(uuid.New(), "b"))
-	pending, err := h.Reserve(h.ctx, identity(uuid.New(), "c"))
+	pending, err := h.Reserve(identity(uuid.New(), "c"))
 	require.NoError(t, err)
 
 	h.stop()
@@ -1159,8 +1104,8 @@ func TestShutdownClosesEveryConnection(t *testing.T) {
 	// A reservation that never started upgrading is refused and released.
 	_, err = pending.begin(h.ctx)
 	require.ErrorIs(t, err, ErrStopped)
-	assert.Zero(t, h.total)
-	_, err = h.Reserve(h.ctx, identity(uuid.New(), "d"))
+	assert.Empty(t, h.members)
+	_, err = h.Reserve(identity(uuid.New(), "d"))
 	require.ErrorIs(t, err, ErrStopped)
 
 	assert.InDelta(t, 2, h.logs.One("live connections closed").Attrs[keyConnections], 0)
@@ -1214,7 +1159,7 @@ func TestOpeningAndClosingAreLogged(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
 	m := uuid.New()
 	f := newFakeSocket()
-	res, err := h.Reserve(h.ctx, identity(m, "secret-session-key"))
+	res, err := h.Reserve(identity(m, "secret-session-key"))
 	require.NoError(t, err)
 	ctx, err := res.begin(auth.With(h.ctx, identity(m, "secret-session-key")))
 	require.NoError(t, err)

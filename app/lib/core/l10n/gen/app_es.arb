@@ -249,6 +249,7 @@
   "screensSignInPlayer": "Acceso de jugador",
   "screensSignInWelcome": "Te damos la bienvenida",
   "screensSignInIntro": "Inicia sesión con el correo con el que tu hogar te añadió.",
+  "screensSignInAlreadySetUp": "Este servidor ya está configurado. Inicia sesión.",
   "screensSignInCountNotSaved": "Puede que un recuento no se haya guardado.",
   "screensSignInPictureNotSaved": "Puede que una foto no se haya guardado.",
   "screensSignInEmail": "Correo electrónico",

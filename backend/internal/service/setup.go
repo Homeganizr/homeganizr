@@ -155,18 +155,29 @@ func (s *Setup) checkCode(ctx context.Context, code string, client Client) error
 	if err != nil {
 		return err
 	}
-	if !sameCode(code, s.code) {
+	if !s.isCode(code) {
 		return ErrWrongSetupCode
 	}
 	try.right()
 	return nil
 }
 
-// sameCode compares two codes, spaces around them aside, in a time that says
-// nothing about where they differ or how long they are.
-func sameCode(given, want string) bool {
-	g, w := sha256.Sum256([]byte(strings.TrimSpace(given))), sha256.Sum256([]byte(want))
+// isCode compares given with the server's code, spaces around it aside, in a
+// time that says nothing about where they differ or how long they are. A code
+// the server made is often read on one screen and typed on another: its case,
+// spaces and hyphens do not count. The operator's own is compared as it is.
+func (s *Setup) isCode(given string) bool {
+	given, want := strings.TrimSpace(given), s.code
+	if s.made {
+		given, want = plainCode(given), plainCode(want)
+	}
+	g, w := sha256.Sum256([]byte(given)), sha256.Sum256([]byte(want))
 	return subtle.ConstantTimeCompare(g[:], w[:]) == 1
+}
+
+// plainCode is code in capitals, without its spaces and hyphens.
+func plainCode(code string) string {
+	return strings.ToUpper(strings.NewReplacer(" ", "", "-", "").Replace(code))
 }
 
 // newOwner is the household's first member, checked: their name and email in

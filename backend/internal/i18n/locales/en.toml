@@ -639,7 +639,7 @@ other = "That time zone isn't one we know. Pick another one from the list."
 
 [error.wrong_setup_code.wrong]
 description = "Setup screen, on a server that has no household yet: the setup code typed is not the one of this server. The code is in the server's log, or in its settings when the person who runs it chose one. Shown at the code field; nothing was created. Never blaming."
-other = "That setup code isn't right. Check it in the server's log and try again."
+other = "That setup code isn't right. Check it in the server's log or its settings and try again."
 
 [error.too_many_requests.wait]
 description = "A request refused for a short while because too many came at once: the task editor's schedule preview while typing fast, adding, renaming, moving, ordering or deleting places or items very fast, searching very fast, saving, completing, discarding or undoing tasks very fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
@@ -874,7 +874,7 @@ description = "Setup and sign-in screens: the email does not look like an email 
 other = "That doesn't look like an email address."
 
 [error.cross_origin.refused]
-description = "Signing in, creating a household, signing out or opening the live connection that keeps screens up to date, refused because the browser says the request was sent by another website, not by the app itself. A person sees it only if another site tried to act for them."
+description = "Setting the server up, signing in, signing out or opening the live connection that keeps screens up to date, refused because the browser says the request was sent by another website, not by the app itself. A person sees it only if another site tried to act for them."
 other = "This request came from another website, so it was refused. Open the app itself and try again."
 
 [error.payload_too_large.body]

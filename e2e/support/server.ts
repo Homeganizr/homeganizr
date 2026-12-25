@@ -1,7 +1,10 @@
 import { spawn } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { copyDatabase } from "../scripts/scratch.mjs";
 
@@ -32,13 +35,14 @@ async function freePort(): Promise<number> {
 }
 
 /**
- * Starts the released server on an empty database of its own: it waits for its first run. It gives the app, the API and the
- * live connection from one address, as in production.
+ * Starts the released server on an empty database and picture folder of its own: it waits for its first run. It gives the
+ * app, the API and the live connection from one address, as in production.
  */
 export async function startServer(): Promise<Server> {
   const port = await freePort();
   const origin = `http://localhost:${port}`;
   const database = copyDatabase(process.env.E2E_DATABASE!);
+  const pictures = mkdtempSync(join(tmpdir(), "homeganizr-e2e-pictures-"));
   const child = spawn(binary, ["serve"], {
     stdio: ["ignore", "inherit", "inherit"],
     env: {
@@ -47,6 +51,7 @@ export async function startServer(): Promise<Server> {
       HOMEGANIZR_ADDR: `127.0.0.1:${port}`,
       HOMEGANIZR_METRICS_ADDR: "127.0.0.1:0",
       HOMEGANIZR_PUBLIC_WEB_ORIGIN: origin,
+      HOMEGANIZR_PICTURES_DIR: pictures,
       HOMEGANIZR_SETUP_CODE: setupCode,
       // Plain HTTP, as in development.
       HOMEGANIZR_SESSION_COOKIE_SECURE: "false",
@@ -67,6 +72,7 @@ export async function startServer(): Promise<Server> {
   const stop = async () => {
     child.kill();
     await exited;
+    rmSync(pictures, { recursive: true, force: true });
     database.drop();
   };
 

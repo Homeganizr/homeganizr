@@ -717,7 +717,7 @@ other = "Esa contraseña es un poco corta. Usa al menos 10 caracteres."
 other = "No conocemos esa zona horaria. Elige otra de la lista."
 
 [error.wrong_setup_code.wrong]
-other = "Ese código de instalación no es correcto. Revísalo en el registro del servidor e inténtalo de nuevo."
+other = "Ese código de instalación no es correcto. Revísalo en el registro del servidor o en sus ajustes e inténtalo de nuevo."
 
 [error.too_many_requests.wait]
 other = "Demasiadas solicitudes a la vez. Espera un momento e inténtalo de nuevo."

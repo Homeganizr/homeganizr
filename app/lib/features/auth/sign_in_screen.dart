@@ -136,7 +136,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       kicker: texts.screensSignInPlayer,
       intro: texts.screensSignInIntro,
       children: [
-        const _NotSavedLines(),
+        const _OpeningNotes(),
         FormNoteRegion(id: 'signin', note: note, more: wayOut, above: gaps.form, below: gaps.field),
         // Open while the request is on its way: what is typed after Enter is not lost.
         PasswordGroup(
@@ -207,16 +207,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 }
 
-/// What the last sign-out possibly left unsaved. The region is empty in the first frame, so that a screen reader is
-/// already listening when it fills.
-class _NotSavedLines extends ConsumerStatefulWidget {
-  const _NotSavedLines();
+/// Why the person is here, when they did not ask for it: the server was set up meanwhile. And what the last sign-out
+/// possibly left unsaved. The region is empty in the first frame, so that a screen reader is already listening when it
+/// fills.
+class _OpeningNotes extends ConsumerStatefulWidget {
+  const _OpeningNotes();
 
   @override
-  ConsumerState<_NotSavedLines> createState() => _NotSavedLinesState();
+  ConsumerState<_OpeningNotes> createState() => _OpeningNotesState();
 }
 
-class _NotSavedLinesState extends ConsumerState<_NotSavedLines> {
+class _OpeningNotesState extends ConsumerState<_OpeningNotes> {
   bool _ready = false;
 
   @override
@@ -231,14 +232,17 @@ class _NotSavedLinesState extends ConsumerState<_NotSavedLines> {
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final lost = ref.watch(notSavedProvider);
+    final isSetUp = ref.watch(sessionProvider.select((session) => session is SignedOut && session.afterFirstRun));
     return NoteRegion(
-      id: 'not-saved',
-      child: !_ready || lost.isEmpty
+      id: 'opening',
+      gap: AuthGaps.sunset(context).form,
+      child: !_ready || (lost.isEmpty && !isSetUp)
           ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: ArcadeSpace.s2,
               children: [
+                if (isSetUp) Note(texts.screensSignInAlreadySetUp),
                 for (final kind in NotSaved.values)
                   if (lost.contains(kind))
                     Note(switch (kind) {

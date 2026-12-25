@@ -1004,6 +1004,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screensSignInIntro => 'Inicia sesión con el correo con el que tu hogar te añadió.';
 
   @override
+  String get screensSignInAlreadySetUp => 'Este servidor ya está configurado. Inicia sesión.';
+
+  @override
   String get screensSignInCountNotSaved => 'Puede que un recuento no se haya guardado.';
 
   @override

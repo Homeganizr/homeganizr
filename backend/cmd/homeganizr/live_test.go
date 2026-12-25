@@ -57,7 +57,7 @@ func serveLive(t *testing.T, s appStack, cfg config.HTTPConfig) liveStack {
 // tests.
 func liveConfig() config.Config {
 	cfg := appConfig(testHTTPConfig())
-	cfg.Live = config.LiveConfig{PingInterval: time.Minute, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10, MaxConnections: 10000}
+	cfg.Live = config.LiveConfig{PingInterval: time.Minute, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10}
 	return cfg
 }
 
@@ -588,40 +588,6 @@ func TestLiveShutdownClosesConnections(t *testing.T) {
 	assert.Equal(t, "unavailable", e.Code)
 }
 
-// The instance holds at most live.max-connections connections; one more is refused with 503 until one closes. The
-// refusals are logged at most once a minute, not one line each.
-func TestLiveLimitsConnectionsPerInstance(t *testing.T) {
-	t.Parallel()
-	cfg := liveConfig()
-	cfg.Live.MaxConnections = 2
-	s := newLiveStack(t, cfg)
-	ada := s.createHousehold(t, "ada@example.com", "en")
-	phone, tablet := s.signIn(t, "ada@example.com"), s.signIn(t, "ada@example.com")
-	first := s.open(t, ada)
-	s.open(t, phone)
-
-	for _, c := range []*http.Cookie{tablet, ada, tablet} {
-		status, e := s.refused(t, c)
-		assert.Equal(t, http.StatusServiceUnavailable, status)
-		assert.Equal(t, "unavailable", e.Code)
-	}
-	warn := s.logs.One("live connections at the instance limit: refused")
-	assert.Equal(t, "WARN", warn.Level)
-	assert.InDelta(t, 1, warn.Attrs[observability.KeyCount], 0)
-	assert.InDelta(t, 2, warn.Attrs["limit"], 0)
-	assert.Empty(t, s.logs.Find("request refused"), "no refusal line per handshake")
-	assert.Empty(t, s.logs.AtLevel("ERROR"))
-
-	require.NoError(t, first.ws.Close(websocket.StatusNormalClosure, ""))
-	require.Eventually(t, func() bool {
-		ws, _, err := s.dial(t, tablet)
-		if err == nil {
-			_ = ws.CloseNow()
-		}
-		return err == nil
-	}, 5*time.Second, 10*time.Millisecond, "a closed connection frees its place")
-}
-
 // liveGrace is the hub's bound on closing a connection (shutdownGrace in
 // the events package): a close handshake the browser does not answer is cut
 // after it.
@@ -704,14 +670,12 @@ func (s liveStack) stopHubWithin(t *testing.T, d time.Duration) {
 
 // A client that announces a huge data frame and sends nothing more is cut
 // at once, without a close handshake: the server never waits for that
-// payload. The member's place and the instance's are free again at once,
-// and stopping the hub does not wait on that client, whose end of the TCP
+// payload. The member's place is free again at once, and stopping the hub does not wait on that client, whose end of the TCP
 // connection is still open.
 func TestLiveCutsAClientThatAnnouncesAFrame(t *testing.T) {
 	t.Parallel()
 	cfg := liveConfig()
 	cfg.Live.MaxConnectionsPerMember = 1
-	cfg.Live.MaxConnections = 1
 	s := newLiveStack(t, cfg)
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	raw := s.openRaw(t, ada)
@@ -720,7 +684,7 @@ func TestLiveCutsAClientThatAnnouncesAFrame(t *testing.T) {
 	raw.send(t, 0x82, 0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04)
 
 	require.Eventually(t, func() bool { return s.canOpen(t, ada) }, liveGrace, 10*time.Millisecond,
-		"the member's place and the instance's are free again")
+		"the member's place is free again")
 	assert.True(t, raw.closedByServer(t, liveGrace), "the server cut the connection")
 	// Two connections close, this one and the one canOpen made, and their
 	// lines come in either order.

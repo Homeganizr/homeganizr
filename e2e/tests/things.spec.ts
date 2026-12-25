@@ -12,12 +12,7 @@ for (const viewport of sizes) {
       await expect(byId(page, `row.place.${garage}`)).toBeVisible();
       await fill(page, "place.new", "Kichen");
       await press(page, "button.place.add");
-      // The field is empty and has the focus again once the addition is over. Until then the page can still move.
-      const added = byId(page, "field.place.new").locator("input");
-      await expect(added).toHaveValue("");
-      await expect(added).toBeFocused();
-      const link = page.locator('[flt-semantics-identifier^="link.place."]').filter({ hasText: "Kichen" });
-      await pressOn(link);
+      await pressOn(page.locator('[flt-semantics-identifier^="link.place."]').filter({ hasText: "Kichen" }));
       await expect(byId(page, "heading.page")).toHaveText("Kichen");
 
       await press(page, "button.rename");

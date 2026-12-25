@@ -4,7 +4,9 @@
 -- What a member deletes is kept, marked with when and by whom (deleted_at,
 -- deleted_by, or removed_at, removed_by): every query of the app leaves
 -- marked rows out itself. The application role may not delete from those
--- tables (the grants at the end).
+-- tables (the grants at the end), except from devices and invites: the app
+-- deletes a device long unused and an invite once it is used. There, only its
+-- queries spare the marked rows.
 
 -- The household: one row, or none before the first run.
 CREATE TABLE household (
@@ -355,15 +357,12 @@ CREATE TRIGGER household_zone_moves_members AFTER UPDATE OF time_zone ON househo
 
 -- A new reference names a member who is not removed, or a place that is
 -- current and not Home. The row is held until commit, so that it cannot be
--- removed meanwhile.
+-- removed meanwhile. The triggers leave out an empty reference.
 -- +goose StatementBegin
 CREATE FUNCTION require_live_member() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     member uuid := (to_jsonb(NEW) ->> TG_ARGV[0])::uuid;
 BEGIN
-    IF member IS NULL THEN
-        RETURN NEW;
-    END IF;
     PERFORM 1 FROM members WHERE id = member AND deleted_at IS NULL FOR KEY SHARE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'the member is removed or does not exist'
@@ -384,20 +383,17 @@ CREATE TRIGGER password_resets_live_member AFTER INSERT OR UPDATE OF member_id O
 CREATE TRIGGER agent_tokens_live_member AFTER INSERT OR UPDATE OF member_id ON agent_tokens
     FOR EACH ROW EXECUTE FUNCTION require_live_member('member_id');
 CREATE TRIGGER agent_tokens_live_revoker AFTER INSERT OR UPDATE OF revoked_by ON agent_tokens
-    FOR EACH ROW EXECUTE FUNCTION require_live_member('revoked_by');
+    FOR EACH ROW WHEN (NEW.revoked_by IS NOT NULL) EXECUTE FUNCTION require_live_member('revoked_by');
 CREATE TRIGGER tasks_live_assignee AFTER INSERT OR UPDATE OF assignee_id ON tasks
-    FOR EACH ROW EXECUTE FUNCTION require_live_member('assignee_id');
+    FOR EACH ROW WHEN (NEW.assignee_id IS NOT NULL) EXECUTE FUNCTION require_live_member('assignee_id');
 CREATE TRIGGER tasks_live_deleter AFTER INSERT OR UPDATE OF deleted_by ON tasks
-    FOR EACH ROW EXECUTE FUNCTION require_live_member('deleted_by');
+    FOR EACH ROW WHEN (NEW.deleted_by IS NOT NULL) EXECUTE FUNCTION require_live_member('deleted_by');
 CREATE TRIGGER occurrences_live_actor AFTER INSERT OR UPDATE OF acted_by ON occurrences
-    FOR EACH ROW EXECUTE FUNCTION require_live_member('acted_by');
+    FOR EACH ROW WHEN (NEW.acted_by IS NOT NULL) EXECUTE FUNCTION require_live_member('acted_by');
 
 -- +goose StatementBegin
 CREATE FUNCTION tasks_at_a_current_place() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF NEW.place_id IS NULL THEN
-        RETURN NEW;
-    END IF;
     PERFORM 1 FROM places WHERE id = NEW.place_id AND parent_id IS NOT NULL AND deleted_at IS NULL FOR KEY SHARE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'a task is at a current place that is not Home'
@@ -408,7 +404,7 @@ END
 $$;
 -- +goose StatementEnd
 CREATE TRIGGER tasks_current_place AFTER INSERT OR UPDATE OF place_id ON tasks
-    FOR EACH ROW EXECUTE FUNCTION tasks_at_a_current_place();
+    FOR EACH ROW WHEN (NEW.place_id IS NOT NULL) EXECUTE FUNCTION tasks_at_a_current_place();
 
 -- +goose StatementBegin
 CREATE FUNCTION items_in_a_current_place() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -535,7 +531,7 @@ BEGIN
 END
 $$;
 -- +goose StatementEnd
-CREATE TRIGGER pictures_current_thing BEFORE INSERT OR UPDATE ON pictures
+CREATE TRIGGER pictures_current_thing BEFORE INSERT ON pictures
     FOR EACH ROW EXECUTE FUNCTION picture_of_a_current_thing();
 
 -- +goose StatementBegin
@@ -586,8 +582,9 @@ CREATE TRIGGER pictures_files_to_erase AFTER DELETE ON pictures
 -- The application role ---------------------------------------------------------
 
 -- The app reads and writes rows and cannot change the schema. It cannot
--- delete what is only ever marked as deleted. migrate gives the role's name in
--- the setting and has checked that the role exists.
+-- delete what is only ever marked as deleted, nor change a picture, which is
+-- replaced by another. migrate gives the role's name in the setting and has
+-- checked that the role exists.
 -- +goose StatementBegin
 DO $$
 DECLARE
@@ -599,7 +596,8 @@ BEGIN
     END IF;
     EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', app);
     EXECUTE format('GRANT SELECT, INSERT, UPDATE ON household, members, credentials, agent_tokens, places, items, tasks TO %I', app);
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON devices, sessions, password_resets, invites, occurrences, pictures, picture_erasures TO %I', app);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON devices, sessions, password_resets, invites, occurrences, picture_erasures TO %I', app);
+    EXECUTE format('GRANT SELECT, INSERT, DELETE ON pictures TO %I', app);
 END
 $$;
 -- +goose StatementEnd

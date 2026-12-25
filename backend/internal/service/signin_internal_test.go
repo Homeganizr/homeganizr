@@ -169,15 +169,14 @@ func TestASignInWithTheRightPasswordIsCountedOnlyWhenRefused(t *testing.T) {
 				want = 1
 			}
 			for _, key := range []triesKey{{triesAddress, "192.0.2.1"}, {triesPair, "ada@example.com\x00192.0.2.1"}, {triesEmail, "ada@example.com"}} {
-				counted, _ := s.tries.counts.get(key)
-				assert.Equal(t, want, counted.Failures, key.by)
+				assert.Equal(t, want, s.tries.get(key).Failures, key.by)
 			}
 		})
 	}
 }
 
-// A sign-in that fails in the database before its password is checked counts
-// nothing.
+// A sign-in that fails in the database before its password is checked gives its
+// try back everywhere.
 func TestASignInThatCannotLookTheEmailUpCountsNothing(t *testing.T) {
 	down := errors.New("database down")
 	s := NewAccountService(AccountDeps{
@@ -186,6 +185,7 @@ func TestASignInThatCannotLookTheEmailUpCountsNothing(t *testing.T) {
 	_, err := s.SignIn(t.Context(), "ada@example.com", "correct horse", Client{Address: "192.0.2.1"})
 	require.ErrorIs(t, err, down)
 	assert.Empty(t, s.tries.counts.counters)
+	assert.Zero(t, s.tries.get(triesKey{triesEmail, "ada@example.com"}))
 }
 
 // txFunc is a transaction made of one function.

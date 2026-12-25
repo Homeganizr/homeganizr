@@ -131,8 +131,9 @@ func requireOwner(ctx context.Context, members store.MemberRepository) (store.Me
 }
 
 // inviterEmail is the owner's sign-in address, which the invite email names:
-// confirmed by mail, unlike any name, which the owner chose. Inside a
-// transaction.
+// the one typed at the first run by the person who held the setup code. No
+// email has confirmed it. It is named rather than the owner's name because it
+// is an address, not free text. Inside a transaction.
 func (s *MembershipService) inviterEmail(ctx context.Context, owner store.Member) (string, error) {
 	c, err := s.accounts.Credentials.GetByMember(ctx, owner.ID)
 	if err != nil {
@@ -626,8 +627,8 @@ func (s *MembershipService) markFailed(ctx context.Context, job inviteDelivery) 
 }
 
 // message is the invite email in the inviter's language. It carries no
-// text the sender chose: the inviter is named by their sign-in address,
-// which was confirmed by mail, and the invited person by no name at all.
+// free text of the sender: the inviter is named by their sign-in address
+// (inviterEmail), and the invited person by no name at all.
 // html/template escapes the address in the HTML part.
 func (s *MembershipService) message(job inviteDelivery, used bool) mail.Message {
 	lang := i18n.Match(job.language)

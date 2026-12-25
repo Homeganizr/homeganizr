@@ -49,8 +49,8 @@ String _withWayBack(Uri address, Object? extra) {
   return '$address';
 }
 
-/// For the screens of a person who is not signed in. A member who is signed in goes to the address in `from`, or to Now. A sign-in
-/// ends here too: the session changes, and the router asks again.
+/// For the screens of a person who is not signed in. A member who is signed in goes to the address in `from`, or to Now.
+/// A sign-in ends here too: the session changes, and the router asks again.
 String? redirectIfMember(BuildContext context, GoRouterState state) => switch (_session(context)) {
   SignedIn() => returnPath(state.uri.queryParameters['from']),
   _ => null,

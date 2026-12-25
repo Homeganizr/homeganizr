@@ -10,7 +10,7 @@ part 'setup_request.g.dart';
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const SetupRequest({
-  /// The server's setup code. Surrounding spaces are ignored.
+  /// The server's setup code. Surrounding spaces are ignored; so are case, spaces and hyphens when the server made the code.
   @JsonKey(required: true, disallowNullValue: true) required final String code,
 
   /// The person's name; surrounding spaces are removed. 1 to 80 characters, with at least one visible one, and no control character, line separator or paragraph separator, at the ends as anywhere (a tab or a line break there is refused, not removed). Otherwise refused with 422 and code invalid_name. At most 200 characters as sent, so that spaces around a valid name never make a request invalid.

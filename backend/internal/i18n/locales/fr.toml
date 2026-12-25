@@ -715,7 +715,7 @@ other = "Ce mot de passe est un peu court. Mets au moins 10 caractères."
 other = "Ce fuseau horaire nous est inconnu. Choisis-en un autre dans la liste."
 
 [error.wrong_setup_code.wrong]
-other = "Ce code d'installation n'est pas le bon. Vérifie-le dans le journal du serveur et réessaie."
+other = "Ce code d'installation n'est pas le bon. Vérifie-le dans le journal du serveur ou dans ses réglages, puis réessaie."
 
 [error.too_many_requests.wait]
 other = "Ça fait beaucoup d'un coup. Attends un instant, puis réessaie."

@@ -46,10 +46,13 @@ final class NotSetUp extends SessionState {
 }
 
 final class SignedOut extends SessionState {
-  const SignedOut({this.onPurpose = false});
+  const SignedOut({this.onPurpose = false, this.afterFirstRun = false});
 
   /// "Sign out" was pressed in this window. The next sign-in opens Now, not the place where the member was.
   final bool onPurpose;
+
+  /// This window showed the first run, and the server has its household meanwhile. The sign-in screen says so.
+  final bool afterFirstRun;
 }
 
 final class SignedIn extends SessionState {
@@ -97,8 +100,8 @@ class Session extends _$Session {
   Future<void>? _signOutRequest;
   bool _leaving = false;
 
-  /// The request of [enter] that is on its way.
-  Object? _entering;
+  /// The request of [enter] that is on its way: it completes with it.
+  Completer<void>? _entering;
 
   SessionEpoch get _epoch => ref.read(sessionEpochProvider);
   QueryHub get _queries => ref.read(queryHubProvider);
@@ -157,6 +160,8 @@ class Session extends _$Session {
       (:me, :nobody) = await _ask(reading);
     }
     final setUp = nobody && isCurrent() && _isOpen ? await _askIfSetUp(reading) : null;
+    // This can be the household that a request on its way has just set up. When it starts a session, this question is over.
+    if (setUp == true) await _entering?.future;
     // "Not signed in" has ended the session of a member already. Any other failure leaves them where they are.
     if (!isCurrent()) return;
     if (setUp == true) return _end();
@@ -270,15 +275,18 @@ class Session extends _$Session {
     ),
   );
 
-  /// Sets up the household of a new server, and signs its owner in. See [enter] for what it answers and throws. When
-  /// somebody else was faster it answers false, and the server is one like any other: nobody is signed in.
+  /// Sets up the household of a new server, and signs its owner in. See [enter] for what it answers and throws. When the
+  /// server has its household already it answers false, and the session asks who is signed in: another window of this
+  /// browser may have set it up.
   Future<bool> setUp(SetupRequest request) async {
-    final sameServer = _epoch.mark();
+    final sameServer = _record.mark();
     try {
       return await enter(() => _server.setUpHousehold(body: request));
     } on ServerMessage catch (refusal) {
       if (refusal.code != 'not_found') rethrow;
-      if (sameServer()) _end();
+      if (sameServer()) await refresh();
+      // Without an answer, the first run is over all the same.
+      if (ref.mounted && sameServer() && state is NotSetUp) state = const SessionUnknown(failed: true);
       return false;
     }
   }
@@ -291,7 +299,7 @@ class Session extends _$Session {
   /// nothing more is sent, and an answer that still comes starts no session.
   Future<bool> enter(Future<Me?> Function() send) async {
     if (_entering != null) return false;
-    final entering = _entering = Object();
+    final entering = _entering = Completer();
     final sameServer = _record.mark();
     try {
       // The answer to a sign-out clears the cookie. It may not come after the answer that sets the new one.
@@ -305,6 +313,7 @@ class Session extends _$Session {
       return true;
     } finally {
       if (identical(_entering, entering)) _entering = null;
+      entering.complete();
     }
   }
 
@@ -491,7 +500,7 @@ class Session extends _$Session {
   /// Nobody is signed in any more. When another member has [takenOver] the browser, they are told nothing of what was on
   /// its way.
   void _end({bool takenOver = false}) {
-    final onPurpose = _leaving;
+    final ended = SignedOut(onPurpose: _leaving, afterFirstRun: state is NotSetUp);
     final stopped = _jobs.stop();
     _forget();
     if (takenOver) {
@@ -500,7 +509,7 @@ class Session extends _$Session {
       stopped.forEach(_notSaved.add);
     }
     if (!takenOver) _record.endSession();
-    state = SignedOut(onPurpose: onPurpose);
+    state = ended;
   }
 
   /// Nothing of the session before reaches the next one.

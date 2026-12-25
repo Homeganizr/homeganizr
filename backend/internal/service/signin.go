@@ -42,12 +42,14 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 			return out, err
 		}
 	}
-	cred, known, err := s.findCredential(ctx, email)
+	try, err := s.countTry(ctx, LimitSignIn, s.signInLimits(client, email), now)
 	if err != nil {
 		return SignedIn{}, err
 	}
-	try, err := s.countTry(ctx, LimitSignIn, s.signInLimits(client, email, known), now)
+	cred, known, err := s.findCredential(ctx, email)
 	if err != nil {
+		// The database failed: that says nothing against anybody.
+		try.giveBack(triesNetwork, triesAddress, triesPair, triesEmail)
 		return SignedIn{}, err
 	}
 	right, err := s.checkPassword(ctx, password, cred, known, client)

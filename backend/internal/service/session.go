@@ -87,9 +87,9 @@ func (s *AccountService) SignOut(ctx context.Context) error {
 	return nil
 }
 
-// Authenticate is the authenticator: it turns a proof into the member it
-// identifies: that of a session. A session that is unknown,
-// malformed or expired is auth.ErrNotSignedIn (an expired one is deleted).
+// Authenticate turns a session's proof into the member it identifies. A
+// session that is unknown, malformed or expired is auth.ErrNotSignedIn (an
+// expired one is deleted).
 // renewed reports that the session's end was pushed back, so the carrier
 // can refresh what the device keeps. With renew false, the session is only
 // checked for validity.

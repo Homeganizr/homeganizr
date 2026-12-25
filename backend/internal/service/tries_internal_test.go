@@ -164,8 +164,8 @@ func addressLimit(address string) tryLimit {
 	return tryLimit{key: triesKey{triesAddress, address}, rule: triesRule{threshold: 5}}
 }
 
-func memberLimit(email string) tryLimit {
-	return tryLimit{key: triesKey{triesEmail, email}, rule: triesRule{threshold: 5}, member: true}
+func emailLimit(email string) tryLimit {
+	return tryLimit{key: triesKey{triesEmail, email}, rule: triesRule{threshold: 5}}
 }
 
 // Tries sent together are counted before any is judged, so that no more than
@@ -176,7 +176,7 @@ func TestTriesSentTogetherNeverExceedTheThreshold(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 100 {
 		wg.Go(func() {
-			if _, wait := c.count([]tryLimit{addressLimit("a"), memberLimit("ada@example.com")}, t0); wait == 0 {
+			if _, wait := c.count([]tryLimit{addressLimit("a"), emailLimit("ada@example.com")}, t0); wait == 0 {
 				counted.Add(1)
 			}
 		})
@@ -196,20 +196,32 @@ func TestATryRefusedByAPauseCountsNowhere(t *testing.T) {
 	assert.Len(t, c.counts.counters, 1)
 }
 
-// However many addresses and emails a flood brings, a member's email stays
-// paused, and a flood takes no more room than the memory has.
-func TestAFloodDoesNotForgetTheTriesAtAMembersPassword(t *testing.T) {
-	c := newTryCounter(20)
-	member := []tryLimit{memberLimit("ada@example.com")}
-	for range 5 {
-		c.count(member, t0)
+// However many addresses and emails a flood brings, an email stays paused, and
+// the flood takes no more room than the memory has. A member's email and an
+// unknown one answer alike, or the flood would tell which emails have an
+// account.
+func TestAFloodDoesNotChangeHowAPausedEmailAnswers(t *testing.T) {
+	u := newUncheckedStack(t, map[string]bool{"ada@example.com": true})
+	u.s.tries = newTryCounter(20)
+	next := 0
+	signIn := func(email string) error { // each time from another address
+		next++
+		_, err := u.s.SignIn(t.Context(), email, "wrong guess", Client{Address: strconv.Itoa(next)})
+		return err
 	}
-	for i := range 1000 {
-		c.count([]tryLimit{addressLimit(strconv.Itoa(i)), {key: triesKey{triesEmail, strconv.Itoa(i)}, rule: pairRule}}, t0)
+	for _, email := range []string{"ada@example.com", "nobody@example.com"} {
+		t.Run(email, func(t *testing.T) {
+			for range u.s.cfg.EmailLimit {
+				require.ErrorIs(t, signIn(email), ErrInvalidCredentials)
+			}
+			for i := range 100 {
+				require.ErrorIs(t, signIn("flood"+strconv.Itoa(i)+"@example.com"), ErrInvalidCredentials)
+			}
+			assert.Equal(t, FirstPause, retryAfter(t, signIn(email)))
+			assert.Len(t, u.s.tries.counts.counters, 20)
+			u.advance(time.Hour)
+		})
 	}
-	_, wait := c.count(member, t0)
-	assert.Equal(t, FirstPause, wait)
-	assert.Len(t, c.counts.counters, 20)
 }
 
 // A right password starts the pair again from zero, and takes its own try

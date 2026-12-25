@@ -59,9 +59,9 @@ paths:
         household and its owner, and signs the owner in. The setup code proves
         that the person runs the server: it is in the server's log at start,
         or is the one its settings give. Wrong codes are limited like wrong
-        passwords at sign-in. No email is sent. Once the household exists the
-        code is worthless and the answer is 404 (code not_found), whatever is
-        sent. Of two requests at once, one creates the household and the other
+        passwords at sign-in. No email is sent. Once the household exists, a
+        request that matches the contract is answered 404 (code not_found),
+        whatever its code. Of two requests at once, one creates the household and the other
         gets that 404. Browser requests from another site or origin are
         refused before anything is done.
       tags: [session]
@@ -113,8 +113,9 @@ paths:
                 $ref: "#/components/schemas/Error"
         "429":
           description: >-
-            Too many wrong codes (code too_many_attempts). The Retry-After
-            header says how many seconds to wait.
+            Too many wrong codes, or too many requests are waiting to hash a
+            password (code too_many_attempts). The Retry-After header says how
+            many seconds to wait.
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -279,8 +280,7 @@ paths:
         "503":
           description: >-
             The server takes no new connection (code unavailable): it is
-            shutting down, or it holds the most live connections it allows.
-            Retry shortly.
+            shutting down. Retry shortly.
           content:
             application/json:
               schema:
@@ -3894,7 +3894,8 @@ components:
           type: string
           format: password
           description: >-
-            The server's setup code. Surrounding spaces are ignored.
+            The server's setup code. Surrounding spaces are ignored; so are
+            case, spaces and hyphens when the server made the code.
           minLength: 1
           maxLength: 256
         name:

@@ -1589,6 +1589,12 @@ abstract class AppLocalizations {
   /// **'Sign in with the email your household added you with.'**
   String get screensSignInIntro;
 
+  /// screens.signIn.alreadySetUp
+  ///
+  /// In en, this message translates to:
+  /// **'This server is set up already. Sign in.'**
+  String get screensSignInAlreadySetUp;
+
   /// screens.signIn.countNotSaved
   ///
   /// In en, this message translates to:

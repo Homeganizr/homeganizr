@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"hash/maphash"
 	"log/slog"
 	"slices"
 	"sync"
@@ -157,23 +158,67 @@ func sameTime(a, b *time.Time) bool {
 type tryLimit struct {
 	key  triesKey
 	rule triesRule
-	// member: the key is a member's email. Its count is never dropped to make
-	// room, so that no flood gives an attacker fresh guesses at a member's
-	// password. A household has five members at most.
-	member bool
 }
 
 type triesKey struct{ by, value string }
 
+// emailPlaces is how many counts tryCounter keeps for all emails.
+const emailPlaces = 1 << 16
+
 // tryCounter counts the wrong tries at a password or at the setup code, but
 // for those of remembered devices, which are counted on their row.
+//
+// The count of an email never makes room for another: a flood would then give
+// fresh guesses at a member's password. Nor does the server treat a member's
+// email in any other way than an unknown one, since the difference would tell
+// a stranger which emails have an account. So an email is counted at one of a
+// fixed number of places, which a hash chooses. The hash is keyed with a
+// secret of this process, so nobody can work out which emails share a place.
+// Two that do share their count: that is rare, and accepted.
 type tryCounter struct {
-	mu     sync.Mutex
+	mu sync.Mutex
+	// counts are those of every key but the emails.
 	counts *counterMemory[triesKey, store.Tries]
+	emails [emailPlaces]store.Tries
+	secret maphash.Seed
 }
 
 func newTryCounter(size int) *tryCounter {
-	return &tryCounter{counts: newCounterMemory[triesKey](size, triesForgotten)}
+	return &tryCounter{counts: newCounterMemory[triesKey](size, triesForgotten), secret: maphash.MakeSeed()}
+}
+
+// email is the place where the wrong tries at email are counted.
+func (c *tryCounter) email(email string) *store.Tries {
+	return &c.emails[maphash.String(c.secret, email)%emailPlaces]
+}
+
+func (c *tryCounter) get(key triesKey) store.Tries {
+	if key.by == triesEmail {
+		return *c.email(key.value)
+	}
+	t, _ := c.counts.get(key)
+	return t
+}
+
+// put stores the count of key after a try.
+func (c *tryCounter) put(key triesKey, t store.Tries, now time.Time) {
+	if key.by == triesEmail {
+		*c.email(key.value) = t
+		return
+	}
+	c.counts.put(key, t, now)
+}
+
+// restore stores the count of key after a try was taken back.
+func (c *tryCounter) restore(key triesKey, t store.Tries) {
+	switch {
+	case key.by == triesEmail:
+		*c.email(key.value) = t
+	case t == store.Tries{}:
+		c.counts.drop(key)
+	default:
+		c.counts.set(key, t)
+	}
 }
 
 // countedTry is a try that was counted, with each count before and after it.
@@ -190,7 +235,7 @@ func (c *tryCounter) count(limits []tryLimit, now time.Time) (countedTry, time.D
 	defer c.mu.Unlock()
 	try := countedTry{counter: c, limits: limits}
 	for _, l := range limits {
-		t, _ := c.counts.get(l.key)
+		t := c.get(l.key)
 		if wait := pausedFor(t, now); wait > 0 {
 			return countedTry{}, wait
 		}
@@ -198,7 +243,7 @@ func (c *tryCounter) count(limits []tryLimit, now time.Time) (countedTry, time.D
 		try.after = append(try.after, countTry(t, now, l.rule))
 	}
 	for i, l := range limits {
-		c.counts.put(l.key, try.after[i], l.member, now)
+		c.put(l.key, try.after[i], now)
 	}
 	return try, 0
 }
@@ -222,16 +267,9 @@ func (t countedTry) giveBack(by ...string) {
 	t.counter.mu.Lock()
 	defer t.counter.mu.Unlock()
 	for i, l := range t.limits {
-		current, ok := t.counter.counts.get(l.key)
-		if !ok || !slices.Contains(by, l.key.by) {
-			continue
+		if slices.Contains(by, l.key.by) {
+			t.counter.restore(l.key, giveBackTry(t.counter.get(l.key), t.before[i], t.after[i]))
 		}
-		restored := giveBackTry(current, t.before[i], t.after[i])
-		if restored == (store.Tries{}) {
-			t.counter.counts.drop(l.key)
-			continue
-		}
-		t.counter.counts.set(l.key, restored)
 	}
 }
 
@@ -262,10 +300,10 @@ func (s *AccountService) clientTryLimits(client Client) []tryLimit {
 }
 
 // signInLimits are the keys a sign-in from client with email is counted
-// under. member tells whether the email is a member's.
-func (s *AccountService) signInLimits(client Client, email string, member bool) []tryLimit {
+// under.
+func (s *AccountService) signInLimits(client Client, email string) []tryLimit {
 	return append(s.clientTryLimits(client),
 		tryLimit{key: triesKey{triesPair, email + "\x00" + client.Address}, rule: triesRule{threshold: PairThreshold}},
-		tryLimit{key: triesKey{triesEmail, email}, rule: triesRule{threshold: s.cfg.EmailLimit, window: s.cfg.EmailWindow}, member: member},
+		tryLimit{key: triesKey{triesEmail, email}, rule: triesRule{threshold: s.cfg.EmailLimit, window: s.cfg.EmailWindow}},
 	)
 }
