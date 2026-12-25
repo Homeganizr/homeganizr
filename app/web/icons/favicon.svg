@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+<!-- icon.svg for a browser tab: one unit is one pixel at 16px, so every straight edge lies between two pixels. -->
+<defs><linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe345"/><stop offset="1" stop-color="#ff2e9a"/></linearGradient><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#140f3d"/><stop offset="1" stop-color="#4a1670"/></linearGradient></defs>
+<rect width="16" height="16" fill="url(#sky)"/>
+<circle cx="8" cy="8" r="7" fill="url(#sun)"/>
+<g fill="#3a1466"><rect x="1" y="10" width="14" height="1"/><rect x="1" y="13" width="14" height="1"/></g>
+<path fill-rule="evenodd" fill="#0d0b26" d="M8 3 L10 5 V4 H11 V6 L13 8 H12 V12 H4 V8 H3 Z M7 9 H9 V12 H7 Z"/>
+</svg>

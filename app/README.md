@@ -216,7 +216,17 @@ Every address stands alone: the router keeps no history. So each inner screen sa
 
 ### Icon and launch screen
 
-`tool/icons.dart` makes every image from `assets/icon.svg` of the repository. The launch screens show the icon on the colour of the page. Android 12 and later draw their own launch screen, from `res/values-v31/`.
+`mise run app:icons` (`tool/icons.dart`) makes every image from the SVG files in `assets/` of the repository. Run it after a change of one of them: `test/tool/icons_test.dart` fails when an image does not match its source.
+
+| File in `assets/` | What it is for |
+|---|---|
+| `icon.svg` | The app icon: iOS, the icon of Android 7, the web manifest and the Apple touch icon. The sky of Android's adaptive icon has its colours |
+| `icon-foreground.svg` | The sun alone, with the stripes and the house cut out: the dark look of iOS, the front layer of Android's adaptive icon, and the launch screens |
+| `icon-tinted.svg` | The same in grey: the tinted look of iOS and Android's themed icon |
+| `icon-favicon.svg` | The icon drawn for the 16 pixels of a browser tab |
+| `icon-alternative-key.svg` | An alternative icon, a magenta key with a house. It is not used yet |
+
+The launch screens show the sun on the colour of the page. Android 12 and later draw their own launch screen, from `res/values-v31/`.
 
 ## The component sheet
 

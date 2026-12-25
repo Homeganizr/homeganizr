@@ -1,4 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#dc2626"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">H</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs><linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe345"/><stop offset="1" stop-color="#ff2e9a"/></linearGradient><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#140f3d"/><stop offset="1" stop-color="#4a1670"/></linearGradient></defs>
+<rect width="1024" height="1024" fill="url(#sky)"/>
+<circle cx="512" cy="500" r="380" fill="url(#sun)"/>
+<g fill="#3a1466"><rect x="100" y="560" width="824" height="20"/><rect x="100" y="630" width="824" height="30"/><rect x="100" y="712" width="824" height="42"/><rect x="100" y="806" width="824" height="56"/></g>
+<path fill-rule="evenodd" fill="#0d0b26" d="M512 270 L612 354 V300 H682 V413 L762 480 H722 V760 H302 V480 H262 Z M462 600 H562 V760 H462 Z"/>
 </svg>
