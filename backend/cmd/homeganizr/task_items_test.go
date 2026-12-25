@@ -146,6 +146,20 @@ func TestATaskNamesItems(t *testing.T) {
 	assert.Empty(t, api.editTask(t, task.Id, naming(t, "Filters")).Items)
 }
 
+// The second pause and the second resume change nothing, and answer the same.
+func TestPausingAndResumingAnswerTheItemsOfATask(t *testing.T) {
+	t.Parallel()
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	filter := api.addItem(t, api.home(t), "Filter", "")
+	task := api.addTask(t, withItems(t, repeatingBody(t, "Change filters", 1, "weeks", "2026-12-05", ""), filter.Id))
+	for _, action := range []string{"pause", "pause", "resume", "resume"} {
+		saved := decodeAs[gen.SavedTask](t, api.do(t, http.MethodPost, taskPath(task.Id)+"/"+action, ""), http.StatusOK)
+		assert.Equal(t, action == "pause", saved.Paused)
+		assert.Equal(t, []string{"Home : Filter"}, located(saved.Items), action)
+	}
+}
+
 func TestATaskNamesTwentyItemsAtMost(t *testing.T) {
 	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
