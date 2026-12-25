@@ -147,7 +147,7 @@ Wiring, at startup, from configuration:
 | Request validation | kin-openapi's `openapi3filter`, called from the request pipeline against the operation the router matched, with the project's strict JSON decoder. Same document as the generated code. |
 | MCP | `github.com/modelcontextprotocol/go-sdk`; tools generated from `api/openapi.yaml` |
 | Database access | pgx v5 with its connection pool; sqlc generates typed Go from SQL queries |
-| Migrations | goose. Plain SQL files. The schema is one file; a later change is a new file |
+| Migrations | goose. Plain SQL files. A file that a release contains is frozen: it is never edited, renamed or removed, because databases migrated by that release exist, and a change to it would never reach them. A schema change is a new file. `mise run lint:migrations`, part of `mise run lint` and of CI's `scripts` job, compares each migration with the first release that has it and fails on a difference. A test upgrades the schema of each earlier release and compares the result with a new database. |
 | WebSocket | `github.com/coder/websocket` |
 | Logging | `log/slog` from the standard library, JSON output |
 | Translations | go-i18n on the server. In the app, catalogues in i18next's JSON format, turned into ARB files and Dart by `app/tool/l10n.dart` and `flutter gen-l10n` ([[translations]]) |
