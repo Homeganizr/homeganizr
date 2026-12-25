@@ -120,9 +120,9 @@ const (
 //
 // Every action first refuses a PostgreSQL older than 15
 // (pgversion.ErrTooOld) and a database at a version newer than the newest
-// migration here (ErrNewerDatabase). Before it takes the lock, Up refuses a database that
-// is not in UTF-8 (ErrNotUTF8) and an application role that does not exist
-// (ErrAppRoleMissing).
+// migration here (ErrNewerDatabase). Before it takes the lock, Up refuses a
+// database that is not in UTF-8 (ErrNotUTF8) and an application role that does
+// not exist (ErrAppRoleMissing).
 func Run(ctx context.Context, cfg Config, action Action, out io.Writer) error {
 	log := observability.FromContext(ctx)
 	migrations, err := fs.Sub(db.Migrations, "migrations")

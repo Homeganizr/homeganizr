@@ -147,8 +147,9 @@ func (p *Passwords) Admit(client string) (release func(), err error) {
 // crowd at the member's own address, or filling the waiting room, cannot have
 // it refused, and it takes no place from them. It still waits for one of the
 // MaxConcurrent hashes when it hashes, and one device has at most one try
-// admitted at a time (ErrHashingDeviceBusy otherwise, at once). device is the device's id. release gives the place back; call it
-// once, when the try is done.
+// admitted at a time (ErrHashingDeviceBusy otherwise, at once). device is the
+// device's id. release gives the place back; call it once, when the try is
+// done.
 func (p *Passwords) AdmitRemembered(device string) (release func(), err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

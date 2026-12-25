@@ -45,8 +45,8 @@ SELECT
         OR EXISTS (SELECT 1 FROM app_schemas s WHERE pg_catalog.has_schema_privilege(current_user, s.oid, 'CREATE'))`
 
 // CheckApplicationRole refuses a connection whose role could change the
-// schema or get around its grants, with every reason that applies. serve calls it before it serves
-// anything.
+// schema or get around its grants, with every reason that applies. serve
+// calls it before it serves anything.
 func CheckApplicationRole(ctx context.Context, pool *pgxpool.Pool) error {
 	var superuser, powerful, owns, creates bool
 	if err := pool.QueryRow(ctx, roleQuery).Scan(&superuser, &powerful, &owns, &creates); err != nil {
