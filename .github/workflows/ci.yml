@@ -96,7 +96,7 @@ jobs:
         with:
           go-cache: checks
           flutter: true
-      # The generators need the app's packages; nothing here reads the Git LFS files (the design screenshots).
+      # The generators need the app's packages.
       - run: mise run app:setup
       - run: mise run govulncheck
       - run: mise run check-generated

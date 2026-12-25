@@ -69,7 +69,6 @@ jobs:
         with:
           go-cache: checks
           flutter: true
-      # No Git LFS files are read by the specs.
       - run: mise run setup:e2e
       - name: Install the Playwright browser inside the project (e2e/node_modules)
         run: mise run e2e:install

@@ -67,11 +67,9 @@ FLUTTER_SUPPRESS_ANALYTICS = "true"
 DASH__SUPPRESS_ANALYTICS = "true"
 
 [tasks.setup]
-description = "Enable git hooks and Git LFS, fetch LFS files, install the dependencies of the Flutter app and of the browser tests"
+description = "Enable git hooks, install the dependencies of the Flutter app and of the browser tests"
 run = [
   "git config core.hooksPath .githooks",
-  "git lfs install --local --skip-repo",
-  "git lfs pull",
   "mise run setup:e2e",
   "mise run app:setup",
   "mise run worktree:env",

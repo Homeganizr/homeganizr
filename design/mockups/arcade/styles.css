@@ -793,6 +793,11 @@ a { color: var(--cyan); }
 .filters__scroll { overflow-x: auto; margin: -6px -16px; padding: 6px 16px; scrollbar-width: none; }
 .filters__scroll::-webkit-scrollbar { display: none; }
 .filters__scroll .seg { flex-wrap: nowrap; width: max-content; }
+/* The edge fades where more keys wait. A long member or room name is cut to one line. */
+.filters__scroll.has-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+.filters .seg__key { display: inline-block; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.now-note { margin-bottom: 16px; }
+.undobar__next { display: block; margin-top: 2px; font-weight: 400; color: var(--text-dim); }
 
 .board { display: grid; gap: var(--s-6); }
 
@@ -850,7 +855,10 @@ a { color: var(--cyan); }
 .plain__label { color: var(--magenta); margin-bottom: 10px; }
 .plain__sentence { font-size: 1.1875rem; font-weight: 700; line-height: 1.35; }
 .plain__note { margin-top: 8px; font-size: var(--fs-small); color: var(--text-dim); }
-.plain__facts { display: none; }
+.plain__facts { display: grid; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 2px dashed var(--ink-600); }
+.plain__facts div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.plain__facts div[hidden] { display: none; }
+.placekey { justify-content: flex-start; text-align: left; white-space: normal; margin: 0 var(--depth) var(--depth) 0; }
 .actions {
   position: fixed;
   left: 0; right: 0; bottom: 0;
@@ -959,8 +967,7 @@ a { color: var(--cyan); }
 /* ---------- 15. Tablet ---------------------------------------------------- */
 @media (min-width: 640px) {
   .main { padding-left: 32px; padding-right: 32px; }
-  .filters__scroll { margin: 0; padding: 0; overflow: visible; }
-  .filters__scroll .seg { flex-wrap: wrap; width: auto; }
+  .filters__scroll { margin: -6px -6px 0; padding: 6px; }
   .optgrid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .optgrid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .optcard__face { align-content: start; }
@@ -1049,8 +1056,6 @@ a { color: var(--cyan); }
     gap: 26px;
   }
   .plain__sentence { font-size: 1.375rem; }
-  .plain__facts { display: grid; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 2px dashed var(--ink-600); }
-  .plain__facts div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .actions { position: static; flex-direction: column; gap: 16px; padding: 0 var(--depth) var(--depth) 0; border: 0; background: none; }
   .actions .btn { width: 100%; }
 
@@ -1250,14 +1255,14 @@ a.minical__day.is-off { border-color: transparent; background: none; box-shadow:
   color: var(--text);
 }
 
+.newversion { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 16px; font-weight: 700; }
+.newversion span { flex: 1 1 12rem; }
+.newversion .btn { margin: 0 var(--depth-sm) var(--depth-sm) 0; }
+
 /* Language keys (sign-in, create a household) and small sign-in extras */
 .signin__lang { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 0 0 18px; padding: 0; border: 0; min-width: 0; }
 .signin__lang .seg { gap: 8px; }
 .signin__link { font-weight: 700; text-underline-offset: 3px; }
-/* Create a household: "wrong screen" pointer for people who came to join */
-.signin__join { margin-top: 16px; padding: 12px 14px; border: 2px dashed var(--ink-500); border-left: 6px solid var(--yellow); border-radius: var(--r-1); background: var(--surface); color: var(--text); display: grid; gap: 4px; }
-.signin__join p { margin: 0; }
-.signin__join-title { font-weight: 700; }
 .tz { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .tz__line { margin: 0; color: var(--text-dim); font-size: var(--fs-small); }
 .tz__line b { color: var(--text); }
@@ -1380,7 +1385,7 @@ a.minical__day.is-off { border-color: transparent; background: none; box-shadow:
   .signin__panel { align-self: center; padding: 48px 56px; max-width: 520px; }
 }
 
-/* Create a household, compact variant (.signin--compact): phone widths only, the form reaches the first screen.
+/* Setup and join, compact variant (.signin--compact): phone widths only, the form reaches the first screen.
    From 640px up it looks exactly like the plain .signin layout. */
 @media (max-width: 639px) {
   .signin--compact { position: relative; }
@@ -1393,8 +1398,6 @@ a.minical__day.is-off { border-color: transparent; background: none; box-shadow:
   .signin--compact .signin__kicker { display: none; }
   .signin--compact .signin__heading { margin-top: 0 !important; font-size: var(--fs-h2); }
   .signin--compact .signin__intro { margin-top: 8px !important; }
-  .signin--compact .signin__join { margin-top: 12px; padding: 8px 12px; gap: 2px; }
-  .signin--compact .signin__join p:not(.signin__join-title) { font-size: var(--fs-small); }
   .signin--compact .signin__form { margin-top: 16px; gap: 14px; }
 }
 
@@ -1419,13 +1422,12 @@ a.minical__day.is-off { border-color: transparent; background: none; box-shadow:
   .signin--sunset .signin__press { margin-bottom: 6px; }
 }
 
-/* Create a household on a computer (.signin--compact, 1000px up): the panel is tightened so that the "Create household"
+/* Setup and join on a computer (.signin--compact, 1000px up): the panel is tightened so that the main
    key is on the first screen at 1280x800. Same tokens, same type sizes and touch targets; only the spacing is smaller. */
 @media (min-width: 1000px) {
   .signin--compact .signin__panel { padding-top: 20px; padding-bottom: 20px; }
   .signin--compact .signin__heading { margin-top: 6px !important; }
   .signin--compact .signin__intro { margin-top: 8px !important; }
-  .signin--compact .signin__join { margin-top: 12px; padding: 8px 12px; gap: 2px; }
   .signin--compact .signin__form { margin-top: 14px; gap: 12px; }
 }
 
@@ -1451,7 +1453,6 @@ a.minical__day.is-off { border-color: transparent; background: none; box-shadow:
   white-space: nowrap;
 }
 .timetag__icon { flex: none; width: 12px; height: 12px; fill: currentColor; }
-.task.is-discarded .task__time { display: none; }
 /* In the All tasks table the tag sits beside the next date and drops under it when the column is narrow. */
 .tdef__next { flex-wrap: wrap; row-gap: 6px; }
 
