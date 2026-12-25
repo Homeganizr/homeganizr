@@ -41,13 +41,32 @@ def release_version
   version
 end
 
+# The version name of the build: HOMEGANIZR_APP_VERSION, or the latest release tag that HEAD contains, without its
+# "v", or else the name in pubspec.yaml. Apple takes only MAJOR.MINOR.PATCH.
+def version_name
+  name = ENV['HOMEGANIZR_APP_VERSION'].to_s
+  source = 'HOMEGANIZR_APP_VERSION'
+  if name.empty?
+    tag = Dir.chdir(APP) { `git describe --tags --abbrev=0 --match 'v*' 2>/dev/null`.strip }
+    name = tag.delete_prefix('v')
+    source = "The tag #{tag}"
+  end
+  if name.empty?
+    name = File.read(File.join(APP, 'pubspec.yaml'))[/^version:\s*([^+\s]+)/, 1].to_s
+    source = 'The version in pubspec.yaml'
+  end
+  unless name.match?(/\A[0-9]+\.[0-9]+\.[0-9]+\z/)
+    UI.user_error!("#{source} gives no version name of the form MAJOR.MINOR.PATCH, such as 1.2.3: \"#{name}\"")
+  end
+  name
+end
+
 platform :ios do
   desc 'Build a signed App Store IPA in app/build/testflight, without uploading'
   lane :build do
     require_variables!(SIGNING_VARIABLES)
 
-    name = File.read(File.join(APP, 'pubspec.yaml'))[/^version:\s*([^+\s]+)/, 1]
-    UI.user_error!('No version in pubspec.yaml') unless name
+    name = version_name
     # App Store Connect needs a new, higher build number for every upload.
     number = Time.now.utc.strftime('%y%m%d%H%M')
     version = release_version
