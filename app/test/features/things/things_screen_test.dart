@@ -132,6 +132,23 @@ void main() {
     expect(names(core), ['Home', 'Kitchen', 'Garage', 'Cupboard', 'Shelf', 'Box', 'Attic', 'Garden']);
   });
 
+  screenTest('the way to a new place opens also when the member has left its page before the answer', (core) async {
+    final server = PlacesOnServer(core);
+    final held = Held();
+    core.server.handlers['POST /api/v1/places'] = held.call;
+    final router = await openApp(core, '/things/cupboard', me: member());
+    await typeIn(core.tester, 'place.new', 'Box');
+    await press(core, 'button.place.add');
+    router.go('/things');
+    await core.wait();
+    expect(names(core), rooms);
+    server.all = [...server.all, place('Box', 'cupboard')];
+    held.answer(json(201, place('Box', 'cupboard')));
+    await core.wait();
+    await core.wait();
+    expect(names(core), ['Home', 'Kitchen', 'Garage', 'Cupboard', 'Shelf', 'Box', 'Attic', 'Garden']);
+  });
+
   screenTest('a place that somebody else adds inside a folded branch leaves it folded', (core) async {
     final server = PlacesOnServer(core);
     await openApp(core, '/things', me: member());

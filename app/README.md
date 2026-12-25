@@ -294,7 +294,7 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `choice.kind`, `choice.kind.one` | A segmented control or option cards, and an option |
 | `row.<id>`, `checkbox.done.<id>`, `link.task.<id>`, `button.discard.<id>`, `button.undo.<id>` | A task row and its controls |
 | `link.<row id>`, `handle.<id>` | The name of another row, and the handle that moves it |
-| `link.nav.now`, `link.nav.add` | A key of the menu |
+| `link.nav.now`, `link.nav.things` | A key of the menu |
 | `link.skip`, `link.logo`, `link.add-task`, `button.sign-out` | The other controls of the frame |
 | `dialog.picker`, `field.picker.find`, `button.picker.path.<id>`, `button.picker.place.<id>`, `button.picker.cancel`, `button.picker.confirm`, `note.picker` | The place choice: its search, the keys of its path and of its places, its two keys and its note |
 | `button.items.choose`, `link.item.<id>`, `button.item.remove.<id>`, `note.items.full` | The items of a task in the editor: the key that opens the choice, the link and the "Remove" key of each one, and the note at the limit |
