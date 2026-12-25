@@ -232,7 +232,7 @@ Names are matched in the server process, over the current places and items read 
 
 ### Going back
 
-The schema is one migration, and its down step drops every table. See [[deployment]].
+The places, items and pictures are in the first migration; the items of a task are in the second. A released migration is never changed. See [[deployment]] and [[architecture#Stack]].
 
 ## Ideas kept for later
 
