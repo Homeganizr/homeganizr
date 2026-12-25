@@ -1241,6 +1241,49 @@
   "@screensEditorFactPlace": {
     "description": "screens.editor.factPlace"
   },
+  "screensEditorItems": "Items",
+  "@screensEditorItems": {
+    "description": "screens.editor.items"
+  },
+  "screensEditorItemsKey": "Choose an item",
+  "@screensEditorItemsKey": {
+    "description": "screens.editor.itemsKey"
+  },
+  "screensEditorItemsRemoveKey": "Remove",
+  "@screensEditorItemsRemoveKey": {
+    "description": "screens.editor.itemsRemoveKey"
+  },
+  "screensEditorItemsRemoveName": "Take {name} off the task",
+  "@screensEditorItemsRemoveName": {
+    "description": "screens.editor.itemsRemoveName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorItemsAdded": "{name} is on the task.",
+  "@screensEditorItemsAdded": {
+    "description": "screens.editor.itemsAdded",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorItemsRemoved": "{name} is off the task.",
+  "@screensEditorItemsRemoved": {
+    "description": "screens.editor.itemsRemoved",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorItemsFull": "A task holds 20 items at most. Remove one to choose another.",
+  "@screensEditorItemsFull": {
+    "description": "screens.editor.itemsFull"
+  },
   "screensSignInTitle": "Sign in",
   "@screensSignInTitle": {
     "description": "screens.signIn.title"
@@ -2192,6 +2235,23 @@
   "pickerSet": "Set",
   "@pickerSet": {
     "description": "picker.set"
+  },
+  "pickerItemTitle": "Choose an item",
+  "@pickerItemTitle": {
+    "description": "picker.itemTitle"
+  },
+  "pickerItemChosen": "Chosen",
+  "@pickerItemChosen": {
+    "description": "picker.itemChosen"
+  },
+  "pickerNoItems": "No items in {name}.",
+  "@pickerNoItems": {
+    "description": "picker.noItems",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "membersTitle": "Members",
   "@membersTitle": {
@@ -3562,6 +3622,18 @@
   "itemNotesPlaceholder": "Optional",
   "@itemNotesPlaceholder": {
     "description": "item.notesPlaceholder"
+  },
+  "itemTasksPanel": "Tasks",
+  "@itemTasksPanel": {
+    "description": "item.tasksPanel"
+  },
+  "itemTasksNone": "No task needs this item.",
+  "@itemTasksNone": {
+    "description": "item.tasksNone"
+  },
+  "itemTasksMore": "Only the first 100 tasks are shown.",
+  "@itemTasksMore": {
+    "description": "item.tasksMore"
   },
   "findLabel": "Find a thing or a place",
   "@findLabel": {

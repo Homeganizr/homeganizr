@@ -8,4 +8,4 @@ export 'route_change.dart' show ScreenHeading;
 export 'shell_head.dart';
 export 'shell_page.dart';
 export 'system_back.dart' show SystemBack;
-export 'way_back.dart' show EditorOrigin, openEditor, returnFromEditor, takeSavedFor;
+export 'way_back.dart' show EditorOrigin, LeftEditor, openEditor, openItem, returnFromEditor, takeSavedFor;

@@ -329,7 +329,7 @@ void main() {
         onlyScreen(
           (_) => Consumer(
             builder: (context, ref, _) => switch (ref.watch(oneItemProvider('drill')).data) {
-              final item? => ItemPicture(stored: item, name: 'Typed', onChoose: (_) {}),
+              final item? => ItemPicture(stored: item.item, name: 'Typed', onChoose: (_) {}),
               null => const SizedBox(),
             },
           ),
@@ -338,7 +338,7 @@ void main() {
     );
     addTearDown(core.container.dispose);
     core.server.handlers.addAll({
-      'GET /api/v1/items/drill': (_) => json(200, drill),
+      'GET /api/v1/items/drill': (_) => json(200, {...drill, 'tasks': <Object?>[], 'more_tasks': false}),
       _drillPut: (_) => json(200, drill = _drill('p1')),
       _drillDelete: (_) {
         drill = _drill();

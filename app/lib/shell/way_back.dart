@@ -44,6 +44,10 @@ class EditorOrigin {
     _ => const EditorOrigin('/now'),
   };
 
+  /// It was the page of an item. A task saved for a later day shows there, with its next date.
+  bool get _item => _itemPage.hasMatch(from.split(RegExp('[?#]')).first);
+  static final _itemPage = RegExp(r'^/things/items/(?!new/?$)[^/]+/?$', caseSensitive: false);
+
   /// The address to return to, search included.
   final String from;
 
@@ -80,13 +84,42 @@ void openEditor(BuildContext context, String address) {
 }
 
 /// Leaves the editor for the screen that opened it. [savedFor] is the day from which a saved task shows on Now, when
-/// that is not today: the editor then goes to Now, which says so ([takeSavedFor]), unless it was opened from Upcoming or
-/// All tasks, where such a task shows.
+/// that is not today: the editor then goes to Now, which says so ([takeSavedFor]), unless it was opened from Upcoming,
+/// All tasks or the page of an item, where such a task shows.
 void returnFromEditor(BuildContext context, EditorOrigin origin, {String? savedFor}) {
-  if (savedFor == null || origin.upcoming || origin.tasks) return context.go(origin.from);
+  if (savedFor == null || origin.upcoming || origin.tasks || origin._item) return context.go(origin.from);
   ProviderScope.containerOf(context, listen: false).read(savedDayProvider)._leave(savedFor);
   // With the filter that the editor was opened through.
   context.go(ShellPlace.now.addressFrom(Uri.parse(origin.from)));
+}
+
+/// Opens the page of an item at [address] from the editor, and tells it the way back to the task ([LeftEditor]). What was
+/// typed in the editor and not saved is lost, as with every other way out of it.
+void openItem(BuildContext context, String address) {
+  final router = GoRouter.of(context);
+  final here = router.state;
+  // The second press of a double click finds the item open already.
+  if (!EditorOrigin._editor.hasMatch(here.uri.path)) return;
+  router.go(address, extra: {'editor': here.uri.path, 'origin': EditorOrigin.of(here).toExtra()});
+}
+
+/// The editor that a page was opened from, and where that editor itself leads back to. It travels as [EditorOrigin] does.
+@immutable
+class LeftEditor {
+  const LeftEditor._(this.address, this._origin);
+
+  /// Null when the page was not opened from the editor.
+  static LeftEditor? of(GoRouterState state) => switch (state.extra) {
+    {'editor': final String editor, 'origin': final Object origin} when EditorOrigin._editor.hasMatch(editor) =>
+      LeftEditor._(editor, EditorOrigin.read(origin)),
+    _ => null,
+  };
+
+  final String address;
+  final EditorOrigin _origin;
+
+  /// For the `extra` of the route to [address].
+  Map<String, Object?> toExtra() => _origin.toExtra();
 }
 
 /// The day that the editor left for Now, once: the next call gives null, and so does a reload. Call it in `initState`.

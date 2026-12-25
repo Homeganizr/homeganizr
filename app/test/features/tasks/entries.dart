@@ -57,6 +57,7 @@ Map<String, Object?> task(
   bool paused = false,
   String? assignee,
   String? place,
+  List<Object?> items = const [],
   List<Object?> doneBefore = const [],
 }) => {
   'id': id ?? 't-$title',
@@ -68,6 +69,7 @@ Map<String, Object?> task(
   'paused': paused,
   'assignee_id': ?assignee,
   'place_id': ?place,
+  'items': items,
   'done_before': doneBefore,
 };
 

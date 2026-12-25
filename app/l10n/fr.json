@@ -305,7 +305,14 @@
       "keepKey": "La garder",
       "deleteConfirmKey": "Supprimer la tâche",
       "place": "Endroit",
-      "factPlace": "Endroit"
+      "factPlace": "Endroit",
+      "items": "Objets",
+      "itemsKey": "Choisir un objet",
+      "itemsRemoveKey": "Retirer",
+      "itemsRemoveName": "Retirer {{name}} de la tâche",
+      "itemsAdded": "{{name}} est dans la tâche.",
+      "itemsRemoved": "{{name}} n’est plus dans la tâche.",
+      "itemsFull": "Une tâche contient 20 objets au maximum. Retires-en un pour en choisir un autre."
     },
     "signIn": {
       "title": "Connexion",
@@ -537,7 +544,10 @@
     "clear": "Effacer",
     "hour": "Heure",
     "minute": "Minute",
-    "set": "Valider"
+    "set": "Valider",
+    "itemTitle": "Choisir un objet",
+    "itemChosen": "Choisi",
+    "noItems": "Aucun objet dans {{name}}."
   },
   "members": {
     "title": "Membres",
@@ -843,7 +853,10 @@
     "deleteKey": "Supprimer l'objet",
     "deleteTitle": "Supprimer {{name}} ?",
     "deleteText": "Il ne sera plus dans {{place}} ni dans la recherche. C'est définitif.",
-    "notesPlaceholder": "Facultatif"
+    "notesPlaceholder": "Facultatif",
+    "tasksPanel": "Tâches",
+    "tasksNone": "Aucune tâche n’a besoin de cet objet.",
+    "tasksMore": "Seules les 100 premières tâches sont affichées."
   },
   "find": {
     "label": "Chercher un objet ou un endroit",

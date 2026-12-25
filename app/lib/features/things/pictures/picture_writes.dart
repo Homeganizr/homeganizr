@@ -75,7 +75,7 @@ class PictureWrites {
   }
 
   void _itemIs(Item? item) {
-    if (item != null) _ref.read(oneItemProvider(item.id).notifier).put(item, then: false);
+    if (item != null) _ref.read(oneItemProvider(item.id).notifier).putItem(item, then: false);
     _ref.read(queryHubProvider).event(LiveEvent.items);
   }
 }

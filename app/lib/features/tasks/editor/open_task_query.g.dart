@@ -64,7 +64,7 @@ final class OpenTaskProvider
   }
 }
 
-String _$openTaskHash() => r'0d81ba5eb3d25057b58bda374741800b22562178';
+String _$openTaskHash() => r'41189f16476f0d9a97accd69e07abe7bb3d93b5b';
 
 /// The task that is open in the editor. The form starts from the first answer. What later answers bring shows around the
 /// form, and in every field that the member did not change.

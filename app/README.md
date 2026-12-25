@@ -296,6 +296,8 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `link.nav.now`, `link.nav.add` | A key of the menu |
 | `link.skip`, `link.logo`, `link.add-task`, `button.sign-out` | The other controls of the frame |
 | `dialog.picker`, `field.picker.find`, `button.picker.path.<id>`, `button.picker.place.<id>`, `button.picker.cancel`, `button.picker.confirm`, `note.picker` | The place choice: its search, the keys of its path and of its places, its two keys and its note |
+| `button.items.choose`, `link.item.<id>`, `button.item.remove.<id>`, `note.items.full` | The items of a task in the editor: the key that opens the choice, the link and the "Remove" key of each one, and the note at the limit |
+| `button.picker.item.<id>`, `button.picker.more` | The item choice: an item, and "Show more". Its other names are those of the place choice |
 | `dialog.delete`, `button.delete.keep`, `button.delete.confirm` | A confirmation and its keys |
 | `section.<id>` | A part of a screen, under its own heading |
 | `heading.<id>` (`heading.page` is the title of the screen), `note.<id>`, `loading.<id>` | A heading, the place of a note, a loading line |
@@ -355,6 +357,7 @@ Below 1000px the page pins them to the foot of the window, above the on-screen k
 - **A crash.** `CrashBoundary` (`crash.dart`) shows an apology in the place of the app when a widget fails to build. Errors go to `reportError` (`core/report_error.dart`): the kind only, in development only.
 - **The menu** is the list in `places.dart`. Now, Upcoming and All tasks carry the filters `who` and `room` to each other. Every "Add task" key calls `goToNewTask`, also there.
 - **The way back.** Every link to the editor of a task calls `openEditor(context, address)` (`way_back.dart`), which tells it the address to return to. The editor reads it with `EditorOrigin.of(state)` and leaves with `returnFromEditor(context, origin)`. It holds after a reload and with the browser's Back, because it is in the `extra` of the route. Put only plain JSON in an `extra`. A redirect drops the `extra`, so the gate writes the way back into the editor's address (`?back=…`) when it leads to sign-in. `EditorOrigin` reads it there too, by the same rule as `from`: an address of this app only.
+- **From a task to an item and back.** The editor opens the page of an item with `openItem(context, address)`, also there. That page reads `LeftEditor.of(state)`: it returns to the editor, and the editor still knows its own way back.
 - **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `picture_slot.dart` says that a picture was not sent or not removed, wherever the member has gone since. `new_version_slot.dart` speaks when the server's `hello` names another release than the build's own, which comes from `--dart-define=HOMEGANIZR_VERSION=v1.2.0`. Without it the note never shows. Give a note 16px below it, as `sign_out_slot.dart` does.
 - **"Sign out"** keys share `signOutProvider`: one request, one note on a failure.
 - An address that no route has shows `NotFoundScreen`: in the frame for a member, alone for anybody else.
@@ -676,6 +679,9 @@ class TaskLists extends _$TaskLists with Query<TaskList> {
 | A path in one line, two place names compared as the server does, the depth of a place | `pathText`, `sameName`, `cleanPlaceName`, `pathLimit`, `PlaceTree.heightOf` (`core/household/place_tree.dart`) |
 | A stored picture as an image, with the session on a phone | `storedPicture(ref, picture, large: …)` (`features/things/pictures/pictures.dart`) |
 | Choosing a place | `showPlacePicker`, `showPlaceMove` ([The place choice](#the-place-choice)) |
+| Choosing an item | `showItemPicker` ([The place choice](#the-place-choice)) |
+| The results of a search for things and places, asked for once the typing stops | `SearchAnswer` (`features/things/find/search_answer.dart`) |
+| When a task is next, in the words of All tasks | `nextWords` (`features/tasks/next_words.dart`) |
 | The name of a person or a token without the spaces around it, as the server drops them. Not `trim`, which also drops what the server must refuse | `trimSpaces` (`core/form/trim_spaces.dart`) |
 | A place or an item that is deleted or unknown | `Gone` (`features/things/gone.dart`): the title, and the way back, which takes the focus |
 | One press, one request | `OnceGuard` (`design/once_guard.dart`) |
@@ -697,6 +703,7 @@ setState(() => placeId = place.parentId == null ? null : place.id); // Home mean
 
 - When the choice is itself a change on the server (an item that moves), give it `send`. It answers null when the change is made, or the words of the refusal, which show in the sheet. The keys are busy meanwhile, and one press sends once: add no guard of your own. Give `current` too, so that choosing the place where the thing is already sends nothing.
 - `showPlaceMove` moves a place. It has the rules of a move: into itself, too deep, a name already there.
+- `showItemPicker` (`features/things/item_picker/item_picker.dart`) chooses an item in the same sheet. `PlaceBrowser` (`place_browser.dart`) is what the two share: the search field, the path and the levels. A change of how the places are gone through belongs there.
 
 ## Tests
 

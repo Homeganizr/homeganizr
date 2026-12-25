@@ -32,7 +32,7 @@ class ItemWrites {
     ),
     after: (moved) {
       // The answer is the whole item: it shows at once, until the read that follows.
-      if (moved != null) _shown(itemId)?.put(moved);
+      if (moved != null) _shown(itemId)?.putItem(moved);
       _reread();
     },
   );

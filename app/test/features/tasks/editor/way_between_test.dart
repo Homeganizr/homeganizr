@@ -167,4 +167,29 @@ void main() {
     expect(addressOf(router), '/things/garage');
     expect(core.heading, 'Garage');
   });
+
+  screenTest('from an item: every way out of the editor leads back to it', size: tall, (core) async {
+    final router = await _open(core, '/things');
+    const item = '/things/items/drill';
+    core.server.handlers['GET /api/v1/items/drill'] = (_) => json(200, {
+      'id': 'drill',
+      'place_id': 'garage',
+      'name': 'Drill',
+      'tasks': [
+        {'id': taskId, 'title': 'Mow', 'paused': false, 'next': 'any_time'},
+      ],
+      'more_tasks': false,
+    });
+    // Saved for a later day too: the item shows the task, with its next date.
+    core.server.handlers[putTask] = (_) => json(200, saved(showsFrom: '2026-12-12'));
+    router.go(item);
+    await core.settle();
+    for (final key in ['link.back', 'link.cancel', 'button.save']) {
+      await core.press('link.task.$taskId');
+      expect(addressOf(router), '/tasks/$taskId');
+      await core.press(key);
+      expect(addressOf(router), item);
+    }
+    expect(core.server.count(putTask), 1);
+  });
 }

@@ -41,7 +41,8 @@ void main() {
       {'id': 'home', 'name': 'Home'},
       {'id': 'p1', 'name': 'Garage', 'parent_id': 'home'},
     ]);
-    core.server.handlers['GET /api/v1/items/i1'] = (_) => json(200, {'id': 'i1', 'place_id': 'p1', 'name': 'Drill'});
+    core.server.handlers['GET /api/v1/items/i1'] = (_) =>
+        json(200, {'id': 'i1', 'place_id': 'p1', 'name': 'Drill', 'tasks': <Object?>[], 'more_tasks': false});
     for (final place in ['home', 'p1']) {
       core.server.handlers['GET /api/v1/places/$place/items'] = (_) => json(200, {'items': <Object>[]});
     }

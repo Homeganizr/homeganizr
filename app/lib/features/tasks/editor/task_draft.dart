@@ -99,6 +99,9 @@ abstract class Draft with _$Draft {
 
     /// A place's id (never Home), or empty for no place.
     @Default('') String placeId,
+
+    /// The ids of the items that the task needs. Their order says nothing.
+    @Default(<String>[]) List<String> itemIds,
   }) = _Draft;
 
   const Draft._();
@@ -115,6 +118,7 @@ abstract class Draft with _$Draft {
       timeOfDay: task.timeOfDay?.value ?? '',
       assigneeId: task.assigneeId ?? '',
       placeId: task.placeId ?? '',
+      itemIds: [for (final item in task.items) item.id],
       // Another kind does not change, without a word, the policy that the task has.
       missPolicy: task.missPolicy,
       policyTouched: true,
@@ -263,8 +267,12 @@ abstract class Draft with _$Draft {
       policyTouched: pick((d) => d.policyTouched),
       assigneeId: pick((d) => d.assigneeId),
       placeId: placeChosen ? placeId : theirs.placeId,
+      itemIds: hasItemsOf(base) ? theirs.itemIds : itemIds,
     );
   }
+
+  /// Whether both name the same items, in any order.
+  bool hasItemsOf(Draft other) => setEquals(itemIds.toSet(), other.itemIds.toSet());
 
   /// A one-off task with no date has neither a time nor a miss policy.
   bool get hasDay => kept != null || kind != Kind.oneOff || mode != DateMode.noDate;
@@ -351,8 +359,9 @@ abstract class Draft with _$Draft {
   /// The body of the request, or null while the schedule is not complete. Nothing is cut or cleaned here.
   ///
   /// An edit says what the member did with the place in [placeChosen]: a place that they did not touch is not sent, so
-  /// that the server keeps the one it has. For a new task leave it out.
-  TaskInput? input(String today, {bool? placeChosen}) {
+  /// that the server keeps the one it has. For a new task leave it out. In the same way, [itemsChosen] says whether the
+  /// member changed the items: only then they are sent, all of them, and an empty list takes them all away.
+  TaskInput? input(String today, {bool? placeChosen, bool itemsChosen = false}) {
     final schedule = this.schedule(today);
     if (schedule == null) return null;
     final sendsPlace = placeChosen ?? true;
@@ -368,6 +377,7 @@ abstract class Draft with _$Draft {
       assigneeId: assigneeId.isEmpty ? null : assigneeId,
       placeId: sendsPlace && placeId.isNotEmpty ? placeId : null,
       noPlace: (placeChosen ?? false) && placeId.isEmpty ? true : null,
+      itemIds: itemsChosen ? itemIds : null,
     );
   }
 

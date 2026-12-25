@@ -964,6 +964,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screensEditorFactPlace => 'Place';
 
   @override
+  String get screensEditorItems => 'Items';
+
+  @override
+  String get screensEditorItemsKey => 'Choose an item';
+
+  @override
+  String get screensEditorItemsRemoveKey => 'Remove';
+
+  @override
+  String screensEditorItemsRemoveName({required String name}) {
+    return 'Take $name off the task';
+  }
+
+  @override
+  String screensEditorItemsAdded({required String name}) {
+    return '$name is on the task.';
+  }
+
+  @override
+  String screensEditorItemsRemoved({required String name}) {
+    return '$name is off the task.';
+  }
+
+  @override
+  String get screensEditorItemsFull => 'A task holds 20 items at most. Remove one to choose another.';
+
+  @override
   String get screensSignInTitle => 'Sign in';
 
   @override
@@ -1605,6 +1632,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pickerSet => 'Set';
+
+  @override
+  String get pickerItemTitle => 'Choose an item';
+
+  @override
+  String get pickerItemChosen => 'Chosen';
+
+  @override
+  String pickerNoItems({required String name}) {
+    return 'No items in $name.';
+  }
 
   @override
   String get membersTitle => 'Members';
@@ -2537,6 +2575,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get itemNotesPlaceholder => 'Optional';
+
+  @override
+  String get itemTasksPanel => 'Tasks';
+
+  @override
+  String get itemTasksNone => 'No task needs this item.';
+
+  @override
+  String get itemTasksMore => 'Only the first 100 tasks are shown.';
 
   @override
   String get findLabel => 'Find a thing or a place';

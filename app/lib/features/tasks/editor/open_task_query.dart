@@ -11,7 +11,7 @@ part 'open_task_query.g.dart';
 @riverpod
 class OpenTask extends _$OpenTask with Query<TaskDetail> {
   @override
-  Answer<TaskDetail> build(String taskId) => query(rereadOn: {LiveEvent.tasks, LiveEvent.places});
+  Answer<TaskDetail> build(String taskId) => query(rereadOn: {LiveEvent.tasks, LiveEvent.places, LiveEvent.items});
 
   @override
   Future<TaskDetail> read(HomeganizrApi api, CancelToken cancel) =>

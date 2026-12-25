@@ -22,6 +22,9 @@ Map<String, Object?> _item({String name = 'Drill', String place = 'garage'}) => 
   'quantity': 2,
   'minimum': 1,
   'expires_on': '2999-03-02',
+  // Only a read of the item says these.
+  'tasks': <Object?>[],
+  'more_tasks': false,
 };
 
 void main() {
@@ -370,6 +373,113 @@ void main() {
     expect(core.server.count(delete), 1);
   });
 
+  group('the tasks that name it', () {
+    Map<String, Object?> task(String id, String title, {String? next, String? date, bool paused = false}) => {
+      'id': id,
+      'title': title,
+      'paused': paused,
+      'next': ?next,
+      'next_date': ?date,
+    };
+    final tasks = [
+      task('t1', 'Change the filters', next: 'today'),
+      task('t2', 'Sweep', next: 'on_list_now'),
+      task('t3', 'Mow', next: 'date', date: '2999-05-04'),
+      task('t4', 'Paint', next: 'deadline', date: '2999-05-04'),
+      task('t5', 'Tidy', next: 'any_time'),
+      task('t6', 'Rake', paused: true),
+    ];
+    Finder inRow(String id, String words) => find.descendant(of: byId('row.task.$id'), matching: find.text(words));
+
+    for (final (name, size) in [('phone', phone), ('computer', computer)]) {
+      thingsTest('stand in the order of the server, with the words of All tasks, on the $name', size: size, (
+        core,
+      ) async {
+        await openDrill(core, () => {..._item(), 'tasks': tasks});
+        expect(linksIn(core.tester, byId('section.item.tasks')), [
+          'Change the filters',
+          'Sweep',
+          'Mow',
+          'Paint',
+          'Tidy',
+          'Rake',
+        ]);
+        expect(inRow('t1', 'Today'), findsOneWidget);
+        expect(inRow('t2', 'On the list now'), findsOneWidget);
+        expect(find.descendant(of: byId('row.task.t3'), matching: find.textContaining('4 May')), findsOneWidget);
+        expect(find.descendant(of: byId('row.task.t4'), matching: find.textContaining('By ')), findsOneWidget);
+        expect(inRow('t5', 'Any time'), findsOneWidget);
+        expect(inRow('t6', 'PAUSED'), findsOneWidget);
+        expect(find.text('Only the first 100 tasks are shown.'), findsNothing);
+        expectWordsApart(core.tester);
+      });
+    }
+
+    thingsTest('none is one quiet line, a new item has none, and more than 100 is said', (core) async {
+      var now = _item();
+      final router = await openDrill(core, () => now);
+      expect(find.text('No task needs this item.'), findsOneWidget);
+      now = {..._item(), 'tasks': tasks, 'more_tasks': true};
+      core.socket.say('tasks.changed');
+      await core.wait();
+      expect(find.text('Only the first 100 tasks are shown.'), findsOneWidget);
+      router.go('/things/items/new');
+      await core.wait();
+      expect(byId('section.item.tasks'), findsNothing);
+    });
+
+    thingsTest('follow a live event, and keep what is typed', (core) async {
+      var now = {
+        ..._item(),
+        'tasks': [tasks.first],
+      };
+      await openDrill(core, () => now);
+      await type(core, 'item.name', 'Drill 2');
+      now = {
+        ..._item(),
+        'tasks': [task('t1', 'Change them', paused: true)],
+      };
+      core.socket.say('tasks.changed');
+      await core.wait();
+      expect(inRow('t1', 'Change them'), findsOneWidget);
+      expect(inRow('t1', 'PAUSED'), findsOneWidget);
+      expect(inRow('t1', 'Today'), findsNothing);
+      expect(typedIn(core, 'item.name'), 'Drill 2');
+    });
+
+    thingsTest('a passed date is never said', (core) async {
+      await openDrill(
+        core,
+        () => {
+          ..._item(),
+          'tasks': [task('t1', 'Mow', next: 'date', date: '2001-05-04')],
+        },
+      );
+      expect(byId('row.task.t1'), findsOneWidget);
+      expect(find.descendant(of: byId('row.task.t1'), matching: find.textContaining('May')), findsNothing);
+    });
+
+    thingsTest('stay when a move of the item is answered', (core) async {
+      const put = 'PUT /api/v1/items/drill/place';
+      await openDrill(core, () => {..._item(), 'tasks': tasks});
+      final read = Held();
+      core.server.handlers[_drill] = read.call;
+      core.server.handlers[put] = (_) => json(200, {..._item(place: 'home')}..remove('tasks'));
+      await press(core, 'button.item.place');
+      await core.tester.tap(find.descendant(of: byId('dialog.picker'), matching: find.text('Home')).first);
+      await core.wait();
+      await core.tester.tap(_pickerKey('Move here'));
+      await core.wait();
+      await core.wait();
+      expect(byId('dialog.picker'), findsNothing);
+      expect(byId('row.task.t1'), findsOneWidget);
+      while (read.waiting > 0) {
+        read.answer(json(200, _item(place: 'home')));
+        await core.wait();
+      }
+    });
+  });
+
   group('the picture that a new item holds', () {
     const put = 'PUT /api/v1/items/saw/picture';
     final device = FakePictureDevice();
@@ -378,7 +488,8 @@ void main() {
     /// The form with a name and a picture, and Save pressed.
     Future<GoRouter> save(Core core, Handler answer, {Handler? add}) async {
       core.server.handlers[post] = add ?? (_) => json(201, saw);
-      core.server.handlers['GET /api/v1/items/saw'] = (_) => json(200, saw);
+      core.server.handlers['GET /api/v1/items/saw'] = (_) =>
+          json(200, {...saw, 'tasks': <Object?>[], 'more_tasks': false});
       core.server.handlers[put] = answer;
       final router = await openApp(core, '/things/items/new?place=garage', me: member());
       await type(core, 'item.name', 'Saw');
