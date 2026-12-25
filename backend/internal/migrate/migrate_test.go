@@ -22,7 +22,7 @@ import (
 )
 
 // migrations are the embedded migrations, in order.
-var migrations = []string{"00001_schema.sql"}
+var migrations = []string{"00001_schema.sql", "00002_task_items.sql"}
 
 // cfg is the run configuration for the database at url, granting the
 // application role of the test environment.
