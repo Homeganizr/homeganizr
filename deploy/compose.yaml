@@ -28,8 +28,10 @@
 #           (the migration run goes first; the app starts only when it ends well)
 # Back up now:   docker compose run --rm backup now
 #           (every night at HOMEGANIZR_BACKUP_TIME; the seven newest dumps stay. A dump without
-#           the household is refused: on a stack before its first run the backup reports an
-#           error and turns unhealthy, until the household exists.)
+#           the household is refused: before the household is set up, this command ends with an
+#           error. The health of the service `backup` shows the nightly runs only: it is healthy
+#           at start, turns unhealthy when a nightly run fails, and this command does not change
+#           it, as it runs in a container of its own.)
 #           The backup folder holds the dumps and, in pictures/, the pictures they name. Keep and
 #           copy both: a dump without pictures/ restores everything but the pictures.
 #           Pictures kept in an object store (see .env.example) are NOT in the backup.
@@ -46,7 +48,10 @@
 # is on both networks and looks up `homeganizr-postgres` in both: keep any other container on the
 # proxy network from taking that name.
 
-name: homeganizr
+# A project name of its own, so that this stack never takes the containers and volumes of the
+# development stack (../compose.yaml). COMPOSE_PROJECT_NAME, if set in your shell or in .env,
+# replaces this name; in a git worktree of this repository, `mise run setup` sets it.
+name: homeganizr-production
 
 # One logging setup for every service: Docker's json-file driver, rotated, so
 # that the logs cannot fill the disk.
@@ -296,7 +301,8 @@ services:
       - /tmp
       - *no-postgres-data
     healthcheck:
-      # Unhealthy after a failed backup, healthy again after the next good one.
+      # Unhealthy after a failed nightly backup, healthy again after the next good one (or a restart).
+      # A `run --rm backup now` is another container and does not change this.
       test: ["CMD-SHELL", "[ \"$$(cat /tmp/backup-status)\" = ok ]"]
       interval: 1m
       timeout: 5s
