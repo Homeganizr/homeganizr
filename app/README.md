@@ -169,7 +169,9 @@ Once, by hand:
 Give `ASC_KEY_PATH` as an absolute path, or one that starts with `~`: a relative path is read from inside `ios/`. Then run `mise run app:ios:testflight`. The first run installs Ruby and fastlane. If `mise` says that a file is not trusted, run `mise trust` with its path.
 
 - No certificate or profile is made or kept on the Mac. Xcode signs the export with the key.
-- The name of the version comes from `pubspec.yaml`, the build number from the time in UTC. The app sends `git describe` to its server as its release, as the web build does; `HOMEGANIZR_VERSION` replaces it.
+- The version name is the latest `v*` tag that the checked-out commit contains, without the `v`: tag `v1.2.3` gives `1.2.3`. `HOMEGANIZR_APP_VERSION` replaces it. With no tag and no variable, it is the name in `pubspec.yaml`. Apple takes only three numbers, `MAJOR.MINOR.PATCH`, so any other shape stops the build.
+- The build number is the date and time of the build in UTC, as `YYMMDDHHMM`. It does not come from `pubspec.yaml`.
+- The app sends `git describe` to its server as its release, as the web build does; `HOMEGANIZR_VERSION` replaces it.
 - No server address goes into the build: each member types it in the app.
 - **Your own identifier**: set `HOMEGANIZR_IOS_BUNDLE_ID`, in the same file. No tracked file changes.
 - **Encryption**: `Info.plist` says `ITSAppUsesNonExemptEncryption` is false, so App Store Connect does not ask at each upload. The app uses HTTPS, through Dart's own TLS and not Apple's, and the Keychain. Apple asks for no document for this, except to sell the app on the App Store in France: before that, file the French encryption declaration, or leave France out. If your case differs, change the key: the statement is yours.
