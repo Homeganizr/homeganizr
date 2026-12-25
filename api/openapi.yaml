@@ -8,7 +8,10 @@ info:
     version is lower than the lowest one this server works with, any operation
     but getHealth answers 426 with the AppTooOld body (code app_too_old),
     before anything else is looked at. Nothing is changed, and the session and
-    its cookies stay as they are. The header is optional: a request without
+    its cookies stay as they are. Only the 426 of openLive carries an Upgrade
+    header (websocket): HTTP/2 forbids that header, and a browser behind a
+    proxy that passes it on can fail the whole answer. The header
+    Homeganizr-App-Version is optional: a request without
     it, or with a value that is not three plain numbers with dots, is never
     refused for its version. The header and this answer are described here
     once and not on each operation. Only openLive declares them, because it

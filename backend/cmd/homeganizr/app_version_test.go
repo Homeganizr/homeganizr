@@ -25,7 +25,8 @@ import (
 // tooOldVersion is lower than any minimum but 0.0.0.
 const tooOldVersion = "0.0.0"
 
-// requireTooOld checks the whole refusal of an app that is too old.
+// requireTooOld checks the whole refusal of an app that is too old. protocol
+// is what its Upgrade header names, "" when it must have none.
 func requireTooOld(t *testing.T, status int, h http.Header, body, protocol string) {
 	t.Helper()
 	require.Equal(t, http.StatusUpgradeRequired, status, body)
@@ -34,14 +35,19 @@ func requireTooOld(t *testing.T, status int, h http.Header, body, protocol strin
 	assert.Equal(t, gen.AppTooOld{
 		Code: "app_too_old", Message: i18n.Render(i18n.English, i18n.ErrorAppTooOld, nil), MinimumAppVersion: appversion.Minimum,
 	}, got)
-	assert.Equal(t, protocol, h.Get("Upgrade"))
-	assert.Equal(t, "Upgrade", h.Get("Connection"))
+	if protocol == "" {
+		assert.Empty(t, h.Values("Upgrade"), "HTTP/2 forbids it, and Safari fails an answer that has it")
+		assert.Empty(t, h.Values("Connection"))
+	} else {
+		assert.Equal(t, protocol, h.Get("Upgrade"))
+		assert.Equal(t, "Upgrade", h.Get("Connection"))
+	}
 	assert.Empty(t, h.Values("Set-Cookie"), "no cookie is set or cleared")
 }
 
 func requireCallTooOld(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
-	requireTooOld(t, rec.Code, rec.Header(), rec.Body.String(), "HTTP/1.1")
+	requireTooOld(t, rec.Code, rec.Header(), rec.Body.String(), "")
 }
 
 // Before the first run and without a session, an app that is too old gets

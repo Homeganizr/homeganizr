@@ -41,19 +41,16 @@ func (c *contract) appVersion(next http.Handler) http.Handler {
 
 func refuseAppTooOld(w http.ResponseWriter, r *http.Request, upgrade bool) {
 	ctx := r.Context()
-	// A 426 must name, in Upgrade, a protocol the server would accept, and
-	// Upgrade must be listed in Connection (RFC 9110, 15.5.22 and 7.8). What
-	// has to change here is the app and not the protocol, so each answer names
-	// the protocol its address already speaks: WebSocket for the live
-	// connection, HTTP/1.1 for the rest. A client that obeys the header alone
-	// gains nothing and breaks nothing. Both headers concern one connection
-	// only, so a proxy in front of the server drops them.
-	protocol := "HTTP/1.1"
+	// RFC 9110 (15.5.22) wants an Upgrade header on every 426. Only the live
+	// connection sends one, naming the protocol it speaks. The other answers
+	// leave it out on purpose: many servers stand behind a proxy that speaks
+	// HTTP/2 to the browser, HTTP/2 forbids the header, and where the proxy
+	// passes it on, Safari fails the whole answer. The app would then never
+	// see app_too_old.
 	if upgrade {
-		protocol = "websocket"
+		w.Header().Set("Upgrade", "websocket")
+		w.Header().Set("Connection", "Upgrade")
 	}
-	w.Header().Set("Upgrade", protocol)
-	w.Header().Set("Connection", "Upgrade")
 	observability.Refused(ctx, http.StatusUpgradeRequired, codeAppTooOld, "", i18n.Render(i18n.English, i18n.ErrorAppTooOld, nil))
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusUpgradeRequired)
