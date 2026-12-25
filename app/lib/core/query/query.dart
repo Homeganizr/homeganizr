@@ -225,5 +225,7 @@ mixin Query<T extends Object> on AnyNotifier<Answer<T>, Answer<T>> implements Qu
 
 bool _isRefusal(Object? error) => switch (error) {
   ServerMessage(:final status) || UnexpectedAnswer(:final status) => status >= 400 && status < 500,
+  // The client did not send it, and would not send it a moment later either.
+  NoAnswer(:final isCancelled) => isCancelled,
   _ => false,
 };

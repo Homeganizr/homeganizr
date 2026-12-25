@@ -9,6 +9,7 @@ import '../device/server_clock.dart';
 import '../device/window.dart';
 import '../l10n/language.dart';
 import '../query/query_hub.dart';
+import '../server/app_version.dart';
 import '../server/server_origin.dart';
 import '../session/session.dart';
 import 'live_connection.dart';
@@ -21,7 +22,11 @@ part 'live.g.dart';
 @Riverpod(keepAlive: true)
 OpenLiveSocket liveSocket(Ref ref) {
   final record = ref.watch(serverRecordProvider);
-  return openLiveSocket(ref.watch(serverOriginProvider) ?? '', cookies: (address) => record.carriedTo(address).header);
+  return openLiveSocket(
+    ref.watch(serverOriginProvider) ?? '',
+    version: ref.watch(appVersionProvider),
+    cookies: (address) => record.carriedTo(address).header,
+  );
 }
 
 /// Keeps what is on screen current while somebody is signed in: the live connection, and the return of the window to
@@ -29,6 +34,8 @@ OpenLiveSocket liveSocket(Ref ref) {
 ///
 /// A phone sleeps in the background: its clocks stand still and its socket dies without a word. So on the way back the
 /// time is set right, the household's day turns, and the connection opens again.
+///
+/// An app that is too old for its server ([TooOld]) has no connection, and the return of the window changes nothing.
 @Riverpod(keepAlive: true)
 void liveUpdates(Ref ref) {
   final queries = ref.watch(queryHubProvider);
@@ -73,8 +80,10 @@ void liveUpdates(Ref ref) {
     }
   }
 
+  bool isTooOld() => ref.read(tooOldProvider) != null;
+
   void follow(SessionState state) {
-    final epoch = state is SignedIn ? state.epoch : null;
+    final epoch = state is SignedIn && !isTooOld() ? state.epoch : null;
     if (epoch == connectedIn) return;
     connection?.close();
     connection = null;
@@ -94,6 +103,7 @@ void liveUpdates(Ref ref) {
 
   ref.listen(currentLanguageProvider, (_, _) => queries.languageChanged());
   ref.listen(sessionProvider, (_, state) => follow(state), fireImmediately: true);
+  ref.listen(tooOldProvider, (_, _) => follow(ref.read(sessionProvider)));
   final time = ref.read(deviceTimeProvider);
   final stops = ref.read(stopsInBackgroundProvider);
   final window = AppLifecycleListener(
@@ -101,6 +111,9 @@ void liveUpdates(Ref ref) {
     onShow: () {
       if (stops) {
         time.back();
+      }
+      if (isTooOld()) return;
+      if (stops) {
         ref.read(serverClockProvider).onHeard?.call();
         connection?.wake();
       }

@@ -51,7 +51,9 @@ void main() {
   }
 
   test('each request names the language of that moment', () async {
-    final (container, server) = serve((_) => _json(200, {'status': 'ok', 'version': '1.0.0'}));
+    final (container, server) = serve(
+      (_) => _json(200, {'status': 'ok', 'version': '1.0.0', 'minimum_app_version': '0.0.1'}),
+    );
     for (final code in ['fr', 'es', 'xx']) {
       container.read(currentLanguageProvider.notifier).choose(code);
       await container.read(apiProvider).system.getHealth();

@@ -48,13 +48,15 @@ final class LiveSocketProvider
   }
 }
 
-String _$liveSocketHash() => r'4be2765eabc22cb27604c060e9c55cd395ee0f3d';
+String _$liveSocketHash() => r'eeb124d1a5bcd546e83360b586bd01f8aedbb744';
 
 /// Keeps what is on screen current while somebody is signed in: the live connection, and the return of the window to
 /// the front. `HomeganizrApp` starts it. No screen needs it.
 ///
 /// A phone sleeps in the background: its clocks stand still and its socket dies without a word. So on the way back the
 /// time is set right, the household's day turns, and the connection opens again.
+///
+/// An app that is too old for its server ([TooOld]) has no connection, and the return of the window changes nothing.
 
 @ProviderFor(liveUpdates)
 final liveUpdatesProvider = LiveUpdatesProvider._();
@@ -64,6 +66,8 @@ final liveUpdatesProvider = LiveUpdatesProvider._();
 ///
 /// A phone sleeps in the background: its clocks stand still and its socket dies without a word. So on the way back the
 /// time is set right, the household's day turns, and the connection opens again.
+///
+/// An app that is too old for its server ([TooOld]) has no connection, and the return of the window changes nothing.
 
 final class LiveUpdatesProvider extends $FunctionalProvider<void, void, void>
     with $Provider<void> {
@@ -72,6 +76,8 @@ final class LiveUpdatesProvider extends $FunctionalProvider<void, void, void>
   ///
   /// A phone sleeps in the background: its clocks stand still and its socket dies without a word. So on the way back the
   /// time is set right, the household's day turns, and the connection opens again.
+  ///
+  /// An app that is too old for its server ([TooOld]) has no connection, and the return of the window changes nothing.
   LiveUpdatesProvider._()
     : super(
         from: null,
@@ -105,4 +111,4 @@ final class LiveUpdatesProvider extends $FunctionalProvider<void, void, void>
   }
 }
 
-String _$liveUpdatesHash() => r'0e18ccb6d83f0acb9a048e8429c7f31fa04949e0';
+String _$liveUpdatesHash() => r'6e1ecc27b82eb45ff9c4959445956d30c4ca368c';

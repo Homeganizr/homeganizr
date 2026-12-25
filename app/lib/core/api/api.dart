@@ -7,6 +7,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../device/server_clock.dart';
 import '../l10n/language.dart';
+import '../server/app_version.dart';
 import '../server/server_origin.dart';
 import '../server/server_record.dart';
 import '../session/session_epoch.dart';
@@ -23,6 +24,8 @@ const _sentIn = 'homeganizr.session';
 ///
 /// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session. On a
 /// phone it also carries the session ([SessionAdapter]); a browser does that by itself.
+///
+/// While the app is too old for its server ([TooOld]), it sends nothing: a request ends as a cancelled one at once.
 @Riverpod(keepAlive: true)
 Dio dio(Ref ref) {
   final dio = Dio(BaseOptions(baseUrl: ref.watch(serverOriginProvider) ?? ''));
@@ -33,7 +36,8 @@ Dio dio(Ref ref) {
     InterceptorsWrapper(
       onRequest: (options, handler) {
         _sign(ref, options);
-        handler.next(options);
+        final refusal = _refuseToSend(ref, options);
+        refusal == null ? handler.next(options) : handler.reject(refusal);
       },
       onResponse: (response, handler) {
         if (ref.mounted) ref.read(serverClockProvider).hear(response.headers.value('date'));
@@ -54,12 +58,18 @@ void _sign(Ref ref, RequestOptions options) {
   // Read at each request, so that text made by the server comes back in the current language.
   options.headers['Accept-Language'] = ref.read(currentLanguageProvider).languageCode;
   options.extra[_sentIn] = ref.read(sessionEpochProvider).number;
+  if (ref.read(appVersionProvider) case final version?) options.headers[appVersionHeader] = version;
 }
+
+/// Not null when nothing may leave: the server would refuse every request of an app that is too old.
+RequestFailure? _refuseToSend(Ref ref, RequestOptions options) =>
+    ref.read(tooOldProvider) == null ? null : NoAnswer(options, DioExceptionType.cancel);
 
 Future<RequestFailure> _failed(Ref ref, DioException error) async {
   final failure = await requestFailure(error);
   if (!ref.mounted) return failure;
   ref.read(serverClockProvider).hear(error.response?.headers.value('date'));
+  if (failure is TooOldAnswer) ref.read(tooOldProvider.notifier).found(error.requestOptions.baseUrl, failure.needed);
   if (failure case ServerMessage(status: 401, code: 'not_signed_in')) {
     final extra = error.requestOptions.extra;
     if (extra[_sentIn] case final int sentIn) {
@@ -114,6 +124,7 @@ Future<Object?> sendAtOnce(Ref ref, String method, String path, {Object? body, C
     extra: {lastsBeyondPage: true},
   ).compose(dio.options, path, data: body == null ? null : jsonEncode(body));
   _sign(ref, options);
+  if (_refuseToSend(ref, options) case final refusal?) throw refusal;
   final data = options.data;
   final sent = data is String ? Stream.value(utf8.encode(data)) : null;
   try {

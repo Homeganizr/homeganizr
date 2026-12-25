@@ -13,7 +13,7 @@ import 'sign_in_screen.dart';
 /// The screens for a person who is not signed in.
 List<RouteBase> get authRoutes => [
   // The page in a browser belongs to its server.
-  if (!kIsWeb) screenRoute(serverPath, (context, state) => const ServerAddressScreen(), redirect: redirectIfMember),
+  if (!kIsWeb) screenRoute(serverPath, (context, state) => const ServerAddressScreen(), redirect: redirectIfSettled),
   screenRoute(
     '/signin',
     (context, state) => const SessionGate(member: false, child: SignInScreen()),
