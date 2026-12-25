@@ -101,6 +101,7 @@ export 'schedule/models/weekday.dart';
 export 'schedule/models/weekdays_rule_pattern.dart';
 export 'schedule/schedule_client.dart';
 export 'session/models/accept_invite_request.dart';
+export 'session/models/app_too_old.dart';
 export 'session/models/browser_family.dart';
 export 'session/models/device.dart';
 export 'session/models/devices.dart';

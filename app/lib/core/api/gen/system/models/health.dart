@@ -15,10 +15,14 @@ class const Health({
 
   @JsonKey(required: true, disallowNullValue: true) required final String version,
 
+  /// The lowest version of the app this server works with (MAJOR.MINOR.PATCH). The app reads it when it starts and after a change of server, and compares it with its own version number by number. Every other operation refuses an older app with 426.
+  @JsonKey(name: "minimum_app_version", required: true, disallowNullValue: true)
+  required final String minimumAppVersion,
+
   @JsonKey(readValue: Health._extras, fromJson: Health._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$Health {
-  static const _knownKeys = <String>{"status", "version"};
+  static const _knownKeys = <String>{"status", "version", "minimum_app_version"};
 
   factory Health.fromJson(Map<String, Object?> json) => _$HealthFromJson(json);
 

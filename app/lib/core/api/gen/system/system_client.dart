@@ -11,7 +11,7 @@ class SystemClient {
 
   /// Health check
   ///
-  /// Reports the service status and version, and pings the database.
+  /// Reports the service status and version, and pings the database. The app also reads the lowest app version the server works with here: this operation needs no sign-in, works before the first run, and answers an app of any version.
   Future<models.Health> getHealth({
     Map<String, Object?> extra = const {
       "openapi.servers": [
