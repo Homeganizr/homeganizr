@@ -89,6 +89,21 @@ What members see is in [[places]]; the database side is in [[tenancy#Places and 
 - **Pictures** come with the place, the item, the row or the result that has one, as `picture {id, width, height}`, and are shown from `GET /api/v1/pictures/{pictureId}` in its large or small size, with the member's session. A changed picture has a new id. A picture chosen for a new item is held in the form and sent after the item's first save. Nothing is sent under a session that is over, and no picture stays readable in the app after sign-out. An answer 413 without the app's own error code comes from something in front of the server and gets its own text, with no retry.
 - **Returning after sign-in** accepts only a path of the app's own (`app/lib/core/routing/return_path.dart`); anything else goes to Now.
 
+## Items on a task
+
+- The item choice of the task editor reuses the search and the place browsing of Things ([[places#Choosing an item]]).
+- An open item reads again on `tasks.changed` and when the household's day turns, since its "Tasks" panel shows next dates. An open task reads again on `items.changed` and `places.changed`.
+- A task opened from an item, or an item opened from a task, keeps the way back to where it was opened from. Chosen items not yet saved are read one request each on a live event.
+
+## An app too old for the server
+
+What members see is in [[product#Live updates]]; the server's side is in [[architecture#HTTP server rules]].
+
+- **The app's version.** On a phone or a tablet it is read from the installed app (`package_info_plus`). The web app uses the release it was built for. A web build that is not a plain release (a development build) sends no version and is never blocked.
+- **Sending it.** Every request carries the header `Homeganizr-App-Version`; the live connection carries `app_version` ([[live-updates#The app's version on the connection]]).
+- **Learning the minimum.** `GET /api/v1/health` states `minimum_app_version`, before sign-in and before the first run. The app compares at its start, and any answer 426 `app_too_old` leads to the same state.
+- **The block** is held in memory and replaces the router, so no screen stays behind it. While it stands the client refuses to send anything, and the live connection is not retried. A 426 never ends the session.
+
 ## Crash recovery
 
 `CrashBoundary` (`app/lib/shell/crash.dart`) reports a failure the app cannot recover from and shows the [[product#Screens in v1|crash recovery screen]] in place of the frame. It uses the texts already loaded and focuses the heading when it opens. In a browser, Reload retries the current page. On a phone there is no page to load again, so the app starts again from its first screen. Back to Now opens `/now` afresh and goes through the usual session checks.

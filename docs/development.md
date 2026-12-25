@@ -91,6 +91,10 @@ Open <http://localhost:3000>, sign in with the development account (`admin` / `a
 
 WebSocket event payloads are defined as schemas in the same OpenAPI document, so their types are generated on both sides as well.
 
+### Raising the oldest app version
+
+The server refuses an app older than the constant in `backend/internal/appversion/` ([[architecture#HTTP server rules]]). Raise it, in the same pull request, when a change breaks apps already installed: an answer they cannot read, a request they send that is now refused, or an operation that is removed (an old app gets 404 there, not 426, unless the minimum was raised). The new minimum is the version of the release that carries the change. The version in `app/pubspec.yaml` and the next release tag must not be lower than the minimum; the release workflow checks the tag.
+
 ## Agent skills
 
 Skills are instructions that agents load. One copy of each skill exists, in `.agents/skills/<name>/`, a folder that Codex and other providers read directly. Claude Code reads `.claude/skills/<name>`, which is a relative symlink to `../../.agents/skills/<name>`. Both the folders and the symlinks are committed. Three kinds of skill live there:

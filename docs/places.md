@@ -91,6 +91,21 @@ Boxes are places, rounded boxes are items.
 
 The two lists share one page with two tabs, opened from the Things screen. Each shows at most 200 items and says so when there are more.
 
+## Tasks that need an item
+
+A task can name the items it needs (owner's decision, 2026-12-25): "AC filters" on "Change AC filters". What the editor shows is in [[product#The editor, for a one-off task]].
+
+- **Several, both ways.** A task names up to 20 items; an item can be named by any number of tasks. Naming none is ordinary.
+- **The items belong to the task**, not to one occurrence: every occurrence shows the same items.
+- **Nothing happens to an item when a task is done.** Completing, discarding or undoing never changes a quantity, and asks nothing. The link only shows things.
+- **On a task**, each item shows its name, its path, how many are left, and its "Running low" or "Expiring soon" mark. Tapping it opens the item; Back returns to the task.
+- **Task rows show no sign of items** (orchestrator's decision). Some rows have no second line, so a sign would make them taller on a phone.
+- **On an item's page**, a "Tasks" panel lists the tasks that name it: the running ones in the order of All tasks, then the paused ones by title. Each opens the task. Ended and deleted tasks are left out, and no date that has passed is shown ([[product#Principles]]). The panel lists at most 100 tasks, with a plain line when there are more.
+- **Deleting an item** takes it off its tasks; the tasks stay. Deleting a task removes its links. The dialog for deleting an item does not say that tasks lose it.
+- **Any member** can set the items of a task.
+
+Known limits, left as they are: opening an item from the editor drops unsaved text without asking, as every other way out of the editor does; going from a task to an item, then to another task, and cancelling there loses the way back to the first task.
+
 ## Labels with a code
 
 - Each place page, Home's included, has a "Print label" key. It opens a page with a QR code, the place's name and its path.
@@ -123,6 +138,10 @@ One component serves moving an item, moving a place and the task editor (owner's
 - A move that cannot be made says why in the same sheet: into itself, too deep, or a name already there.
 - If the level shown is deleted by someone else, it falls back to the nearest place that is left.
 
+## Choosing an item
+
+The task editor's "Items" field adds an item through a picker that reuses the search and the place browsing of the Things screen. It opens at the task's place, or at Home when the task has none. It adds one item at a time. An item already on the task carries a "Chosen" tag. Each result shows the item's name and path, since two items may have the same name.
+
 ## Screens
 
 Owner's decisions of 2026-12-22, from the mockups in `design/mockups/arcade/` ([[design-brief#Mockups of places and items]]):
@@ -149,6 +168,8 @@ Phone and computer layouts carry equal weight, as everywhere ([[design-brief]]).
 - **Agent tools are never optional** (owner's rule, 2026-12-22). Every operation shipped its MCP tool in the same pull request, and the same holds for what comes next. The one exception is fetching a picture's file: no tool returns a file ([[mcp#Files from an agent]]).
 - **The room tools were replaced.** One group, "Things", holds the twenty tools below in the household's switches and in a token's tools ([[product#On House]]). A household that had switched room tools off keeps the matching place tools off.
 - An agent gives a task a place through the task tools. It builds a label's address from `list_places`: the app's address, then `/things/` and the place's identifier.
+- An agent sets the items of a task through the task tools, with `item_ids`, and reads them as `items`. `get_item` returns the tasks that name the item, as `tasks` (at most 100) and `more_tasks`. It brings tasks up to date first, so it can answer 503 `unavailable`. See [[scheduling#The items of a task]].
+- A change to a task's items sends `tasks.changed`, which makes an open item read again. A change to an item or a place makes an open task read again ([[live-updates#Real-time events]]).
 
 | Tool | Operation | Changes something |
 |---|---|---|
@@ -182,13 +203,14 @@ The tables, triggers and lock order are in [[tenancy#Places and items]]. The bro
 | Code | Meaning |
 |---|---|
 | `invalid_name` | The name is empty, too long, or has a character that is not allowed |
-| `parent_not_found`, `place_not_found`, `item_not_found` | Unknown or deleted. For a task, Home is refused as `place_not_found` too |
+| `parent_not_found`, `place_not_found`, `item_not_found` | Unknown or deleted. For a task, Home is refused as `place_not_found` too. `item_not_found` also answers a task that names an unknown or deleted item |
 | `place_name_taken` | A place with that name is already there |
 | `moved_up_name_taken` | Deleting would bring a place next to one of the same name |
 | `place_too_deep` | The path would be longer than 10 |
 | `place_inside_itself` | A move into itself or into a place inside itself |
 | `home_is_fixed` | Home cannot be moved or deleted |
 | `too_many_places`, `too_many_items` | The household's ceiling is reached |
+| `too_many_task_items` | A task was given more than 20 items |
 | `places_changed` | A reorder was made from a list that is no longer current |
 | `invalid_notes`, `invalid_expiry`, `invalid_quantity_change` | The value is refused; a year before 1900 is not an expiry |
 | `no_quantity`, `quantity_out_of_range` | A count on an item without a quantity, or past 0 or 9,999 |
