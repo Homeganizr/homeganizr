@@ -31,7 +31,7 @@ func saveMe(t *testing.T, s appStack, c *http.Cookie, body string) gen.Me {
 
 func TestEveryChangeThatMeShowsRaisesItsVersion(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
 	kimCookie, _ := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
@@ -62,7 +62,7 @@ func TestEveryChangeThatMeShowsRaisesItsVersion(t *testing.T) {
 
 	// Something Me does not show leaves the version as it is: the time of the
 	// next roll forward moves with each visit.
-	_, err := s.superuser.Exec(t.Context(), `UPDATE households SET roll_forward_at = now() + interval '1 day'`)
+	_, err := s.owner.Exec(t.Context(), `UPDATE household SET roll_forward_at = $1`, s.clock.Now().Add(24*time.Hour))
 	require.NoError(t, err)
 	assert.Equal(t, kimNow.Version, getMe(t, s, kimCookie).Version)
 }
@@ -155,7 +155,7 @@ func TestSavesAtTheSameMomentAreCountedInOrder(t *testing.T) {
 // one version with two zones.
 func TestAJoinDuringAZoneChangeNeverSharesOneVersionBetweenTwoZones(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
 	membersAPI{s, adaCookie}.invite(t, "Kim", "kim@example.com")
@@ -163,13 +163,13 @@ func TestAJoinDuringAZoneChangeNeverSharesOneVersionBetweenTwoZones(t *testing.T
 
 	ctx := t.Context()
 	const key = 424242
-	_, err := s.superuser.Exec(ctx, `
+	_, err := s.owner.Exec(ctx, `
 		CREATE FUNCTION public.test_hold_commit() RETURNS trigger LANGUAGE plpgsql AS
 		$$ BEGIN PERFORM pg_advisory_xact_lock(424242); RETURN NULL; END $$;
 		CREATE CONSTRAINT TRIGGER test_hold_commit AFTER INSERT ON public.members
 			DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.test_hold_commit()`)
 	require.NoError(t, err)
-	conn, err := s.superuser.Acquire(ctx)
+	conn, err := s.owner.Acquire(ctx)
 	require.NoError(t, err)
 	_, err = conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, key)
 	require.NoError(t, err)
@@ -190,7 +190,7 @@ func TestAJoinDuringAZoneChangeNeverSharesOneVersionBetweenTwoZones(t *testing.T
 	}
 	joinDone := make(chan joined, 1)
 	go func() {
-		rec := s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword))
+		rec := s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, token, testPassword))
 		if !assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String()) {
 			joinDone <- joined{}
 			return
@@ -199,7 +199,7 @@ func TestAJoinDuringAZoneChangeNeverSharesOneVersionBetweenTwoZones(t *testing.T
 	}()
 	require.Eventually(t, func() bool {
 		var n int
-		err := s.superuser.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+		err := s.owner.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
 			AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&n)
 		return err == nil && n == 1
 	}, 5*time.Second, 10*time.Millisecond, "the join is held at its commit")
@@ -221,10 +221,10 @@ func TestAJoinDuringAZoneChangeNeverSharesOneVersionBetweenTwoZones(t *testing.T
 		default:
 		}
 		var n int
-		err := s.superuser.QueryRow(ctx, `
+		err := s.pool.QueryRow(ctx, `
 			SELECT count(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND pid <> pg_backend_pid()
-				AND wait_event_type = 'Lock' AND query ILIKE '%UPDATE households%SET time_zone%'`).Scan(&n)
+				AND wait_event_type = 'Lock' AND query ILIKE '%UPDATE household SET time_zone%'`).Scan(&n)
 		zoneWaits = err == nil && n == 1
 		return zoneWaits
 	}, 10*time.Second, 10*time.Millisecond,
@@ -252,7 +252,7 @@ func TestAJoinDuringAZoneChangeNeverSharesOneVersionBetweenTwoZones(t *testing.T
 // returns the highest version seen with the state of the last commit.
 func TestSavesAndZoneChangesAtTheSameMomentKeepOneStatePerVersion(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
 	kimCookie, _ := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
@@ -330,41 +330,4 @@ func TestSavesAndZoneChangesAtTheSameMomentKeepOneStatePerVersion(t *testing.T) 
 	defer mu.Unlock()
 	assert.Equal(t, highest, last.Version, "a read after everything has the highest version")
 	assert.Equal(t, "Asia/Tokyo", last.Household.TimeZone)
-}
-
-// The owner-run trigger that adds one to the versions of a household's members
-// when its time zone changes reaches that household only.
-func TestAZoneChangeLeavesTheVersionsOfAnotherHouseholdAsTheyWere(t *testing.T) {
-	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
-	adaCookie := s.createHousehold(t, "ada@example.com", "en")
-	ada := tasksAPI{s, adaCookie}
-	_, _ = s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
-	bobCookie := s.createHousehold(t, "bob@example.com", "en")
-	bob := tasksAPI{s, bobCookie}
-	_, _ = s.inviteMember(t, membersAPI{s, bobCookie}, "Lee", "lee@example.com")
-
-	versions := func(household string) map[string]int {
-		rows, err := s.superuser.Query(t.Context(), `SELECT id::text, version FROM members WHERE household_id = $1`, household)
-		require.NoError(t, err)
-		out := map[string]int{}
-		for rows.Next() {
-			var id string
-			var v int
-			require.NoError(t, rows.Scan(&id, &v))
-			out[id] = v
-		}
-		require.NoError(t, rows.Err())
-		return out
-	}
-	adaBefore, bobBefore := versions(ada.householdID(t)), versions(bob.householdID(t))
-	require.Len(t, adaBefore, 2)
-	require.Len(t, bobBefore, 2)
-
-	ada.changeZone(t, "Pacific/Auckland")
-
-	assert.Equal(t, bobBefore, versions(bob.householdID(t)), "the other household's members keep their versions")
-	for id, v := range versions(ada.householdID(t)) {
-		assert.Greater(t, v, adaBefore[id], "every member of the household that changed")
-	}
 }

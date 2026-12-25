@@ -1004,6 +1004,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get screensSignInIntro => 'Connecte-toi avec l\'e-mail que ton foyer a utilisé pour t\'ajouter.';
 
   @override
+  String get screensSignInAlreadySetUp => 'Ce serveur est déjà configuré. Connecte-toi.';
+
+  @override
   String get screensSignInCountNotSaved => 'Un décompte n\'a peut-être pas été enregistré.';
 
   @override
@@ -1043,132 +1046,93 @@ class AppLocalizationsFr extends AppLocalizations {
   String get screensSignInHelp => 'Première visite ? Demande à quelqu\'un de ton foyer de t\'ajouter depuis l\'écran Maison. Tu recevras un lien pour choisir ton mot de passe.';
 
   @override
-  String get screensSignInStartPrompt => 'Tu veux créer ton propre foyer ?';
-
-  @override
-  String get screensSignInStartLink => 'Créer un nouveau foyer';
-
-  @override
   String get screensSignInForgot => 'Mot de passe oublié ?';
 
   @override
   String get screensSignInPausedWayOut => 'Ou resetreçois par e-mail un lien pour choisir un nouveau mot de passereset : il te connecte sans attendre.';
 
   @override
-  String get screensCreateKicker => 'Nouvelle partie';
+  String get screensSetupKicker => 'Nouvelle partie';
 
   @override
-  String get screensCreateTitle => 'Configure ton foyer';
+  String get screensSetupTitle => 'Configure ton foyer';
 
   @override
-  String get screensCreateIntro => 'Cela crée un tout nouveau foyer, et tu en es le premier joueur.';
+  String get screensSetupIntro => 'Un serveur tout neuf : tu en es le premier joueur.';
 
   @override
-  String get screensCreateJoinTitle => 'Tu rejoins un foyer existant ?';
+  String get screensSetupCode => 'Code d\'installation';
 
   @override
-  String get screensCreateJoinText => 'Mauvais écran : demande qu\'on t\'ajoute.';
+  String get screensSetupCodeHint => 'Le serveur l\'écrit dans son journal au démarrage, sauf si tu l\'as choisi dans ses réglages.';
 
   @override
-  String get screensCreateName => 'Ton nom';
+  String get screensSetupName => 'Ton nom';
 
   @override
-  String get screensCreateNamePlaceholder => 'Léa';
+  String get screensSetupNamePlaceholder => 'Léa';
 
   @override
-  String get screensCreatePasswordHint => 'Utilise de 10 à 256 caractères. Tu peux mettre des espaces et des mots.';
+  String get screensSetupPasswordHint => 'Utilise de 10 à 256 caractères. Tu peux mettre des espaces et des mots.';
 
   @override
-  String screensCreateZoneLine({required String zone}) {
+  String screensSetupZoneLine({required String zone}) {
     return 'Tes journées suivent b$zoneb';
   }
 
   @override
-  String get screensCreateZoneChange => 'Modifier';
+  String get screensSetupZoneChange => 'Modifier';
 
   @override
-  String get screensCreateZoneDone => 'Valider';
+  String get screensSetupZoneDone => 'Valider';
 
   @override
-  String get screensCreateZoneChangeName => 'Modifier le fuseau horaire';
+  String get screensSetupZoneChangeName => 'Modifier le fuseau horaire';
 
   @override
-  String get screensCreateZoneDoneName => 'Valider le fuseau horaire';
+  String get screensSetupZoneDoneName => 'Valider le fuseau horaire';
 
   @override
-  String get screensCreateLanguageChangeName => 'Modifier la langue';
+  String get screensSetupLanguageChangeName => 'Modifier la langue';
 
   @override
-  String get screensCreateLanguageDoneName => 'Valider la langue';
+  String get screensSetupLanguageDoneName => 'Valider la langue';
 
   @override
-  String get screensCreateZoneLabel => 'Fuseau horaire';
+  String get screensSetupZoneLabel => 'Fuseau horaire';
 
   @override
-  String screensCreateBrowserZone({required String zone}) {
+  String screensSetupBrowserZone({required String zone}) {
     return 'Navigateur ($zone)';
   }
 
   @override
-  String screensCreateLanguageLine({required String language}) {
+  String screensSetupLanguageLine({required String language}) {
     return 'Langue : b$languageb';
   }
 
   @override
-  String get screensCreateSubmit => 'Créer le foyer';
+  String get screensSetupSubmit => 'Créer le foyer';
 
   @override
-  String get screensCreateHaveAccount => 'Tu as déjà un compte ? signinConnecte-toisignin';
+  String get screensSetupCodeMissing => 'Saisis d\'abord le code d\'installation. Il est dans le journal du serveur ou dans ses réglages.';
 
   @override
-  String get screensCreateNameMissing => 'Comment veux-tu qu\'on t\'appelle ? Ajoute ton nom pour commencer.';
+  String get screensSetupNameMissing => 'Comment veux-tu qu\'on t\'appelle ? Ajoute ton nom pour commencer.';
 
   @override
-  String get screensCreateEmailInvalid => 'Cet e-mail n\'a pas l\'air correct. Vérifie-le et réessaie.';
+  String get screensSetupEmailInvalid => 'Cet e-mail n\'a pas l\'air correct. Vérifie-le et réessaie.';
 
   @override
-  String get screensCreatePasswordShort => 'Ce mot de passe est un peu court. Mets au moins 10 caractères.';
+  String get screensSetupPasswordShort => 'Ce mot de passe est un peu court. Mets au moins 10 caractères.';
 
   @override
-  String screensCreatePasswordLong({required String max}) {
+  String screensSetupPasswordLong({required String max}) {
     return 'Ce mot de passe est trop long. Mets au maximum $max caractères.';
   }
 
   @override
-  String get screensCreateUnavailable => 'Créer un foyer n\'est pas possible pour le moment. Réessaie dans un instant.';
-
-  @override
-  String get screensConfirmationInboxTitle => 'Vérifie ta boîte de réception';
-
-  @override
-  String get screensConfirmationInboxIntro => 'Ouvre l\'e-mail pour savoir comment continuer.';
-
-  @override
-  String get screensConfirmationTitle => 'Confirme ton adresse e-mail';
-
-  @override
-  String get screensConfirmationPasswordHint => 'Saisis le mot de passe choisi quand tu as rempli le formulaire de création du foyer.';
-
-  @override
-  String get screensConfirmationSubmit => 'Confirmer l\'adresse';
-
-  @override
-  String get screensConfirmationAlreadySignedIn => 'Ta session est déjà ouverte. Déconnecte-toi et rouvre le même lien pour confirmer ton adresse e-mail.';
-
-  @override
-  String get screensConfirmationOpenAccount => 'Ouvrir la session active';
-
-  @override
-  String get screensConfirmationUnusableTitle => 'Ce lien est inutilisable';
-
-  @override
-  String get screensConfirmationUnusableIntro => 'Remplis à nouveau le formulaire de création du foyer pour obtenir un nouveau lien.';
-
-  @override
-  String get screensConfirmationNewLink => 'Demander un nouveau lien';
-
-  @override
-  String get screensConfirmationUnavailable => 'Impossible de confirmer ton adresse e-mail pour le moment. Réessaie dans un instant.';
+  String get screensSetupUnavailable => 'Impossible de configurer le foyer pour le moment. Réessaie dans un instant.';
 
   @override
   String get screensJoinTitle => 'Rejoins ton foyer';
@@ -1746,9 +1710,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get membersNoteDayLimit => 'Plus aucune invitation ne peut être envoyée depuis ce foyer aujourd\'hui. Réessaie demain.';
-
-  @override
-  String get membersNoteMailPaused => 'Les e-mails d\'invitation sont en pause pour un moment. Réessaie dans une heure.';
 
   @override
   String get membersNoteGone => 'Cette invitation n\'est plus en attente.';

@@ -11,52 +11,157 @@ import (
 )
 
 // membersLockWait is how long a change that adds a person to the household
-// (an invite, a join) waits for its turn, as for the rooms and tasks locks.
+// (an invite, a join) waits for its turn, as for the places and tasks locks.
 const membersLockWait = 2 * time.Second
 
-// Lock holds the household's members lock (MemberRepository.Lock).
+// MemberRepository stores the members.
+type MemberRepository struct{}
+
+func NewMemberRepository() *MemberRepository { return &MemberRepository{} }
+
 func (r *MemberRepository) Lock(ctx context.Context) error {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	return boundedLock(ctx, q, membersLockWait, store.ErrMembersBusy, func() error { return q.LockMembers(ctx, household.String()) })
+	return boundedLock(ctx, q, membersLockWait, store.ErrMembersBusy, func() error { return q.LockMembers(ctx) })
 }
 
-// Hold holds the member's row (MemberRepository.Hold).
+func (r *MemberRepository) Create(ctx context.Context, m store.NewMember) (store.Member, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return store.Member{}, err
+	}
+	if err := q.CreateMember(ctx, gen.CreateMemberParams(m)); err != nil {
+		return store.Member{}, err
+	}
+	return store.Member{
+		ID: m.ID, Name: m.Name, Colour: m.Colour, Language: m.Language,
+		Owner: m.Owner, CreatedAt: m.CreatedAt, UpdatedAt: m.CreatedAt, Version: 1,
+	}, nil
+}
+
+func (r *MemberRepository) Get(ctx context.Context, id uuid.UUID) (store.Member, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return store.Member{}, err
+	}
+	m, err := q.GetMember(ctx, id)
+	if err != nil {
+		return store.Member{}, notFound(err)
+	}
+	return memberFromRow(m), nil
+}
+
+func (r *MemberRepository) GetWithHousehold(ctx context.Context, id uuid.UUID) (store.Member, store.Household, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return store.Member{}, store.Household{}, err
+	}
+	row, err := q.GetMemberWithHousehold(ctx, id)
+	if err != nil {
+		return store.Member{}, store.Household{}, notFound(err)
+	}
+	m := memberFromRow(gen.GetMemberRow{
+		ID: row.ID, Name: row.Name, Colour: row.Colour, Language: row.Language,
+		Owner: row.Owner, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, TimeFormat: row.TimeFormat, Version: row.Version,
+	})
+	return m, store.Household{TimeZone: row.TimeZone, CreatedAt: row.HouseholdCreatedAt}, nil
+}
+
+func (r *MemberRepository) List(ctx context.Context) ([]store.Member, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListMembers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	members := make([]store.Member, len(rows))
+	for i, m := range rows {
+		members[i] = memberFromRow(gen.GetMemberRow(m))
+	}
+	return members, nil
+}
+
+func (r *MemberRepository) UpdatePreferences(ctx context.Context, id uuid.UUID, p store.MemberPreferences, at time.Time) (store.Member, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return store.Member{}, err
+	}
+	m, err := q.UpdateMemberPreferences(ctx, gen.UpdateMemberPreferencesParams{
+		ID: id, Language: optionalText(p.Language), TimeFormat: optionalText(p.TimeFormat), UpdatedAt: at,
+	})
+	if err != nil {
+		return store.Member{}, notFound(err)
+	}
+	return memberFromRow(gen.GetMemberRow(m)), nil
+}
+
 func (r *MemberRepository) Hold(ctx context.Context, id uuid.UUID) error {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = q.HoldMember(ctx, gen.HoldMemberParams{HouseholdID: household, ID: id})
+	_, err = q.HoldMember(ctx, id)
 	return notFound(err)
 }
 
-// HoldExclusive holds the member's row against writers that count their
-// devices (MemberRepository.HoldExclusive).
 func (r *MemberRepository) HoldExclusive(ctx context.Context, id uuid.UUID) error {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = q.HoldMemberExclusive(ctx, gen.HoldMemberExclusiveParams{HouseholdID: household, ID: id})
+	_, err = q.HoldMemberExclusive(ctx, id)
 	return notFound(err)
 }
 
-// Delete removes the member (MemberRepository.Delete): the rows of the tasks
-// given to them first, then the member's row.
 func (r *MemberRepository) Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	removed, err := q.DeleteMember(ctx, gen.DeleteMemberParams{HouseholdID: household, ID: id, Actor: actor, At: at})
-	if err != nil {
+	if _, err := q.HoldOwner(ctx, actor); err != nil {
+		return notFound(err)
+	}
+	if _, err := q.LockTasksOfMember(ctx, id); err != nil {
 		return err
 	}
-	if !removed {
-		return store.ErrNotFound
+	if _, err := q.LockMemberToRemove(ctx, id); err != nil {
+		return notFound(err)
+	}
+	for _, step := range []func() error{
+		func() error { return q.ClearTasksAssignee(ctx, id) },
+		func() error { return q.ClearTasksDeleter(ctx, id) },
+		func() error { return q.ClearOccurrencesActor(ctx, id) },
+		func() error { return q.RetireCredential(ctx, gen.RetireCredentialParams{At: at, MemberID: id}) },
+		func() error {
+			return q.RemoveDevicesOfMember(ctx, gen.RemoveDevicesOfMemberParams{At: at, Actor: actor, MemberID: id})
+		},
+		func() error { _, err := q.DeleteSessionsOfMember(ctx, id); return err },
+		func() error { return q.DeletePasswordResetsOfMember(ctx, id) },
+		func() error {
+			return q.RevokeAgentTokensOfMember(ctx, gen.RevokeAgentTokensOfMemberParams{At: at, Actor: actor, MemberID: id})
+		},
+		func() error {
+			return q.MarkMemberRemoved(ctx, gen.MarkMemberRemovedParams{At: at, Actor: actor, ID: id})
+		},
+	} {
+		if err := step(); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+func memberFromRow(m gen.GetMemberRow) store.Member {
+	out := store.Member{
+		ID: m.ID, Name: m.Name, Colour: m.Colour, Language: m.Language,
+		Owner: m.Owner, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt, Version: m.Version,
+	}
+	if m.TimeFormat != nil {
+		out.TimeFormat = *m.TimeFormat
+	}
+	return out
 }

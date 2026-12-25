@@ -39,9 +39,9 @@ func TestASettingThatCannotWorkIsNamedInTheLog(t *testing.T) {
 }
 
 // An operator sets the app through deploy/.env, and only what the compose file
-// passes on reaches it: every setting of places and pictures is in both, with
-// the app's own default.
-func TestTheProductionStackPassesThePlacesAndPictureSettings(t *testing.T) {
+// passes on reaches it: every setting that is an operator's to choose is in both,
+// with the app's own default.
+func TestTheProductionStackPassesTheOperatorsSettings(t *testing.T) {
 	t.Parallel()
 	// What an operator cannot set, and why.
 	fixed := map[string]string{
@@ -58,9 +58,11 @@ func TestTheProductionStackPassesThePlacesAndPictureSettings(t *testing.T) {
 
 	fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
 	config.AddFlags(fs)
+	settings := []string{"agent-tokens.", "invites.", "live.", "password-resets.", "passwords.", "pictures.", "places.", "setup.", "sign-in.", "sweep.",
+		"http.upload-timeout", "log.level", "session.cookie-secure", "smtp.timeout"}
 	checked := 0
 	fs.VisitAll(func(f *pflag.Flag) {
-		if !strings.HasPrefix(f.Name, "places.") && !strings.HasPrefix(f.Name, "pictures.") && f.Name != "http.upload-timeout" {
+		if !slices.ContainsFunc(settings, func(s string) bool { return strings.HasPrefix(f.Name, s) }) {
 			return
 		}
 		if _, ok := fixed[f.Name]; ok {

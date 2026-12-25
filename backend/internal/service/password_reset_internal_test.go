@@ -36,7 +36,7 @@ func TestThePasswordResetEmail(t *testing.T) {
 		"unknown language":    {"de", time.Hour, "Choose a new password for Homeganizr", "expires in 1 hour.", "your password stays as it is.", "Choose a new password", "Choose a new password: https://home.example/reset-password#token=the-token"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := &PasswordResetService{mail: &Confirmations{origin: "https://home.example"}, cfg: PasswordResetConfig{Lifetime: c.lifetime}}
+			s := &PasswordResetService{origin: "https://home.example", cfg: PasswordResetConfig{Lifetime: c.lifetime}}
 			m := s.message(passwordResetDelivery{email: "ada@example.com", token: "the-token"}, c.language)
 			assert.Equal(t, "ada@example.com", m.To)
 			assert.Equal(t, c.subject, m.Subject)
@@ -58,17 +58,17 @@ type fakeResets struct {
 	discardErr   error
 	supersedeErr error
 	superseded   int
-	discardLive  bool // whether the context Discard ran in was still live
+	discardLive  bool // whether the context Delete ran in was still live
 }
 
-func (f *fakeResets) Issue(_ context.Context, member uuid.UUID, hash []byte, _ time.Duration) (store.PasswordReset, error) {
+func (f *fakeResets) Create(_ context.Context, _ store.PasswordReset, hash []byte, _ time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.links[string(hash)] = true
-	return store.PasswordReset{MemberID: member, HouseholdID: resetHousehold}, nil
+	return nil
 }
 
-func (f *fakeResets) Discard(ctx context.Context, hash []byte) error {
+func (f *fakeResets) Delete(ctx context.Context, hash []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.discardLive = ctx.Err() == nil
@@ -79,17 +79,17 @@ func (f *fakeResets) Discard(ctx context.Context, hash []byte) error {
 	return nil
 }
 
-func (f *fakeResets) Supersede(context.Context, []byte) (int64, error) {
+func (f *fakeResets) DeleteEarlier(context.Context, []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.superseded++
-	return 0, f.supersedeErr
+	return f.supersedeErr
 }
 
 type resetRecipient struct{ store.CredentialRepository }
 
 func (resetRecipient) FindByEmail(context.Context, string) (store.Credential, error) {
-	return store.Credential{MemberID: resetMember, HouseholdID: resetHousehold, Email: "ada@example.com", PasswordHash: "$argon2id$x"}, nil
+	return store.Credential{MemberID: resetMember, Email: "ada@example.com", PasswordHash: "$argon2id$x"}, nil
 }
 
 type resetMembers struct{ store.MemberRepository }
@@ -98,15 +98,16 @@ func (resetMembers) Get(context.Context, uuid.UUID) (store.Member, error) {
 	return store.Member{ID: resetMember, Language: "en"}, nil
 }
 
-var (
-	resetHousehold = uuid.MustParse("01930000-0000-7000-8000-000000000001")
-	resetMember    = uuid.MustParse("01930000-0000-7000-8000-000000000002")
-)
+func (resetMembers) Hold(context.Context, uuid.UUID) error { return nil }
+
+func (resetMembers) HoldExclusive(context.Context, uuid.UUID) error { return nil }
+
+var resetMember = uuid.MustParse("01930000-0000-7000-8000-000000000002")
 
 // A send cut short by the worker stopping (its context cancelled) deletes
 // the new link, in a context of its own, and leaves the earlier link
 // working; nothing is logged as a failure. When the link cannot be deleted,
-// one Warn says so, with the ids.
+// one Warn says so, with the member's id.
 func TestAResetEmailCutShortByShutdown(t *testing.T) {
 	for name, c := range map[string]struct {
 		discardErr error
@@ -120,18 +121,17 @@ func TestAResetEmailCutShortByShutdown(t *testing.T) {
 			logger, logs := logtest.New(t)
 			root, stop := context.WithCancel(observability.WithLogger(t.Context(), logger))
 			defer stop()
-			pass := confirmationLookupFunc(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) })
 			accounts := NewAccountService(AccountDeps{
-				Credentials: resetRecipient{}, Members: resetMembers{}, IdentityTx: pass, HouseholdTx: pass,
+				Credentials: resetRecipient{}, Members: resetMembers{}, Tx: direct{}, Now: time.Now,
 			}, AccountConfig{})
 			sending := make(chan struct{})
-			sender := confirmationSendFunc(func(ctx context.Context, _ mail.Message) error {
+			sender := sendFunc(func(ctx context.Context, _ mail.Message) error {
 				close(sending)
 				<-ctx.Done() // a mail server that never answers
 				return ctx.Err()
 			})
 			resets := &fakeResets{links: map[string]bool{"earlier": true}, discardErr: c.discardErr}
-			s := NewPasswordResetService(accounts, NewConfirmations(root, accounts, sender, "https://home.example"), resets, nil,
+			s := NewPasswordResetService(accounts, NewMailQueue(root, sender), "https://home.example", resets,
 				PasswordResetConfig{Lifetime: time.Hour})
 
 			done := make(chan struct{})
@@ -158,31 +158,27 @@ func TestAResetEmailCutShortByShutdown(t *testing.T) {
 			}
 			warn := logs.One("unsent password reset link not deleted")
 			assert.Equal(t, "WARN", warn.Level)
-			assert.Equal(t, resetHousehold.String(), warn.Str(observability.KeyHouseholdID))
 			assert.Equal(t, resetMember.String(), warn.Str(observability.KeyMemberID))
 		})
 	}
 }
 
 // When the earlier links cannot be retired after a send, one Warn says so,
-// with the same ids as the line that says the email was sent.
+// with the same id as the line that says the email was sent.
 func TestEarlierResetLinksNotRetiredAreLogged(t *testing.T) {
 	logger, logs := logtest.New(t)
 	ctx := observability.WithLogger(t.Context(), logger)
-	pass := confirmationLookupFunc(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) })
 	accounts := NewAccountService(AccountDeps{
-		Credentials: resetRecipient{}, Members: resetMembers{}, IdentityTx: pass, HouseholdTx: pass,
+		Credentials: resetRecipient{}, Members: resetMembers{}, Tx: direct{}, Now: time.Now,
 	}, AccountConfig{})
-	sender := confirmationSendFunc(func(context.Context, mail.Message) error { return nil })
+	sender := sendFunc(func(context.Context, mail.Message) error { return nil })
 	resets := &fakeResets{links: map[string]bool{"earlier": true}, supersedeErr: errors.New("database gone")}
-	s := NewPasswordResetService(accounts, NewConfirmations(ctx, accounts, sender, "https://home.example"), resets, nil,
+	s := NewPasswordResetService(accounts, NewMailQueue(ctx, sender), "https://home.example", resets,
 		PasswordResetConfig{Lifetime: time.Hour})
 	s.deliver(ctx, passwordResetDelivery{email: "ada@example.com", token: "t", hash: []byte("new")})
 
 	warn := logs.One("earlier password reset links not retired")
 	sent := logs.One("password reset email sent")
-	for _, key := range []string{observability.KeyHouseholdID, observability.KeyMemberID} {
-		assert.NotEmpty(t, warn.Str(key), key)
-		assert.Equal(t, sent.Str(key), warn.Str(key), key)
-	}
+	assert.Equal(t, resetMember.String(), warn.Str(observability.KeyMemberID))
+	assert.Equal(t, resetMember.String(), sent.Str(observability.KeyMemberID))
 }

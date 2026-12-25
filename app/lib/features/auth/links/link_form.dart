@@ -77,8 +77,9 @@ class _LinkFormState extends ConsumerState<LinkForm> {
     if (_sending.busy || _opening.busy) return;
     readBrowserFields();
     final password = _password.text;
-    if (_page.problemWith(password) case final problem?) {
-      return _show(FormNote(problem, field: _Field.password));
+    if (password.isEmpty) return _show(FormNote((texts) => texts.screensSetupPasswordHint, field: _Field.password));
+    if (newPasswordProblem(password) case final problem?) {
+      return _show(FormNote((texts) => texts.passwordProblem(problem), field: _Field.password));
     }
     final token = ref.read(emailLinksProvider).tokenOf(widget.entry);
     if (token == null) return;
@@ -117,8 +118,7 @@ class _LinkFormState extends ConsumerState<LinkForm> {
         if (router.state.uri.path == page.path) openNow(router);
         links.forget(entry);
       } else if (unusable) {
-        // The plain screen of /confirm keeps the way to an account that was found meanwhile.
-        page == LinkPage.confirm ? links.refuse(entry) : links.forget(entry);
+        links.forget(entry);
       }
     } on RequestFailure catch (failure) {
       if (!mounted) return;
@@ -127,7 +127,7 @@ class _LinkFormState extends ConsumerState<LinkForm> {
         case ServerMessage(status: 409):
           _show(FormNote(page.alreadySignedIn), conflict: true);
         case ServerMessage(isExpectedRefusal: true, :final text, :final code):
-          _show(FormNote.server(text, texts, field: code == page.passwordCode ? _Field.password : null));
+          _show(FormNote.server(text, texts, field: code == 'password_too_short' ? _Field.password : null));
         default:
           _show(FormNote(page.unavailable));
       }
@@ -195,11 +195,11 @@ class _LinkFormState extends ConsumerState<LinkForm> {
                     words: texts.showHidePassword,
                     controller: _password,
                     focusNode: node,
-                    hint: _page.passwordHint(texts),
+                    hint: texts.screensSetupPasswordHint,
                     hintBefore: true,
                     invalidBecause: _note.about(_Field.password, texts),
                     busy: _sending.busy,
-                    isNew: _page.isNewPassword,
+                    isNew: true,
                     textInputAction: TextInputAction.go,
                     onSubmitted: (_) {
                       focusAtEnter(_node);

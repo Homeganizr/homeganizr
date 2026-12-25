@@ -81,16 +81,6 @@ type Now struct {
 	AnyTime   []store.NowOccurrence
 }
 
-// SnapshotTransactor is the household transactor of a service that also
-// makes reads of several statements that must agree.
-type SnapshotTransactor interface {
-	Transactor
-	// DoSnapshot runs fn in one read-only transaction in which every
-	// statement sees the database as it was at one moment, whatever is
-	// committed meanwhile. fn must not write.
-	DoSnapshot(ctx context.Context, fn func(ctx context.Context) error) error
-}
-
 // TaskService creates, reads and edits the tasks of the signed-in member's
 // household, and completes, discards and brings back their occurrences. Any
 // member may do any of it.
@@ -105,8 +95,7 @@ type TaskService struct {
 	// Places tells the room a place is in (store.PlaceRepository's RoomOf),
 	// and so whether a task can be at it.
 	Places PlaceRooms
-	// Tx scopes the work to the context's tenant (the household transactor).
-	Tx SnapshotTransactor
+	Tx     Transactor
 	// Now is the clock; "today" is its date in the household's time zone.
 	Now func() time.Time
 	// Events tells the household's open screens that the tasks changed. Nil
@@ -117,17 +106,8 @@ type TaskService struct {
 	Limiter *MemberLimiter
 	// UndoWindow is how long after the action an undo is accepted.
 	UndoWindow time.Duration
-	// IdentityTx and RollForward find, across households, the households
-	// whose tasks are due to be brought up to date (RollForwardDue). Nil
-	// when the service is not given the job.
-	IdentityTx  Transactor
-	RollForward store.RollForwardRepository
-	// RollForwardLock lets one walk of a household run at a time across
-	// instances (see walk). Every transaction of a walk runs on the one
-	// connection it holds.
-	RollForwardLock store.RollForwardLock
 
-	walks walkLocks
+	walks turns // one walk at a time
 }
 
 // GetNow returns the household's open occurrences in the sections of Now,
@@ -417,7 +397,7 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, erro
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "task created",
 		slog.String(observability.KeyTaskID, task.ID.String()), slog.String(observability.KeyOccurrenceID, occurrenceID.String()))
-	s.publish(ctx, id)
+	s.publish(ctx)
 	return task, nil
 }
 
@@ -549,7 +529,7 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 		attrs = append(attrs, slog.String(observability.KeyOccurrenceID, opened.String()))
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "task updated", attrs...)
-	s.publish(ctx, id)
+	s.publish(ctx)
 	return task, nil
 }
 
@@ -648,7 +628,7 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 	} else {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "occurrence completed", attrs...)
 	}
-	s.publish(ctx, id)
+	s.publish(ctx)
 	return next, nil
 }
 
@@ -729,8 +709,8 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		}
 		// What must come after the occurrence: its next one, or nothing.
 		// "Latest" is ordered by created_at, stamped from this service's
-		// clock: it relies on the clocks of the instances agreeing (and not
-		// stepping back) within the time three actions on one task take.
+		// clock: it relies on that clock not stepping back within the time
+		// three actions on one task take.
 		latest, err := s.Occurrences.Latest(ctx, task.ID)
 		if err != nil {
 			return err
@@ -796,7 +776,7 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		attrs = append(attrs, slog.String(observability.KeyNextOccurrenceID, removed.String()))
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "occurrence reopened", attrs...)
-	s.publish(ctx, id)
+	s.publish(ctx)
 	return nil
 }
 
@@ -916,14 +896,9 @@ func (s *TaskService) now() time.Time { return s.Now().Truncate(time.Microsecond
 // publish tells every open screen of the household, the one that made the
 // change included, that the tasks changed, after the change is committed.
 // It carries nothing: a screen reads Now again.
-func (s *TaskService) publish(ctx context.Context, id auth.Identity) {
-	s.publishTo(ctx, id.HouseholdID)
-}
-
-// publishTo tells every open screen of the household that its tasks changed.
-func (s *TaskService) publishTo(ctx context.Context, household uuid.UUID) {
+func (s *TaskService) publish(ctx context.Context) {
 	if s.Events != nil {
-		s.Events.Publish(ctx, events.ToHousehold(household), events.Message{Type: events.TypeTasksChanged})
+		s.Events.Publish(ctx, events.ToHousehold(), events.Message{Type: events.TypeTasksChanged})
 	}
 }
 
@@ -942,7 +917,7 @@ type PlaceRooms interface {
 // (ErrTaskPlaceNotFound otherwise). old is the task being edited, read under
 // its lock, nil for a new one: it keeps its place when none is named,
 // wherever that place has moved since the member read the task. The caller
-// holds the household's tasks lock, which deleting a place takes too, so the
+// holds the tasks lock, which deleting a place takes too, so the
 // place found is still there when the task is written.
 func (s *TaskService) placeFor(ctx context.Context, in TaskInput, old *store.Task) (*uuid.UUID, error) {
 	switch {
@@ -964,7 +939,7 @@ func (s *TaskService) placeFor(ctx context.Context, in TaskInput, old *store.Tas
 	return in.PlaceID, nil
 }
 
-// taskReference maps a member or place the household does not have.
+// taskReference maps a member or place that is not there.
 func taskReference(err error) error {
 	switch {
 	case errors.Is(err, store.ErrMemberNotFound):
@@ -1031,8 +1006,7 @@ func cleanTimeOfDay(raw *string, sch schedule.Schedule) (schedule.TimeOfDay, err
 // MemberService lists the members of the signed-in member's household.
 type MemberService struct {
 	Members store.MemberRepository
-	// Tx scopes the work to the context's tenant (the household transactor).
-	Tx Transactor
+	Tx      Transactor
 }
 
 // List returns the household's members, the oldest first.

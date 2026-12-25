@@ -155,8 +155,7 @@ func New(cfg Config) (*Server, error) {
 // request for whatever limits requests at the edge.
 func (s *Server) Handler() http.Handler {
 	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return s.sdk }, &sdk.StreamableHTTPOptions{
-		// Tools are plain request/response: no session state to keep, and any
-		// backend instance can answer any call.
+		// Tools are plain request/response: no session state to keep.
 		Stateless:                    true,
 		JSONResponse:                 true,
 		PropagateRequestCancellation: true,

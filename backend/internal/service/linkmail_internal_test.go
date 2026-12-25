@@ -18,35 +18,26 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/mail"
 )
 
-// The three link mails go through the real SMTP sender, which validates and
+// The link mails go through the real SMTP sender, which validates and
 // renders them, to a relay that keeps what it receives. The plain-text part
 // ends with the link line in the member's language.
 func TestLinkMailsSurviveRenderingInEachLanguage(t *testing.T) {
 	origin := "https://home.example"
-	confirmation := &Confirmations{origin: origin}
-	invites := &MembershipService{mail: confirmation}
-	resets := &PasswordResetService{mail: confirmation, cfg: PasswordResetConfig{Lifetime: time.Hour}}
+	invites := &MembershipService{origin: origin}
+	resets := &PasswordResetService{origin: origin, cfg: PasswordResetConfig{Lifetime: time.Hour}}
 
 	for _, c := range []struct {
-		language, colon                      string
-		confirm, signIn, invite, passwordSet string
+		language, colon     string
+		invite, passwordSet string
 	}{
-		{"en", ":", "Confirm your email", "Sign in", "Join the household", "Choose a new password"},
-		{"fr", "\u00a0:", "Confirme ton adresse e-mail", "Connexion", "Rejoins le foyer", "Choisis un nouveau mot de passe"},
-		{"es", ":", "Confirma tu correo", "Iniciar sesión", "Únete al hogar", "Elige una contraseña nueva"},
+		{"en", ":", "Join the household", "Choose a new password"},
+		{"fr", "\u00a0:", "Rejoins le foyer", "Choisis un nouveau mot de passe"},
+		{"es", ":", "Únete al hogar", "Elige una contraseña nueva"},
 	} {
 		for name, want := range map[string]struct {
 			message mail.Message
 			line    string
 		}{
-			"confirmation": {
-				confirmation.message(confirmationDelivery{email: "ada@example.com", token: "tok", language: c.language}, false),
-				c.confirm + c.colon + " " + origin + "/confirm#token=tok",
-			},
-			"existing account": {
-				confirmation.message(confirmationDelivery{email: "ada@example.com", token: "tok", language: c.language}, true),
-				c.signIn + c.colon + " " + origin + "/signin",
-			},
 			"invite": {
 				invites.message(inviteDelivery{email: "kim@example.com", token: "tok", inviter: "ada@example.com", language: c.language, days: 7}, false),
 				c.invite + c.colon + " " + origin + "/join#token=tok",

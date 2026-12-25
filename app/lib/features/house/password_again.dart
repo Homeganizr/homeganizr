@@ -12,7 +12,7 @@ import '../auth/password.dart' show maxPasswordLength;
 String? passwordAgainProblem(AppLocalizations texts, String password) => password.isEmpty
     ? texts.passwordAgainNeeded
     : password.runes.length > maxPasswordLength
-    ? texts.screensCreatePasswordLong(max: '$maxPasswordLength')
+    ? texts.screensSetupPasswordLong(max: '$maxPasswordLength')
     : null;
 
 /// What the server said about the password, or null when it refused something else. Empty the field then: the other

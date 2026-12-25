@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/mail"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
 // An invite whose latest "Send again" the mail server did not accept says so
@@ -21,14 +23,17 @@ import (
 // does.
 
 // answeredSender is resendSender, except that, when manual is set, each email
-// waits for the test's verdict (true: accepted).
+// waits for the test's verdict.
 type answeredSender struct {
 	*resendSender
-	manual   atomic.Bool
-	panics   atomic.Bool
-	asked    chan mail.Message
-	verdicts chan bool
+	manual atomic.Bool
+	panics atomic.Bool
+	asked  chan heldMail
 }
+
+// heldMail is an email the mail server has not answered for yet: verdict
+// says whether it accepts it.
+type heldMail struct{ verdict chan<- bool }
 
 const panicMarker = "SECRET-HOUSEHOLD-TITLE"
 
@@ -39,9 +44,10 @@ func (a *answeredSender) Send(ctx context.Context, m mail.Message) error {
 	if !a.manual.Load() {
 		return a.resendSender.Send(ctx, m)
 	}
-	a.asked <- m
+	verdict := make(chan bool)
+	a.asked <- heldMail{verdict}
 	select {
-	case ok := <-a.verdicts:
+	case ok := <-verdict:
 		if !ok {
 			return errors.New("550 mailbox refused")
 		}
@@ -51,23 +57,22 @@ func (a *answeredSender) Send(ctx context.Context, m mail.Message) error {
 	}
 }
 
-func (a *answeredSender) next(t *testing.T) mail.Message {
+func (a *answeredSender) next(t *testing.T) heldMail {
 	t.Helper()
 	select {
 	case m := <-a.asked:
 		return m
 	case <-time.After(5 * time.Second):
 		t.Fatal("the email did not reach the mail server")
-		return mail.Message{}
+		return heldMail{}
 	}
 }
 
 func newDeliveryStack(t *testing.T) (liveStack, *answeredSender, membersAPI) {
 	t.Helper()
-	sender := &answeredSender{resendSender: newResendSender(), asked: make(chan mail.Message, 16), verdicts: make(chan bool)}
+	sender := &answeredSender{resendSender: newResendSender(), asked: make(chan heldMail, 16)}
 	cfg := liveConfig()
 	s := serveLive(t, newAppStackSending(t, cfg, cheapHashing, sender.mailbox, sender), cfg.HTTP)
-	s.alignInviteClock(t)
 	return s, sender, membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
 }
 
@@ -110,45 +115,26 @@ func TestARefusedResendMarksTheInviteUntilALaterSendIsAccepted(t *testing.T) {
 	sender.manual.Store(true)
 	s.clock.Advance(time.Minute)
 	assert.True(t, ada.resend(t, inv.Id).DeliveryFailed)
-	sender.next(t)
+	held := sender.next(t)
 	assert.True(t, ada.failed(t, inv.Id))
-	sender.verdicts <- true
+	held.verdict <- true
 	assert.Equal(t, string(events.TypeInvitesChanged), live.next(t).typ)
 	assert.False(t, ada.failed(t, inv.Id))
 }
 
-// A first invite is never marked: refused, it looks in the owner's list like
-// one the mailbox's cooldown held, so neither tells the owner that another
-// household has just mailed the address.
-func TestARefusedFirstInviteLooksLikeAHeldOne(t *testing.T) {
+// A first invite is never marked, not even when the mail server refuses its
+// email.
+func TestARefusedFirstInviteIsNotMarked(t *testing.T) {
 	t.Parallel()
 	s, sender, ada := newDeliveryStack(t)
-	bea := membersAPI{s.appStack, s.createHousehold(t, "bea@example.com", "en")}
-	bea.invite(t, "Max", "held@example.com")
-	s.mailbox.receive(t)
 	live := s.open(t, ada.cookie)
-
-	held := ada.invite(t, "Kim", "held@example.com")
-	s.noMail(t)
 	sender.refuse.Store(true)
 	refused := ada.invite(t, "Lee", "refused@example.com")
 	s.failures(t, 1)
-	// One event for each new invite, and none after.
-	for range 2 {
-		assert.Equal(t, string(events.TypeInvitesChanged), live.next(t).typ)
-	}
-	// A later job has been handled: the worker is done with the refused one.
-	ada.invite(t, "Ola", "after@example.com")
-	s.failures(t, 2)
-	assert.Equal(t, string(events.TypeInvitesChanged), live.next(t).typ)
-
-	listed := ada.invites(t)
-	require.Len(t, listed, 3)
-	for _, inv := range listed {
-		assert.False(t, inv.DeliveryFailed, inv.Name)
-	}
-	assert.False(t, held.DeliveryFailed)
+	assert.Equal(t, string(events.TypeInvitesChanged), live.next(t).typ, "one event for the new invite")
+	s.noMail(t) // the delivery is over
 	assert.False(t, refused.DeliveryFailed)
+	assert.False(t, ada.failed(t, refused.Id))
 
 	text := s.logs.Text()
 	assert.NotContains(t, text, "refused@example.com")
@@ -165,23 +151,23 @@ func TestAStaleFailureDoesNotMark(t *testing.T) {
 	sender.manual.Store(true)
 	s.clock.Advance(time.Minute)
 	ada.resend(t, inv)
-	sender.next(t)
+	older := sender.next(t)
 	s.clock.Advance(time.Minute)
 	ada.resend(t, inv)
+	newer := sender.next(t)
 
-	sender.verdicts <- false // the older one
-	sender.next(t)           // the worker is done with it
+	older.verdict <- false
+	s.failures(t, 1)
 	assert.False(t, ada.failed(t, inv), "a newer send is pending")
 	assert.Equal(t, 1, s.pendingLinks(t), "and keeps its link")
 
-	sender.verdicts <- true
+	newer.verdict <- true
 	require.Eventually(t, func() bool { return s.pendingLinks(t) == 0 }, 5*time.Second, 5*time.Millisecond)
 	assert.False(t, ada.failed(t, inv))
 }
 
 // The mark says nothing about whether the address has an account: both are
-// marked, with the same event, and both cleared, and a send the mailbox's
-// cooldown holds back changes neither.
+// marked, with the same event, and both cleared.
 func TestTheDeliveryMarkIsTheSameWhetherOrNotTheAddressHasAnAccount(t *testing.T) {
 	t.Parallel()
 	s, sender, ada := newDeliveryStack(t)
@@ -189,8 +175,7 @@ func TestTheDeliveryMarkIsTheSameWhetherOrNotTheAddressHasAnAccount(t *testing.T
 	s.mailbox.receive(t)
 	taken := ada.invite(t, "Lee", "taken@example.com")
 	s.mailbox.receive(t)
-	s.createHousehold(t, "taken@example.com", "en") // an account, after the invite
-	bea := membersAPI{s.appStack, s.createHousehold(t, "bea@example.com", "en")}
+	s.addressGetsAnAccount(t, ada, "taken@example.com")
 	live := s.open(t, ada.cookie)
 
 	sender.refuse.Store(true)
@@ -201,21 +186,7 @@ func TestTheDeliveryMarkIsTheSameWhetherOrNotTheAddressHasAnAccount(t *testing.T
 		assert.True(t, ada.failed(t, id))
 	}
 
-	// Another household mails both addresses, then ada's sends in the same
-	// minute go nowhere and leave the mark as it was.
 	sender.refuse.Store(false)
-	s.clock.Advance(time.Minute)
-	for _, email := range []string{"free@example.com", "taken@example.com"} {
-		bea.invite(t, "Max", email)
-		s.mailbox.receive(t)
-	}
-	for _, id := range []uuid.UUID{free.Id, taken.Id} {
-		assert.True(t, ada.resend(t, id).DeliveryFailed)
-		assert.Equal(t, string(events.TypeInvitesChanged), live.next(t).typ)
-		assert.True(t, ada.failed(t, id))
-	}
-	s.noMail(t)
-
 	s.clock.Advance(time.Minute)
 	for _, id := range []uuid.UUID{free.Id, taken.Id} {
 		ada.resend(t, id)
@@ -238,6 +209,20 @@ func TestAResendNotHandedOverMarksTheInvite(t *testing.T) {
 		s.mailbox.receive(t)
 		return inv.Id
 	}
+	// holdWorkers keeps every worker busy with a first invite, and leaves the
+	// household one of them, to have room for more.
+	holdWorkers := func(t *testing.T, sender *answeredSender, ada membersAPI) (invite uuid.UUID, held heldMail) {
+		t.Helper()
+		sender.manual.Store(true)
+		for i := range service.MailWorkers {
+			if i > 0 {
+				ada.withdraw(t, invite)
+			}
+			invite = ada.invite(t, "Max", fmt.Sprintf("max%d@example.com", i)).Id
+			held = sender.next(t)
+		}
+		return invite, held
+	}
 	t.Run("the worker is stopping", func(t *testing.T) {
 		t.Parallel()
 		s, sender, ada := newDeliveryStack(t)
@@ -254,9 +239,7 @@ func TestAResendNotHandedOverMarksTheInvite(t *testing.T) {
 		t.Parallel()
 		s, sender, ada := newDeliveryStack(t)
 		kim := sent(t, s, ada, "Kim", "kim@example.com")
-		sender.manual.Store(true)
-		max := ada.invite(t, "Max", "max@example.com")
-		sender.next(t) // holds the worker
+		lastHeld, _ := holdWorkers(t, sender, ada)
 		s.clock.Advance(time.Minute)
 		ada.resend(t, kim)
 		lee := ada.invite(t, "Lee", "lee@example.com")
@@ -264,7 +247,7 @@ func TestAResendNotHandedOverMarksTheInvite(t *testing.T) {
 
 		s.stopMail()
 		assert.True(t, ada.failed(t, kim), "a waiting resend")
-		assert.False(t, ada.failed(t, max.Id), "a first invite being sent")
+		assert.False(t, ada.failed(t, lastHeld), "a first invite being sent")
 		assert.False(t, ada.failed(t, lee.Id), "a waiting first invite")
 		assert.Zero(t, s.pendingLinks(t))
 		assert.Empty(t, sender.asked, "nothing is sent while stopping")
@@ -274,18 +257,16 @@ func TestAResendNotHandedOverMarksTheInvite(t *testing.T) {
 		t.Parallel()
 		s, sender, ada := newDeliveryStack(t)
 		kim := sent(t, s, ada, "Kim", "kim@example.com")
-		sender.manual.Store(true)
-		ada.invite(t, "Max", "max@example.com")
-		sender.next(t) // holds the worker
+		_, held := holdWorkers(t, sender, ada)
 		s.clock.Advance(time.Minute)
 		ada.resend(t, kim) // waits in the queue
 		lee := ada.invite(t, "Lee", "lee@example.com")
 		rename := func(from, to string) {
-			_, err := s.superuser.Exec(t.Context(), `ALTER TABLE `+from+` RENAME TO `+to)
+			_, err := s.owner.Exec(t.Context(), `ALTER TABLE `+from+` RENAME TO `+to)
 			require.NoError(t, err)
 		}
 		rename("credentials", "credentials_away")
-		sender.verdicts <- true
+		held.verdict <- true
 		s.failures(t, 2)
 		rename("credentials_away", "credentials")
 		assert.True(t, ada.failed(t, kim))

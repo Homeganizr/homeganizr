@@ -42,22 +42,14 @@ class _LinkScreenState extends ConsumerState<LinkScreen> {
       listenable: links,
       builder: (context, _) {
         final entry = links.entryAt(page.path);
-        return switch (links.stateOf(entry)) {
-          LinkState.ready when !signedIn || _working => LinkForm(
-            page,
-            // "Back" to an earlier link opens a form of its own.
-            key: ValueKey(entry),
-            entry: entry!,
-            onWorking: _onWorking,
-          ),
-          LinkState.ready => _AlreadySignedIn(page),
-          LinkState.refused => _Unusable(page, signedIn: signedIn),
-          // A member without a link: there is nothing to say.
-          LinkState.absent when signedIn && page != LinkPage.reset => LeaveAtOnce(
-            (context) => openNow(GoRouter.of(context)),
-          ),
-          LinkState.absent => _Unusable(page, signedIn: signedIn),
-        };
+        if (links.holds(entry)) {
+          if (signedIn && !_working) return _AlreadySignedIn(page);
+          // "Back" to an earlier link opens a form of its own.
+          return LinkForm(page, key: ValueKey(entry), entry: entry!, onWorking: _onWorking);
+        }
+        // A member without a link: there is nothing to say.
+        if (signedIn && page == LinkPage.join) return LeaveAtOnce((context) => openNow(GoRouter.of(context)));
+        return _Unusable(page, signedIn: signedIn);
       },
     );
   }
@@ -89,20 +81,15 @@ class _Unusable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    final onlyAccount = signedIn && page == LinkPage.confirm;
     return AuthLayout(
       id: 'unusable',
       title: page.unusableTitle(texts),
-      intro: onlyAccount ? null : page.unusableIntro(texts),
+      intro: page.unusableIntro(texts),
       strongIntro: true,
       children: [
         const SizedBox(height: 24),
-        if (!onlyAccount)
-          _WayOn(id: 'way-out', label: page.wayOut(texts), url: page.wayOutPath, variant: ButtonVariant.primary),
-        if (signedIn) ...[
-          if (!onlyAccount) const SizedBox(height: 14),
-          _OpenAccount(page, variant: onlyAccount ? ButtonVariant.primary : ButtonVariant.secondary),
-        ],
+        _WayOn(id: 'way-out', label: page.wayOut(texts), url: page.wayOutPath, variant: ButtonVariant.primary),
+        if (signedIn) ...[const SizedBox(height: 14), _OpenAccount(page, variant: ButtonVariant.secondary)],
       ],
     );
   }

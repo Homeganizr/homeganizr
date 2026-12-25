@@ -35,3 +35,9 @@ func (r *CredentialRepository) GetByMember(ctx context.Context, memberID uuid.UU
 func (r *CredentialRepository) HoldVerifier(ctx context.Context, memberID uuid.UUID, passwordHash string) error {
 	return r.next.HoldVerifier(ctx, memberID, passwordHash)
 }
+
+// SetPassword passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *CredentialRepository) SetPassword(ctx context.Context, memberID uuid.UUID, passwordHash string, at time.Time) error {
+	return r.next.SetPassword(ctx, memberID, passwordHash, at)
+}

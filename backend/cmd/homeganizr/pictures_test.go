@@ -253,51 +253,37 @@ func TestFilesThatAreNoPicture(t *testing.T) {
 	require.Equal(t, http.StatusOK, api.send(t, itemPicture(item.Id), atLimit).Code, "10,000,000 bytes are accepted")
 }
 
-func TestOneHouseholdCannotReachAnothersPictures(t *testing.T) {
+// Only a session opens a picture: not a token, not the address of the stored
+// file, and not a copy the browser kept once its member signed out.
+func TestPicturesNeedASession(t *testing.T) {
 	t.Parallel()
 	files := blobtest.Disk(t)
 	cfg := appConfig(testHTTPConfig())
 	cfg.HTTP.MaxBodyBytes = 1 << 20
 	s := newAppStack(t, cfg, picturesIn(files))
 	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	beaCookie := s.createHousehold(t, "bea@example.com", "en")
-	bea, nobody := placesAPI{s, beaCookie}, placesAPI{s: s}
+	nobody := placesAPI{s: s}
 	home := ada.home(t)
 	item := ada.addItem(t, home, "Drill", "")
 	photo := picturetest.JPEG(t, 32, 32)
 	ofItem, ofPlace := ada.setItem(t, item.Id, photo), ada.setPlace(t, home, photo)
 	tag := `"` + ofItem.Id.String() + `-large"`
 
-	missing := requireRefusal(t, bea.read(t, uuid.New(), "large"), http.StatusNotFound, "picture_not_found")
+	requireRefusal(t, ada.read(t, uuid.New(), "large"), http.StatusNotFound, "picture_not_found")
 	for _, id := range []uuid.UUID{ofItem.Id, ofPlace.Id} {
 		for _, size := range []string{"large", "small"} {
-			assert.Equal(t, missing, requireRefusal(t, bea.read(t, id, size), http.StatusNotFound, "picture_not_found"), "as one that does not exist")
 			requireRefusal(t, s.call(t, http.MethodGet, picturePath(id, size), ""), http.StatusUnauthorized, "not_signed_in")
 		}
 	}
-	assert.Equal(t, missing, requireRefusal(t, bea.read(t, ofItem.Id, "large", "If-None-Match", tag), http.StatusNotFound, "picture_not_found"))
 	requireRefusal(t, s.call(t, http.MethodGet, picturePath(ofItem.Id, "large"), "", "If-None-Match", tag), http.StatusUnauthorized, "not_signed_in")
-	for _, target := range []struct{ path, code string }{{itemPicture(item.Id), "item_not_found"}, {placePicture(home), "place_not_found"}} {
-		requireRefusal(t, bea.send(t, target.path, photo), http.StatusNotFound, target.code)
-		requireRefusal(t, bea.do(t, http.MethodDelete, target.path, ""), http.StatusNotFound, target.code)
-		requireRefusal(t, nobody.send(t, target.path, photo), http.StatusUnauthorized, "not_signed_in")
-		requireRefusal(t, s.call(t, http.MethodDelete, target.path, ""), http.StatusUnauthorized, "not_signed_in")
+	for _, path := range []string{itemPicture(item.Id), placePicture(home)} {
+		requireRefusal(t, nobody.send(t, path, photo), http.StatusUnauthorized, "not_signed_in")
+		requireRefusal(t, s.call(t, http.MethodDelete, path, ""), http.StatusUnauthorized, "not_signed_in")
 	}
 
-	// Nor with a token: over HTTP a token opens nothing, not even its own
-	// household's pictures; as a tool, the other household's things do not exist.
-	base := s.served(t)
-	beaToken := agentsAPI{s, beaCookie}.create(t, `{"name":"bot","access":"read_write"}`).Secret
-	adaToken := agentsAPI{s, ada.cookie}.create(t, `{"name":"bot","access":"read_write"}`).Secret
-	for _, token := range []string{beaToken, adaToken} {
-		requireRefusal(t, s.call(t, http.MethodGet, picturePath(ofItem.Id, "large"), "", "Authorization", "Bearer "+token), http.StatusUnauthorized, "not_signed_in")
-	}
-	session := agent(t, base, beaToken)
-	encoded := base64.StdEncoding.EncodeToString(photo)
-	assert.Equal(t, "item_not_found", toolCode(t, session, "set_item_picture", map[string]any{"itemId": item.Id, "body": encoded}))
-	assert.Equal(t, "item_not_found", toolCode(t, session, "remove_item_picture", map[string]any{"itemId": item.Id}))
-	assert.Equal(t, "place_not_found", toolCode(t, session, "set_place_picture", map[string]any{"placeId": home, "body": encoded}))
-	assert.Equal(t, "place_not_found", toolCode(t, session, "remove_place_picture", map[string]any{"placeId": home}))
+	// Over HTTP a token opens nothing.
+	token := agentsAPI{s, ada.cookie}.create(t, `{"name":"bot","access":"read_write"}`).Secret
+	requireRefusal(t, s.call(t, http.MethodGet, picturePath(ofItem.Id, "large"), "", "Authorization", "Bearer "+token), http.StatusUnauthorized, "not_signed_in")
 
 	// The web app's own fallback never serves a stored file.
 	for _, name := range files.Names(t) {
@@ -321,7 +307,6 @@ func TestPicturesAreCappedPerHousehold(t *testing.T) {
 	files := blobtest.Disk(t)
 	s := newAppStack(t, cfg, picturesIn(files))
 	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	bea := placesAPI{s, s.createHousehold(t, "bea@example.com", "en")}
 	home := ada.home(t)
 	one, two := ada.addItem(t, home, "One", ""), ada.addItem(t, home, "Two", "")
 	photo := picturetest.JPEG(t, 16, 16)
@@ -330,11 +315,10 @@ func TestPicturesAreCappedPerHousehold(t *testing.T) {
 	e := requireRefusal(t, ada.send(t, itemPicture(two.Id), photo), http.StatusConflict, "too_many_pictures")
 	assert.Equal(t, i18n.Render(i18n.English, i18n.ErrorTooManyPictures, i18n.Data{"Max": 2}), e.Message)
 	ada.setItem(t, one.Id, photo) // replacing one is no more
-	bea.setPlace(t, bea.home(t), photo)
 	require.Equal(t, http.StatusNoContent, ada.do(t, http.MethodDelete, itemPicture(one.Id), "").Code)
 	ada.setItem(t, two.Id, photo)
 	s.erase(t)
-	assert.Len(t, files.Names(t), 6)
+	assert.Len(t, files.Names(t), 4)
 }
 
 // The ceiling holds for pictures that are added at the same moment, which all
@@ -342,20 +326,20 @@ func TestPicturesAreCappedPerHousehold(t *testing.T) {
 func TestTheCeilingHoldsForPicturesAddedAtOnce(t *testing.T) {
 	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
-	cfg.Pictures.MaxPerHousehold = 2
+	cfg.Pictures.MaxPerHousehold = 1
 	files := &meeting{Store: blobtest.Disk(t), all: make(chan struct{})}
-	files.missing.Store(3)
+	files.missing.Store(2)
 	s := newAppStack(t, cfg, picturesIn(files))
 	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home, photo := ada.home(t), picturetest.JPEG(t, 16, 16)
-	statuses := make(chan int, 3)
-	for n := range 3 {
+	statuses := make(chan int, 2)
+	for n := range 2 {
 		target := itemPicture(ada.addItem(t, home, fmt.Sprintf("Item %d", n), "").Id)
 		go func() { statuses <- ada.send(t, target, photo).Code }()
 	}
-	got := []int{<-statuses, <-statuses, <-statuses}
-	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusOK, http.StatusConflict}, got)
-	assert.Equal(t, 2, s.rows(t, "pictures"))
+	got := []int{<-statuses, <-statuses}
+	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, got)
+	assert.Equal(t, 1, s.rows(t, "pictures"))
 }
 
 // meeting is a storage whose first files wait for each other.
@@ -388,7 +372,8 @@ func TestUploadsAreLimitedPerMember(t *testing.T) {
 	cfg.Pictures.UploadRatePerMinute, cfg.Pictures.UploadBurst = 6, 3
 	s := newAppStack(t, cfg)
 	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	bea := placesAPI{s, s.createHousehold(t, "bea@example.com", "en")}
+	beaCookie, _ := s.inviteMember(t, membersAPI{s, ada.cookie}, "Bea", "bea@example.com")
+	bea := placesAPI{s, beaCookie}
 	home := ada.home(t)
 	photo := picturetest.JPEG(t, 16, 16)
 	ada.setPlace(t, home, photo)
@@ -509,7 +494,7 @@ func TestFilesOfAnUploadThatNeverEndedAreErased(t *testing.T) {
 	files := blobtest.Disk(t)
 	s := newAppStack(t, appConfig(testHTTPConfig()), picturesIn(files))
 	const key = "aaaa0000bbbb1111aaaa0000bbbb1111"
-	_, err := s.pool.Exec(t.Context(), `SELECT plan_picture($1, $2)`, key, s.clock.Now().Add(time.Hour))
+	_, err := s.owner.Exec(t.Context(), `INSERT INTO picture_erasures (storage_key, due_at) VALUES ($1, $2)`, key, s.clock.Now().Add(time.Hour))
 	require.NoError(t, err)
 	require.NoError(t, files.Put(t.Context(), blob.Name(key, blob.Large), []byte("x")))
 	s.erase(t)
@@ -673,9 +658,8 @@ func TestLivePicturesReachTheHousehold(t *testing.T) {
 	ada := placesAPI{s.appStack, cookie}
 	home := ada.home(t)
 	item := ada.addItem(t, home, "Drill", "")
-	otherCookie := s.createHousehold(t, "bea@example.com", "en")
 	phone := s.signIn(t, "ada@example.com")
-	first, second, other := s.open(t, cookie), s.open(t, phone), s.open(t, otherCookie)
+	first, second := s.open(t, cookie), s.open(t, phone)
 	next := func(want string) {
 		t.Helper()
 		for _, l := range []*liveClient{first, second} {
@@ -694,8 +678,6 @@ func TestLivePicturesReachTheHousehold(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, ada.do(t, http.MethodDelete, placePicture(home), "").Code)
 	require.Equal(t, http.StatusNoContent, ada.do(t, http.MethodDelete, itemPicture(item.Id), "").Code)
 	next("items.changed")
-	placesAPI{s.appStack, otherCookie}.setPlace(t, placesAPI{s.appStack, otherCookie}.home(t), photo)
-	assert.Equal(t, "places.changed", other.next(t).typ, "the other household heard only its own")
 }
 
 // upload is a request the test writes on the connection itself, so that it
@@ -710,9 +692,6 @@ func (s liveStack) startUpload(t *testing.T, target string, cookie *http.Cookie,
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 	head := "PUT " + target + " HTTP/1.1\r\nHost: " + s.host + "\r\nContent-Type: " + fileType + "\r\n"
-	for i := 0; i+1 < len(headers); i += 2 {
-		head += headers[i] + ": " + headers[i+1] + "\r\n"
-	}
 	if cookie != nil {
 		head += "Cookie: " + cookieHeader(cookie) + "\r\n"
 	}
@@ -720,6 +699,9 @@ func (s liveStack) startUpload(t *testing.T, target string, cookie *http.Cookie,
 		head += "Transfer-Encoding: chunked\r\n"
 	} else {
 		head += fmt.Sprintf("Content-Length: %d\r\n", size)
+	}
+	for _, header := range headers {
+		head += header + "\r\n"
 	}
 	u := upload{conn}
 	u.write(t, []byte(head+"\r\n"))
@@ -759,87 +741,30 @@ func TestAnUploadIsRefusedBeforeItsFileIsRead(t *testing.T) {
 	status, body = s.startUpload(t, placePicture(uuid.New()), cookie, picture.MaxBytes).result(t)
 	assert.Equal(t, http.StatusNotFound, status, body)
 
-	// Three at once for a household; a fourth is told to try again.
+	// Two at once for a member; a third is told to try again. The server says
+	// "continue" when it begins to read a file, so when that one has its place.
 	photo := picturetest.JPEG(t, 16, 16)
 	var waiting []upload
-	for range 3 {
-		u := s.startUpload(t, placePicture(home), cookie, len(photo))
+	for range 2 {
+		u := s.startUpload(t, placePicture(home), cookie, len(photo), "Expect: 100-continue")
+		status, body = u.result(t)
+		require.Equal(t, http.StatusContinue, status, body)
 		u.write(t, photo[:10])
 		waiting = append(waiting, u)
 	}
-	require.Eventually(t, func() bool { return s.uploads.InUse() == 3 }, 5*time.Second, 5*time.Millisecond)
 	status, body = s.startUpload(t, placePicture(home), cookie, picture.MaxBytes).result(t)
 	assert.Equal(t, http.StatusServiceUnavailable, status, body)
-	status, body = s.startUpload(t, placePicture(home), cookie, picture.MaxBytes).result(t)
-	assert.Equal(t, http.StatusTooManyRequests, status, body)
 	for _, u := range waiting {
 		u.write(t, photo[10:])
 		status, body = u.result(t)
 		assert.Equal(t, http.StatusOK, status, body)
 	}
-	assert.Zero(t, s.uploads.InUse())
-}
-
-// Several households with files that hardly arrive do not keep another one out,
-// neither from one address or network nor from several.
-func TestSlowUploadsLeaveRoomForOthers(t *testing.T) {
-	t.Parallel()
-	for name, address := range map[string]func(upload int) string{
-		"one address":       func(int) string { return "203.0.113.1" },
-		"one network":       func(n int) string { return fmt.Sprintf("2001:db8:1:%x::1", n) },
-		"several addresses": func(n int) string { return fmt.Sprintf("203.0.113.%d", n/3) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			cfg := liveConfig()
-			cfg.HTTP.TrustedProxies = "127.0.0.1"
-			s := newLiveStack(t, cfg)
-			photo := picturetest.JPEG(t, 16, 16)
-			var slow []upload
-			for n := range 3 {
-				cookie := s.createHousehold(t, fmt.Sprintf("slow%d@example.com", n), "en")
-				home := placesAPI{s.appStack, cookie}.home(t)
-				for range 3 {
-					if len(slow) == 8 {
-						break // the most of one network
-					}
-					u := s.startUpload(t, placePicture(home), cookie, picture.MaxBytes, "X-Forwarded-For", address(len(slow)))
-					u.write(t, photo[:10])
-					slow = append(slow, u)
-					require.Eventually(t, func() bool { return s.uploads.InUse() == len(slow) }, 5*time.Second, time.Millisecond)
-				}
-			}
-			cookie := s.createHousehold(t, "ada@example.com", "en")
-			home := placesAPI{s.appStack, cookie}.home(t)
-			for range 3 {
-				u := s.startUpload(t, placePicture(home), cookie, len(photo), "X-Forwarded-For", address(12))
-				u.write(t, photo)
-				status, body := u.result(t)
-				require.Equal(t, http.StatusOK, status, body)
-			}
-			if name == "several addresses" {
-				assert.Equal(t, len(slow), s.uploads.InUse(), "nobody had to go")
-				return
-			}
-			// One lost its place, and was told at once.
-			require.Equal(t, len(slow)-1, s.uploads.InUse())
-			answered := make(chan string, len(slow))
-			for _, u := range slow {
-				go func() {
-					_ = u.conn.SetReadDeadline(time.Now().Add(time.Second))
-					line, _ := bufio.NewReader(u.conn).ReadString('\n')
-					answered <- line
-				}()
-			}
-			var lines []string
-			for range slow {
-				if line := <-answered; line != "" {
-					lines = append(lines, line)
-				}
-			}
-			assert.Equal(t, []string{"HTTP/1.1 503 Service Unavailable\r\n"}, lines)
-		})
-	}
+	next := s.startUpload(t, placePicture(home), cookie, len(photo))
+	next.write(t, photo)
+	status, body = next.result(t)
+	assert.Equal(t, http.StatusOK, status, body)
+	status, body = s.startUpload(t, placePicture(home), cookie, picture.MaxBytes).result(t)
+	assert.Equal(t, http.StatusTooManyRequests, status, body)
 }
 
 // A slow phone has far more time than another request, but not for ever.

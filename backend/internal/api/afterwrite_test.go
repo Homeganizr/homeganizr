@@ -69,7 +69,7 @@ func TestWhatAnIssuingOperationQueuesRunsAfterItsAnswerIsSent(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}
-	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()}
+	id := auth.Identity{MemberID: uuid.New()}
 	p, err := NewPipeline(doc, PipelineConfig{MaxBodyBytes: 1024, Authenticator: fakeAuth{id: id}, Carriers: []Carrier{NewSessionCookie(true, 0)}}, func(m Mount) {
 		r := m.Router.With(m.RouteMiddlewares...)
 		r.Post("/issue", handler(true))
@@ -126,7 +126,7 @@ func TestWhatWasQueuedStillRunsWhenTheHandlerPanics(t *testing.T) {
 	doc, err := openapi3.NewLoader().LoadFromData([]byte(issuingSpec))
 	require.NoError(t, err)
 	var steps []string
-	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()}
+	id := auth.Identity{MemberID: uuid.New()}
 	p, err := NewPipeline(doc, PipelineConfig{MaxBodyBytes: 1024, Authenticator: fakeAuth{id: id}, Carriers: []Carrier{NewSessionCookie(true, 0)}}, func(m Mount) {
 		r := m.Router.With(m.RouteMiddlewares...)
 		r.Post("/issue", func(w http.ResponseWriter, r *http.Request) {

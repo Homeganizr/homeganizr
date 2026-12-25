@@ -129,7 +129,7 @@ func (everyone) Rejected(http.ResponseWriter, auth.Proof)               {}
 type anyone struct{}
 
 func (anyone) Authenticate(context.Context, auth.Proof, bool) (auth.Identity, bool, error) {
-	return auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()}, false, nil
+	return auth.Identity{MemberID: uuid.New()}, false, nil
 }
 
 type env struct {

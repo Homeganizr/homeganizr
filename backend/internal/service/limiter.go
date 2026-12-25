@@ -10,9 +10,8 @@ import (
 // MemberLimiter is a token bucket per member, in this process's memory: a
 // member may make Burst requests at once, then RatePerMinute a minute. It
 // limits the schedule preview, which the task editor calls as the person
-// types. With several instances each keeps its own buckets, which is enough
-// for this limit: it protects the server from a runaway client, it does not
-// guard a secret (sign-in tries are counted in PostgreSQL).
+// types. It protects the server from a runaway client; it does not guard a
+// secret (tries.go does).
 type MemberLimiter struct {
 	mu        sync.Mutex
 	perSecond float64

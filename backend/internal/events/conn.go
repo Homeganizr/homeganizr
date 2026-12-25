@@ -195,7 +195,7 @@ func (c *conn) queue(out outgoing) (tooSlow bool) {
 		return false
 	default:
 	}
-	if c.hub.pauses[ToMember(c.id.HouseholdID, c.id.MemberID)] != nil {
+	if c.hub.pauses[c.id.MemberID] != nil {
 		c.overflowed = true
 		return false
 	}
@@ -226,11 +226,10 @@ func (c *conn) enqueueTerminal(ctx context.Context, out outgoing) {
 // writer, here.
 //
 // No wait on the browser is unbounded, and none holds a place. The
-// connection's places (the member's and the instance's) are given back the
-// moment it is decided to end (stop), before anything waits on the
-// browser. A write waits writeTimeout at most, session.ended the hub's
-// grace; a ping waits one ping interval, a session check checkTimeout. A
-// close handshake is cut if the browser has not answered within the grace;
+// connection's place is given back the moment it is decided to end (stop),
+// before anything waits on the browser. A write waits writeTimeout at most,
+// session.ended the hub's grace; a ping waits one ping interval, a session
+// check checkTimeout. A close handshake is cut if the browser has not answered within the grace;
 // a misbehaving, slow or vanished browser gets no close handshake at all.
 // On shutdown the write in progress and the close handshake together get the
 // grace, after which the connection is cut; a connection already decided to

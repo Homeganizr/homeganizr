@@ -12,28 +12,26 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 )
 
-// PictureRepository stores the pictures of the transaction's household. It
-// takes its queries from the household transaction in the context
-// (Transactor.Do).
+// PictureRepository stores the pictures.
 type PictureRepository struct{}
 
 func NewPictureRepository() *PictureRepository { return &PictureRepository{} }
 
 func (r *PictureRepository) Count(ctx context.Context) (int, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return 0, err
 	}
-	n, err := q.CountPictures(ctx, household)
+	n, err := q.CountPictures(ctx)
 	return int(n), err
 }
 
 func (r *PictureRepository) Get(ctx context.Context, id uuid.UUID) (store.Picture, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return store.Picture{}, err
 	}
-	row, err := q.GetPicture(ctx, gen.GetPictureParams{HouseholdID: household, ID: id})
+	row, err := q.GetPicture(ctx, id)
 	if err != nil {
 		return store.Picture{}, notFound(err)
 	}
@@ -41,11 +39,11 @@ func (r *PictureRepository) Get(ctx context.Context, id uuid.UUID) (store.Pictur
 }
 
 func (r *PictureRepository) OfPlaces(ctx context.Context) (map[uuid.UUID]store.Picture, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.ListPlacePictures(ctx, household)
+	rows, err := q.ListPlacePictures(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -58,11 +56,11 @@ func (r *PictureRepository) OfPlaces(ctx context.Context) (map[uuid.UUID]store.P
 }
 
 func (r *PictureRepository) OfItems(ctx context.Context, items []uuid.UUID) (map[uuid.UUID]store.Picture, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.ListItemPictures(ctx, gen.ListItemPicturesParams{HouseholdID: household, ItemIds: items})
+	rows, err := q.ListItemPictures(ctx, items)
 	if err != nil {
 		return nil, err
 	}
@@ -75,12 +73,12 @@ func (r *PictureRepository) OfItems(ctx context.Context, items []uuid.UUID) (map
 }
 
 func (r *PictureRepository) Create(ctx context.Context, p store.Picture, at time.Time) error {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
 	err = q.CreatePicture(ctx, gen.CreatePictureParams{
-		ID: p.ID, HouseholdID: household, PlaceID: idToPG(p.Of.PlaceID), ItemID: idToPG(p.Of.ItemID), StorageKey: p.StorageKey,
+		ID: p.ID, PlaceID: idToPG(p.Of.PlaceID), ItemID: idToPG(p.Of.ItemID), StorageKey: p.StorageKey,
 		Width: int32(p.Width), Height: int32(p.Height), CreatedAt: at, //nolint:gosec // the table refuses more than 1,600
 	})
 	var pgErr *pgconn.PgError
@@ -96,15 +94,15 @@ func (r *PictureRepository) Create(ctx context.Context, p store.Picture, at time
 }
 
 func (r *PictureRepository) Remove(ctx context.Context, of store.PictureOf) (bool, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return false, err
 	}
 	var removed int64
 	if of.PlaceID != uuid.Nil {
-		removed, err = q.DeletePlacePicture(ctx, gen.DeletePlacePictureParams{HouseholdID: household, PlaceID: of.PlaceID})
+		removed, err = q.DeletePlacePicture(ctx, of.PlaceID)
 	} else {
-		removed, err = q.DeleteItemPicture(ctx, gen.DeleteItemPictureParams{HouseholdID: household, ItemID: of.ItemID})
+		removed, err = q.DeleteItemPicture(ctx, of.ItemID)
 	}
 	return removed > 0, err
 }
@@ -120,50 +118,47 @@ func pictureFromRow(row gen.Picture) store.Picture {
 	return p
 }
 
-// idToPG is NULL for uuid.Nil.
-func idToPG(id uuid.UUID) *uuid.UUID {
-	if id == uuid.Nil {
-		return nil
-	}
-	return &id
-}
+// errPictureKeyInUse: files were planned under the key of a picture that
+// exists, which the random keys never lead to.
+var errPictureKeyInUse = errors.New("the storage key belongs to a picture")
 
-// PictureErasureRepository keeps the list of picture files to erase. It takes
-// its queries from the identity transaction in the context
-// (IdentityTransactor.Do), and reaches the list through the functions of
-// 00030_pictures.sql alone.
+// PictureErasureRepository keeps the list of picture files to erase.
 type PictureErasureRepository struct{}
 
 func NewPictureErasureRepository() *PictureErasureRepository { return &PictureErasureRepository{} }
 
 func (r *PictureErasureRepository) Plan(ctx context.Context, key string, due time.Time) error {
-	tx, err := identityTx(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	return gen.New(tx).PlanPicture(ctx, gen.PlanPictureParams{StorageKey: key, DueAt: due})
+	planned, err := q.PlanPicture(ctx, gen.PlanPictureParams{StorageKey: key, DueAt: due})
+	if err == nil && planned == 0 {
+		return errPictureKeyInUse
+	}
+	return err
 }
 
 func (r *PictureErasureRepository) Abandon(ctx context.Context, key string, due time.Time) error {
-	tx, err := identityTx(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	return gen.New(tx).AbandonPicture(ctx, gen.AbandonPictureParams{StorageKey: key, DueAt: due})
+	return q.AbandonPicture(ctx, gen.AbandonPictureParams{StorageKey: key, DueAt: due})
 }
 
 func (r *PictureErasureRepository) Take(ctx context.Context, at time.Time, limit int) ([]string, error) {
-	tx, err := identityTx(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return gen.New(tx).TakePictureErasures(ctx, gen.TakePictureErasuresParams{At: at, Most: int32(limit)}) //nolint:gosec // the service's constant
+	return q.TakePictureErasures(ctx, gen.TakePictureErasuresParams{At: at, Most: int32(limit)}) //nolint:gosec // the service's constant
 }
 
 func (r *PictureErasureRepository) Erased(ctx context.Context, key string) error {
-	tx, err := identityTx(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	return gen.New(tx).FinishPictureErasure(ctx, key)
+	return q.FinishPictureErasure(ctx, key)
 }

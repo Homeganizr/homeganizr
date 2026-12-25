@@ -37,7 +37,6 @@ const (
 	KeyAttempt          = "attempt"            // the number of a retried attempt, from 1
 	KeyCount            = "count"              // how many items a summary line covers
 	KeyTimeoutMS        = "timeout_ms"         // a configured limit, in milliseconds
-	KeyHouseholdID      = "household_id"       // the household a request acts for, once known
 	KeyMemberID         = "member_id"          // a member, by id: never a name or an email
 	KeyPlaceID          = "place_id"           // a place of the home, by id: never its name
 	KeyItemID           = "item_id"            // an item of the home, by id: never its name
@@ -138,9 +137,8 @@ func (h serverErrorHandler) WithGroup(name string) slog.Handler {
 }
 
 // NewContextHandler wraps h so that every record logged with a context gets
-// the ids that context carries (request id, parent request id, and the
-// household id once the request is identified). The ids are read when the line is
-// written, so a logger never has to be rebuilt when an id changes.
+// the ids that context carries (request id and parent request id). The ids
+// are read when the line is written, so a logger never has to be rebuilt when an id changes.
 //
 // Do not open groups (WithGroup) on a logger built on it: the ids would land
 // inside the group.
@@ -155,9 +153,6 @@ func (h contextHandler) Handle(ctx context.Context, r slog.Record) error {
 		}
 		if id := parentRequestIDFrom(ctx); id != "" {
 			r.AddAttrs(slog.String(KeyParentRequestID, id))
-		}
-		if id := householdIDFrom(ctx); id != "" {
-			r.AddAttrs(slog.String(KeyHouseholdID, id))
 		}
 	}
 	return h.Handler.Handle(ctx, r)

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"net/http"
 	"testing"
 
@@ -30,8 +29,8 @@ func withLiveFault(wrap func(handler.Live) handler.Live) stackOption {
 // does.
 type revokingLive struct{ handler.Live }
 
-func (r revokingLive) Reserve(ctx context.Context, id auth.Identity) (*events.Reservation, error) {
-	slot, err := r.Live.Reserve(ctx, id)
+func (r revokingLive) Reserve(id auth.Identity) (*events.Reservation, error) {
+	slot, err := r.Live.Reserve(id)
 	if err == nil {
 		slot.Release()
 	}
@@ -63,7 +62,7 @@ func (s liveStack) devicesCookieName() string {
 // carries the session and the devices cookie, as a browser sends them.
 func (s liveStack) signedUpWithDevice(t *testing.T, email string) (session *http.Cookie, header string) {
 	t.Helper()
-	rec := s.completeSignup(t, "Ada", email, testPassword, "Europe/Paris", "en")
+	rec := s.setUp(t, "Ada", email, testPassword, "Europe/Paris", "en")
 	session, devices := sessionCookie(rec), deviceCookie(rec)
 	require.NotNil(t, session)
 	require.NotNil(t, devices, "a sign-in on a new device remembers it")
@@ -86,7 +85,7 @@ func TestARevokedReservationSendsNoCookie(t *testing.T) {
 func TestTheConnectionLimitSendsNoCookie(t *testing.T) {
 	t.Parallel()
 	cfg := liveConfig()
-	cfg.Live = config.LiveConfig{PingInterval: cfg.Live.PingInterval, SessionCheckInterval: cfg.Live.SessionCheckInterval, MaxConnectionsPerMember: 1, MaxConnections: 10000}
+	cfg.Live = config.LiveConfig{PingInterval: cfg.Live.PingInterval, SessionCheckInterval: cfg.Live.SessionCheckInterval, MaxConnectionsPerMember: 1}
 	s := newLiveStack(t, cfg)
 	session, header := s.signedUpWithDevice(t, "ada@example.com")
 	s.open(t, session, "Cookie", header)

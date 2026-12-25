@@ -119,7 +119,14 @@ void main() {
       const SignInRequest(email: 'sam@example.test', password: 'secret'),
       const PasswordResetCompletion(token: 'secret', password: 'secret'),
       const AcceptInviteRequest(token: 'secret', password: 'secret'),
-      const ConfirmHouseholdRequest(token: 'secret', password: 'secret'),
+      const SetupRequest(
+        code: 'secret',
+        name: 'Sam',
+        email: 'sam@example.test',
+        password: 'secret',
+        timeZone: 'Europe/Paris',
+        language: Language.en,
+      ),
     ];
     expect(requests.join(), isNot(contains('secret')));
   });

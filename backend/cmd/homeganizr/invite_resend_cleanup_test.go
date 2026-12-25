@@ -46,7 +46,7 @@ func (f *failingPromote) Promote(ctx context.Context, id uuid.UUID, tokenHash []
 func (s appStack) pendingLinks(t *testing.T) int {
 	t.Helper()
 	var n int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM invites WHERE next_token_hash IS NOT NULL`).Scan(&n))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM invites WHERE next_token_hash IS NOT NULL`).Scan(&n))
 	return n
 }
 
@@ -135,13 +135,12 @@ func TestASecondResendWhileTheFirstEmailIsUnansweredReplacesItsLink(t *testing.T
 	second := inviteToken(t, sender.heldMail(t))
 	s.clock.Advance(time.Minute)
 	ada.resend(t, inv.Id)
+	third := inviteToken(t, sender.heldMail(t))
+	require.NotEqual(t, second, third)
 	assert.Equal(t, 1, s.pendingLinks(t), "one pending link, the newer")
 	assert.Equal(t, 1, s.linkRows(t, first))
 
-	release()
-	assert.Equal(t, second, inviteToken(t, s.mailbox.receive(t)), "the first of the two emails reaches the mailbox first, with its own link")
-	third := inviteToken(t, s.mailbox.receive(t))
-	require.NotEqual(t, second, third)
+	release() // the two emails are accepted in any order
 
 	s.waitUntilRetired(t, first)
 	assert.Zero(t, s.pendingLinks(t))
@@ -186,14 +185,13 @@ func TestAResendLooksTheSameToTheOwnerWhetherOrNotTheAddressHasAnAccount(t *test
 	sender := newResendSender()
 	cfg := liveConfig()
 	s := serveLive(t, newAppStackSending(t, cfg, cheapHashing, sender.mailbox, sender), cfg.HTTP)
-	s.alignInviteClock(t)
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := membersAPI{s.appStack, adaCookie}
 	free := ada.invite(t, "Kim", "free@example.com")
 	freeFirst := inviteToken(t, s.mailbox.receive(t))
 	taken := ada.invite(t, "Lee", "taken@example.com")
 	takenFirst := inviteToken(t, s.mailbox.receive(t))
-	s.createHousehold(t, "taken@example.com", "en") // an account, after the invite
+	s.addressGetsAnAccount(t, ada, "taken@example.com")
 	live := s.open(t, adaCookie)
 
 	endOf := func(id uuid.UUID) time.Time {

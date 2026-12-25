@@ -132,8 +132,8 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
             action: me.member.owner
                 ? ArcadeButton(
                     id: 'time-zone.change',
-                    label: texts.screensCreateZoneChange,
-                    semanticLabel: texts.screensCreateZoneChangeName,
+                    label: texts.screensSetupZoneChange,
+                    semanticLabel: texts.screensSetupZoneChangeName,
                     size: ButtonSize.sm,
                     tallTarget: true,
                     focusNode: _change,
@@ -150,7 +150,7 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
               includeSemantics: false,
               onKeyEvent: _onKey,
               child: TimeZonePicker(
-                label: texts.screensCreateZoneLabel,
+                label: texts.screensSetupZoneLabel,
                 zones: ref.watch(deviceTimeZonesProvider).choices(chosen),
                 value: chosen,
                 focusNode: _select,

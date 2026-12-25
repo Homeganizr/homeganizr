@@ -22,7 +22,7 @@ GoRouter router(Ref ref) {
   final router = GoRouter(
     initialLocation: opensOnComponentSheet ? componentsPath : '/',
     initialExtra: ref.read(openedWithProvider),
-    redirect: opensOnComponentSheet ? null : requireServer,
+    redirect: opensOnComponentSheet ? null : requireHousehold,
     routes: [
       GoRoute(path: '/', redirect: (context, state) => opensOnComponentSheet ? componentsPath : '/now'),
       if (hasComponentSheet) ...componentsSheetRoutes,

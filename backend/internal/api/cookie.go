@@ -42,7 +42,7 @@ const (
 //     a sibling subdomain is "same site" but not the same origin.
 //
 // A request whose cookie is ignored is simply not signed in. The operations
-// that set or clear the cookie (signIn, confirmHousehold, signOut) are
+// that set or clear the cookie (signIn, setUpHousehold, signOut) are
 // refused outright on the same condition (CheckIssue), so another site can
 // neither plant its own session in the browser (login CSRF) nor end one.
 type SessionCookie struct {

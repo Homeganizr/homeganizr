@@ -141,15 +141,17 @@ type direct struct{}
 
 func (direct) Do(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
+func (direct) DoSnapshot(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+
 func policyWith(h *settingsHouseholds) AgentPolicy {
-	accounts := NewAccountService(AccountDeps{Households: h, HouseholdTx: direct{}}, AccountConfig{})
+	accounts := NewAccountService(AccountDeps{Households: h, Tx: direct{}}, AccountConfig{})
 	return AgentPolicy{Agents: NewAgentService(accounts, nil, nil, AgentConfig{})}
 }
 
 func agentContext(readOnly bool, tools ...string) context.Context {
 	return auth.With(context.Background(), auth.Identity{
-		MemberID: uuid.New(), HouseholdID: uuid.New(),
-		Agent: &auth.AgentGrant{TokenID: uuid.New(), ReadOnly: readOnly, Tools: tools},
+		MemberID: uuid.New(),
+		Agent:    &auth.AgentGrant{TokenID: uuid.New(), ReadOnly: readOnly, Tools: tools},
 	})
 }
 
@@ -172,7 +174,7 @@ func TestAgentPolicyMatrix(t *testing.T) {
 		{"allowed change", on, full, "create_task", "", ""},
 		{"public tool, nobody", off, context.Background(), "get_health", "", ""},
 		{"nobody", on, context.Background(), "get_now", RefusalNotSignedIn, i18n.ErrorNotSignedIn},
-		{"a session, not a token", on, auth.With(context.Background(), auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()}), "get_now", RefusalNotSignedIn, i18n.ErrorNotSignedIn},
+		{"a session, not a token", on, auth.With(context.Background(), auth.Identity{MemberID: uuid.New()}), "get_now", RefusalNotSignedIn, i18n.ErrorNotSignedIn},
 		{"household off", off, full, "get_now", RefusalAgentAccessOff, i18n.ErrorAgentAccessOff},
 		{"tool switched off", on, full, "delete_task", RefusalToolDisabled, i18n.ErrorToolDisabled},
 		{"token lacks the tool", on, full, "get_me", RefusalToolNotOnToken, i18n.ErrorToolNotOnToken},
@@ -250,47 +252,11 @@ func TestAgentTokenView(t *testing.T) {
 func TestAgentRequestsAreCheckedFirst(t *testing.T) {
 	// The households repository is nil inside: any read or write panics.
 	s := policyWith(&settingsHouseholds{}).Agents
-	ctx := auth.With(context.Background(), auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()})
+	ctx := auth.With(context.Background(), auth.Identity{MemberID: uuid.New()})
 	_, err := s.UpdateSettings(ctx, store.AgentSettingsChange{SwitchOff: []string{"get_now"}, SwitchOn: []string{"no_such_tool"}})
 	require.ErrorIs(t, err, ErrUnknownTool)
 	_, err = s.UpdateSettings(ctx, store.AgentSettingsChange{SwitchOff: []string{"get_now", "get_me"}, SwitchOn: []string{"get_me"}})
 	require.ErrorIs(t, err, ErrConflictingSwitch)
 	_, err = s.CreateToken(ctx, NewAgentToken{Name: "Kitchen", Access: store.AgentAccessRead, Tools: []string{}})
 	require.ErrorIs(t, err, ErrNoTools, "an empty list never means every tool")
-}
-
-// failingRateLimits creates a counter row for the first hit and fails the
-// second, as a transaction that rolls back after creating one.
-type failingRateLimits struct {
-	store.RateLimitRepository
-	hits int
-}
-
-func (r *failingRateLimits) Hit(_ context.Context, _ []byte, _ string, _ bool, now time.Time, _ time.Duration) (store.RateWindow, error) {
-	r.hits++
-	if r.hits%2 == 0 {
-		return store.RateWindow{}, errors.New("connection lost")
-	}
-	return store.RateWindow{Start: now, Hits: 1, Created: true}, nil
-}
-
-func (r *failingRateLimits) CountByNamespace(context.Context) (map[string]int64, error) {
-	return map[string]int64{}, nil
-}
-
-// A failed use whose counting transaction fails adds nothing to the counter
-// table's ceiling: the row it created was rolled back.
-func TestAFailedCountAddsNoRowToTheCeiling(t *testing.T) {
-	now := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
-	accounts := NewAccountService(AccountDeps{RateLimits: &failingRateLimits{}, IdentityTx: direct{}, Now: func() time.Time { return now }},
-		AccountConfig{MaxCounterRows: 1, SweepInterval: time.Hour})
-	s := NewAgentService(accounts, nil, nil, AgentConfig{FailureLimit: 20, FailureNetworkLimit: 200})
-	limits := networkLimits(limitAgentTokenFailures, Client{Address: "a", Network: "n"}, 20, 200, agentTokenFailureWindow)
-	for range 3 {
-		_, err := s.countFailure(context.Background(), limits, now)
-		require.Error(t, err)
-	}
-	full, err := accounts.ceiling.reached(context.Background(), tableRateLimits, LimitAgentTokens, now, accounts.countRows(tableRateLimits))
-	require.NoError(t, err)
-	assert.False(t, full, "rolled-back rows are not counted")
 }

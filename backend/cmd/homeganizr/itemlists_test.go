@@ -79,22 +79,27 @@ func TestTheItemsExpiringSoon(t *testing.T) {
 // 4th twelve hours west of Greenwich: neither household's day is UTC's.
 func TestExpiringSoonCountsFromTheHouseholdsDay(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-	s.clock.Advance(2 * time.Hour)
-	east := placesAPI(s.householdIn(t, "east@example.com", "Pacific/Kiritimati"))
-	west := placesAPI(s.householdIn(t, "west@example.com", "Etc/GMT+12"))
-	for _, api := range []placesAPI{east, west} {
-		home := api.home(t)
-		for _, day := range []string{"11", "12", "13", "14"} {
-			api.addItem(t, home, "Day "+day, `,"expires_on":"2026-12-`+day+`"`)
-		}
+	for _, tc := range []struct {
+		zone, today string
+		want        []string
+	}{
+		{"Pacific/Kiritimati", "2026-12-06", []string{"Home : Day 11", "Home : Day 12", "Home : Day 13"}},
+		{"Etc/GMT+12", "2026-12-04", []string{"Home : Day 11"}},
+	} {
+		t.Run(tc.zone, func(t *testing.T) {
+			t.Parallel()
+			s := newAppStack(t, appConfig(testHTTPConfig()))
+			s.clock.Advance(2 * time.Hour)
+			api := placesAPI(s.householdIn(t, "ada@example.com", tc.zone))
+			home := api.home(t)
+			for _, day := range []string{"11", "12", "13", "14"} {
+				api.addItem(t, home, "Day "+day, `,"expires_on":"2026-12-`+day+`"`)
+			}
+			got := api.expiring(t)
+			assert.Equal(t, tc.today, got.Today.String())
+			assert.Equal(t, tc.want, located(got.Items))
+		})
 	}
-	got := east.expiring(t)
-	assert.Equal(t, "2026-12-06", got.Today.String())
-	assert.Equal(t, []string{"Home : Day 11", "Home : Day 12", "Home : Day 13"}, located(got.Items))
-	got = west.expiring(t)
-	assert.Equal(t, "2026-12-04", got.Today.String())
-	assert.Equal(t, []string{"Home : Day 11"}, located(got.Items))
 }
 
 func TestTheItemsRunningLow(t *testing.T) {
@@ -161,16 +166,9 @@ func TestTheItemListsAreCapped(t *testing.T) {
 	assert.True(t, low.More)
 }
 
-func TestTheItemListsAreTheHouseholdsAlone(t *testing.T) {
+func TestTheItemListsNeedASession(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
-	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	bea := placesAPI{s, s.createHousehold(t, "bea@example.com", "en")}
-	ada.addItem(t, ada.home(t), "Eggs", `,"quantity":0,"minimum":1,"expires_on":"2026-12-05"`)
-	assert.Empty(t, bea.expiring(t).Items)
-	assert.Empty(t, bea.low(t).Items)
-	assert.Len(t, ada.expiring(t).Items, 1)
-	assert.Len(t, ada.low(t).Items, 1)
 	for _, path := range []string{expiringPath, lowPath} {
 		requireRefusal(t, s.call(t, http.MethodGet, path, ""), http.StatusUnauthorized, "not_signed_in")
 	}
@@ -209,16 +207,16 @@ func TestAnAgentReadsTheItemLists(t *testing.T) {
 
 func TestANewHouseholdsHomeIsNamedInItsLanguage(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
 	for lang, want := range map[string]struct{ name, key string }{
 		"en": {"Home", "home"}, "fr": {"Maison", "maison"}, "es": {"Casa", "casa"},
 	} {
-		api := placesAPI{s, s.createHousehold(t, lang+"@example.com", lang)}
+		s := newAppStack(t, appConfig(testHTTPConfig()))
+		api := placesAPI{s, s.createHousehold(t, "ada@example.com", lang)}
 		tree := api.tree(t)
 		require.Len(t, tree, 1)
 		assert.Equal(t, want.name, tree[0].Name, lang)
 		var key string
-		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT name_key FROM places WHERE id = $1`, tree[0].Id).Scan(&key))
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT name_key FROM places WHERE id = $1`, tree[0].Id).Scan(&key))
 		assert.Equal(t, want.key, key, lang)
 		// And it can still be renamed.
 		assert.Equal(t, http.StatusOK, api.do(t, http.MethodPatch, "/api/v1/places/"+tree[0].Id.String(), `{"name":"Flat"}`).Code)

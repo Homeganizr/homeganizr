@@ -219,12 +219,6 @@ List<Spec> extraSpecs(BuildContext context) => [
               title: 'Check your inbox',
               look: NoteLook.aside,
             ),
-            Note(
-              'Ask someone who lives there to invite you.',
-              title: 'Joining a household?',
-              look: NoteLook.aside,
-              compact: true,
-            ),
             Note('There is already a Garage in Home.', look: NoteLook.line),
             Align(
               alignment: Alignment.centerLeft,

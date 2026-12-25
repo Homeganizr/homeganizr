@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
 )
 
 // MessageType is a message's type, the WSMessage discriminator of the
@@ -101,40 +103,43 @@ func (k audienceKind) String() string {
 	return "none"
 }
 
-// Audience is who a message goes to. It always names a household: the hub
-// delivers within that household and nowhere else. The zero Audience reaches
-// nobody.
+// Audience is who a message goes to. The zero Audience reaches nobody.
 type Audience struct {
-	kind      audienceKind
-	household uuid.UUID
-	member    uuid.UUID
-	session   string
+	kind    audienceKind
+	member  uuid.UUID
+	session string
 }
 
-// ToHousehold reaches every connection of the household.
-func ToHousehold(householdID uuid.UUID) Audience {
-	if householdID == uuid.Nil {
-		return Audience{}
-	}
-	return Audience{kind: audienceHousehold, household: householdID}
-}
+// ToHousehold reaches every connection.
+func ToHousehold() Audience { return Audience{kind: audienceHousehold} }
 
-// ToMember reaches every connection of one member of the household.
-func ToMember(householdID, memberID uuid.UUID) Audience {
-	if householdID == uuid.Nil || memberID == uuid.Nil {
+// ToMember reaches every connection of one member.
+func ToMember(memberID uuid.UUID) Audience {
+	if memberID == uuid.Nil {
 		return Audience{}
 	}
-	return Audience{kind: audienceMember, household: householdID, member: memberID}
+	return Audience{kind: audienceMember, member: memberID}
 }
 
 // ToSession reaches the connections opened with one session (sessionKey is
-// the hash that identifies it, auth.Identity.SessionKey) of one member of
-// the household.
-func ToSession(householdID, memberID uuid.UUID, sessionKey []byte) Audience {
-	if householdID == uuid.Nil || memberID == uuid.Nil || len(sessionKey) == 0 {
+// the hash that identifies it, auth.Identity.SessionKey) of one member.
+func ToSession(memberID uuid.UUID, sessionKey []byte) Audience {
+	if memberID == uuid.Nil || len(sessionKey) == 0 {
 		return Audience{}
 	}
-	return Audience{kind: audienceSession, household: householdID, member: memberID, session: string(sessionKey)}
+	return Audience{kind: audienceSession, member: memberID, session: string(sessionKey)}
+}
+
+func (to Audience) matches(id auth.Identity) bool {
+	switch to.kind {
+	case audienceHousehold:
+		return true
+	case audienceMember:
+		return id.MemberID == to.member
+	case audienceSession:
+		return id.MemberID == to.member && string(id.SessionKey) == to.session
+	}
+	return false
 }
 
 // Publisher is what the services call after a change. Delivery is

@@ -12,12 +12,6 @@ import (
 
 var _ store.InviteRepository = (*InviteRepository)(nil)
 
-// Claim passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, proof []byte) error {
-	return r.next.Claim(ctx, id, proof)
-}
-
 // Create passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *InviteRepository) Create(ctx context.Context, n store.NewInvite) (store.Invite, error) {
@@ -70,4 +64,10 @@ func (r *InviteRepository) Promote(ctx context.Context, id uuid.UUID, tokenHash 
 // file to cache it: the generator then leaves it alone.
 func (r *InviteRepository) Propose(ctx context.Context, id uuid.UUID, tokenHash []byte, at time.Time, expiresAt time.Time) (store.Invite, error) {
 	return r.next.Propose(ctx, id, tokenHash, at, expiresAt)
+}
+
+// Use passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *InviteRepository) Use(ctx context.Context, id uuid.UUID, tokenHash []byte) (time.Time, error) {
+	return r.next.Use(ctx, id, tokenHash)
 }

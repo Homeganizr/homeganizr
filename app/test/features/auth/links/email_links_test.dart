@@ -25,7 +25,7 @@ void main() {
     links.show(joinPath, first);
     expect(told, 3);
     expect(links.tokenOf(links.entryAt(joinPath)!), 'first');
-    expect(links.entryAt(confirmPath), isNull);
+    expect(links.entryAt(resetPasswordPath), isNull);
   });
 
   test('a used link is gone, and the text of the object never holds a token', () {
@@ -33,14 +33,11 @@ void main() {
     final entry = links.open(joinPath, '#token=secret-one');
     expect('$links $entry', isNot(contains('secret-one')));
     links.forget(entry);
-    expect((links.tokenOf(entry), links.stateOf(entry)), (null, LinkState.absent));
-    final refused = links.open(confirmPath, '#token=secret-two')..toString();
-    links.refuse(refused);
-    expect((links.tokenOf(refused), links.stateOf(refused)), (null, LinkState.refused));
+    expect((links.tokenOf(entry), links.holds(entry)), (null, false));
   });
 
   test('an entry that this page does not know, as after a reload, has no link', () {
     final links = EmailLinks()..show(joinPath, '1-2-3-4');
-    expect(links.stateOf(links.entryAt(joinPath)), LinkState.absent);
+    expect(links.holds(links.entryAt(joinPath)), isFalse);
   });
 }

@@ -20,6 +20,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/mail"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
 const (
@@ -41,11 +42,20 @@ func (s appStack) askReset(t *testing.T, email string, headers ...string) *httpt
 	return s.call(t, http.MethodPost, requestResetPath, resetRequestBody(t, email), headers...)
 }
 
+// requireAccepted checks the one answer of a request that may send an email:
+// 202, no body, no cookie.
+func requireAccepted(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	assert.Empty(t, rec.Body.String())
+	assert.Empty(t, rec.Header().Values("Set-Cookie"))
+}
+
 // askedReset is askReset that must get the one answer: 202, no body, no
 // cookie.
 func (s appStack) askedReset(t *testing.T, email string, headers ...string) {
 	t.Helper()
-	acceptedSignup(t, s.askReset(t, email, headers...))
+	requireAccepted(t, s.askReset(t, email, headers...))
 }
 
 // resetToken is the token of a reset email's link, which keeps it in the
@@ -69,7 +79,7 @@ func tokenHash(t *testing.T, token string) []byte {
 // resetPassword submits the token and the new password.
 func (s appStack) resetPassword(t *testing.T, token, password string, headers ...string) *httptest.ResponseRecorder {
 	t.Helper()
-	return s.call(t, http.MethodPost, resetPasswordPath, confirmBody(t, token, password), headers...)
+	return s.call(t, http.MethodPost, resetPasswordPath, linkBody(t, token, password), headers...)
 }
 
 // From the email to signing in with the new password: the link works once,
@@ -84,7 +94,7 @@ func TestForgottenPasswordFromTheEmailToSigningIn(t *testing.T) {
 	laptopLive, phoneLive := s.open(t, adaCookie), s.open(t, phone)
 
 	rec := s.askReset(t, "  ADA@example.com ", "Accept-Language", "es")
-	acceptedSignup(t, rec)
+	requireAccepted(t, rec)
 	m := s.mailbox.receive(t)
 	assert.Equal(t, "ada@example.com", m.To)
 	assert.Equal(t, "Choisis un nouveau mot de passe pour Homeganizr", m.Subject, "in the member's saved language, not the request's")
@@ -92,14 +102,14 @@ func TestForgottenPasswordFromTheEmailToSigningIn(t *testing.T) {
 	assert.Equal(t, "Choisis un nouveau mot de passe", m.LinkText)
 	link := resetToken(t, m)
 	var stored []byte
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT token_hash FROM password_resets`).Scan(&stored))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT token_hash FROM password_resets`).Scan(&stored))
 	assert.Equal(t, tokenHash(t, link), stored, "only the hash is stored")
 	s.waitForLog(t, "password reset email sent", 1)
 	sent := s.logs.One("password reset email sent")
 	assert.Equal(t, "INFO", sent.Level)
 	assert.NotEmpty(t, sent.Str(observability.KeyMemberID))
 
-	rec = s.call(t, http.MethodPost, resetPasswordPath, confirmBody(t, link, newPassword), "Sec-Fetch-Site", "same-site")
+	rec = s.call(t, http.MethodPost, resetPasswordPath, linkBody(t, link, newPassword), "Sec-Fetch-Site", "same-site")
 	requireRefusal(t, rec, http.StatusForbidden, "cross_origin")
 	requireRefusal(t, s.resetPassword(t, link, "too short"), http.StatusUnprocessableEntity, "password_too_short")
 	assert.Equal(t, 1, s.rows(t, "password_resets"), "a short password leaves the link usable")
@@ -142,35 +152,29 @@ func TestForgottenPasswordFromTheEmailToSigningIn(t *testing.T) {
 // stored.
 func TestAskingForAResetLooksTheSameWhateverTheEmail(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	require.Equal(t, http.StatusNoContent, owner.do(t, http.MethodDelete, "/api/v1/members/"+kim.Member.Id.String(), "").Code)
 	s.clock.Advance(time.Minute)
 	owner.invite(t, "Lee", "lee@example.com")
 	s.mailbox.receive(t)
-	throttles := s.rows(t, "sign_in_throttles")
 
-	// The network address's counter exists from here on, so that every
-	// request below counts the same rows.
-	s.askedReset(t, "warm-up@example.com")
 	type answer struct {
 		status  int
 		body    string
 		headers http.Header
-		counted int
 	}
 	var answers []answer
 	for _, email := range []string{"nobody@example.com", "ada@example.com", "kim@example.com", "lee@example.com"} {
-		before := s.rows(t, "rate_limits")
 		rec := s.askReset(t, email)
 		h := rec.Header().Clone()
 		h.Del("Date")
 		h.Del("X-Request-Id")
-		answers = append(answers, answer{rec.Code, rec.Body.String(), h, s.rows(t, "rate_limits") - before})
+		answers = append(answers, answer{rec.Code, rec.Body.String(), h})
 	}
 	for _, a := range answers[1:] {
-		assert.Equal(t, answers[0], a, "the same answer, and the same counters, whatever the email")
+		assert.Equal(t, answers[0], a, "the same answer, whatever the email")
 	}
 	assert.Equal(t, http.StatusAccepted, answers[0].status)
 
@@ -179,9 +183,8 @@ func TestAskingForAResetLooksTheSameWhateverTheEmail(t *testing.T) {
 	s.noMail(t)
 	assert.Equal(t, 1, s.rows(t, "password_resets"))
 	var member string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT member_id::text FROM password_resets`).Scan(&member))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT member_id::text FROM password_resets`).Scan(&member))
 	assert.NotEqual(t, kim.Member.Id.String(), member)
-	assert.Equal(t, throttles, s.rows(t, "sign_in_throttles"), "asking is not a sign-in try")
 	assert.Len(t, s.logs.Find("password reset email sent"), 1)
 	assert.Empty(t, s.logs.Find("password reset delivery failed"))
 	text := s.logs.Text()
@@ -194,12 +197,14 @@ func TestAskingForAResetLooksTheSameWhateverTheEmail(t *testing.T) {
 // counted.
 func TestAskingForAResetChecksTheEmailsShape(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	cfg := appConfig(testHTTPConfig())
+	cfg.PasswordResets.RequestLimit = 1
+	s := newAppStack(t, cfg)
 	for _, email := range []string{"not an email", "@example.com", "ada@", "ada\u200b@example.com"} {
 		requireRefusal(t, s.askReset(t, email), http.StatusUnprocessableEntity, "invalid_email")
 	}
 	requireRefusal(t, s.call(t, http.MethodPost, requestResetPath, `{"email":""}`), http.StatusBadRequest, "invalid_request")
-	assert.Zero(t, s.rows(t, "rate_limits"))
+	s.askedReset(t, "nobody@example.com")
 }
 
 // One address is sent at most one email a minute and RecipientLimit an
@@ -313,7 +318,7 @@ func TestANewerLinkReplacesTheEarlierOnlyOnceSent(t *testing.T) {
 // creation.
 func (s appStack) resetLinks(t *testing.T) [][]byte {
 	t.Helper()
-	rows, err := s.superuser.Query(t.Context(), `SELECT token_hash FROM password_resets ORDER BY created_at, token_hash`)
+	rows, err := s.owner.Query(t.Context(), `SELECT token_hash FROM password_resets ORDER BY created_at, token_hash`)
 	require.NoError(t, err)
 	links, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
 	require.NoError(t, err)
@@ -332,22 +337,21 @@ func TestUsingOneLinkUsesUpTheOthers(t *testing.T) {
 	// once the mail is accepted) before the second is stored.
 	s.waitForLog(t, "password reset email sent", 1)
 	// The second's worker has not retired the first yet: both are stored.
-	_, err := s.superuser.Exec(t.Context(), `INSERT INTO password_resets (token_hash, member_id, household_id, expires_at)
-		SELECT sha256('second'::bytea), member_id, household_id, expires_at FROM password_resets`)
+	_, err := s.owner.Exec(t.Context(), `INSERT INTO password_resets (token_hash, member_id, created_at, expires_at)
+		SELECT sha256('second'::bytea), member_id, created_at, expires_at FROM password_resets`)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusCreated, s.resetPassword(t, first, newPassword).Code)
 	assert.Zero(t, s.rows(t, "password_resets"))
 }
 
-// A link runs out by the database's clock, and the sweep removes it.
+// A link runs out, and the sweep removes it.
 func TestAResetLinkRunsOut(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, "ada@example.com", "en")
 	s.askedReset(t, "ada@example.com")
 	link := resetToken(t, s.mailbox.receive(t))
-	_, err := s.superuser.Exec(t.Context(), `UPDATE password_resets SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 second'`)
-	require.NoError(t, err)
+	s.clock.Advance(service.DefaultPasswordResetLifetime)
 	requireRefusal(t, s.resetPassword(t, link, newPassword), http.StatusGone, "password_reset_link_unusable")
 	r, err := s.sweeper.Accounts.Sweep(t.Context())
 	require.NoError(t, err)
@@ -391,11 +395,10 @@ func TestResettingWhileSignedInChangesNothing(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 }
 
-// A removed member's link is refused: the removal deletes it, and a link
-// that outlived it would still be refused.
+// A removed member's link is refused: the removal deletes it.
 func TestARemovedMembersLinkIsRefused(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	s.askedReset(t, "kim@example.com")
@@ -405,10 +408,6 @@ func TestARemovedMembersLinkIsRefused(t *testing.T) {
 	assert.Zero(t, s.rows(t, "password_resets"), "the removal deletes the member's links")
 	requireRefusal(t, s.resetPassword(t, link, newPassword), http.StatusGone, "password_reset_link_unusable")
 
-	_, err := s.superuser.Exec(t.Context(), `INSERT INTO password_resets (token_hash, member_id, household_id, expires_at)
-		VALUES ($1, $2, $3, now() + interval '1 hour')`, tokenHash(t, link), kim.Member.Id, kim.Household.Id)
-	require.NoError(t, err)
-	requireRefusal(t, s.resetPassword(t, link, newPassword), http.StatusGone, "password_reset_link_unusable")
 	assert.Zero(t, s.rows(t, "sessions WHERE member_id = '"+kim.Member.Id.String()+"'"))
 }
 
@@ -416,14 +415,14 @@ func TestARemovedMembersLinkIsRefused(t *testing.T) {
 // refused like any unusable link: never a server failure.
 func TestAResetRacingTheRemovalOfItsMember(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	s.askedReset(t, "kim@example.com")
 	link := resetToken(t, s.mailbox.receive(t))
 	s.waitForLog(t, "password reset email sent", 1)
 
-	rec := s.removeDuring(t, kim.Household.Id.String(), kim.Member.Id.String(), func() *httptest.ResponseRecorder {
+	rec := s.removeDuring(t, kim.Member.Id, func() *httptest.ResponseRecorder {
 		return s.resetPassword(t, link, newPassword)
 	})
 	requireRefusal(t, rec, http.StatusGone, "password_reset_link_unusable")
@@ -465,18 +464,15 @@ func TestAResetLeavesTheSignInPauseAlone(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, "ada@example.com", "wrong password"))
 	}
 	require.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, home, "ada@example.com", testPassword), "paused")
-	var before string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT string_agg(encode(key, 'hex') || failures || level, ',' ORDER BY key) FROM sign_in_throttles`).Scan(&before))
 
 	s.askedReset(t, "ada@example.com", "X-Forwarded-For", home)
 	link := resetToken(t, s.mailbox.receive(t))
 	rec := s.resetPassword(t, link, newPassword, "X-Forwarded-For", home)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
-	var after string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT string_agg(encode(key, 'hex') || failures || level, ',' ORDER BY key) FROM sign_in_throttles`).Scan(&after))
-	assert.Equal(t, before, after, "no sign-in counter was counted or cleared")
-	assert.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, home, "ada@example.com", newPassword), "the pause stays")
+	rec = s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", newPassword), "X-Forwarded-For", home)
+	requireRefusal(t, rec, http.StatusTooManyRequests, "too_many_attempts")
+	assert.Equal(t, "60", rec.Header().Get("Retry-After"), "the pause stays as it was")
 	assert.Equal(t, http.StatusOK, s.signInFrom(t, stranger, "ada@example.com", newPassword))
 }
 
@@ -519,9 +515,12 @@ func TestAFullDeliveryQueueRefusesEveryResetRequest(t *testing.T) {
 	blocked := make(capturedMail)
 	s := newAppStackWithSender(t, proxiedConfig(), cheapHashing, blocked)
 	s.createHousehold(t, "ada@example.com", "en")
-	// Nobody reads the mailbox now: the worker waits on the member's send,
-	// and the jobs behind it fill the queue.
-	s.askedReset(t, "ada@example.com", "X-Forwarded-For", "198.51.100.1")
+	// Nobody reads the mailbox now: every worker waits on a send to the
+	// member, and the jobs behind them fill the queue.
+	for i := range service.MailWorkers {
+		s.askedReset(t, "ada@example.com", "X-Forwarded-For", fmt.Sprintf("198.51.100.%d", 100+i))
+		s.clock.Advance(time.Minute)
+	}
 	var full *httptest.ResponseRecorder
 	for i := 0; full == nil; i++ {
 		require.Less(t, i, 40, "the queue fills up")
@@ -540,7 +539,9 @@ func TestAFullDeliveryQueueRefusesEveryResetRequest(t *testing.T) {
 	assert.Equal(t, full.Body.String(), rec.Body.String(), "the refusal does not depend on the email")
 	assert.Empty(t, rec.Header().Values("Set-Cookie"))
 
-	assert.Equal(t, "ada@example.com", blocked.receive(t).To)
+	for range service.MailWorkers {
+		assert.Equal(t, "ada@example.com", blocked.receive(t).To)
+	}
 	// Once the queue has drained, the same minute, the recipient is sent
 	// the email: the refused request was not counted against them.
 	from := 200
@@ -549,7 +550,7 @@ func TestAFullDeliveryQueueRefusesEveryResetRequest(t *testing.T) {
 		rec = s.askReset(t, "ada@example.com", "X-Forwarded-For", fmt.Sprintf("198.51.100.%d", from))
 		return rec.Code != http.StatusServiceUnavailable || from == 254
 	}, 10*time.Second, 50*time.Millisecond, "the queue drains")
-	acceptedSignup(t, rec)
+	requireAccepted(t, rec)
 	assert.Equal(t, "ada@example.com", blocked.receive(t).To)
 }
 
@@ -572,21 +573,22 @@ func TestNoAgentToolResetsAPassword(t *testing.T) {
 // the app it neither reads nor renews a session the browser presents.
 func TestAskingForAResetIsSameOriginAndIgnoresTheSession(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	cfg := appConfig(testHTTPConfig())
+	cfg.PasswordResets.RequestLimit = 1
+	s := newAppStack(t, cfg)
 	cookie := s.createHousehold(t, "ada@example.com", "en")
-	counters := s.rows(t, "rate_limits")
 	for _, h := range [][]string{{"Origin", "https://different.example.test"}, {"Sec-Fetch-Site", "cross-site"}, {"Sec-Fetch-Site", "same-site"}} {
 		rec := s.askReset(t, "ada@example.com", append(h, "Cookie", cookieHeader(cookie))...)
 		requireRefusal(t, rec, http.StatusForbidden, "cross_origin")
 		assert.Empty(t, rec.Header().Values("Set-Cookie"))
 	}
-	assert.Equal(t, counters, s.rows(t, "rate_limits"), "a refused request is not counted")
 	s.noMail(t)
 	assert.Zero(t, s.rows(t, "password_resets"))
+	s.askedReset(t, "nobody@example.com") // the refused requests did not count
 
 	session := func() string {
 		var row string
-		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT last_used_at::text || ' ' || expires_at::text FROM sessions`).Scan(&row))
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT last_used_at::text || ' ' || expires_at::text FROM sessions`).Scan(&row))
 		return row
 	}
 	before := session()
@@ -594,7 +596,7 @@ func TestAskingForAResetIsSameOriginAndIgnoresTheSession(t *testing.T) {
 	s.askedReset(t, "ada@example.com", "Cookie", cookieHeader(cookie))
 	s.mailbox.receive(t)
 	assert.Equal(t, before, session(), "the session is not read, so not renewed")
-	s.clock.Advance(time.Minute)
+	s.clock.Advance(time.Hour)
 	s.askedReset(t, "nobody@example.com", "Cookie", s.cookieName+"=made-up")
 
 	// The same session through an operation that reads it is renewed: the

@@ -15,6 +15,7 @@
 # Set up:   cp .env.example .env       then fill in every empty value
 #           docker compose config      checks the file; a missing value stops it with a message
 # Start:    docker compose up -d
+#           docker compose logs homeganizr      shows the setup code the first run asks for
 #           The database roles are made by an init script, once, on the first start of an empty
 #           volume. If that first start fails (the log of `postgres` says why, or the container
 #           stays "unhealthy"), the volume holds nothing yet: fix .env, then remove the stack with
@@ -26,9 +27,9 @@
 #           docker compose pull && docker compose up -d
 #           (the migration run goes first; the app starts only when it ends well)
 # Back up now:   docker compose run --rm backup now
-#           (every night at HOMEGANIZR_BACKUP_TIME; the seven newest dumps stay. A dump with no
-#           household row is refused: on a stack with no household yet the backup reports an
-#           error and turns unhealthy, until the first household exists.)
+#           (every night at HOMEGANIZR_BACKUP_TIME; the seven newest dumps stay. A dump without
+#           the household is refused: on a stack before its first run the backup reports an
+#           error and turns unhealthy, until the household exists.)
 #           The backup folder holds the dumps and, in pictures/, the pictures they name. Keep and
 #           copy both: a dump without pictures/ restores everything but the pictures.
 #           Pictures kept in an object store (see .env.example) are NOT in the backup.
@@ -210,7 +211,30 @@ services:
       HOMEGANIZR_SMTP_USERNAME: ${HOMEGANIZR_SMTP_USERNAME:-}
       HOMEGANIZR_SMTP_PASSWORD: ${HOMEGANIZR_SMTP_PASSWORD:-}
       HOMEGANIZR_SESSION_COOKIE_SECURE: ${HOMEGANIZR_SESSION_COOKIE_SECURE:-true}
-      HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN: ${HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN:-true}
+      HOMEGANIZR_SETUP_CODE: ${HOMEGANIZR_SETUP_CODE:-}
+      HOMEGANIZR_SMTP_TIMEOUT: ${HOMEGANIZR_SMTP_TIMEOUT:-10s}
+      HOMEGANIZR_INVITES_LIFETIME: ${HOMEGANIZR_INVITES_LIFETIME:-168h}
+      HOMEGANIZR_INVITES_HOUSEHOLD_MAIL_LIMIT: ${HOMEGANIZR_INVITES_HOUSEHOLD_MAIL_LIMIT:-20}
+      HOMEGANIZR_INVITES_HOUSEHOLD_DAILY_MAIL_LIMIT: ${HOMEGANIZR_INVITES_HOUSEHOLD_DAILY_MAIL_LIMIT:-30}
+      HOMEGANIZR_PASSWORD_RESETS_LIFETIME: ${HOMEGANIZR_PASSWORD_RESETS_LIFETIME:-1h}
+      HOMEGANIZR_PASSWORD_RESETS_RECIPIENT_LIMIT: ${HOMEGANIZR_PASSWORD_RESETS_RECIPIENT_LIMIT:-5}
+      HOMEGANIZR_PASSWORD_RESETS_REQUEST_LIMIT: ${HOMEGANIZR_PASSWORD_RESETS_REQUEST_LIMIT:-5}
+      HOMEGANIZR_PASSWORD_RESETS_REQUEST_NETWORK_LIMIT: ${HOMEGANIZR_PASSWORD_RESETS_REQUEST_NETWORK_LIMIT:-50}
+      HOMEGANIZR_SIGN_IN_EMAIL_LIMIT: ${HOMEGANIZR_SIGN_IN_EMAIL_LIMIT:-50}
+      HOMEGANIZR_SIGN_IN_EMAIL_WINDOW: ${HOMEGANIZR_SIGN_IN_EMAIL_WINDOW:-1h}
+      HOMEGANIZR_SIGN_IN_NETWORK_LIMIT: ${HOMEGANIZR_SIGN_IN_NETWORK_LIMIT:-200}
+      HOMEGANIZR_PASSWORDS_MAX_CONCURRENT: ${HOMEGANIZR_PASSWORDS_MAX_CONCURRENT:-4}
+      HOMEGANIZR_PASSWORDS_MAX_WAITING: ${HOMEGANIZR_PASSWORDS_MAX_WAITING:-64}
+      HOMEGANIZR_PASSWORDS_MAX_PER_ADDRESS: ${HOMEGANIZR_PASSWORDS_MAX_PER_ADDRESS:-3}
+      HOMEGANIZR_AGENT_TOKENS_FAILURE_LIMIT: ${HOMEGANIZR_AGENT_TOKENS_FAILURE_LIMIT:-20}
+      HOMEGANIZR_AGENT_TOKENS_FAILURE_NETWORK_LIMIT: ${HOMEGANIZR_AGENT_TOKENS_FAILURE_NETWORK_LIMIT:-200}
+      HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT: ${HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT:-50}
+      HOMEGANIZR_AGENT_TOKENS_WRITE_RATE_PER_MINUTE: ${HOMEGANIZR_AGENT_TOKENS_WRITE_RATE_PER_MINUTE:-10}
+      HOMEGANIZR_AGENT_TOKENS_WRITE_BURST: ${HOMEGANIZR_AGENT_TOKENS_WRITE_BURST:-5}
+      HOMEGANIZR_LIVE_PING_INTERVAL: ${HOMEGANIZR_LIVE_PING_INTERVAL:-30s}
+      HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL: ${HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL:-1m}
+      HOMEGANIZR_LIVE_MAX_CONNECTIONS_PER_MEMBER: ${HOMEGANIZR_LIVE_MAX_CONNECTIONS_PER_MEMBER:-10}
+      HOMEGANIZR_SWEEP_INTERVAL: ${HOMEGANIZR_SWEEP_INTERVAL:-1h}
       HOMEGANIZR_LOG_LEVEL: ${HOMEGANIZR_LOG_LEVEL:-info}
       HOMEGANIZR_PLACES_WRITE_RATE_PER_MINUTE: ${HOMEGANIZR_PLACES_WRITE_RATE_PER_MINUTE:-60}
       HOMEGANIZR_PLACES_WRITE_BURST: ${HOMEGANIZR_PLACES_WRITE_BURST:-20}

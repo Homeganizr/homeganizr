@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
-import { createMember, password } from "../support/api";
+import { password } from "../support/api";
 import { byId, fill, open, press, scrollTo, signIn } from "../support/app";
 import { linkFromMail, uniqueEmail } from "../support/mail";
+import { setupCode } from "../support/server";
 import { computer, expect, phone, signedIn, sizes, test } from "../support/test";
 
 /** Everything that the browser keeps of the page: its address, all entries of its history, and its storage. */
@@ -26,30 +27,35 @@ for (const viewport of sizes) {
   test.describe(`at ${viewport.width}px`, () => {
     test.use({ viewport });
 
-    test("a new household is confirmed by the emailed link", async ({ page }) => {
-      const email = uniqueEmail();
-      await open(page, "/create");
+    test("a new server is set up with its code, once", async ({ page, otherBrowser }) => {
+      const owner = { email: uniqueEmail(), password };
+      await open(page, "/tasks");
+      await expect(page).toHaveURL("/setup");
+      await fill(page, "code", "not the setup code");
       await fill(page, "name", "Sam");
-      await fill(page, "email", email);
+      await fill(page, "email", owner.email);
       await fill(page, "password", password);
-      await press(page, "button.create");
-      await expect(byId(page, "button.new-link").or(byId(page, "link.new-link"))).toBeVisible();
+      await press(page, "button.setup");
+      await expect(byId(page, "note.setup")).not.toBeEmpty();
+      await expect(page).toHaveURL("/setup");
 
-      const { href, secret } = await linkFromMail(email, "/confirm");
-      await page.goto(href);
-      await expect(byId(page, "button.submit")).toBeVisible();
-      await expect(page).toHaveURL("/confirm");
-      await expectKeptNowhere(page, secret);
-      await fill(page, "password", password);
-      await press(page, "button.submit");
+      await fill(page, "code", setupCode);
+      await press(page, "button.setup");
       await expect(page).toHaveURL("/now");
       await expect(byId(page, "heading.page")).toHaveText("Now");
+      await page.goto("/setup");
+      await expect(page).toHaveURL("/now");
+
+      const other = await otherBrowser();
+      await other.goto("/setup");
+      await expect(byId(other, "button.signin")).toBeVisible();
+      await expect(other).toHaveURL("/signin");
+      await signIn(other, owner);
+      await expect(other).toHaveURL("/now");
     });
 
-    test("signing in, with a wrong password first, and out again", async ({ page, playwright, baseURL }) => {
-      const elsewhere = await playwright.request.newContext({ baseURL });
-      const member = await createMember(elsewhere);
-      await elsewhere.dispose();
+    signedIn("signing in, with a wrong password first, and out again", async ({ member, otherBrowser }) => {
+      const page = await otherBrowser();
       await open(page, "/signin");
       await signIn(page, { ...member, password: "not the password" });
       await expect(byId(page, "note.signin")).not.toBeEmpty();
@@ -78,6 +84,22 @@ for (const viewport of sizes) {
 test.describe("links and addresses", () => {
   test.use({ viewport: computer });
 
+  test("every address leads to the first run of a new server", async ({ page }) => {
+    const addresses = [
+      "/",
+      "/signin",
+      "/things/lists?tab=low",
+      "/join#token=abc",
+      "/reset-password",
+      "/no/such/screen",
+    ];
+    for (const address of addresses) {
+      await page.goto(address);
+      await expect(byId(page, "button.setup"), address).toBeVisible();
+      await expect(page).toHaveURL("/setup");
+    }
+  });
+
   signedIn("a member is invited and joins by the emailed link", async ({ page, member, otherBrowser }) => {
     const email = uniqueEmail();
     await open(page, "/house");
@@ -101,10 +123,8 @@ test.describe("links and addresses", () => {
     await expect(members.last()).toContainText("Robin");
   });
 
-  test("a forgotten password is changed by the emailed link", async ({ page, playwright, baseURL }) => {
-    const elsewhere = await playwright.request.newContext({ baseURL });
-    const member = await createMember(elsewhere);
-    await elsewhere.dispose();
+  signedIn("a forgotten password is changed by the emailed link", async ({ member, otherBrowser }) => {
+    const page = await otherBrowser();
     await open(page, "/signin");
     await press(page, "link.forgot");
     await expect(page).toHaveURL("/forgot-password");

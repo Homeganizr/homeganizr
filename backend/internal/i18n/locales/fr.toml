@@ -694,7 +694,7 @@ other = "Aucun contenu."
 [mcp.result.failed]
 other = "L'opération a échoué."
 
-# Sign-in and household creation. Shown on screens, so they speak to the person.
+# Sign-in and the first run. Shown on screens, so they speak to the person.
 
 [error.not_signed_in.required]
 other = "Tu n'as pas de session ouverte. Connecte-toi, puis réessaie."
@@ -714,8 +714,8 @@ other = "Ce mot de passe est un peu court. Mets au moins 10 caractères."
 [error.invalid_time_zone.unknown]
 other = "Ce fuseau horaire nous est inconnu. Choisis-en un autre dans la liste."
 
-[error.household_creation_closed.closed]
-other = "Impossible de créer de nouveaux foyers sur ce serveur. Demande à la personne qui l'administre."
+[error.wrong_setup_code.wrong]
+other = "Ce code d'installation n'est pas le bon. Vérifie-le dans le journal du serveur ou dans ses réglages, puis réessaie."
 
 [error.too_many_requests.wait]
 other = "Ça fait beaucoup d'un coup. Attends un instant, puis réessaie."
@@ -888,36 +888,6 @@ other = "Ce nom contient des caractères invisibles, impossibles à utiliser. Re
 [error.cross_origin.refused]
 other = "Cette requête vient d'un autre site, elle a donc été refusée. Ouvre l'application elle-même et réessaie."
 
-["error.confirmation.link_unusable"]
-other = "Ce lien est inutilisable. Demande un nouveau lien pour confirmer ton adresse e-mail."
-
-["error.confirmation.password_mismatch"]
-other = "Saisis le mot de passe que tu as choisi en demandant ce lien."
-
-["error.confirmation.delivery_unavailable"]
-other = "Nous n'avons pas pu accepter ta demande pour le moment. Attends un peu et réessaie."
-
-["error.confirmation.already_signed_in"]
-other = "Ta session est déjà ouverte. Déconnecte-toi et rouvre le même lien pour confirmer ton adresse e-mail."
-
-["mail.confirmation.subject"]
-other = "Confirme ton adresse e-mail pour Homeganizr"
-
-["mail.confirmation.body"]
-other = "Ouvre le lien et saisis le mot de passe que tu as choisi pour créer ton foyer. Le lien expire dans 24 heures. Si tu n'as pas demandé cet e-mail, tu peux l'ignorer."
-
-["mail.confirmation.link"]
-other = "Confirme ton adresse e-mail"
-
-["mail.existing_account.subject"]
-other = "Connecte-toi à Homeganizr"
-
-["mail.existing_account.body"]
-other = "Un compte Homeganizr est déjà associé à cette adresse e-mail. Connecte-toi pour accéder à ton foyer. Si tu n'as pas demandé cet e-mail, tu peux l'ignorer."
-
-["mail.existing_account.link"]
-other = "Connexion"
-
 ["error.not_household_owner.refused"]
 other = "Seule la personne qui a créé le foyer peut faire ça."
 
@@ -947,9 +917,6 @@ other = "Un foyer compte au plus cinq personnes, invitations en attente comprise
 
 ["error.invite_daily_limit.today"]
 other = "Plus aucune invitation ne peut être envoyée depuis ce foyer aujourd'hui. Réessaie demain."
-
-["error.invite_mail_paused.hour"]
-other = "Les e-mails d'invitation sont en pause pour un moment. Réessaie dans une heure."
 
 ["error.invite.delivery_unavailable"]
 other = "Impossible d'envoyer l'invitation pour le moment. Rien n'a changé. Attends un peu, puis réessaie."

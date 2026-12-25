@@ -31,16 +31,15 @@ void main() {
         ..write(body);
 
   for (final (name, answer, expected) in [
-    ('a server that takes new households', say(200, '{"open":true}'), ServerAnswer.ready),
-    ('a server that takes none', say(200, '{"open":false,"more":1}'), ServerAnswer.ready),
+    ('a server', say(401, '{"code":"not_signed_in","message":"Sign in."}'), ServerAnswer.ready),
     ('a page', say(200, '<!DOCTYPE html>'), ServerAnswer.other),
-    ('another shape', say(200, '{"open":"yes"}'), ServerAnswer.other),
-    ('a list', say(200, '[]'), ServerAnswer.other),
-    ('nothing at that path', say(404, '{"open":true}'), ServerAnswer.other),
+    ('another refusal', say(401, '{"code":"unauthorized"}'), ServerAnswer.other),
+    ('a list', say(401, '[]'), ServerAnswer.other),
+    ('nothing at that path', say(404, '{"code":"not_signed_in"}'), ServerAnswer.other),
     ('a sign-in in front of it', say(401, ''), ServerAnswer.other),
     ('a server that starts', say(503, '{"code":"unavailable"}'), ServerAnswer.notReady),
     ('a proxy without its server', say(502, ''), ServerAnswer.notReady),
-    ('a large answer', say(200, '{"open":true,"more":"${'x' * 5000}"}'), ServerAnswer.other),
+    ('a large answer', say(401, '{"code":"not_signed_in","more":"${'x' * 5000}"}'), ServerAnswer.other),
   ]) {
     test('$name is ${expected.name}', () async => expect((await check(answer)).$1, expected));
   }
@@ -53,7 +52,9 @@ void main() {
 
   test('an answer without an end is given up', () async {
     final (said, _) = await check((request) async {
-      request.response.write('{');
+      request.response
+        ..statusCode = 401
+        ..write('{');
       await request.response.flush();
       await Completer<void>().future;
     });
@@ -63,11 +64,11 @@ void main() {
   test('it asks the public address, as the app, without a cookie or an origin', () async {
     final (_, requests) = await check((request) {
       request.response.headers.add('set-cookie', 'homeganizr_session=secret; Path=/');
-      request.response.write('{"open":true}');
+      say(401, '{"code":"not_signed_in"}')(request);
     });
     final request = requests.single;
     expect(request.method, 'GET');
-    expect('${request.uri}', '/api/v1/household-creation');
+    expect('${request.uri}', '/api/v1/me');
     expect(request.headers.value('user-agent'), startsWith('Homeganizr/'));
     expect(request.headers.value('cookie'), isNull);
     expect(request.headers.value('origin'), isNull);
@@ -116,7 +117,9 @@ void main() {
           ..usePrivateKey(key),
       );
       server.listen((request) {
-        request.response.write(jsonEncode({'open': true}));
+        request.response
+          ..statusCode = 401
+          ..write(jsonEncode({'code': 'not_signed_in'}));
         unawaited(request.response.close());
       }, onError: (Object _) {});
       certificate = await File(certificate).readAsString();

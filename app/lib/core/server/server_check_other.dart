@@ -5,12 +5,12 @@ import 'dart:io';
 import 'app_name.dart';
 import 'server_check.dart';
 
-/// Far more than `{"open": true}` needs.
+/// Far more than the refusal needs.
 const _mostBytes = 4096;
 
 /// Asks with a client of its own: the address is not trusted yet, so it gets no cookie, and nothing it answers is kept.
 ///
-/// It reads what anybody may read: whether a household may be started here. No other software answers that there.
+/// It asks who is signed in. Nobody is, and no other software refuses that with the same code.
 Future<ServerAnswer> checkServer(
   String origin, {
   Duration patience = const Duration(seconds: 10),
@@ -18,7 +18,7 @@ Future<ServerAnswer> checkServer(
 }) async {
   final client = HttpClient(context: trusted)..userAgent = appName();
   try {
-    return await _ask(client, Uri.parse('$origin/api/v1/household-creation')).timeout(patience);
+    return await _ask(client, Uri.parse('$origin/api/v1/me')).timeout(patience);
   } on TlsException catch (error) {
     // Any other failure of the handshake comes from a port that does not speak https.
     return '$error'.contains('CERTIFICATE') ? ServerAnswer.untrusted : ServerAnswer.none;
@@ -38,7 +38,7 @@ Future<ServerAnswer> _ask(HttpClient client, Uri address) async {
   final status = answer.statusCode;
   if (status >= 300 && status < 400) return ServerAnswer.elsewhere;
   if (status >= 500) return ServerAnswer.notReady;
-  if (status != 200) return ServerAnswer.other;
+  if (status != 401) return ServerAnswer.other;
   final bytes = <int>[];
   await for (final part in answer) {
     bytes.addAll(part);
@@ -46,7 +46,7 @@ Future<ServerAnswer> _ask(HttpClient client, Uri address) async {
   }
   try {
     return switch (jsonDecode(utf8.decode(bytes))) {
-      {'open': bool _} => ServerAnswer.ready,
+      {'code': 'not_signed_in'} => ServerAnswer.ready,
       _ => ServerAnswer.other,
     };
   } on FormatException {

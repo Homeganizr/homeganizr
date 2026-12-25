@@ -68,13 +68,6 @@ func (r *AgentTokenRepository) List(ctx context.Context, memberID uuid.UUID, now
 	return r0, err
 }
 
-func (r *AgentTokenRepository) LockOwner(ctx context.Context, memberID uuid.UUID) error {
-	start := time.Now()
-	err := r.next.LockOwner(ctx, memberID)
-	r.c.observe("agent_token", "LockOwner", start, err)
-	return err
-}
-
 func (r *AgentTokenRepository) Revoke(ctx context.Context, memberID uuid.UUID, id uuid.UUID, at time.Time) (bool, error) {
 	start := time.Now()
 	r0, err := r.next.Revoke(ctx, memberID, id, at)

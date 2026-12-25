@@ -7,7 +7,6 @@ import (
 	"mime"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -96,9 +95,6 @@ type upload struct {
 	end  time.Time
 	// slowest is when what arrived so far would be too little.
 	slowest time.Time
-	// mu guards the two below, and the read deadline with them.
-	mu                 sync.Mutex
-	interrupted, whole bool
 }
 
 func newUpload(w http.ResponseWriter, r *http.Request) *upload {
@@ -131,31 +127,12 @@ func (u *upload) next() time.Time {
 	return next
 }
 
-// Interrupt makes the read that waits for more of the file fail now, or the
-// next one. It may be called while another goroutine reads, and does nothing
-// once the file is whole.
-func (u *upload) Interrupt() {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.whole {
-		return
-	}
-	u.interrupted = true
-	_ = u.conn.SetReadDeadline(time.Now())
-}
-
 func (u *upload) Read(p []byte) (int, error) {
 	n, err := u.ReadCloser.Read(p)
-	u.mu.Lock()
-	defer u.mu.Unlock()
 	u.slowest = u.slowest.Add(time.Duration(n) * time.Second / uploadSpeed)
-	if u.interrupted && err == nil {
-		return n, nil // the deadline stays: the next read fails
-	}
 	next := u.next()
 	switch {
 	case errors.Is(err, io.EOF):
-		u.whole = true
 		// From now on the server watches the connection only
 		// to notice that the client left.
 		next = u.end.Add(uploadAnswer)

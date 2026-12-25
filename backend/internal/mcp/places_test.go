@@ -83,7 +83,7 @@ func (f *fakePlaces) Reorder(_ context.Context, _ uuid.UUID, order []uuid.UUID) 
 // The place tools call the same service as the HTTP operations, as the
 // member the request is identified as.
 func TestPlaceToolsCallThePlaceService(t *testing.T) {
-	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Language: "en"}
+	id := auth.Identity{MemberID: uuid.New(), Language: "en"}
 	h, err := api.NewHandler(handler.New(stubHealth{}, nil, nil, nil).WithPlaces(&fakePlaces{}), api.PipelineConfig{
 		MaxBodyBytes: 1 << 20, Authenticator: oneMember{id: id}, Carriers: []api.Carrier{everyRequest{}},
 	})

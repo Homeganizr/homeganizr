@@ -17,7 +17,6 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // The fixture's household is in Auckland, where it is Sunday 6 December
@@ -164,59 +163,40 @@ func TestNowBringsTheHouseholdUpToDate(t *testing.T) {
 	assert.NotContains(t, f.logs.Text(), "Feed the cat", "no title in the logs")
 }
 
-// The job's run is logged once, without titles; one household's failure is
-// logged at Error and does not stop the others.
-func TestTheJobRunsEachDueHousehold(t *testing.T) {
+// The job's run is logged once, without titles, and records the start of the
+// household's next day as the time of the next one.
+func TestTheJobRunsWhenTheDayHasTurned(t *testing.T) {
 	f, ctx := newTasksFixture(t)
-	hh := mustHousehold(t, ctx)
+	h := f.withTurn()
 	task := f.create(t, ctx, "Feed the cat", daily())
 	f.clock.Advance(24 * time.Hour)
-
-	broken := uuid.New()
-	households := &rollHouseholds{oneHousehold: oneHousehold{timeZone: "Pacific/Auckland"}, broken: broken, next: map[uuid.UUID]time.Time{}}
-	f.svc.Households = households
-	f.svc.IdentityTx = lockedTx{&sync.Mutex{}}
-	f.svc.RollForward = dueHouseholds{ids: []uuid.UUID{broken, hh}}
 	job := service.RollForwarder{Tasks: f.svc, Interval: time.Minute}
-	job.RunOnce(observability.WithLogger(t.Context(), observability.FromContext(ctx)))
+	run := func() { job.RunOnce(observability.WithLogger(t.Context(), observability.FromContext(ctx))) } //nolint:contextcheck // the job runs as itself, not as the member
+	run()
 
 	assert.Equal(t, schedule.Open, f.statesOf(task.ID)[day(7)])
 	assert.Equal(t, schedule.Expired, f.statesOf(task.ID)[day(6)])
-	assert.True(t, time.Date(2026, 12, 7, 11, 0, 0, 0, time.UTC).Equal(households.next[hh]), "Tuesday 8th starts at midnight in Auckland: %s", households.next[hh])
-	failed := f.logs.One("bringing a household's tasks up to date failed")
-	assert.Equal(t, broken.String(), failed.Str(observability.KeyHouseholdID))
+	assert.True(t, time.Date(2026, 12, 7, 11, 0, 0, 0, time.UTC).Equal(h.next), "Tuesday 8th starts at midnight in Auckland: %s", h.next)
 	summary := f.logs.One("tasks rolled forward")
 	assert.Equal(t, "INFO", summary.Level)
-	assert.InDelta(t, 1, summary.Attrs["households"], 0)
-	assert.InDelta(t, 1, summary.Attrs["households_failed"], 0)
 	assert.InDelta(t, 1, summary.Attrs["tasks"], 0)
 	assert.Contains(t, summary.Attrs, "duration_ms")
 	assert.NotContains(t, f.logs.Text(), "Feed the cat")
 
-	// Finding the households fails: the run is logged at Error.
-	f.svc.RollForward = dueHouseholds{err: errors.New("the database is gone")}
-	job.RunOnce(observability.WithLogger(t.Context(), observability.FromContext(ctx)))
-	assert.Equal(t, "ERROR", f.logs.One("rolling tasks forward failed").Level)
+	run()
+	assert.Equal(t, "DEBUG", f.logs.One("no tasks to roll forward: the day has not turned").Level)
 
-	_, err := (&service.TaskService{}).RollForwardDue(t.Context())
-	assert.Error(t, err, "a service built without the job's repositories")
+	// A failed run is logged at Error, and tried again a little later.
+	f.clock.Advance(24 * time.Hour)
+	h.broken = errors.New("the household cannot be read")
+	run()
+	assert.Equal(t, "ERROR", f.logs.One("rolling tasks forward failed").Level)
+	assert.True(t, f.clock.Now().Add(5*time.Minute).Equal(h.next), "put off by five minutes")
 }
 
-func TestRollForwardJobMetricsKeepCompletedOutcomes(t *testing.T) {
+func TestRollForwardJobMetrics(t *testing.T) {
 	f, ctx := newTasksFixture(t)
-	handled := mustHousehold(t, ctx)
-	busy, broken, interrupted := uuid.New(), uuid.New(), uuid.New()
-	f.svc.Households = &rollHouseholds{
-		oneHousehold: oneHousehold{timeZone: "Pacific/Auckland"}, broken: broken, next: map[uuid.UUID]time.Time{},
-	}
-	f.svc.IdentityTx = inline{}
-	f.svc.RollForwardLock = rollJobLock(func(ctx context.Context, fn func(context.Context) error) error {
-		id, _ := tenant.From(ctx)
-		if id == busy {
-			return store.ErrTasksBusy
-		}
-		return fn(ctx)
-	})
+	h := f.withTurn()
 	reg := prometheus.NewPedanticRegistry()
 	current := time.Time{}
 	job := service.RollForwarder{Tasks: f.svc, Metrics: observability.NewRollForwardMetrics(reg), Now: func() time.Time {
@@ -228,20 +208,9 @@ func TestRollForwardJobMetricsKeepCompletedOutcomes(t *testing.T) {
 		families, err := reg.Gather()
 		require.NoError(t, err)
 		require.Len(t, families, 2)
-		assert.Equal(t, "homeganizr_roll_forward_households_total", families[0].GetName())
-		require.Len(t, families[0].Metric, 3)
-		got := make(map[string]float64)
-		for _, m := range families[0].Metric {
-			require.Len(t, m.Label, 1)
-			require.NotNil(t, m.Counter)
-			assert.Equal(t, "outcome", m.Label[0].GetName())
-			got[m.Label[0].GetValue()] = m.Counter.GetValue()
-		}
-		assert.Equal(t, outcomes, got)
-
-		assert.Equal(t, "homeganizr_roll_forward_run_duration_seconds", families[1].GetName())
-		require.Len(t, families[1].Metric, 1)
-		metric := families[1].Metric[0]
+		assert.Equal(t, "homeganizr_roll_forward_run_duration_seconds", families[0].GetName())
+		require.Len(t, families[0].Metric, 1)
+		metric := families[0].Metric[0]
 		require.Empty(t, metric.Label)
 		require.NotNil(t, metric.Histogram)
 		assert.Equal(t, count, metric.Histogram.GetSampleCount())
@@ -251,138 +220,58 @@ func TestRollForwardJobMetricsKeepCompletedOutcomes(t *testing.T) {
 			bounds = append(bounds, bucket.GetUpperBound())
 		}
 		assert.Equal(t, []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120}, bounds)
-	}
-	zero := map[string]float64{"handled": 0, "busy": 0, "failed": 0}
-	scrape(0, zero)
-	f.svc.RollForward = dueHouseholds{}
-	job.RunOnce(ctx)
-	scrape(1, zero)
 
-	batch := make([]uuid.UUID, store.RollForwardBatch)
-	batch[0], batch[1], batch[2] = handled, busy, broken
-	for i := 3; i < len(batch); i++ {
-		batch[i] = busy
-	}
-	f.svc.RollForward = &rollJobBatches{first: batch}
-	job.RunOnce(ctx)
-	scrape(2, map[string]float64{"handled": 1, "busy": 1, "failed": 1})
-	assert.Equal(t, "ERROR", f.logs.One("rolling tasks forward failed").Level)
-
-	canceling, cancel := context.WithCancel(ctx)
-	defer cancel()
-	f.svc.RollForwardLock = rollJobLock(func(ctx context.Context, fn func(context.Context) error) error {
-		if id, _ := tenant.From(ctx); id == interrupted {
-			cancel()
-			return store.ErrTasksBusy
+		assert.Equal(t, "homeganizr_roll_forward_runs_total", families[1].GetName())
+		got := make(map[string]float64)
+		for _, m := range families[1].Metric {
+			require.Len(t, m.Label, 1)
+			require.NotNil(t, m.Counter)
+			assert.Equal(t, "outcome", m.Label[0].GetName())
+			got[m.Label[0].GetValue()] = m.Counter.GetValue()
 		}
-		return fn(ctx)
-	})
-	f.svc.RollForward = dueHouseholds{ids: []uuid.UUID{handled, interrupted}}
-	job.RunOnce(canceling)
-	scrape(3, map[string]float64{"handled": 2, "busy": 1, "failed": 1})
-}
-
-type rollJobLock func(context.Context, func(context.Context) error) error
-
-func (lock rollJobLock) Hold(ctx context.Context, fn func(context.Context) error) error {
-	return lock(ctx, fn)
-}
-
-type rollJobBatches struct {
-	first []uuid.UUID
-}
-
-func (b *rollJobBatches) Due(context.Context) ([]uuid.UUID, error) {
-	if b.first == nil {
-		return nil, errors.New("the next batch could not be read")
+		assert.Equal(t, outcomes, got)
 	}
-	first := b.first
-	b.first = nil
-	return first, nil
+	scrape(0, map[string]float64{"handled": 0, "busy": 0, "failed": 0})
+	job.RunOnce(ctx)
+	scrape(1, map[string]float64{"handled": 1, "busy": 0, "failed": 0})
+	job.RunOnce(ctx)
+	scrape(2, map[string]float64{"handled": 1, "busy": 0, "failed": 0}) // nothing was due
+
+	h.next = time.Time{}
+	h.broken = service.ErrTasksBusy
+	job.RunOnce(ctx)
+	scrape(3, map[string]float64{"handled": 1, "busy": 1, "failed": 0})
+	h.broken = errors.New("the household cannot be read")
+	job.RunOnce(ctx)
+	scrape(4, map[string]float64{"handled": 1, "busy": 1, "failed": 1})
+
+	// A run cut short by the server stopping counts nothing.
+	h.next = time.Time{}
+	stopping, stop := context.WithCancel(ctx)
+	stop()
+	job.RunOnce(stopping)
+	scrape(4, map[string]float64{"handled": 1, "busy": 1, "failed": 1})
 }
 
-// rollHouseholds is the fixture's household, a broken one, and when each is
-// next due.
-type rollHouseholds struct {
-	oneHousehold
-	broken uuid.UUID
-	mu     sync.Mutex
-	next   map[uuid.UUID]time.Time
-	// afterGet, when set, runs once a visit has read the household: the
-	// owner's change of time zone can come then.
-	afterGet func()
-}
-
-func (h *rollHouseholds) Get(ctx context.Context) (store.Household, error) {
-	if id, _ := tenant.From(ctx); id == h.broken {
-		return store.Household{}, errors.New("the household cannot be read")
-	}
-	got, err := h.oneHousehold.Get(ctx)
-	if h.afterGet != nil {
-		h.afterGet()
-	}
-	return got, err
-}
-
-func (h *rollHouseholds) SetRollForwardAt(ctx context.Context, at time.Time, zone string) (bool, error) {
-	if h.timeZone != zone {
-		return false, nil
-	}
-	return true, h.DeferRollForwardAt(ctx, at)
-}
-
-func (h *rollHouseholds) DeferRollForwardAt(ctx context.Context, at time.Time) error {
-	id, _ := tenant.From(ctx)
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.next[id] = at
-	return nil
-}
-
-type dueHouseholds struct {
-	ids []uuid.UUID
-	err error
-}
-
-func (d dueHouseholds) Due(context.Context) ([]uuid.UUID, error) { return d.ids, d.err }
-
-func (h *rollHouseholds) SetTimeZone(context.Context, string) error {
-	return errors.New("not in this test")
-}
-
-func (h *rollHouseholds) MoveRollForwardAt(context.Context, time.Time, string) (bool, error) {
-	return false, errors.New("not in this test")
-}
-
-// A visit that read the household's time zone before the owner changed it
-// does not write its next visit: it was worked out for the old zone, and the
-// household stays due.
-func TestAVisitWorkedOutForTheOldTimeZoneWritesNothing(t *testing.T) {
+// A walk that read the time zone before the owner changed it does not record
+// when the next one is: that was worked out for the old zone, and the tasks
+// stay due.
+func TestAWalkWorkedOutForTheOldTimeZoneRecordsNothing(t *testing.T) {
 	f, ctx := newTasksFixture(t)
-	hh := mustHousehold(t, ctx)
+	h := f.withTurn()
 	f.create(t, ctx, "Feed the cat", daily())
 	f.clock.Advance(24 * time.Hour)
+	since := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	h.next = since
+	h.afterGet = sync.OnceFunc(func() { h.timeZone = "Asia/Tokyo" }) // the owner's change, just after the read
 
-	households := &rollHouseholds{oneHousehold: oneHousehold{timeZone: "Pacific/Auckland"}, next: map[uuid.UUID]time.Time{}}
-	due := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	households.next[hh] = due
-	f.svc.Households = households
-	f.svc.IdentityTx = lockedTx{&sync.Mutex{}}
-	f.svc.RollForward = dueHouseholds{ids: []uuid.UUID{hh}}
-	changed := false
-	households.afterGet = func() {
-		if !changed {
-			changed = true
-			households.timeZone = "Asia/Tokyo" // the owner's change, just after the read
-		}
-	}
-	job := service.RollForwarder{Tasks: f.svc, Interval: time.Minute}
-	job.RunOnce(observability.WithLogger(t.Context(), observability.FromContext(ctx)))
-
-	assert.True(t, due.Equal(households.next[hh]), "the stale value was not written: %s", households.next[hh])
+	_, _, err := f.runJob(t, ctx)
+	require.NoError(t, err)
+	assert.True(t, since.Equal(h.next), "the stale value was not written: %s", h.next)
 	assert.Len(t, f.logs.Find("next roll forward not recorded: the time zone changed meanwhile"), 1)
 
-	// The next visit reads the new zone and records its day start.
-	job.RunOnce(observability.WithLogger(t.Context(), observability.FromContext(ctx)))
-	assert.True(t, households.next[hh].After(due))
+	// The next run reads the new zone and records its day start.
+	_, _, err = f.runJob(t, ctx)
+	require.NoError(t, err)
+	assert.True(t, h.next.After(since))
 }

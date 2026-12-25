@@ -1,52 +1,59 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 )
 
-// removeDuring removes member from household as MembershipService.RemoveMember
-// does (the household's tasks lock, the rows of the tasks that name the
-// member, then the member's row), in a transaction of its own. While that
-// removal holds its locks, uncommitted, write runs; once write waits for a
-// lock, the removal commits, and write's answer is returned.
-func (s appStack) removeDuring(t *testing.T, household, member string, write func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
-	t.Helper()
-	ctx := t.Context()
-	tx, err := s.superuser.Begin(ctx)
-	require.NoError(t, err)
-	defer func() { _ = tx.Rollback(ctx) }()
-	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0))`, household)
-	require.NoError(t, err)
-	_, err = tx.Exec(ctx, `SELECT set_config('app.household_id', $1, true)`, household)
-	require.NoError(t, err)
-	var removed bool
-	require.NoError(t, tx.QueryRow(ctx, `SELECT remove_member($1, $2,
-		(SELECT id FROM members WHERE household_id = $1 AND owner), now())`, household, member).Scan(&removed))
-	require.True(t, removed)
+// removeMember removes member as the owner does: the tasks lock, then the
+// removal, in ctx's transaction.
+func (s appStack) removeMember(ctx context.Context, member uuid.UUID) error {
+	if err := postgres.NewTaskRepository().Lock(ctx); err != nil {
+		return err
+	}
+	var owner uuid.UUID
+	if err := s.owner.QueryRow(ctx, `SELECT id FROM members WHERE owner`).Scan(&owner); err != nil {
+		return err
+	}
+	return postgres.NewMemberRepository().Delete(ctx, member, owner, s.clock.Now())
+}
 
+// during runs change in a transaction of its own. While that transaction holds
+// its locks, uncommitted, write runs; once a statement waits for a lock, the
+// transaction commits, and write's answer is returned.
+func (s appStack) during(t *testing.T, change func(ctx context.Context) error, write func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+	t.Helper()
 	answer := make(chan *httptest.ResponseRecorder, 1)
-	go func() { answer <- write() }()
-	require.Eventually(t, func() bool {
-		var waiting int
-		err := s.superuser.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`).Scan(&waiting)
-		return err == nil && waiting > 0
-	}, 5*time.Second, 5*time.Millisecond, "the write waits for the removal")
-	require.NoError(t, tx.Commit(ctx))
+	s.inTransaction(t, func(ctx context.Context) error {
+		if err := change(ctx); err != nil {
+			return err
+		}
+		go func() { answer <- write() }()
+		s.waitForALockWait(t, 1) //nolint:contextcheck // it looks from outside the transaction
+		return nil
+	})
 	select {
 	case rec := <-answer:
 		return rec
 	case <-time.After(10 * time.Second):
-		t.Fatal("the write did not finish after the removal")
+		t.Fatal("the write did not finish after the transaction it waited for")
 		return nil
 	}
+}
+
+func (s appStack) removeDuring(t *testing.T, member uuid.UUID, write func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+	t.Helper()
+	return s.during(t, func(ctx context.Context) error { return s.removeMember(ctx, member) }, write)
 }
 
 // A write that races the owner removing a member waits for the removal and
@@ -55,21 +62,20 @@ func (s appStack) removeDuring(t *testing.T, household, member string, write fun
 func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	t.Parallel()
 	type race struct {
-		s         appStack
-		ada, kim  tasksAPI
-		household string
-		kimID     string
-		task      taskView // Ada's, given to nobody
-		open      string   // its open occurrence
+		s        appStack
+		ada, kim tasksAPI
+		kimID    uuid.UUID
+		task     taskView // Ada's, given to nobody
+		open     string   // its open occurrence
 	}
 	setUp := func(t *testing.T) race {
 		t.Helper()
-		s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+		s := newAppStack(t, appConfig(testHTTPConfig()))
 		adaCookie := s.createHousehold(t, "ada@example.com", "en")
 		owner := membersAPI{s, adaCookie}
 		kimCookie, kimMe := s.inviteMember(t, owner, "Kim", "kim@example.com")
 		r := race{s: s, ada: tasksAPI{s, adaCookie}, kim: tasksAPI{s, kimCookie},
-			household: kimMe.Household.Id.String(), kimID: kimMe.Member.Id.String()}
+			kimID: kimMe.Member.Id}
 		r.task = r.ada.create(t, taskBody(t, "Bins", "noDate", "", nil))
 		for _, row := range r.ada.now(t).AnyTime {
 			if row.TaskID == r.task.ID {
@@ -83,7 +89,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	noRowNamesKim := func(t *testing.T, r race) {
 		t.Helper()
 		var n int
-		require.NoError(t, r.s.superuser.QueryRow(t.Context(),
+		require.NoError(t, r.s.owner.QueryRow(t.Context(),
 			`SELECT (SELECT count(*) FROM occurrences WHERE acted_by = $1) + (SELECT count(*) FROM tasks WHERE assignee_id = $1)
 			 + (SELECT count(*) FROM sessions WHERE member_id = $1)`, r.kimID).Scan(&n))
 		assert.Zero(t, n)
@@ -93,7 +99,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 		t.Run("the removed member's "+action+" of a task the removal did not lock", func(t *testing.T) {
 			t.Parallel()
 			r := setUp(t)
-			rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+			rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 				return r.kim.do(t, http.MethodPost, occurrencePath(r.open, action), "")
 			})
 			requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
@@ -107,7 +113,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 		t.Parallel()
 		r := setUp(t)
 		require.Equal(t, http.StatusOK, r.kim.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
-		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+		rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 			return r.kim.do(t, http.MethodPost, occurrencePath(r.open, "undo"), "")
 		})
 		requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
@@ -118,7 +124,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	t.Run("the removed member's edit giving the task to themselves", func(t *testing.T) {
 		t.Parallel()
 		r := setUp(t)
-		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+		rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 			return r.kim.do(t, http.MethodPut, "/api/v1/tasks/"+r.task.ID, taskBody(t, "Bins", "scheduledDay", r.s.clock.Now().AddDate(0, 0, 4).Format(time.DateOnly), map[string]any{"assignee_id": r.kimID}))
 		})
 		requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
@@ -128,7 +134,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	t.Run("another member giving a task to the member being removed", func(t *testing.T) {
 		t.Parallel()
 		r := setUp(t)
-		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+		rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 			return r.ada.do(t, http.MethodPut, "/api/v1/tasks/"+r.task.ID, taskBody(t, "Bins", "noDate", "", map[string]any{"assignee_id": r.kimID}))
 		})
 		requireRefusal(t, rec, http.StatusUnprocessableEntity, "member_not_found")
@@ -138,7 +144,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	t.Run("another member creating a task for the member being removed", func(t *testing.T) {
 		t.Parallel()
 		r := setUp(t)
-		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+		rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 			return r.ada.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "Kim's", "noDate", "", map[string]any{"assignee_id": r.kimID}))
 		})
 		requireRefusal(t, rec, http.StatusUnprocessableEntity, "member_not_found")
@@ -149,7 +155,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 		t.Parallel()
 		r := setUp(t)
 		home := placesAPI{r.s, r.ada.cookie}.home(t)
-		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+		rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 			return r.kim.do(t, http.MethodPost, "/api/v1/places", withParent(home, `{"name":"Hall"}`))
 		})
 		requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
@@ -159,7 +165,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	t.Run("the removed member changing their language", func(t *testing.T) {
 		t.Parallel()
 		r := setUp(t)
-		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+		rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 			return r.kim.do(t, http.MethodPatch, "/api/v1/me", `{"language":"fr"}`)
 		})
 		requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
@@ -168,7 +174,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	t.Run("the removed member signing in", func(t *testing.T) {
 		t.Parallel()
 		r := setUp(t)
-		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+		rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 			return r.s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "kim@example.com", testPassword))
 		})
 		requireRefusal(t, rec, http.StatusUnauthorized, "invalid_credentials")
@@ -185,51 +191,40 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 // for by the removal and never deadlocks with it.
 func TestTheRemovalWaitsForATaskWriteInProgress(t *testing.T) {
 	t.Parallel()
-	for name, hold := range map[string]string{
-		"the tasks lock": `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0))`,
-		"a task's row":   `SELECT id FROM tasks WHERE household_id = $1 AND assignee_id = $2 FOR UPDATE`,
+	for name, hold := range map[string]func(ctx context.Context, task uuid.UUID) error{
+		"the tasks lock": func(ctx context.Context, _ uuid.UUID) error { return postgres.NewTaskRepository().Lock(ctx) },
+		"a task's row": func(ctx context.Context, task uuid.UUID) error {
+			_, err := postgres.NewTaskRepository().GetForUpdate(ctx, task)
+			return err
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+			s := newAppStack(t, appConfig(testHTTPConfig()))
 			adaCookie := s.createHousehold(t, "ada@example.com", "en")
 			ada := tasksAPI{s, adaCookie}
 			kimCookie, kimMe := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
-			household, kimID := kimMe.Household.Id.String(), kimMe.Member.Id.String()
-			tasksAPI{s, kimCookie}.create(t, taskBody(t, "Kim's", "noDate", "", map[string]any{"assignee_id": kimID}))
-
-			ctx := t.Context()
-			tx, err := s.superuser.Begin(ctx)
-			require.NoError(t, err)
-			defer func() { _ = tx.Rollback(ctx) }()
-			args := []any{household}
-			if name == "a task's row" {
-				args = append(args, kimID)
-			}
-			_, err = tx.Exec(ctx, hold, args...)
-			require.NoError(t, err)
+			kimID := kimMe.Member.Id
+			task := tasksAPI{s, kimCookie}.create(t, taskBody(t, "Kim's", "noDate", "", map[string]any{"assignee_id": kimID}))
 
 			answer := make(chan *httptest.ResponseRecorder, 1)
-			go func() { answer <- ada.do(t, http.MethodDelete, "/api/v1/members/"+kimID, "") }()
-			require.Eventually(t, func() bool {
-				var waiting int
-				err := s.superuser.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
-					WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`).Scan(&waiting)
-				return err == nil && waiting > 0
-			}, 5*time.Second, 5*time.Millisecond, "the removal waits")
-			// The write in progress now holds the member's row: the removal
-			// has not taken it yet.
-			var held string
-			require.NoError(t, tx.QueryRow(ctx, `SELECT id::text FROM members WHERE household_id = $1 AND id = $2 FOR KEY SHARE`, household, kimID).Scan(&held))
-			assert.Equal(t, kimID, held)
-			require.NoError(t, tx.Commit(ctx))
+			s.inTransaction(t, func(ctx context.Context) error {
+				if err := hold(ctx, uuid.MustParse(task.ID)); err != nil {
+					return err
+				}
+				go func() { answer <- ada.do(t, http.MethodDelete, "/api/v1/members/"+kimID.String(), "") }() //nolint:contextcheck // a request of its own
+				s.waitForALockWait(t, 1) //nolint:contextcheck // it looks from outside the transaction
+				// The write in progress now holds the member's row: the removal
+				// has not taken it yet.
+				return postgres.NewMemberRepository().Hold(ctx, kimID)
+			})
 			select {
 			case rec := <-answer:
 				require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 			case <-time.After(10 * time.Second):
 				t.Fatal("the removal did not finish after the write")
 			}
-			assert.Zero(t, s.rows(t, "sessions WHERE member_id = '"+kimID+"'"))
+			assert.Zero(t, s.rows(t, "sessions WHERE member_id = '"+kimID.String()+"'"))
 		})
 	}
 }
@@ -239,7 +234,7 @@ func TestTheRemovalWaitsForATaskWriteInProgress(t *testing.T) {
 // hold the removal up.
 func TestTheRemovalLeavesTheTasksTheMemberOnlyActedOn(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
 	kimCookie, kimMe := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
@@ -253,18 +248,13 @@ func TestTheRemovalLeavesTheTasksTheMemberOnlyActedOn(t *testing.T) {
 	}
 	require.Equal(t, http.StatusOK, kim.do(t, http.MethodPost, occurrencePath(open, "complete"), "").Code)
 
-	ctx := t.Context()
-	tx, err := s.superuser.Begin(ctx)
-	require.NoError(t, err)
-	defer func() { _ = tx.Rollback(ctx) }()
-	_, err = tx.Exec(ctx, `SELECT id FROM tasks WHERE id = $1 FOR UPDATE`, task.ID)
-	require.NoError(t, err)
+	release := s.holdTask(t, task.ID)
 
 	rec := ada.do(t, http.MethodDelete, "/api/v1/members/"+kimMe.Member.Id.String(), "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
-	require.NoError(t, tx.Commit(ctx))
+	release()
 	var actedBy *string
-	require.NoError(t, s.superuser.QueryRow(ctx, `SELECT acted_by::text FROM occurrences WHERE id = $1`, open).Scan(&actedBy))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT acted_by::text FROM occurrences WHERE id = $1`, open).Scan(&actedBy))
 	assert.Nil(t, actedBy, "what Kim did stays recorded, naming nobody")
 }
 
@@ -277,21 +267,20 @@ func TestTheRemovalLeavesTheTasksTheMemberOnlyActedOn(t *testing.T) {
 func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 	t.Parallel()
 	type race struct {
-		s         appStack
-		ada, kim  tasksAPI
-		household string
-		kimID     string
-		task      string // repeats every week, first due today, given to assignee's answer, if any
-		open      string // its open occurrence
-		today     time.Time
+		s        appStack
+		ada, kim tasksAPI
+		kimID    uuid.UUID
+		task     string // repeats every week, first due today, given to assignee's answer, if any
+		open     string // its open occurrence
+		today    time.Time
 	}
-	setUp := func(t *testing.T, assignee func(kimID string) any) race {
+	setUp := func(t *testing.T, assignee func(kimID uuid.UUID) any) race {
 		t.Helper()
-		s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+		s := newAppStack(t, appConfig(testHTTPConfig()))
 		adaCookie := s.createHousehold(t, "ada@example.com", "en")
 		kimCookie, kimMe := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
 		r := race{s: s, ada: tasksAPI{s, adaCookie}, kim: tasksAPI{s, kimCookie},
-			household: kimMe.Household.Id.String(), kimID: kimMe.Member.Id.String()}
+			kimID: kimMe.Member.Id}
 		var body map[string]any
 		zone, err := time.LoadLocation("Europe/Paris")
 		require.NoError(t, err)
@@ -306,12 +295,12 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 		r.open = s.openOccurrence(t, r.task)
 		return r
 	}
-	nobody := func(string) any { return nil }
+	nobody := func(uuid.UUID) any { return nil }
 	// noRowNamesKim checks that nothing names the removed member.
 	noRowNamesKim := func(t *testing.T, r race) {
 		t.Helper()
 		var n int
-		require.NoError(t, r.s.superuser.QueryRow(t.Context(),
+		require.NoError(t, r.s.owner.QueryRow(t.Context(),
 			`SELECT (SELECT count(*) FROM occurrences WHERE acted_by = $1) + (SELECT count(*) FROM tasks WHERE assignee_id = $1)
 			 + (SELECT count(*) FROM sessions WHERE member_id = $1)`, r.kimID).Scan(&n))
 		assert.Zero(t, n)
@@ -321,7 +310,7 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 		t.Run("the removed member's "+action+", which would open the next occurrence", func(t *testing.T) {
 			t.Parallel()
 			r := setUp(t, nobody)
-			rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+			rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 				return r.kim.do(t, http.MethodPost, occurrencePath(r.open, action), "")
 			})
 			requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
@@ -337,7 +326,7 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 		r := setUp(t, nobody)
 		require.Equal(t, http.StatusOK, r.kim.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
 		next := r.s.openOccurrence(t, r.task)
-		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+		rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 			return r.kim.do(t, http.MethodPost, occurrencePath(r.open, "undo"), "")
 		})
 		requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
@@ -353,10 +342,10 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 	// occurrence after the one that followed Kim's.
 	t.Run("another member completing the task given to the member being removed, after their completion", func(t *testing.T) {
 		t.Parallel()
-		r := setUp(t, func(kimID string) any { return kimID })
+		r := setUp(t, func(kimID uuid.UUID) any { return kimID })
 		require.Equal(t, http.StatusOK, r.kim.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
 		second := r.s.openOccurrence(t, r.task)
-		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+		rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 			return r.ada.do(t, http.MethodPost, occurrencePath(second, "complete"), "")
 		})
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -369,9 +358,9 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 	// Undo takes the household's tasks lock, which the removal holds first.
 	t.Run("another member's undo taking the next occurrence back", func(t *testing.T) {
 		t.Parallel()
-		r := setUp(t, func(kimID string) any { return kimID })
+		r := setUp(t, func(kimID uuid.UUID) any { return kimID })
 		require.Equal(t, http.StatusOK, r.ada.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
-		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+		rec := r.s.removeDuring(t, r.kimID, func() *httptest.ResponseRecorder {
 			return r.ada.do(t, http.MethodPost, occurrencePath(r.open, "undo"), "")
 		})
 		require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())

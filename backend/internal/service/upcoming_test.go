@@ -404,13 +404,13 @@ func TestUpcomingLeavesOutATaskTheEngineRefuses(t *testing.T) {
 // is of Now, projections included, and logged.
 func TestUpcomingLeavesOutATaskThatCouldNotBeBroughtUpToDate(t *testing.T) {
 	f, ctx := newTasksFixture(t)
-	b := f.withBoard()
-	hh := mustHousehold(t, ctx)
+	h := f.withTurn()
 	tasks := []store.Task{f.create(t, ctx, "a", daily()), f.create(t, ctx, "b", daily())}
 	f.clock.Advance(24 * time.Hour) // Monday 7th
-	b.next[hh] = f.clock.Now().Add(-time.Minute)
+	h.next = f.clock.Now().Add(-time.Minute)
 	f.svc.Tasks = failingTask{f.repo, tasks[1].ID}
-	require.Equal(t, 1, f.runJob(t, ctx).Failed)
+	_, _, err := f.runJob(t, ctx)
+	require.Error(t, err)
 
 	up := f.upcoming(t, ctx)
 	require.Len(t, up.Tasks, 1)

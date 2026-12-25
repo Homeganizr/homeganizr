@@ -106,6 +106,8 @@ type directTx struct{}
 
 func (directTx) Do(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
+func (directTx) DoSnapshot(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+
 // recorded is a publisher that keeps what it was given.
 type recorded struct {
 	to   []events.Audience
@@ -118,28 +120,26 @@ func (r *recorded) Publish(_ context.Context, to events.Audience, msg events.Mes
 }
 
 type placesFixture struct {
-	svc       *service.PlaceService
-	repo      *memPlaces
-	pub       *recorded
-	logs      *logtest.Recorder
-	members   *memTasks
-	household uuid.UUID
-	home      uuid.UUID
+	svc     *service.PlaceService
+	repo    *memPlaces
+	pub     *recorded
+	logs    *logtest.Recorder
+	members *memTasks
+	home    uuid.UUID
 }
 
 func newPlacesFixture(t *testing.T) (placesFixture, context.Context) {
 	t.Helper()
 	logger, logs := logtest.New(t)
-	hh := uuid.New()
 	member := uuid.New()
-	ctx := auth.With(observability.WithLogger(t.Context(), logger), auth.Identity{MemberID: member, HouseholdID: hh})
+	ctx := auth.With(observability.WithLogger(t.Context(), logger), auth.Identity{MemberID: member})
 	members := newMemTasks()
 	members.members[member] = true
 	repo, pub := &memPlaces{}, &recorded{}
 	home, _ := repo.CreateHome(ctx, uuid.New(), "Home", "home", fixedClock())
 	return placesFixture{
 		svc:  &service.PlaceService{Places: repo, Members: memMembers{members}, Tx: directTx{}, Now: fixedClock, Events: pub},
-		repo: repo, pub: pub, logs: logs, members: members, household: hh, home: home.ID,
+		repo: repo, pub: pub, logs: logs, members: members, home: home.ID,
 	}, ctx
 }
 
@@ -250,7 +250,7 @@ func TestCreateRoomsGoLastAndAreAnnounced(t *testing.T) {
 	assert.Equal(t, []string{"Home", "Kitchen", "Hall", "Garage"}, names(list))
 
 	require.Len(t, f.pub.msgs, 3)
-	assert.Equal(t, events.ToHousehold(f.household), f.pub.to[2], "the whole household hears of it")
+	assert.Equal(t, events.ToHousehold(), f.pub.to[2], "the whole household hears of it")
 	assert.Equal(t, events.TypePlacesChanged, f.pub.msgs[2].Type)
 	assert.Nil(t, f.pub.msgs[2].Payload, "a signal only: the screens read the list again")
 	assert.Equal(t, 3, f.repo.locked, "each add holds the household's lock")
@@ -579,7 +579,7 @@ func TestRoomWritesAreLimitedPerMember(t *testing.T) {
 	assert.NoError(t, err)
 	otherID := uuid.New()
 	f.members.members[otherID] = true
-	other := auth.With(ctx, auth.Identity{MemberID: otherID, HouseholdID: f.household})
+	other := auth.With(ctx, auth.Identity{MemberID: otherID})
 	_, err = f.svc.Create(other, f.home, "Hall")
 	assert.NoError(t, err)
 }

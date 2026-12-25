@@ -17,7 +17,6 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // waitError is a refusal with a wait, as service.TooManyError is.
@@ -82,10 +81,10 @@ func TestTheGateLetsAnonymousRequestsThrough(t *testing.T) {
 	assert.False(t, found)
 }
 
-// An accepted token: the request goes on as the member, in their household
-// and language, and the carrier finds the token for the pipeline.
+// An accepted token: the request goes on as the member, in their
+// language, and the carrier finds the token for the pipeline.
 func TestTheGateAcceptsAToken(t *testing.T) {
-	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Language: "es", Agent: &auth.AgentGrant{TokenID: uuid.New()}}
+	id := auth.Identity{MemberID: uuid.New(), Language: "es", Agent: &auth.AgentGrant{TokenID: uuid.New()}}
 	f := &tokens{id: id}
 	h, s := gated(t, f)
 	for _, header := range []string{"Bearer good", "bearer good", "BEARER  good "} {
@@ -98,9 +97,6 @@ func TestTheGateAcceptsAToken(t *testing.T) {
 	got, ok := auth.From(s.ctx)
 	require.True(t, ok)
 	assert.Equal(t, id.MemberID, got.MemberID)
-	hh, ok := tenant.From(s.ctx)
-	require.True(t, ok)
-	assert.Equal(t, id.HouseholdID, hh)
 	assert.Equal(t, i18n.Spanish, i18n.Language(s.ctx))
 	proof, found := AgentTokenCarrier{}.Read(httptest.NewRequestWithContext(s.ctx, http.MethodGet, "/", nil))
 	require.True(t, found)
@@ -158,7 +154,7 @@ func TestTheGateAsksToWaitOrFails(t *testing.T) {
 // The pipeline's carrier reads no header: an API request with a valid token
 // in Authorization is nobody's.
 func TestTheAPINeverReadsTheAuthorizationHeader(t *testing.T) {
-	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()}
+	id := auth.Identity{MemberID: uuid.New()}
 	h, s := authPipeline(t, fakeAuth{id: id}, NewSessionCookie(true, 0), AgentTokenCarrier{})
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/secret", nil)
 	req.Header.Set("Authorization", "Bearer good")
@@ -180,7 +176,7 @@ func TestTheAPINeverReadsTheAuthorizationHeader(t *testing.T) {
 // offered to agents: on one marked x-mcp: false the request is nobody's,
 // even if a token reached it.
 func TestATokenIdentityOnlyServesAgentOperations(t *testing.T) {
-	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Agent: &auth.AgentGrant{TokenID: uuid.New()}}
+	id := auth.Identity{MemberID: uuid.New(), Agent: &auth.AgentGrant{TokenID: uuid.New()}}
 	h, s := authPipeline(t, fakeAuth{id: id}, AgentTokenCarrier{})
 	ctx := context.WithValue(t.Context(), agentTokenKey{}, "good")
 	rec := send(t, h, httptest.NewRequestWithContext(ctx, http.MethodGet, "/private", nil))
@@ -197,7 +193,7 @@ func TestATokenIdentityOnlyServesAgentOperations(t *testing.T) {
 	assert.Equal(t, id.MemberID, got.MemberID)
 
 	// A session is not concerned: x-mcp: false operations are the app's.
-	h, _ = authPipeline(t, fakeAuth{id: auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()}}, NewSessionCookie(true, 0))
+	h, _ = authPipeline(t, fakeAuth{id: auth.Identity{MemberID: uuid.New()}}, NewSessionCookie(true, 0))
 	rec = send(t, h, withSession(t, http.MethodGet, "/private", "good"))
 	assert.Equal(t, http.StatusNoContent, rec.Code)
 }
@@ -206,7 +202,7 @@ func TestATokenIdentityOnlyServesAgentOperations(t *testing.T) {
 // operation not offered to agents never sees it, secured or not, and
 // whether or not the authentication step runs for it.
 func TestTheGatesIdentityNeverReachesAnOperationNotOfferedToAgents(t *testing.T) {
-	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Agent: &auth.AgentGrant{TokenID: uuid.New()}}
+	id := auth.Identity{MemberID: uuid.New(), Agent: &auth.AgentGrant{TokenID: uuid.New()}}
 	p, s := authPipeline(t, fakeAuth{id: id}, AgentTokenCarrier{})
 	h := clientaddr.New(nil).Middleware(AgentTokenGate(&tokens{id: id})(p))
 	get := func(target string) *httptest.ResponseRecorder {
@@ -226,7 +222,5 @@ func TestTheGatesIdentityNeverReachesAnOperationNotOfferedToAgents(t *testing.T)
 		require.Equal(t, http.StatusNoContent, get(target).Code, target)
 		_, ok := auth.From(s.ctx)
 		assert.False(t, ok, "%s: no identity", target)
-		_, ok = tenant.From(s.ctx)
-		assert.False(t, ok, "%s: no household", target)
 	}
 }

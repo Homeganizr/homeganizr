@@ -31,16 +31,14 @@ func (h testHub) panicked(t *testing.T) {
 
 // survives checks that the hub still delivers to other, and that id's one
 // place was given back.
-func (h testHub) survives(t *testing.T, id, other int, sockets []*fakeSocket, ids []uuidPair) {
+func (h testHub) survives(t *testing.T, id, other int, sockets []*fakeSocket, members []uuid.UUID) {
 	t.Helper()
-	res, err := h.Reserve(h.ctx, identity(ids[id].household, ids[id].member, "again"))
+	res, err := h.Reserve(identity(members[id], "again"))
 	require.NoError(t, err, "the place is free")
 	res.Release()
-	h.Publish(h.ctx, ToHousehold(ids[other].household), Message{Type: TypeTasksChanged})
+	h.Publish(h.ctx, ToHousehold(), Message{Type: TypeTasksChanged})
 	assert.Equal(t, TypeTasksChanged, sockets[other].next(t).Type)
 }
-
-type uuidPair struct{ household, member uuid.UUID }
 
 func TestAPanicInAConnectionEndsThatConnectionAlone(t *testing.T) {
 	for _, where := range []string{"read", "write", "ping"} {
@@ -50,22 +48,22 @@ func TestAPanicInAConnectionEndsThatConnectionAlone(t *testing.T) {
 				MaxConnectionsPerMember: 1,
 				PingTicker:              func(time.Duration) (<-chan time.Time, func()) { return pings, func() {} },
 			}, nil)
-			ids := []uuidPair{{uuid.New(), uuid.New()}, {uuid.New(), uuid.New()}}
-			other := h.open(t, identity(ids[1].household, ids[1].member, "b"))
+			members := []uuid.UUID{uuid.New(), uuid.New()}
+			other := h.open(t, identity(members[1], "b"))
 			f := newFakeSocket()
 			switch where {
 			case "read":
 				f.panicIn = where
-				h.openSocket(t, identity(ids[0].household, ids[0].member, "a"), f)
+				h.openSocket(t, identity(members[0], "a"), f)
 			case "write":
-				h.openSocket(t, identity(ids[0].household, ids[0].member, "a"), f)
+				h.openSocket(t, identity(members[0], "a"), f)
 				f.next(t)
 				f.mu.Lock()
 				f.panicIn = where
 				f.mu.Unlock()
-				h.Publish(h.ctx, ToHousehold(ids[0].household), Message{Type: TypeTasksChanged})
+				h.Publish(h.ctx, ToHousehold(), Message{Type: TypeTasksChanged})
 			case "ping":
-				h.openSocket(t, identity(ids[0].household, ids[0].member, "a"), f)
+				h.openSocket(t, identity(members[0], "a"), f)
 				f.mu.Lock()
 				f.panicIn = where
 				f.mu.Unlock()
@@ -80,9 +78,9 @@ func TestAPanicInAConnectionEndsThatConnectionAlone(t *testing.T) {
 			}
 			f.waitClosed(t)
 			h.panicked(t)
-			h.survives(t, 0, 1, []*fakeSocket{nil, other}, ids)
+			h.survives(t, 0, 1, []*fakeSocket{nil, other}, members)
 			// Nothing is left of its write: a removal does not wait for it.
-			finish, err := h.PauseMemberDelivery(t.Context(), ids[0].household, ids[0].member)
+			finish, err := h.PauseMemberDelivery(t.Context(), members[0])
 			require.NoError(t, err)
 			finish(false)
 			h.stop()
@@ -98,21 +96,21 @@ func TestAPanicInASessionCheckEndsThatConnectionAlone(t *testing.T) {
 		at   int32
 	}{{"at the upgrade", 1}, {"on the timer", 2}} {
 		t.Run(tt.name, func(t *testing.T) {
-			ids := []uuidPair{{uuid.New(), uuid.New()}, {uuid.New(), uuid.New()}}
+			members := []uuid.UUID{uuid.New(), uuid.New()}
 			ticks := make(chan time.Time)
 			var calls atomic.Int32
 			h := newTestHub(t, Config{
 				MaxConnectionsPerMember: 1,
 				CheckTicker:             func(time.Duration) (<-chan time.Time, func()) { return ticks, func() {} },
 			}, func(ctx context.Context) error {
-				if id, _ := auth.From(ctx); id.MemberID == ids[0].member && calls.Add(1) == tt.at {
+				if id, _ := auth.From(ctx); id.MemberID == members[0] && calls.Add(1) == tt.at {
 					panic(panicMarker)
 				}
 				return nil
 			})
-			other := h.open(t, identity(ids[1].household, ids[1].member, "b"))
+			other := h.open(t, identity(members[1], "b"))
 			f := newFakeSocket()
-			h.openSocket(t, identity(ids[0].household, ids[0].member, "a"), f)
+			h.openSocket(t, identity(members[0], "a"), f)
 			if tt.at == 1 {
 				code, _ := f.waitClosed(t)
 				assert.Equal(t, websocket.StatusInternalError, code)
@@ -129,7 +127,7 @@ func TestAPanicInASessionCheckEndsThatConnectionAlone(t *testing.T) {
 				assert.True(t, cut)
 			}
 			h.panicked(t)
-			h.survives(t, 0, 1, []*fakeSocket{nil, other}, ids)
+			h.survives(t, 0, 1, []*fakeSocket{nil, other}, members)
 			h.stop()
 		})
 	}
@@ -139,14 +137,14 @@ func TestAPanicInASessionCheckEndsThatConnectionAlone(t *testing.T) {
 // own exists, cuts the socket and gives its place back.
 func TestAPanicWhileAConnectionOpensFreesItsPlace(t *testing.T) {
 	h := newTestHub(t, Config{MaxConnectionsPerMember: 1}, nil)
-	ids := []uuidPair{{uuid.New(), uuid.New()}, {uuid.New(), uuid.New()}}
-	other := h.open(t, identity(ids[1].household, ids[1].member, "b"))
+	members := []uuid.UUID{uuid.New(), uuid.New()}
+	other := h.open(t, identity(members[1], "b"))
 	f := newFakeSocket()
 	f.panicIn = "limit"
-	h.openSocket(t, identity(ids[0].household, ids[0].member, "a"), f)
+	h.openSocket(t, identity(members[0], "a"), f)
 	assert.True(t, f.wasSevered())
 	h.panicked(t)
-	h.survives(t, 0, 1, []*fakeSocket{nil, other}, ids)
+	h.survives(t, 0, 1, []*fakeSocket{nil, other}, members)
 	h.stop()
 }
 
@@ -154,7 +152,7 @@ func TestAPanicWhileAConnectionOpensFreesItsPlace(t *testing.T) {
 func TestAPanicInATimerIsRecovered(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
 	h.grace = 10 * time.Millisecond
-	f := h.open(t, identity(uuid.New(), uuid.New(), "a"))
+	f := h.open(t, identity(uuid.New(), "a"))
 	f.mu.Lock()
 	f.hangClose, f.panicIn = true, "cut"
 	f.mu.Unlock()

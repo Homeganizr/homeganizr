@@ -14,7 +14,7 @@ class HouseholdClient {
 
   /// Change the household's time zone
   ///
-  /// Changes the household's time zone. Owner only. Dates and times stay as written: nothing on a task or an occurrence is converted. Today is worked out again in the new zone before the answer: when the new zone is already on a later day, the household is brought up to date at once exactly as at the end of a day; when it is still on the previous day, nothing that left a list comes back and nothing that was done changes. Choosing the zone the household already has changes nothing and sends nothing. The answer is the household as the signed-in member sees it (the same as in Me). When the zone changed, every connection of the household receives a household.changed message and a tasks.changed message. A name the server cannot load is refused (422, code invalid_time_zone), as when a household is created. Limited per member (the same limit as changes to tasks).
+  /// Changes the household's time zone. Owner only. Dates and times stay as written: nothing on a task or an occurrence is converted. Today is worked out again in the new zone before the answer: when the new zone is already on a later day, the household is brought up to date at once exactly as at the end of a day; when it is still on the previous day, nothing that left a list comes back and nothing that was done changes. Choosing the zone the household already has changes nothing and sends nothing. The answer is the household as the signed-in member sees it (the same as in Me). When the zone changed, every connection of the household receives a household.changed message and a tasks.changed message. A name the server cannot load is refused (422, code invalid_time_zone), as at the first run. Limited per member (the same limit as changes to tasks).
   Future<models.Household> updateHousehold({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -28,7 +28,7 @@ class HouseholdClient {
           "type": "apiKey",
           "name": "__Host-homeganizr_session",
           "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
         },
       },
     },

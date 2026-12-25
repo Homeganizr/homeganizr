@@ -12,14 +12,13 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 )
 
-// PlaceRepository stores the places of the transaction's household. It takes
-// its queries from the household transaction in the context (Transactor.Do).
+// PlaceRepository stores the places.
 type PlaceRepository struct {
-	// lockWait is how long Lock waits for the household's lock.
+	// lockWait is how long Lock waits for its turn.
 	lockWait time.Duration
 }
 
-// placesLockWait is how long a change to the household's places waits for
+// placesLockWait is how long a change to the places waits for
 // its turn. The changes are short, so a wait this long means a pile-up, and
 // the request gives up rather than hold a connection.
 const placesLockWait = 2 * time.Second
@@ -27,19 +26,19 @@ const placesLockWait = 2 * time.Second
 func NewPlaceRepository() *PlaceRepository { return &PlaceRepository{lockWait: placesLockWait} }
 
 func (r *PlaceRepository) Lock(ctx context.Context) error {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	return boundedLock(ctx, q, r.lockWait, store.ErrPlacesBusy, func() error { return q.LockPlaces(ctx, household.String()) })
+	return boundedLock(ctx, q, r.lockWait, store.ErrPlacesBusy, func() error { return q.LockPlaces(ctx) })
 }
 
 func (r *PlaceRepository) List(ctx context.Context) ([]store.Place, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.ListPlaces(ctx, household)
+	rows, err := q.ListPlaces(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -51,11 +50,11 @@ func (r *PlaceRepository) List(ctx context.Context) ([]store.Place, error) {
 }
 
 func (r *PlaceRepository) CreateHome(ctx context.Context, id uuid.UUID, name, nameKey string, at time.Time) (store.Place, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return store.Place{}, err
 	}
-	row, err := q.CreateHome(ctx, gen.CreateHomeParams{ID: id, HouseholdID: household, Name: name, NameKey: nameKey, At: at})
+	row, err := q.CreateHome(ctx, gen.CreateHomeParams{ID: id, Name: name, NameKey: nameKey, At: at})
 	if err != nil {
 		return store.Place{}, err
 	}
@@ -63,12 +62,12 @@ func (r *PlaceRepository) CreateHome(ctx context.Context, id uuid.UUID, name, na
 }
 
 func (r *PlaceRepository) Create(ctx context.Context, n store.NewPlace) (store.Place, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return store.Place{}, err
 	}
 	row, err := q.CreatePlace(ctx, gen.CreatePlaceParams{
-		ID: n.ID, HouseholdID: household, ParentID: n.ParentID, Name: n.Name, NameKey: n.NameKey, At: n.CreatedAt,
+		ID: n.ID, ParentID: n.ParentID, Name: n.Name, NameKey: n.NameKey, At: n.CreatedAt,
 	})
 	if err != nil {
 		return store.Place{}, placeRule(err)
@@ -77,11 +76,11 @@ func (r *PlaceRepository) Create(ctx context.Context, n store.NewPlace) (store.P
 }
 
 func (r *PlaceRepository) Rename(ctx context.Context, id uuid.UUID, name, nameKey string, at time.Time) (store.Place, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return store.Place{}, err
 	}
-	row, err := q.RenamePlace(ctx, gen.RenamePlaceParams{HouseholdID: household, ID: id, Name: name, NameKey: nameKey, UpdatedAt: at})
+	row, err := q.RenamePlace(ctx, gen.RenamePlaceParams{ID: id, Name: name, NameKey: nameKey, At: at})
 	if err != nil {
 		return store.Place{}, notFound(placeRule(err))
 	}
@@ -89,11 +88,11 @@ func (r *PlaceRepository) Rename(ctx context.Context, id uuid.UUID, name, nameKe
 }
 
 func (r *PlaceRepository) Move(ctx context.Context, id, parent uuid.UUID, at time.Time) (store.Place, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return store.Place{}, err
 	}
-	row, err := q.MovePlace(ctx, gen.MovePlaceParams{ParentID: parent, At: at, HouseholdID: household, ID: id})
+	row, err := q.MovePlace(ctx, gen.MovePlaceParams{ParentID: parent, At: at, ID: id})
 	if err != nil {
 		return store.Place{}, notFound(placeRule(err))
 	}
@@ -101,42 +100,71 @@ func (r *PlaceRepository) Move(ctx context.Context, id, parent uuid.UUID, at tim
 }
 
 func (r *PlaceRepository) Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	removed, err := q.DeletePlace(ctx, gen.DeletePlaceParams{HouseholdID: household, ID: id, Actor: actor, At: at})
+	if _, err := q.HoldMember(ctx, actor); err != nil {
+		return notFound(err)
+	}
+	if _, err := q.LockTasksAtPlace(ctx, id); err != nil {
+		return err
+	}
+	place, err := q.GetPlaceToDelete(ctx, id)
 	if err != nil {
-		return placeRule(err)
+		return notFound(err)
 	}
-	if !removed {
-		return store.ErrNotFound
+	up := place.ParentID
+	var tasksGoTo *uuid.UUID // a task is never at Home
+	if !place.UnderHome {
+		tasksGoTo = &up
 	}
-	return nil
+	if err := q.MoveTasksOfPlace(ctx, gen.MoveTasksOfPlaceParams{NewPlaceID: tasksGoTo, PlaceID: id}); err != nil {
+		return err
+	}
+	if err := q.MoveItemsOfPlace(ctx, gen.MoveItemsOfPlaceParams{NewPlaceID: up, At: at, PlaceID: id}); err != nil {
+		return err
+	}
+	if err := q.MarkPlaceDeleted(ctx, gen.MarkPlaceDeletedParams{At: at, Actor: actor, ID: id}); err != nil {
+		return err
+	}
+	inside, err := q.PositionsInside(ctx, id)
+	if err != nil {
+		return err
+	}
+	// The places inside take the spot of the deleted one: those after it make
+	// room for all but the first.
+	if inside.Last > inside.First {
+		err := q.MakeRoomForPlaces(ctx, gen.MakeRoomForPlacesParams{ParentID: up, After: place.Position, By: inside.Last - inside.First, At: at})
+		if err != nil {
+			return err
+		}
+	}
+	return placeRule(q.MovePlacesUp(ctx, gen.MovePlacesUpParams{ParentID: id, NewParentID: up, By: place.Position - inside.First, At: at}))
 }
 
 func (r *PlaceRepository) Reorder(ctx context.Context, parent uuid.UUID, ids []uuid.UUID, at time.Time) error {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	return q.ReorderPlaces(ctx, gen.ReorderPlacesParams{At: at, Ids: ids, HouseholdID: household, ParentID: parent})
+	return q.ReorderPlaces(ctx, gen.ReorderPlacesParams{At: at, Ids: ids, ParentID: parent})
 }
 
 func (r *PlaceRepository) RoomOf(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return uuid.Nil, err
 	}
-	room, err := q.RoomOfPlace(ctx, gen.RoomOfPlaceParams{HouseholdID: household, ID: id})
+	room, err := q.RoomOfPlace(ctx, id)
 	return room, notFound(err)
 }
 
 // placeRules maps the constraints of the places table, and the names its
-// trigger raises under, to the rule each holds (00027_places.sql).
+// trigger raises under, to the rule each holds.
 var placeRules = map[string]error{
 	"places_parent_name_key": store.ErrPlaceNameTaken,
-	"places_parent_fkey":     store.ErrPlaceParentNotFound,
+	"places_parent_id_fkey":  store.ErrPlaceParentNotFound,
 	"places_max_depth":       store.ErrPlaceTooDeep,
 	"places_no_cycle":        store.ErrPlaceInsideItself,
 	"places_not_in_itself":   store.ErrPlaceInsideItself,
@@ -156,7 +184,7 @@ func placeRule(err error) error {
 
 func placeFromRow(row gen.Place) store.Place {
 	return store.Place{
-		ID: row.ID, HouseholdID: row.HouseholdID, ParentID: row.ParentID, Name: row.Name, NameKey: row.NameKey,
+		ID: row.ID, ParentID: row.ParentID, Name: row.Name, NameKey: row.NameKey,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 }

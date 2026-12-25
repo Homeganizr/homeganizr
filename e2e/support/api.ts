@@ -1,5 +1,6 @@
 import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
 import { linkFromMail, uniqueEmail } from "./mail";
+import { setupCode } from "./server";
 
 /** The server's API, to prepare what a test starts from. The session cookie stays in the context of the request. */
 
@@ -14,7 +15,7 @@ async function answer<T>(response: APIResponse, status = 200): Promise<T> {
 }
 
 /**
- * Now is between 3:00 and 18:00 in the time zone of every household here, so that no test runs over its midnight. All tests
+ * Now is between 3:00 and 18:00 in the time zone of the household, so that no test runs over its midnight. All tests
  * count days from the household's own day.
  */
 export const timeZone = [
@@ -37,19 +38,16 @@ export function day(plus = 0): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Creates a household. Its owner is then signed in. */
-export async function createMember(request: APIRequestContext, name = "Sam"): Promise<Member> {
-  const email = uniqueEmail();
-  await answer(
-    await request.post("/api/v1/household-confirmations", { data: { name, email, password, time_zone: timeZone } }),
-    202,
-  );
-  const { secret } = await linkFromMail(email, "/confirm");
+/** The first run of the server. The owner of its household is then signed in. */
+export async function setUpHousehold(request: APIRequestContext): Promise<Member> {
+  const owner = { name: "Sam", email: uniqueEmail(), password };
   const me = await answer<{ member: { id: string } }>(
-    await request.post("/api/v1/household-confirmations/confirm", { data: { token: secret, password } }),
+    await request.post("/api/v1/setup", {
+      data: { code: setupCode, ...owner, time_zone: timeZone, language: "en" },
+    }),
     201,
   );
-  return { id: me.member.id, name, email, password };
+  return { id: me.member.id, ...owner };
 }
 
 /** Adds a member to the household of `owner`. The new member is then signed in at `request`. */

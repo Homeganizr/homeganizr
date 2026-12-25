@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
@@ -46,20 +45,19 @@ func sessionKey(t *testing.T, c *http.Cookie) []byte {
 type sessionRow struct {
 	hash                       []byte
 	created, lastUsed, expires time.Time
-	device                     *uuid.UUID
 }
 
 // sessionsOf is the sessions of the member with the email.
 func (s appStack) sessionsOf(t *testing.T, email string) []sessionRow {
 	t.Helper()
-	rows, err := s.superuser.Query(t.Context(), `SELECT s.token_hash, s.created_at, s.last_used_at, s.expires_at, s.device_id
-		FROM sessions s JOIN credentials c ON c.member_id = s.member_id AND c.household_id = s.household_id WHERE c.email = $1 ORDER BY s.created_at, s.token_hash`, email)
+	rows, err := s.owner.Query(t.Context(), `SELECT s.token_hash, s.created_at, s.last_used_at, s.expires_at
+		FROM sessions s JOIN credentials c ON c.member_id = s.member_id WHERE c.email = $1 ORDER BY s.created_at, s.token_hash`, email)
 	require.NoError(t, err)
 	defer rows.Close()
 	var out []sessionRow
 	for rows.Next() {
 		var r sessionRow
-		require.NoError(t, rows.Scan(&r.hash, &r.created, &r.lastUsed, &r.expires, &r.device))
+		require.NoError(t, rows.Scan(&r.hash, &r.created, &r.lastUsed, &r.expires))
 		r.created, r.lastUsed, r.expires = r.created.UTC(), r.lastUsed.UTC(), r.expires.UTC()
 		out = append(out, r)
 	}
@@ -79,32 +77,13 @@ func (s appStack) sessionOfCookie(t *testing.T, email string, c *http.Cookie) (s
 	return sessionRow{}, false
 }
 
-// seedSessionWithoutDevice inserts a session of the member that has no device,
-// as an instance of the previous version makes one during a rolling deploy, and
-// returns its cookie.
-func (s appStack) seedSessionWithoutDevice(t *testing.T, email string, created, expires time.Time) *http.Cookie {
-	t.Helper()
-	raw := make([]byte, 32)
-	_, err := rand.Read(raw)
-	require.NoError(t, err)
-	sum := sha256.Sum256(raw)
-	_, err = s.superuser.Exec(t.Context(), `INSERT INTO sessions (token_hash, member_id, household_id, created_at, last_used_at, expires_at)
-		SELECT $1, member_id, household_id, $2, $2, $3 FROM credentials WHERE email = $4`, sum[:], created, expires, email)
-	require.NoError(t, err)
-	return &http.Cookie{Name: s.cookieName, Value: base64.RawURLEncoding.EncodeToString(raw)}
-}
-
 // requireSessionsBounded states the rules that bound a member's sessions
-// (docs/tenancy.md, "How many"): every session belongs to a device, no two
-// share one, and no member has more than ten live ones.
+// (docs/tenancy.md, "How many"): every session has a device of its own (the
+// database sees to it), and no member has more than ten live ones.
 func (s appStack) requireSessionsBounded(t *testing.T, context string) {
 	t.Helper()
-	var withoutDevice, shared int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE device_id IS NULL), count(device_id) - count(DISTINCT device_id) FROM sessions`).Scan(&withoutDevice, &shared))
-	assert.Zero(t, withoutDevice, "%s: a session without a device", context)
-	assert.Zero(t, shared, "%s: two sessions on one device", context)
 	now := s.clock.Now()
-	rows, err := s.superuser.Query(t.Context(), `SELECT member_id, count(*) FROM sessions WHERE expires_at > $1 AND created_at > $2 GROUP BY member_id`, now, now.Add(-service.SessionMaxLife))
+	rows, err := s.owner.Query(t.Context(), `SELECT member_id, count(*) FROM sessions WHERE expires_at > $1 AND created_at > $2 GROUP BY member_id`, now, now.Add(-service.SessionMaxLife))
 	require.NoError(t, err)
 	defer rows.Close()
 	for rows.Next() {
@@ -118,16 +97,16 @@ func (s appStack) requireSessionsBounded(t *testing.T, context string) {
 
 // Every way a session starts gives it a device, and so keeps a member to at
 // most ten live sessions, without a counter of its own: password sign-in,
-// sign-in from a remembered device, confirming a household, joining by
+// sign-in from a remembered device, the first run, joining by
 // invite, a new password from an emailed link, and signing out everywhere
 // else. Agent tokens start none.
 func TestEveryWayASessionStartsAttachesADeviceAndStaysWithinTen(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, proxiedConfig())
+	s := newAppStack(t, proxiedConfig())
 
-	// Confirming a household.
+	// The first run.
 	ada := s.newMember(t, "ada@example.com")
-	s.requireSessionsBounded(t, "household confirmation")
+	s.requireSessionsBounded(t, "the first run")
 
 	// Joining by invite.
 	kim, _ := s.inviteMember(t, membersAPI{s, ada.session()}, "Kim", "kim@example.com")
@@ -215,31 +194,28 @@ func TestAgentTokensStartNoSession(t *testing.T) {
 	assert.Equal(t, before, s.rows(t, "devices"), "and no device")
 }
 
-// Signing out everywhere else, as the member's other devices, the other
-// members of the household and the other households see it.
+// Signing out everywhere else, as the member's other devices and the other
+// members of the household see it.
 func TestSigningOutEverywhereElseEndsEveryOtherDeviceAndNothingElse(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
-	s.alignInviteClock(t)
 	laptop := s.newMember(t, "ada@example.com")
 	phone, tablet := newBrowser(), newBrowser()
 	require.Equal(t, http.StatusOK, s.signInAs(t, phone, "198.51.100.20", "ada@example.com", testPassword).Code)
 	require.Equal(t, http.StatusOK, s.signInAs(t, tablet, "198.51.100.21", "ada@example.com", testPassword).Code)
 	patCookie, _ := s.inviteMember(t, membersAPI{s.appStack, laptop.session()}, "Pat", "pat@example.com")
-	beaCookie := s.createHousehold(t, "bea@example.com", "en")
 
 	laptopLive := s.open(t, laptop.session())
 	phoneLive := s.open(t, phone.session())
 	tabletLive := s.open(t, tablet.session())
 	patLive := s.open(t, patCookie)
-	beaLive := s.open(t, beaCookie)
-	patSessions, beaSessions := s.sessionsOf(t, "pat@example.com"), s.sessionsOf(t, "bea@example.com")
+	patSessions := s.sessionsOf(t, "pat@example.com")
 	devicesBefore := func(email string) int {
 		var n int
-		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM devices d JOIN credentials c ON c.member_id = d.member_id WHERE c.email = $1 AND d.removed_at IS NULL`, email).Scan(&n))
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM devices d JOIN credentials c ON c.member_id = d.member_id WHERE c.email = $1 AND d.removed_at IS NULL`, email).Scan(&n))
 		return n
 	}
-	patDevices, beaDevices := devicesBefore("pat@example.com"), devicesBefore("bea@example.com")
+	patDevices := devicesBefore("pat@example.com")
 	oldLaptop := laptop.copyOf()
 	askingDevice := s.deviceIDOf(t, laptop)
 
@@ -259,12 +235,10 @@ func TestSigningOutEverywhereElseEndsEveryOtherDeviceAndNothingElse(t *testing.T
 		assert.Equal(t, websocket.StatusNormalClosure, l.closedWith(t), name)
 	}
 	// Nobody else is told anything.
-	for name, l := range map[string]*liveClient{"another member": patLive, "another household": beaLive} {
-		select {
-		case e := <-l.events:
-			t.Fatalf("%s heard something: %s %v", name, e.msg.raw, e.err)
-		case <-time.After(300 * time.Millisecond):
-		}
+	select {
+	case e := <-patLive.events:
+		t.Fatalf("another member heard something: %s %v", e.msg.raw, e.err)
+	case <-time.After(300 * time.Millisecond):
 	}
 
 	// The other devices are signed out at once.
@@ -283,17 +257,14 @@ func TestSigningOutEverywhereElseEndsEveryOtherDeviceAndNothingElse(t *testing.T
 	assert.Len(t, s.sessionsOf(t, "ada@example.com"), 1)
 	s.requireSessionsBounded(t, "signing out everywhere else")
 	var marked int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM devices d JOIN credentials c ON c.member_id = d.member_id
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM devices d JOIN credentials c ON c.member_id = d.member_id
 		WHERE c.email = 'ada@example.com' AND d.removed_at IS NOT NULL AND d.removed_by = d.member_id AND d.marker_hash IS NULL`).Scan(&marked))
 	assert.Equal(t, 2, marked, "the phone and the tablet are marked removed, by the member, their markers erased")
 
-	// Another member of the household and another household are untouched.
+	// Another member of the household is untouched.
 	assert.Equal(t, patSessions, s.sessionsOf(t, "pat@example.com"))
-	assert.Equal(t, beaSessions, s.sessionsOf(t, "bea@example.com"))
 	assert.Equal(t, patDevices, devicesBefore("pat@example.com"))
-	assert.Equal(t, beaDevices, devicesBefore("bea@example.com"))
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(patCookie)).Code)
-	assert.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(beaCookie)).Code)
 
 	// The member's screens are told to read their devices again, once every
 	// ended session was told (every window of the member was on one of them,
@@ -324,8 +295,7 @@ func (b *browser) devicesOnlyWith(session *http.Cookie) *browser {
 }
 
 // What the asking browser held before stops working, for being signed in and
-// for being remembered; what the other devices held no longer remembers them;
-// a session that has no device ends too.
+// for being remembered; what the other devices held no longer remembers them.
 func TestSigningOutEverywhereElseReplacesWhatTheBrowserHolds(t *testing.T) {
 	t.Parallel()
 	cfg := proxiedConfig()
@@ -334,7 +304,6 @@ func TestSigningOutEverywhereElseReplacesWhatTheBrowserHolds(t *testing.T) {
 	laptop := s.newMember(t, "ada@example.com")
 	phone := newBrowser()
 	require.Equal(t, http.StatusOK, s.signInAs(t, phone, "198.51.100.20", "ada@example.com", testPassword).Code)
-	deviceless := s.seedSessionWithoutDevice(t, "ada@example.com", s.clock.Now(), s.clock.Now().Add(service.SessionLifetime))
 	oldLaptop, oldPhone := laptop.copyOf(), phone.copyOf()
 	oldMarker := laptop.markers(t)
 
@@ -342,7 +311,6 @@ func TestSigningOutEverywhereElseReplacesWhatTheBrowserHolds(t *testing.T) {
 	assert.NotEqual(t, oldMarker, laptop.markers(t), "a new marker for this device")
 	require.Len(t, laptop.markers(t), 1)
 
-	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(deviceless)).Code, "a session with no device ended too")
 	assert.Equal(t, http.StatusUnauthorized, s.asBrowser(t, oldPhone, http.MethodGet, "/api/v1/me", "").Code)
 	assert.Equal(t, http.StatusUnauthorized, s.asBrowser(t, oldLaptop, http.MethodGet, "/api/v1/me", "").Code, "the old session cookie of the asking browser")
 	s.requireSessionsBounded(t, "after")
@@ -354,30 +322,6 @@ func TestSigningOutEverywhereElseReplacesWhatTheBrowserHolds(t *testing.T) {
 	requireRefusal(t, s.signInAs(t, oldLaptop.devicesOnly(), home, "ada@example.com", testPassword), http.StatusTooManyRequests, "too_many_attempts")
 	requireRefusal(t, s.signInAs(t, oldPhone.devicesOnly(), home, "ada@example.com", testPassword), http.StatusTooManyRequests, "too_many_attempts")
 	assert.Equal(t, http.StatusOK, s.signInAs(t, laptop.devicesOnly(), home, "ada@example.com", testPassword).Code, "the new marker is the remembered path")
-}
-
-// A session without a device that asks is given one, as a session start does,
-// and still carries its own start.
-func TestSigningOutEverywhereElseFromASessionWithoutADevice(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, proxiedConfig())
-	s.newMember(t, "ada@example.com")
-	s.clock.Advance(20 * 24 * time.Hour)
-	created := s.clock.Now().Add(-5 * 24 * time.Hour)
-	old := s.seedSessionWithoutDevice(t, "ada@example.com", created, s.clock.Now().Add(25*24*time.Hour))
-	asker := newBrowser()
-	asker.cookies[old.Name] = old
-
-	rec := s.signOutOthers(t, asker)
-	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
-	row, ok := s.sessionOfCookie(t, "ada@example.com", asker.session())
-	require.True(t, ok)
-	require.NotNil(t, row.device, "it has a device now")
-	assert.True(t, row.created.Equal(created.UTC()), "the start of the session it replaces: %v", row.created)
-	assert.Len(t, s.sessionsOf(t, "ada@example.com"), 1)
-	assert.Len(t, asker.markers(t), 1)
-	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(old)).Code)
-	assert.Equal(t, http.StatusOK, s.asBrowser(t, asker, http.MethodGet, "/api/v1/me", "").Code)
 }
 
 // Asking does not buy time: the new session starts when the old one did, and
@@ -430,7 +374,7 @@ func TestSigningOutEverywhereElseRefusals(t *testing.T) {
 	require.Equal(t, http.StatusOK, s.signInAs(t, phone, "198.51.100.20", "ada@example.com", testPassword).Code)
 	snapshot := func() string {
 		var out string
-		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT
 			coalesce((SELECT string_agg(encode(token_hash, 'hex') || coalesce(device_id::text, '') || expires_at::text, ',' ORDER BY token_hash) FROM sessions), '') || '|' ||
 			coalesce((SELECT string_agg(id::text || coalesce(encode(marker_hash, 'hex'), '') || coalesce(removed_at::text, ''), ',' ORDER BY id) FROM devices), '')`).Scan(&out))
 		return out
@@ -512,9 +456,9 @@ func TestASessionUsedEveryHourEndsAtNinetyDays(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
-// A session that exists from before the rule, whose end is far past its 90
-// days, is refused and deleted at its next use; until then the device list does
-// not call it signed in, and the sweep takes it.
+// A session whose stored end is far past its 90 days is refused and deleted at
+// its next use; until then the device list does not call it signed in, and the
+// sweep takes it.
 func TestASessionOlderThanItsAbsoluteEndIsRefusedWhateverItsEndSays(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
@@ -526,7 +470,7 @@ func TestASessionOlderThanItsAbsoluteEndIsRefusedWhateverItsEndSays(t *testing.T
 	require.True(t, ok)
 
 	now := s.clock.Now()
-	_, err := s.superuser.Exec(t.Context(), `UPDATE sessions SET created_at = $1, expires_at = $2 WHERE token_hash = $3`,
+	_, err := s.owner.Exec(t.Context(), `UPDATE sessions SET created_at = $1, expires_at = $2 WHERE token_hash = $3`,
 		now.Add(-100*24*time.Hour), now.Add(200*24*time.Hour), sessionKey(t, laptop.session()))
 	require.NoError(t, err)
 
@@ -552,9 +496,9 @@ func TestASessionOlderThanItsAbsoluteEndIsRefusedWhateverItsEndSays(t *testing.T
 	other, unused := newBrowser(), newBrowser()
 	require.Equal(t, http.StatusOK, s.signInAs(t, other, "198.51.100.21", "ada@example.com", testPassword).Code)
 	require.Equal(t, http.StatusOK, s.signInAs(t, unused, "198.51.100.22", "ada@example.com", testPassword).Code)
-	_, err = s.superuser.Exec(t.Context(), `UPDATE sessions SET created_at = now() - interval '100 days', expires_at = now() + interval '200 days' WHERE token_hash = $1`, sessionKey(t, other.session()))
+	_, err = s.owner.Exec(t.Context(), `UPDATE sessions SET created_at = $2, expires_at = $3 WHERE token_hash = $1`, sessionKey(t, other.session()), now.AddDate(0, 0, -100), now.AddDate(0, 0, 200))
 	require.NoError(t, err)
-	_, err = s.superuser.Exec(t.Context(), `UPDATE sessions SET created_at = now() - interval '100 days', expires_at = now() - interval '1 hour' WHERE token_hash = $1`, sessionKey(t, unused.session()))
+	_, err = s.owner.Exec(t.Context(), `UPDATE sessions SET created_at = $2, expires_at = $3 WHERE token_hash = $1`, sessionKey(t, unused.session()), now.AddDate(0, 0, -100), now.Add(-time.Hour))
 	require.NoError(t, err)
 	_, err = s.sweeper.Accounts.Sweep(t.Context())
 	require.NoError(t, err)
@@ -562,7 +506,7 @@ func TestASessionOlderThanItsAbsoluteEndIsRefusedWhateverItsEndSays(t *testing.T
 	assert.False(t, there, "swept")
 	_, there = s.sessionOfCookie(t, "ada@example.com", other.session())
 	assert.True(t, there, "past its absolute end, far from its own: the sweep leaves it")
-	_, err = s.superuser.Exec(t.Context(), `UPDATE sessions SET created_at = $2, expires_at = $3 WHERE token_hash = $1`,
+	_, err = s.owner.Exec(t.Context(), `UPDATE sessions SET created_at = $2, expires_at = $3 WHERE token_hash = $1`,
 		sessionKey(t, other.session()), s.clock.Now().Add(-service.SessionMaxLife-time.Hour), s.clock.Now().Add(100*24*time.Hour))
 	require.NoError(t, err)
 	requireRefusal(t, s.asBrowser(t, other, http.MethodGet, "/api/v1/me", ""), http.StatusUnauthorized, "not_signed_in")
@@ -599,12 +543,12 @@ func TestAnOpenConnectionEndsWhenItsSessionPassesTheAbsoluteEnd(t *testing.T) {
 	assert.Equal(t, "session.ended", live.next(t).typ)
 	assert.Equal(t, websocket.StatusNormalClosure, live.closedWith(t))
 
-	// And one whose end was written past it by an earlier version.
+	// And one whose stored end is past it.
 	s2 := newLiveStack(t, liveConfig())
 	other := s2.newMember(t, "bea@example.com")
 	live2 := s2.open(t, other.session())
 	s2.liveChecks.Wait(t, 1)
-	_, err := s2.superuser.Exec(t.Context(), `UPDATE sessions SET created_at = $1, expires_at = $2`, s2.clock.Now().Add(-100*24*time.Hour), s2.clock.Now().Add(200*24*time.Hour))
+	_, err := s2.owner.Exec(t.Context(), `UPDATE sessions SET created_at = $1, expires_at = $2`, s2.clock.Now().Add(-100*24*time.Hour), s2.clock.Now().Add(200*24*time.Hour))
 	require.NoError(t, err)
 	s2.liveChecks.Tick(t)
 	assert.Equal(t, "session.ended", live2.next(t).typ)

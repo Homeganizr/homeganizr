@@ -17,12 +17,12 @@ async function read<T>(address: URL): Promise<T> {
 }
 
 /**
- * The link of the email to `recipient` that leads to `path`, such as "/confirm". Waits for the email. The inbox is shared
+ * The link of the email to `recipient` that leads to `path`, such as "/join". Waits for the email. The inbox is shared
  * with the other tests, so each test uses an address of its own.
  *
  * The link holds a secret: no error here shows it.
  */
-export async function linkFromMail(recipient: string, path: "/confirm" | "/join" | "/reset-password") {
+export async function linkFromMail(recipient: string, path: "/join" | "/reset-password") {
   const search = new URL("/api/v1/search", mailpit);
   search.searchParams.set("query", `to:${recipient}`);
   const seen = new Set<string>();
@@ -37,8 +37,8 @@ export async function linkFromMail(recipient: string, path: "/confirm" | "/join"
       const link = href && URL.canParse(href) ? new URL(href) : null;
       if (link?.pathname !== path) continue;
       const secret = /^#token=([\w-]+)$/.exec(link.hash)?.[1];
-      if (link.origin !== process.env.E2E_ORIGIN || link.search || !secret || !mail.Text.includes(link.href))
-        throw new Error(`the email's link to ${path} is not one to this server with its secret after the #`);
+      if (link.search || !secret || !mail.Text.includes(link.href))
+        throw new Error(`the email's link to ${path} does not have its secret after the #`);
       return { href: link.href, secret };
     }
     await sleep(200);

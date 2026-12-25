@@ -16,7 +16,6 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
-	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/toolcatalog"
@@ -78,10 +77,8 @@ const (
 	LimitAgentTokens = "agent_tokens"
 	LimitAgentWrites = "agent_writes"
 
-	// limitAgentTokenFailures is the counters' key namespace.
-	limitAgentTokenFailures = "agent_token_failures"
 	// agentTokenFailureWindow is the window failed token uses are counted
-	// in; a counter is swept once it is over.
+	// in.
 	agentTokenFailureWindow = time.Hour
 
 	// DefaultAgentTokenFailureLimit failed token uses from one network
@@ -135,17 +132,19 @@ type AgentService struct {
 	// limiter limits a member's changes to agent access. Nil limits nothing.
 	limiter *MemberLimiter
 	cfg     AgentConfig
+	// failures counts the failed token uses.
+	failures *requestCounter
 	// warn keeps the Warns about failed token uses to a few lines.
 	warn *warnLimiter
 }
 
 // NewAgentService returns the service. It uses the account service's
-// repositories, transactors, clock, events and counter ceiling.
+// repositories, transactor, clock and events.
 func NewAgentService(accounts *AccountService, tokens store.AgentTokenRepository, limiter *MemberLimiter, cfg AgentConfig) *AgentService {
 	if cfg.CreationLimit <= 0 {
 		cfg.CreationLimit = DefaultAgentTokenCreationLimit
 	}
-	return &AgentService{accounts: accounts, tokens: tokens, limiter: limiter, cfg: cfg, warn: newWarnLimiter(agentWarnEvery)}
+	return &AgentService{accounts: accounts, tokens: tokens, limiter: limiter, cfg: cfg, failures: newRequestCounter(maxCounters), warn: newWarnLimiter(agentWarnEvery)}
 }
 
 // allow takes one change from the member's bucket.
@@ -174,10 +173,10 @@ func (s *AgentService) Settings(ctx context.Context) (store.AgentSettings, error
 	return st, nil
 }
 
-// readSettings reads the context's household's limits.
+// readSettings reads the household's limits.
 func (s *AgentService) readSettings(ctx context.Context) (store.AgentSettings, error) {
 	var st store.AgentSettings
-	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
 		st, err = s.accounts.Households.GetAgentSettings(ctx)
 		return err
@@ -214,7 +213,7 @@ func (s *AgentService) UpdateSettings(ctx context.Context, change store.AgentSet
 	}
 	var st store.AgentSettings
 	var changed bool
-	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
 		m, err := s.accounts.Members.Get(ctx, id.MemberID)
 		if errors.Is(err, store.ErrNotFound) {
 			return auth.ErrNotSignedIn
@@ -238,7 +237,7 @@ func (s *AgentService) UpdateSettings(ctx context.Context, change store.AgentSet
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "agent access limits changed",
 		slog.String(observability.KeyMemberID, id.MemberID.String()),
 		slog.Bool(keyAgentAccessEnabled, st.Enabled), slog.Int(keyDisabledTools, len(st.DisabledTools)))
-	s.accounts.publish(ctx, events.ToHousehold(id.HouseholdID), events.Message{Type: events.TypeAgentSettingsChanged})
+	s.accounts.publish(ctx, events.ToHousehold(), events.Message{Type: events.TypeAgentSettingsChanged})
 	return st, nil
 }
 
@@ -363,7 +362,7 @@ func (s *AgentService) CreateToken(ctx context.Context, in NewAgentToken) (Creat
 		ID: tokenID, MemberID: id.MemberID, TokenHash: hash, Name: name, Access: in.Access,
 		CreatedAt: now, ExpiresAt: now.Add(time.Duration(days) * 24 * time.Hour),
 	}
-	err = s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+	err = s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
 		st, err := s.accounts.Households.GetAgentSettings(ctx)
 		if err != nil {
 			return err
@@ -374,7 +373,7 @@ func (s *AgentService) CreateToken(ctx context.Context, in NewAgentToken) (Creat
 		}
 		// The member's row first: two creations take turns, and a removal
 		// under way is waited for and then seen.
-		if err := s.tokens.LockOwner(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
+		if err := s.accounts.Members.HoldExclusive(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
 			return auth.ErrNotSignedIn
 		} else if err != nil {
 			return err
@@ -401,7 +400,7 @@ func (s *AgentService) CreateToken(ctx context.Context, in NewAgentToken) (Creat
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "agent token created",
 		slog.String(observability.KeyMemberID, id.MemberID.String()),
 		slog.String(observability.KeyTokenID, tokenID.String()), slog.String(keyAccess, in.Access), slog.Int(keyTools, len(token.Tools)))
-	s.accounts.publish(ctx, events.ToMember(id.HouseholdID, id.MemberID), events.Message{Type: events.TypeAgentTokensChanged})
+	s.accounts.publish(ctx, events.ToMember(id.MemberID), events.Message{Type: events.TypeAgentTokensChanged})
 	return CreatedAgentToken{
 		Token: view(store.AgentToken{
 			ID: token.ID, MemberID: token.MemberID, Name: token.Name, Access: token.Access, Tools: token.Tools,
@@ -479,7 +478,7 @@ func (s *AgentService) ListTokens(ctx context.Context) ([]AgentTokenView, error)
 	}
 	now := s.accounts.now()
 	var tokens []store.AgentToken
-	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
 		tokens, err = s.tokens.List(ctx, id.MemberID, now, now.Add(-agentTokenListedFor), MaxListedAgentTokens)
 		return err
@@ -508,11 +507,11 @@ func (s *AgentService) RevokeToken(ctx context.Context, tokenID uuid.UUID) error
 	}
 	now := s.accounts.now()
 	revoked := false
-	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
-		// The member's row first, as every write naming the acting member
-		// (docs/tenancy.md): otherwise the revocation's reference to them
-		// would lock it after the token's row, the other way round from a
-		// removal, which locks the member and then deletes their tokens.
+	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
+		// The member's row first, as every write naming the acting member:
+		// otherwise the revocation's reference to them would lock it after the
+		// token's row, the other way round from a removal, which locks the
+		// member and then revokes their tokens.
 		if err := s.accounts.Members.Hold(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
 			return auth.ErrNotSignedIn
 		} else if err != nil {
@@ -537,7 +536,7 @@ func (s *AgentService) RevokeToken(ctx context.Context, tokenID uuid.UUID) error
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "agent token revoked",
 		slog.String(observability.KeyMemberID, id.MemberID.String()),
 		slog.String(observability.KeyTokenID, tokenID.String()))
-	s.accounts.publish(ctx, events.ToMember(id.HouseholdID, id.MemberID), events.Message{Type: events.TypeAgentTokensChanged})
+	s.accounts.publish(ctx, events.ToMember(id.MemberID), events.Message{Type: events.TypeAgentTokensChanged})
 	return nil
 }
 
@@ -549,8 +548,7 @@ func (s *AgentService) RevokeToken(ctx context.Context, tokenID uuid.UUID) error
 // counted per address and per network: up to the limit it is
 // auth.ErrNotSignedIn, whichever case it was; past the limit, on the address
 // or the network, it is a *TooManyError saying how long until the hour is
-// over. Each counter is one atomic upsert, so uses at the same moment are
-// counted exactly, and every failure past the limit gets the wait.
+// over.
 func (s *AgentService) AuthenticateToken(ctx context.Context, token, address, network string) (auth.Identity, error) {
 	if hash, ok := agentTokenHash(token); ok {
 		id, err := s.identify(ctx, hash, true)
@@ -559,70 +557,22 @@ func (s *AgentService) AuthenticateToken(ctx context.Context, token, address, ne
 		}
 	}
 	now := s.accounts.now()
-	limits := networkLimits(limitAgentTokenFailures, Client{Address: address, Network: network},
-		s.cfg.FailureLimit, s.cfg.FailureNetworkLimit, agentTokenFailureWindow)
-	wait, err := s.countFailure(ctx, limits, now)
-	if err != nil {
-		return auth.Identity{}, err
-	}
+	_, err := s.failures.count(now, clientLimits(LimitAgentTokens, Client{Address: address, Network: network},
+		s.cfg.FailureLimit, s.cfg.FailureNetworkLimit, agentTokenFailureWindow)...)
 	// A failed use, logged a few times a minute at most. The line never
 	// carries the token, nor which case it was.
-	if wait > 0 {
+	if refused := (*TooManyError)(nil); errors.As(err, &refused) {
 		if n := s.warn.note("paused", now); n > 0 {
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "agent token uses paused",
-				slog.String(keyLimit, LimitAgentTokens), slog.Int(keyRefused, n), observability.Millis(observability.KeyRetryInMS, wait))
+				slog.String(keyLimit, LimitAgentTokens), slog.Int(keyRefused, n), observability.Millis(observability.KeyRetryInMS, refused.RetryAfter))
 		}
-		return auth.Identity{}, &TooManyError{Limit: LimitAgentTokens, RetryAfter: wait}
+		return auth.Identity{}, refused
 	}
 	if n := s.warn.note("refused", now); n > 0 {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "agent token refused",
 			slog.String(keyLimit, LimitAgentTokens), slog.Int(keyRefused, n))
 	}
 	return auth.Identity{}, auth.ErrNotSignedIn
-}
-
-// countFailure counts one failed use on the network and the address, in one
-// transaction, widest first (the order of limits, as networkLimits gives it),
-// and stops at the first limit already exceeded. It returns how long the use
-// must wait: zero while all are within their limits, otherwise until the end
-// of that limit's window. When the network and the address are both over, the
-// wait is the network's, the first one found over, not the later of the two.
-// An address inside a network over its limit is not counted, so it gets no
-// row of its own. When failed agent tokens hold the ceiling of rows of the
-// counter table (see counterCeiling) and a counter needs a new row, room is
-// made by evicting the flow's old rows; only when none can be made is the
-// use refused with the wait answer (*TooManyError). Other flows' rows do not
-// count against that ceiling and are never evicted for it. Rows the transaction created count
-// towards the ceiling only once it committed.
-func (s *AgentService) countFailure(ctx context.Context, limits []confirmationLimit, now time.Time) (time.Duration, error) {
-	a := s.accounts
-	full, err := a.roomFor(ctx, LimitAgentTokens, now, limits)
-	if err != nil {
-		return 0, err
-	}
-	var wait time.Duration
-	var created int64
-	err = a.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		wait, created = 0, 0 // a retried transaction counts afresh
-		for _, l := range limits {
-			// The widest block first, and no further once one is over: a
-			// paused network adds no counter row for each new address in it.
-			w, _, err := a.hitLimit(ctx, LimitAgentTokens, l, now, full, &created)
-			if err != nil {
-				return err
-			}
-			if w > 0 {
-				wait = w
-				break
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return 0, err
-	}
-	a.ceiling.added(tableRateLimits, LimitAgentTokens, created)
-	return wait, nil
 }
 
 // Authenticate is the authenticator for a token the pipeline's carrier read
@@ -649,28 +599,15 @@ func (s *AgentService) Authenticate(ctx context.Context, proof auth.Proof, renew
 func (s *AgentService) identify(ctx context.Context, tokenHash []byte, renew bool) (auth.Identity, error) {
 	a := s.accounts
 	now := a.now()
-	var g store.AgentTokenGrant
-	err := a.IdentityTx.Do(lookup.WithAgentToken(ctx, tokenHash), func(ctx context.Context) error {
-		var err error
-		g, err = s.tokens.GetByHash(ctx, tokenHash)
-		return err
-	})
-	if errors.Is(err, store.ErrNotFound) {
-		return auth.Identity{}, auth.ErrNotSignedIn
-	}
-	if err != nil {
-		return auth.Identity{}, err
-	}
-	if g.RevokedAt != nil || !now.Before(g.ExpiresAt) {
-		return auth.Identity{}, auth.ErrNotSignedIn
-	}
-	id := auth.Identity{
-		MemberID: g.MemberID, HouseholdID: g.HouseholdID,
-		// Any access but read and write is read-only: an unknown value never
-		// opens the tools that change something.
-		Agent: &auth.AgentGrant{TokenID: g.ID, ReadOnly: g.Access != store.AgentAccessReadWrite, Tools: slices.Clone(g.Tools)},
-	}
-	err = a.HouseholdTx.Do(auth.With(ctx, id), func(ctx context.Context) error {
+	var id auth.Identity
+	err := a.Tx.Do(ctx, func(ctx context.Context) error {
+		g, err := s.tokens.GetByHash(ctx, tokenHash)
+		if err != nil {
+			return err
+		}
+		if g.RevokedAt != nil || !now.Before(g.ExpiresAt) {
+			return auth.ErrNotSignedIn
+		}
 		touch := renew && (g.LastUsedAt == nil || now.Sub(*g.LastUsedAt) >= AgentTokenUseEvery)
 		if touch {
 			if err := a.Members.Hold(ctx, g.MemberID); err != nil {
@@ -681,7 +618,12 @@ func (s *AgentService) identify(ctx context.Context, tokenHash []byte, renew boo
 		if err != nil {
 			return err
 		}
-		id.Language, id.TimeFormat = m.Language, m.TimeFormat
+		id = auth.Identity{
+			MemberID: g.MemberID, Language: m.Language, TimeFormat: m.TimeFormat,
+			// Any access but read and write is read-only: an unknown value never
+			// opens the tools that change something.
+			Agent: &auth.AgentGrant{TokenID: g.ID, ReadOnly: g.Access != store.AgentAccessReadWrite, Tools: slices.Clone(g.Tools)},
+		}
 		if touch {
 			return s.tokens.Touch(ctx, g.ID, now, now.Add(-AgentTokenUseEvery))
 		}

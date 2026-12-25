@@ -12,8 +12,7 @@ for (const viewport of sizes) {
       await expect(byId(page, `row.place.${garage}`)).toBeVisible();
       await fill(page, "place.new", "Kichen");
       await press(page, "button.place.add");
-      const link = page.locator('[flt-semantics-identifier^="link.place."]').filter({ hasText: "Kichen" });
-      await pressOn(link);
+      await pressOn(page.locator('[flt-semantics-identifier^="link.place."]').filter({ hasText: "Kichen" }));
       await expect(byId(page, "heading.page")).toHaveText("Kichen");
 
       await press(page, "button.rename");

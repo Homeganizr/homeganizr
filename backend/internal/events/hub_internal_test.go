@@ -274,9 +274,6 @@ func newTestHub(t *testing.T, cfg Config, sessions SessionChecker) testHub {
 	if cfg.MaxConnectionsPerMember == 0 {
 		cfg.MaxConnectionsPerMember = 10
 	}
-	if cfg.MaxConnections == 0 {
-		cfg.MaxConnections = 1000
-	}
 	if cfg.PingInterval == 0 {
 		cfg.PingInterval = time.Hour
 	}
@@ -316,33 +313,29 @@ func (h testHub) open(t *testing.T, id auth.Identity) *fakeSocket {
 
 func (h testHub) openSocket(t *testing.T, id auth.Identity, f *fakeSocket) {
 	t.Helper()
-	res, err := h.Reserve(h.ctx, id)
+	res, err := h.Reserve(id)
 	require.NoError(t, err)
 	ctx, err := res.begin(auth.With(h.ctx, id))
 	require.NoError(t, err)
 	h.serve(ctx, res, f)
 }
 
-func identity(household, member uuid.UUID, session string) auth.Identity {
-	return auth.Identity{HouseholdID: household, MemberID: member, SessionKey: []byte(session)}
+func identity(member uuid.UUID, session string) auth.Identity {
+	return auth.Identity{MemberID: member, SessionKey: []byte(session)}
 }
 
-// Messages reach their audience in their own household, and nothing reaches
-// another household: not even a connection there that has the same member
-// id and session key.
-func TestDeliveryNeverCrossesHouseholds(t *testing.T) {
+// Messages reach their audience, and nobody else.
+func TestDeliveryReachesTheAudienceAlone(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
-	h1, h2 := uuid.New(), uuid.New()
 	m1, m2 := uuid.New(), uuid.New()
-	a := h.open(t, identity(h1, m1, "session-a"))
-	b := h.open(t, identity(h1, m1, "session-b"))
-	c := h.open(t, identity(h1, m2, "session-c"))
-	// The same member and session as a, in another household.
-	other := h.open(t, identity(h2, m1, "session-a"))
+	a := h.open(t, identity(m1, "session-a"))
+	b := h.open(t, identity(m1, "session-b"))
+	// Another member, whose session has the same key.
+	c := h.open(t, identity(m2, "session-a"))
 
-	h.Publish(h.ctx, ToHousehold(h1), Message{Type: TypeMeUpdated, Payload: "household"})
-	h.Publish(h.ctx, ToMember(h1, m1), Message{Type: TypeMeUpdated, Payload: "member"})
-	h.Publish(h.ctx, ToSession(h1, m1, []byte("session-a")), Message{Type: TypeMeUpdated, Payload: "session"})
+	h.Publish(h.ctx, ToHousehold(), Message{Type: TypeMeUpdated, Payload: "household"})
+	h.Publish(h.ctx, ToMember(m1), Message{Type: TypeMeUpdated, Payload: "member"})
+	h.Publish(h.ctx, ToSession(m1, []byte("session-a")), Message{Type: TypeMeUpdated, Payload: "session"})
 
 	for _, want := range []string{`"household"`, `"member"`, `"session"`} {
 		assert.JSONEq(t, want, string(a.next(t).Payload))
@@ -351,13 +344,6 @@ func TestDeliveryNeverCrossesHouseholds(t *testing.T) {
 		assert.JSONEq(t, want, string(b.next(t).Payload))
 	}
 	assert.JSONEq(t, `"household"`, string(c.next(t).Payload))
-	for _, f := range []*fakeSocket{a, b, c, other} {
-		f.nothingMore(t)
-	}
-
-	// The other household's own messages stay there.
-	h.Publish(h.ctx, ToHousehold(h2), Message{Type: TypeMeUpdated, Payload: "h2"})
-	assert.JSONEq(t, `"h2"`, string(other.next(t).Payload))
 	for _, f := range []*fakeSocket{a, b, c} {
 		f.nothingMore(t)
 	}
@@ -367,14 +353,14 @@ func TestDeliveryNeverCrossesHouseholds(t *testing.T) {
 		assert.Equal(t, "DEBUG", l.Level)
 		sizes[l.Str(keyAudience)] += l.Attrs[keyAudienceSize].(float64)
 	}
-	assert.Equal(t, map[string]float64{"household": 3 + 1, "member": 2, "session": 1}, sizes)
+	assert.Equal(t, map[string]float64{"household": 3, "member": 2, "session": 1}, sizes)
 }
 
-// An audience that names no household, member or session reaches nobody.
+// An audience that names no member or session reaches nobody.
 func TestAnIncompleteAudienceReachesNobody(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
-	f := h.open(t, identity(uuid.New(), uuid.New(), "s"))
-	for _, to := range []Audience{{}, ToHousehold(uuid.Nil), ToMember(uuid.New(), uuid.Nil), ToSession(uuid.New(), uuid.New(), nil)} {
+	f := h.open(t, identity(uuid.New(), "s"))
+	for _, to := range []Audience{{}, ToMember(uuid.Nil), ToSession(uuid.New(), nil)} {
 		h.Publish(h.ctx, to, Message{Type: TypeMeUpdated, Payload: "x"})
 	}
 	f.nothingMore(t)
@@ -384,7 +370,7 @@ func TestAnIncompleteAudienceReachesNobody(t *testing.T) {
 func TestHelloComesFirstWithTheVersion(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
 	f := newFakeSocket()
-	h.openSocket(t, identity(uuid.New(), uuid.New(), "s"), f)
+	h.openSocket(t, identity(uuid.New(), "s"), f)
 	m := f.next(t)
 	assert.Equal(t, TypeHello, m.Type)
 	assert.JSONEq(t, `{"Version":"1.2.3"}`, string(m.Payload))
@@ -412,12 +398,12 @@ func TestTheFakeSocketKeepsACleanCloseClean(t *testing.T) {
 func TestTerminalEventRevokesPendingHandshake(t *testing.T) {
 	for _, audience := range []string{"member", "session"} {
 		t.Run(audience, func(t *testing.T) {
-			hh, member := uuid.New(), uuid.New()
-			revoked := identity(hh, member, "revoked")
+			member := uuid.New()
+			revoked := identity(member, "revoked")
 			checking := make(chan context.Context, 1)
 			release := make(chan struct{})
 			defer close(release)
-			h := newTestHub(t, Config{MaxConnectionsPerMember: 1, MaxConnections: 2}, func(ctx context.Context) error {
+			h := newTestHub(t, Config{MaxConnectionsPerMember: 1}, func(ctx context.Context) error {
 				id, _ := auth.From(ctx)
 				if string(id.SessionKey) == string(revoked.SessionKey) {
 					checking <- ctx
@@ -425,28 +411,28 @@ func TestTerminalEventRevokesPendingHandshake(t *testing.T) {
 				}
 				return nil
 			})
-			to := ToSession(hh, member, revoked.SessionKey)
+			to := ToSession(member, revoked.SessionKey)
 			if audience == "member" {
-				to = ToMember(hh, member)
+				to = ToMember(member)
 			}
-			stays := h.open(t, identity(hh, uuid.New(), "survivor"))
+			stays := h.open(t, identity(uuid.New(), "survivor"))
 			f := newFakeSocket()
 			pending := startPending(t, h, revoked, f)
 			checkCtx := <-checking
 
-			h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypePlacesChanged})
+			h.Publish(h.ctx, ToHousehold(), Message{Type: TypePlacesChanged})
 			assert.Equal(t, TypePlacesChanged, stays.next(t).Type)
 			h.Publish(h.ctx, to, Message{Type: TypeSessionEnded})
 			require.ErrorIs(t, checkCtx.Err(), context.Canceled)
 
-			// The pending check is still paused. Both places are already free.
-			replacement := h.open(t, identity(hh, member, "replacement"))
+			// The pending check is still paused. Its place is already free.
+			replacement := h.open(t, identity(member, "replacement"))
 			code, _ := f.waitClosed(t)
 			assert.Equal(t, websocket.StatusNormalClosure, code)
 			<-pending
 			require.Empty(t, f.written, "a revoked pending socket never writes even hello")
 			assert.InDelta(t, 2, testutil.ToFloat64(h.metrics.connections), 0)
-			h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypeMembersChanged})
+			h.Publish(h.ctx, ToHousehold(), Message{Type: TypeMembersChanged})
 			assert.Equal(t, TypeMembersChanged, stays.next(t).Type)
 			assert.Equal(t, TypeMembersChanged, replacement.next(t).Type)
 		})
@@ -455,7 +441,7 @@ func TestTerminalEventRevokesPendingHandshake(t *testing.T) {
 
 func startPending(t *testing.T, h testHub, id auth.Identity, f *fakeSocket) <-chan struct{} {
 	t.Helper()
-	res, err := h.Reserve(h.ctx, id)
+	res, err := h.Reserve(id)
 	require.NoError(t, err)
 	ctx, err := res.begin(auth.With(h.ctx, id))
 	require.NoError(t, err)
@@ -479,7 +465,7 @@ func TestShutdownDrainsPendingHandshakeWithPausedChecker(t *testing.T) {
 	h.grace = 30 * time.Millisecond
 	f := newFakeSocket()
 	f.hangClose = true
-	pending := startPending(t, h, identity(uuid.New(), uuid.New(), "pending"), f)
+	pending := startPending(t, h, identity(uuid.New(), "pending"), f)
 	checkCtx := <-checking
 
 	stopped := make(chan struct{})
@@ -502,14 +488,14 @@ func TestShutdownDrainsPendingHandshakeWithPausedChecker(t *testing.T) {
 	code, _ := f.waitClosed(t)
 	assert.Equal(t, websocket.StatusGoingAway, code)
 	assert.Empty(t, f.written)
-	assert.Zero(t, h.total)
+	assert.Empty(t, h.members)
 }
 
 func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 	for _, outcome := range []string{"commit", "rollback", "unconfirmed"} {
 		t.Run(outcome, func(t *testing.T) {
-			hh, member := uuid.New(), uuid.New()
-			to := ToMember(hh, member)
+			member := uuid.New()
+			to := ToMember(member)
 			newCheck := make(chan context.Context, 1)
 			h := newTestHub(t, Config{SendQueue: 2}, func(ctx context.Context) error {
 				id, _ := auth.From(ctx)
@@ -523,7 +509,7 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 			f.hold = hold
 			var releaseWrite sync.Once
 			t.Cleanup(func() { releaseWrite.Do(func() { close(hold) }) })
-			h.openSocket(t, identity(hh, member, "open"), f)
+			h.openSocket(t, identity(member, "open"), f)
 			select {
 			case <-f.writing:
 			case <-time.After(time.Second):
@@ -532,7 +518,7 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 			selected := h.matching(to, false)
 			require.Len(t, selected, 1)
 			h.Publish(h.ctx, to, Message{Type: TypePlacesChanged})
-			survivor := h.open(t, identity(hh, uuid.New(), "other member"))
+			survivor := h.open(t, identity(uuid.New(), "other member"))
 
 			type paused struct {
 				resume func(bool)
@@ -540,13 +526,13 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 			}
 			wait := make(chan paused, 1)
 			go func() {
-				resume, err := h.PauseMemberDelivery(h.ctx, hh, member)
+				resume, err := h.PauseMemberDelivery(h.ctx, member)
 				wait <- paused{resume, err}
 			}()
 			require.Eventually(t, func() bool {
 				h.mu.Lock()
 				defer h.mu.Unlock()
-				return h.pauses[to] != nil
+				return h.pauses[member] != nil
 			}, time.Second, time.Millisecond)
 			require.Empty(t, wait, "the transaction still needs the in-flight write to finish")
 			releaseWrite.Do(func() { close(hold) })
@@ -561,14 +547,14 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 			require.NoError(t, pause.err)
 
 			newcomer := newFakeSocket()
-			pending := startPending(t, h, identity(hh, member, "new"), newcomer)
+			pending := startPending(t, h, identity(member, "new"), newcomer)
 			select {
 			case checkCtx := <-newCheck:
 				<-checkCtx.Done()
 			case <-time.After(time.Second):
 				t.Fatal("the new upgrade did not recheck its session")
 			}
-			h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypeTasksChanged})
+			h.Publish(h.ctx, ToHousehold(), Message{Type: TypeTasksChanged})
 			assert.Equal(t, TypeTasksChanged, survivor.next(t).Type)
 			require.Empty(t, f.written, "ordinary backlog waits while removal is unresolved")
 
@@ -588,8 +574,8 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 				assert.Empty(t, f.written)
 				assert.Empty(t, newcomer.written, "a new upgrade closes before hello")
 			case "unconfirmed":
-				id := identity(hh, member, "reserved")
-				res, err := h.Reserve(h.ctx, id)
+				id := identity(member, "reserved")
+				res, err := h.Reserve(id)
 				require.NoError(t, err)
 
 				pause.resume(true)
@@ -604,7 +590,7 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 					assert.Empty(t, closed.written)
 				}
 				assert.Empty(t, selected[0].send)
-				h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypePlacesChanged})
+				h.Publish(h.ctx, ToHousehold(), Message{Type: TypePlacesChanged})
 				assert.Equal(t, TypePlacesChanged, survivor.next(t).Type)
 				replacement := h.open(t, id)
 				h.Publish(h.ctx, to, Message{Type: TypeTasksChanged})
@@ -623,12 +609,12 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 
 func TestMemberPauseCutsAndDrainsOnlyStalledMemberWrites(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
-	hh, member := uuid.New(), uuid.New()
-	id := identity(hh, member, "slow")
+	member := uuid.New()
+	id := identity(member, "slow")
 	slow, unrelated := newFakeSocket(), newFakeSocket()
 	slow.block, unrelated.block = true, true
 	h.openSocket(t, id, slow)
-	h.openSocket(t, identity(hh, uuid.New(), "unrelated"), unrelated)
+	h.openSocket(t, identity(uuid.New(), "unrelated"), unrelated)
 	for _, f := range []*fakeSocket{slow, unrelated} {
 		select {
 		case <-f.writing:
@@ -636,10 +622,10 @@ func TestMemberPauseCutsAndDrainsOnlyStalledMemberWrites(t *testing.T) {
 			t.Fatal("the socket did not start a write")
 		}
 	}
-	fast := h.open(t, identity(hh, member, "fast"))
+	fast := h.open(t, identity(member, "fast"))
 	ctx, cancel := context.WithTimeout(h.ctx, time.Second)
 	defer cancel()
-	finish, err := h.PauseMemberDelivery(ctx, hh, member)
+	finish, err := h.PauseMemberDelivery(ctx, member)
 	defer finish(false)
 	require.NoError(t, err, "drains before the ordinary write timeout")
 	assert.True(t, slow.wasSevered())
@@ -665,14 +651,14 @@ func TestHandshakeFailsClosedOnSessionRecheck(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newTestHub(t, Config{MaxConnectionsPerMember: 1}, func(context.Context) error { return tc.err })
-			id := identity(uuid.New(), uuid.New(), "session")
-			h.Publish(h.ctx, ToMember(id.HouseholdID, id.MemberID), Message{Type: TypeSessionEnded})
+			id := identity(uuid.New(), "session")
+			h.Publish(h.ctx, ToMember(id.MemberID), Message{Type: TypeSessionEnded})
 			f := newFakeSocket()
 			h.openSocket(t, id, f)
 			code, _ := f.waitClosed(t)
 			assert.Equal(t, tc.code, code)
 			require.Empty(t, f.written)
-			res, err := h.Reserve(h.ctx, id)
+			res, err := h.Reserve(id)
 			require.NoError(t, err, "a failed handshake releases the slot")
 			res.Release()
 		})
@@ -683,12 +669,12 @@ func TestHandshakeFailsClosedOnSessionRecheck(t *testing.T) {
 // a normal closure once it is written.
 func TestSessionEndedClosesOnlyThatSession(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
-	hh, m := uuid.New(), uuid.New()
-	ended := h.open(t, identity(hh, m, "ended"))
-	alsoEnded := h.open(t, identity(hh, m, "ended"))
-	kept := h.open(t, identity(hh, m, "kept"))
+	m := uuid.New()
+	ended := h.open(t, identity(m, "ended"))
+	alsoEnded := h.open(t, identity(m, "ended"))
+	kept := h.open(t, identity(m, "kept"))
 
-	h.Publish(h.ctx, ToSession(hh, m, []byte("ended")), Message{Type: TypeSessionEnded})
+	h.Publish(h.ctx, ToSession(m, []byte("ended")), Message{Type: TypeSessionEnded})
 	for _, f := range []*fakeSocket{ended, alsoEnded} {
 		assert.Equal(t, TypeSessionEnded, f.next(t).Type)
 		code, cut := f.waitClosed(t)
@@ -711,17 +697,17 @@ func TestSessionEndedClosesOnlyThatSession(t *testing.T) {
 // member's other connection keeps receiving.
 func TestASlowClientIsDropped(t *testing.T) {
 	h := newTestHub(t, Config{SendQueue: 2}, nil)
-	hh, m := uuid.New(), uuid.New()
+	m := uuid.New()
 	slow := newFakeSocket()
 	slow.block = true
-	h.openSocket(t, identity(hh, m, "slow"), slow)
-	fast := h.open(t, identity(hh, m, "fast"))
+	h.openSocket(t, identity(m, "slow"), slow)
+	fast := h.open(t, identity(m, "fast"))
 
 	// The writer is stuck on hello; the queue holds two; the third drops it.
 	// The fast one drains each before the next, so that its own queue of
 	// two never fills, however slowly the test runs.
 	for i := range 3 {
-		h.Publish(h.ctx, ToMember(hh, m), Message{Type: TypeMeUpdated, Payload: i})
+		h.Publish(h.ctx, ToMember(m), Message{Type: TypeMeUpdated, Payload: i})
 		assert.Equal(t, TypeMeUpdated, fast.next(t).Type, "message %d", i)
 	}
 	_, cut := slow.waitClosed(t)
@@ -743,7 +729,7 @@ func TestADataFrameFromTheBrowserCutsTheConnection(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
 	f := newFakeSocket()
 	f.hangClose = true
-	h.openSocket(t, identity(uuid.New(), uuid.New(), "s"), f)
+	h.openSocket(t, identity(uuid.New(), "s"), f)
 	f.next(t)
 	f.frames <- nil
 	code, cut := f.waitClosed(t)
@@ -753,27 +739,27 @@ func TestADataFrameFromTheBrowserCutsTheConnection(t *testing.T) {
 	assert.Equal(t, "client_message", h.logs.One("live connection closed").Str(keyCloseReason))
 }
 
-// A connection gives its places back as soon as it is decided to end, not
+// A connection gives its place back as soon as it is decided to end, not
 // once the browser has answered the close, and a close the browser never
 // answers is cut once the hub's grace is over.
 func TestAClosingConnectionGivesItsPlaceBackAtOnce(t *testing.T) {
-	h := newTestHub(t, Config{MaxConnectionsPerMember: 1, MaxConnections: 1}, nil)
+	h := newTestHub(t, Config{MaxConnectionsPerMember: 1}, nil)
 	h.grace = time.Second
-	hh, m := uuid.New(), uuid.New()
+	m := uuid.New()
 	f := newFakeSocket()
 	f.hangClose = true
-	h.openSocket(t, identity(hh, m, "s"), f)
+	h.openSocket(t, identity(m, "s"), f)
 	f.next(t)
 	start := time.Now()
-	h.Publish(h.ctx, ToSession(hh, m, []byte("s")), Message{Type: TypeSessionEnded})
+	h.Publish(h.ctx, ToSession(m, []byte("s")), Message{Type: TypeSessionEnded})
 	require.Eventually(t, func() bool {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		return f.closeCode != 0
 	}, 5*time.Second, time.Millisecond, "the close handshake has begun")
 
-	r, err := h.Reserve(h.ctx, identity(hh, m, "s"))
-	require.NoError(t, err, "the member's place and the instance's are free")
+	r, err := h.Reserve(identity(m, "s"))
+	require.NoError(t, err, "the member's place is free")
 	r.Release()
 	assert.False(t, f.isClosed(), "while the close is still unanswered")
 	assert.InDelta(t, 0, testutil.ToFloat64(h.metrics.connections), 0)
@@ -787,7 +773,7 @@ func TestAClosingConnectionGivesItsPlaceBackAtOnce(t *testing.T) {
 // A browser that goes away is logged as such.
 func TestABrowserThatGoesAwayIsForgotten(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
-	f := h.open(t, identity(uuid.New(), uuid.New(), "s"))
+	f := h.open(t, identity(uuid.New(), "s"))
 	f.frames <- websocket.CloseError{Code: websocket.StatusGoingAway}
 	f.waitClosed(t)
 	require.Eventually(t, func() bool { return len(h.logs.Find("live connection closed")) == 1 }, 5*time.Second, 5*time.Millisecond)
@@ -800,7 +786,7 @@ func TestAConnectionThatMissesAPingIsCutOff(t *testing.T) {
 	h := newTestHub(t, Config{PingInterval: 5 * time.Millisecond}, nil)
 	f := newFakeSocket()
 	f.pingErr = errors.New("no pong")
-	h.openSocket(t, identity(uuid.New(), uuid.New(), "s"), f)
+	h.openSocket(t, identity(uuid.New(), "s"), f)
 	_, cut := f.waitClosed(t)
 	assert.True(t, cut)
 	require.Eventually(t, func() bool { return len(h.logs.Find("live connection closed")) == 1 }, 5*time.Second, 5*time.Millisecond)
@@ -824,7 +810,7 @@ func TestTheSessionIsCheckedOnATimer(t *testing.T) {
 	}
 	ticks := eventstest.NewTicks()
 	h := newTestHub(t, Config{CheckTicker: ticks.Ticker}, check)
-	id := identity(uuid.New(), uuid.New(), "s")
+	id := identity(uuid.New(), "s")
 	f := h.open(t, id)
 
 	ticks.Wait(t, 1)
@@ -867,7 +853,7 @@ func TestASessionCheckThatKeepsFailingClosesTheConnection(t *testing.T) {
 	}
 	ticks := eventstest.NewTicks()
 	h := newTestHub(t, Config{CheckTicker: ticks.Ticker}, check)
-	f := h.open(t, identity(uuid.New(), uuid.New(), "s"))
+	f := h.open(t, identity(uuid.New(), "s"))
 
 	ticks.Wait(t, 1)
 	for i := 0; i < 20 && !f.isClosed(); i++ {
@@ -897,15 +883,15 @@ func TestASessionCheckThatKeepsFailingClosesTheConnection(t *testing.T) {
 func TestASessionEndedBehindAHungWriteFreesThePlaceWithinTheGrace(t *testing.T) {
 	h := newTestHub(t, Config{MaxConnectionsPerMember: 1}, nil)
 	h.grace = 100 * time.Millisecond
-	hh, m := uuid.New(), uuid.New()
+	m := uuid.New()
 	f := newFakeSocket()
 	f.hold = make(chan struct{})
 	t.Cleanup(func() { close(f.hold) })
-	h.openSocket(t, identity(hh, m, "s"), f)
+	h.openSocket(t, identity(m, "s"), f)
 	<-f.writing // hello is being written, and hangs
-	h.Publish(h.ctx, ToSession(hh, m, []byte("s")), Message{Type: TypeSessionEnded})
+	h.Publish(h.ctx, ToSession(m, []byte("s")), Message{Type: TypeSessionEnded})
 	require.Eventually(t, func() bool {
-		r, err := h.Reserve(h.ctx, identity(hh, m, "s"))
+		r, err := h.Reserve(identity(m, "s"))
 		if err == nil {
 			r.Release()
 		}
@@ -937,7 +923,7 @@ func TestASlowSessionCheckDoesNotDelayThePings(t *testing.T) {
 	}
 	ticks := eventstest.NewTicks()
 	h := newTestHub(t, Config{CheckTicker: ticks.Ticker, PingInterval: 5 * time.Millisecond, SessionCheckInterval: time.Minute}, check)
-	f := h.open(t, identity(uuid.New(), uuid.New(), "s"))
+	f := h.open(t, identity(uuid.New(), "s"))
 
 	ticks.Wait(t, 1)
 	ticks.Tick(t)
@@ -960,12 +946,12 @@ func TestASlowSessionCheckDoesNotDelayThePings(t *testing.T) {
 // at Error.
 func TestAWriteThatFailsIsNotAnError(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
-	hh, m := uuid.New(), uuid.New()
-	f := h.open(t, identity(hh, m, "s"))
+	m := uuid.New()
+	f := h.open(t, identity(m, "s"))
 	f.mu.Lock()
 	f.writeErr = errors.New("broken pipe")
 	f.mu.Unlock()
-	h.Publish(h.ctx, ToMember(hh, m), Message{Type: TypeMeUpdated, Payload: 1})
+	h.Publish(h.ctx, ToMember(m), Message{Type: TypeMeUpdated, Payload: 1})
 
 	_, cut := f.waitClosed(t)
 	assert.True(t, cut, "cut off without a close handshake")
@@ -983,10 +969,8 @@ func (h testHub) only(t *testing.T) *conn {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	var found []*conn
-	for _, hc := range h.households {
-		for c := range hc.conns {
-			found = append(found, c)
-		}
+	for c := range h.conns {
+		found = append(found, c)
 	}
 	require.Len(t, found, 1)
 	return found[0]
@@ -999,13 +983,13 @@ func (h testHub) only(t *testing.T) *conn {
 func TestAStoppedWriterStartsNoOtherWrite(t *testing.T) {
 	for i := range 20 {
 		h := newTestHub(t, Config{}, nil)
-		hh, m := uuid.New(), uuid.New()
+		m := uuid.New()
 		f := newFakeSocket()
 		f.hold = make(chan struct{})
-		h.openSocket(t, identity(hh, m, "s"), f)
+		h.openSocket(t, identity(m, "s"), f)
 		<-f.writing // hello is being written
 		for j := range 3 {
-			h.Publish(h.ctx, ToMember(hh, m), Message{Type: TypeMeUpdated, Payload: j})
+			h.Publish(h.ctx, ToMember(m), Message{Type: TypeMeUpdated, Payload: j})
 		}
 		h.only(t).stop(reasonShutdown)
 		close(f.hold)
@@ -1026,16 +1010,16 @@ func TestShutdownDoesNotWaitOnAStuckClient(t *testing.T) {
 			f := newFakeSocket()
 			f.block = true
 			f.hangClose = true
-			h.openSocket(t, identity(uuid.New(), uuid.New(), "s"), f)
+			h.openSocket(t, identity(uuid.New(), "s"), f)
 			<-f.writing // hello is being written
 			return f
 		},
 		"a close handshake that hangs": func(h testHub) *fakeSocket {
-			hh, m := uuid.New(), uuid.New()
+			m := uuid.New()
 			f := newFakeSocket()
 			f.hangClose = true
-			h.openSocket(t, identity(hh, m, "s"), f)
-			h.Publish(h.ctx, ToSession(hh, m, []byte("s")), Message{Type: TypeSessionEnded})
+			h.openSocket(t, identity(m, "s"), f)
+			h.Publish(h.ctx, ToSession(m, []byte("s")), Message{Type: TypeSessionEnded})
 			require.Eventually(t, func() bool {
 				f.mu.Lock()
 				defer f.mu.Unlock()
@@ -1069,88 +1053,32 @@ func TestShutdownDoesNotWaitOnAStuckClient(t *testing.T) {
 	}
 }
 
-// The instance holds at most live.max-connections connections, all
-// households together, reserved ones included; one more is refused with
-// ErrFull. Refusals are logged at Warn at most once a minute, with how many
-// there were.
-func TestTheInstanceLimit(t *testing.T) {
-	h := newTestHub(t, Config{MaxConnections: 2}, nil)
-	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	h.now = func() time.Time { return now }
-	reserved, err := h.Reserve(h.ctx, identity(uuid.New(), uuid.New(), "a"))
-	require.NoError(t, err)
-	open := h.open(t, identity(uuid.New(), uuid.New(), "b"))
-
-	full := uuid.New()
-	for range 3 {
-		_, err = h.Reserve(h.ctx, identity(full, uuid.New(), "c"))
-		require.ErrorIs(t, err, ErrFull)
-	}
-	warn := h.logs.One("live connections at the instance limit: refused")
-	assert.Equal(t, "WARN", warn.Level)
-	assert.InDelta(t, 1, warn.Attrs[observability.KeyCount], 0)
-	assert.InDelta(t, 2, warn.Attrs[keyLimit], 0)
-	h.mu.Lock()
-	assert.NotContains(t, h.households, full, "a refusal leaves nothing behind")
-	h.mu.Unlock()
-
-	now = now.Add(time.Minute)
-	_, err = h.Reserve(h.ctx, identity(full, uuid.New(), "c"))
-	require.ErrorIs(t, err, ErrFull)
-	warns := h.logs.Find("live connections at the instance limit: refused")
-	require.Len(t, warns, 2, "a minute on, the next refusal is logged")
-	assert.InDelta(t, 3, warns[1].Attrs[observability.KeyCount], 0, "with the two held back")
-
-	// A released place, and a closed connection's, are free again.
-	reserved.Release()
-	again, err := h.Reserve(h.ctx, identity(full, uuid.New(), "c"))
-	require.NoError(t, err)
-	_, err = h.Reserve(h.ctx, identity(full, uuid.New(), "c"))
-	require.ErrorIs(t, err, ErrFull)
-	open.frames <- errors.New("gone")
-	open.waitClosed(t)
-	require.Eventually(t, func() bool {
-		r, err := h.Reserve(h.ctx, identity(full, uuid.New(), "d"))
-		if err == nil {
-			r.Release()
-		}
-		return err == nil
-	}, 5*time.Second, time.Millisecond, "the closed connection's place is free")
-	again.Release()
-	h.mu.Lock()
-	assert.Zero(t, h.total)
-	h.mu.Unlock()
-}
-
 // A member holds at most the configured number of connections; a place is
 // given back when its connection closes, or when it is released unused.
 func TestTheConnectionLimitPerMember(t *testing.T) {
 	h := newTestHub(t, Config{MaxConnectionsPerMember: 2}, nil)
-	hh, m := uuid.New(), uuid.New()
-	first := h.open(t, identity(hh, m, "s"))
-	unused, err := h.Reserve(h.ctx, identity(hh, m, "s"))
+	m := uuid.New()
+	first := h.open(t, identity(m, "s"))
+	unused, err := h.Reserve(identity(m, "s"))
 	require.NoError(t, err)
-	_, err = h.Reserve(h.ctx, identity(hh, m, "s"))
+	_, err = h.Reserve(identity(m, "s"))
 	require.ErrorIs(t, err, ErrTooManyConnections)
 
-	// Another member of the household, or of another household, is not
-	// held back.
-	_, err = h.Reserve(h.ctx, identity(hh, uuid.New(), "x"))
-	require.NoError(t, err)
-	_, err = h.Reserve(h.ctx, identity(uuid.New(), m, "x"))
+	// Another member is not held back.
+	_, err = h.Reserve(identity(uuid.New(), "x"))
 	require.NoError(t, err)
 
 	unused.Release()
 	unused.Release()
-	second, err := h.Reserve(h.ctx, identity(hh, m, "s"))
+	second, err := h.Reserve(identity(m, "s"))
 	require.NoError(t, err)
-	_, err = h.Reserve(h.ctx, identity(hh, m, "s"))
+	_, err = h.Reserve(identity(m, "s"))
 	require.ErrorIs(t, err, ErrTooManyConnections)
 
 	first.frames <- errors.New("gone")
 	first.waitClosed(t)
 	require.Eventually(t, func() bool {
-		r, err := h.Reserve(h.ctx, identity(hh, m, "s"))
+		r, err := h.Reserve(identity(m, "s"))
 		if err == nil {
 			r.Release()
 		}
@@ -1163,9 +1091,9 @@ func TestTheConnectionLimitPerMember(t *testing.T) {
 // opens.
 func TestShutdownClosesEveryConnection(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
-	a := h.open(t, identity(uuid.New(), uuid.New(), "a"))
-	b := h.open(t, identity(uuid.New(), uuid.New(), "b"))
-	pending, err := h.Reserve(h.ctx, identity(uuid.New(), uuid.New(), "c"))
+	a := h.open(t, identity(uuid.New(), "a"))
+	b := h.open(t, identity(uuid.New(), "b"))
+	pending, err := h.Reserve(identity(uuid.New(), "c"))
 	require.NoError(t, err)
 
 	h.stop()
@@ -1176,8 +1104,8 @@ func TestShutdownClosesEveryConnection(t *testing.T) {
 	// A reservation that never started upgrading is refused and released.
 	_, err = pending.begin(h.ctx)
 	require.ErrorIs(t, err, ErrStopped)
-	assert.Zero(t, h.total)
-	_, err = h.Reserve(h.ctx, identity(uuid.New(), uuid.New(), "d"))
+	assert.Empty(t, h.members)
+	_, err = h.Reserve(identity(uuid.New(), "d"))
 	require.ErrorIs(t, err, ErrStopped)
 
 	assert.InDelta(t, 2, h.logs.One("live connections closed").Attrs[keyConnections], 0)
@@ -1187,15 +1115,15 @@ func TestShutdownClosesEveryConnection(t *testing.T) {
 	assert.InDelta(t, 0, testutil.ToFloat64(h.metrics.connections), 0)
 }
 
-// The metrics count open connections and delivered messages by type, never
-// by household.
+// The metrics count open connections and delivered messages by type,
+// never by member.
 func TestTheMetrics(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
-	hh, m := uuid.New(), uuid.New()
-	a := h.open(t, identity(hh, m, "a"))
-	b := h.open(t, identity(hh, m, "b"))
+	m := uuid.New()
+	a := h.open(t, identity(m, "a"))
+	b := h.open(t, identity(m, "b"))
 	assert.InDelta(t, 2, testutil.ToFloat64(h.metrics.connections), 0)
-	h.Publish(h.ctx, ToMember(hh, m), Message{Type: TypeMeUpdated, Payload: 1})
+	h.Publish(h.ctx, ToMember(m), Message{Type: TypeMeUpdated, Payload: 1})
 	a.next(t)
 	b.next(t)
 	require.Eventually(t, func() bool {
@@ -1218,9 +1146,8 @@ func TestTheMetrics(t *testing.T) {
 // A message that cannot be encoded is an Error, and reaches nobody.
 func TestAMessageThatCannotBeEncodedIsAnError(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
-	hh := uuid.New()
-	f := h.open(t, identity(hh, uuid.New(), "s"))
-	h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypeMeUpdated, Payload: errPayload})
+	f := h.open(t, identity(uuid.New(), "s"))
+	h.Publish(h.ctx, ToHousehold(), Message{Type: TypeMeUpdated, Payload: errPayload})
 	f.nothingMore(t)
 	line := h.logs.One("live event could not be delivered")
 	assert.Equal(t, "ERROR", line.Level)
@@ -1230,12 +1157,11 @@ func TestAMessageThatCannotBeEncodedIsAnError(t *testing.T) {
 // Opening and closing are logged at Info, with ids only.
 func TestOpeningAndClosingAreLogged(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
-	hh, m := uuid.New(), uuid.New()
-	ctx := observability.WithHouseholdID(h.ctx, hh.String())
+	m := uuid.New()
 	f := newFakeSocket()
-	res, err := h.Reserve(h.ctx, identity(hh, m, "secret-session-key"))
+	res, err := h.Reserve(identity(m, "secret-session-key"))
 	require.NoError(t, err)
-	ctx, err = res.begin(auth.With(ctx, identity(hh, m, "secret-session-key")))
+	ctx, err := res.begin(auth.With(h.ctx, identity(m, "secret-session-key")))
 	require.NoError(t, err)
 	h.serve(ctx, res, f)
 	f.next(t)
@@ -1246,8 +1172,7 @@ func TestOpeningAndClosingAreLogged(t *testing.T) {
 	opened := h.logs.One("live connection opened")
 	assert.Equal(t, "INFO", opened.Level)
 	assert.Equal(t, m.String(), opened.Str(observability.KeyMemberID))
-	assert.Equal(t, hh.String(), opened.Str(observability.KeyHouseholdID))
 	closed := h.logs.One("live connection closed")
-	assert.Equal(t, hh.String(), closed.Str(observability.KeyHouseholdID))
+	assert.Equal(t, m.String(), closed.Str(observability.KeyMemberID))
 	assert.NotContains(t, h.logs.Text(), "secret-session-key")
 }

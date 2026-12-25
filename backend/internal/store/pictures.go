@@ -9,9 +9,9 @@ import (
 )
 
 var (
-	// ErrPictureThingNotFound: a picture's place or item is not a current one
-	// of the household (another household's looks the same).
-	ErrPictureThingNotFound = errors.New("no such place or item for the picture in the household")
+	// ErrPictureThingNotFound: a picture's place or item is not a current
+	// one.
+	ErrPictureThingNotFound = errors.New("no such place or item for the picture")
 	// ErrPictureFilesGone: the files of a new picture are not planned, or are
 	// being erased (see PictureErasureRepository.Plan).
 	ErrPictureFilesGone = errors.New("the files of the picture are not planned any more")
@@ -34,17 +34,14 @@ type Picture struct {
 	Width, Height int
 }
 
-// PictureRepository stores which pictures the transaction's household has, and
-// not their files. Every change is made under the household's lock on its
-// places (PlaceRepository.Lock). A picture that goes, by Remove or with its
-// place, its item or its household, leaves its files to
+// PictureRepository stores which pictures there are, and not their files.
+// Every change is made under the lock on the places (PlaceRepository.Lock). A
+// picture that goes, by Remove or with its place or item, leaves its files to
 // PictureErasureRepository.Take in the same transaction: the database does it.
 type PictureRepository interface {
-	// Count returns how many pictures the household has.
 	Count(ctx context.Context) (int, error)
-	// Get returns ErrNotFound for a picture of another household.
 	Get(ctx context.Context, id uuid.UUID) (Picture, error)
-	// OfPlaces returns the pictures of the household's places, by place.
+	// OfPlaces returns the pictures of all places, by place.
 	OfPlaces(ctx context.Context) (map[uuid.UUID]Picture, error)
 	// OfItems returns the pictures of those items, by item.
 	OfItems(ctx context.Context, items []uuid.UUID) (map[uuid.UUID]Picture, error)
@@ -56,9 +53,8 @@ type PictureRepository interface {
 	Remove(ctx context.Context, of PictureOf) (bool, error)
 }
 
-// PictureErasureRepository is the list of picture files to erase. It belongs to
-// no household, and outlives the one its files came from: it runs in an
-// identity transaction, and holds nothing but names of files.
+// PictureErasureRepository is the list of picture files to erase. It holds
+// nothing but names of files.
 type PictureErasureRepository interface {
 	// Plan writes down files that are about to be made, to be erased at due
 	// unless a picture takes them before (PictureRepository.Create).

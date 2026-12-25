@@ -24,28 +24,16 @@ func (r *SessionRepository) Delete(ctx context.Context, tokenHash []byte) (bool,
 	return r.next.Delete(ctx, tokenHash)
 }
 
+// DeleteAllOf passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *SessionRepository) DeleteAllOf(ctx context.Context, memberID uuid.UUID) ([]store.EndedSession, error) {
+	return r.next.DeleteAllOf(ctx, memberID)
+}
+
 // DeleteExpired passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *SessionRepository) DeleteExpired(ctx context.Context) (int64, error) {
-	return r.next.DeleteExpired(ctx)
-}
-
-// End passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *SessionRepository) End(ctx context.Context, tokenHash []byte) (bool, error) {
-	return r.next.End(ctx, tokenHash)
-}
-
-// EndAllOf passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *SessionRepository) EndAllOf(ctx context.Context, memberID uuid.UUID) ([]store.EndedSession, error) {
-	return r.next.EndAllOf(ctx, memberID)
-}
-
-// Find passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *SessionRepository) Find(ctx context.Context, tokenHash []byte) (store.Session, error) {
-	return r.next.Find(ctx, tokenHash)
+func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time, limit int) (int64, error) {
+	return r.next.DeleteExpired(ctx, now, limit)
 }
 
 // Get passes the call to the next layer. Write it by hand in a sibling

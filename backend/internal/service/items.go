@@ -67,9 +67,8 @@ type ItemService struct {
 	Members  MemberHold
 	// Households says the household's time zone, which decides "today".
 	Households store.HouseholdRepository
-	// Tx scopes the work to the context's tenant (the household transactor).
-	Tx  SnapshotTransactor
-	Now func() time.Time
+	Tx         Transactor
+	Now        func() time.Time
 	// Events tells the household's open screens that the items changed. Nil
 	// publishes nothing.
 	Events events.Publisher
@@ -169,9 +168,8 @@ func readItemCursor(cursor string) (itemCursor, error) {
 // two pages leaves none out: some may come again. If both are renamed, or one
 // renamed and the other deleted, unchanged items can be left out: only reading
 // again from the first page is sure to give them all. An item moved elsewhere
-// keeps its position. An id that is not a current item of the household (deleted,
-// another household's, made up) is passed over; with neither, the list starts
-// again from the first page.
+// keeps its position. An id that is not a current item (deleted, made up) is
+// passed over; with neither, the list starts again from the first page.
 func (s *ItemService) resume(ctx context.Context, c itemCursor) (store.ItemPosition, error) {
 	var from store.ItemPosition
 	found := false
@@ -268,7 +266,7 @@ func (s *ItemService) withPicture(ctx context.Context) func(store.Item, error) (
 }
 
 // change is what every write has in common: the member, their limit, then one
-// transaction under the household's lock on its places. An item's place
+// transaction under the lock on the places. An item's place
 // cannot be deleted, nor its values changed by another request, between what
 // fn reads and what it writes. fn returns whether it changed something; the
 // open screens are told after the commit when it did. An invalid request (nil
@@ -307,7 +305,7 @@ func (s *ItemService) change(ctx context.Context, invalid error, fn func(ctx con
 		return false, err
 	}
 	if changed && s.Events != nil {
-		s.Events.Publish(ctx, events.ToHousehold(id.HouseholdID), events.Message{Type: events.TypeItemsChanged})
+		s.Events.Publish(ctx, events.ToHousehold(), events.Message{Type: events.TypeItemsChanged})
 	}
 	return changed, nil
 }

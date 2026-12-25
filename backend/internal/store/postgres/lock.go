@@ -11,7 +11,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 )
 
-// boundedLock runs lock, a call that takes one of the household's advisory
+// boundedLock runs lock, a call that takes one of the advisory
 // locks, waiting at most wait for it; past that it returns busy.
 //
 // Only the wait for that lock is bounded: the timeout is set (local to the

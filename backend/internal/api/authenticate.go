@@ -15,13 +15,13 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
-// Identifying a request is separate from how the proof arrives. A Carrier
-// reads the proof a request carries (the session cookie today; a header for
-// apps and access tokens later: adding one is adding a Carrier), and applies
-// the protections that exist because of it, such as the cookie's
-// cross-origin check. The Authenticator turns the proof into "this member of
-// this household". What it finds is put in the context (auth.With, with the
-// tenant), and nothing below this step knows which carrier brought it.
+// Identifying a request is separate from how the proof arrives. A Carrier reads
+// the proof a request carries (the session cookie today; a header for apps and
+// access tokens later: adding one is adding a Carrier), and applies the
+// protections that exist because of it, such as the cookie's cross-origin
+// check. The Authenticator turns the proof into "this member". What it finds is
+// put in the context (auth.With), and nothing below this step knows which
+// carrier brought it.
 //
 // The step runs after routing, for every operation, in the pipeline that HTTP
 // and MCP share. An MCP tool call's request carries no header, so no carrier
@@ -63,7 +63,7 @@ type Carrier interface {
 // Issuer is a carrier whose proof the server hands to the client itself (the
 // session cookie). The pipeline calls CheckIssue before every operation
 // whose answers set that proof (the contract declares a Set-Cookie header on
-// them: signIn, confirmHousehold, signOut), and refuses the request with 403
+// them: signIn, setUpHousehold, signOut), and refuses the request with 403
 // cross_origin when it fails.
 type Issuer interface {
 	CheckIssue(r *http.Request) error
@@ -188,12 +188,11 @@ type authStep struct {
 	agents bool
 }
 
-// authenticate identifies the request's member, when a carrier finds a
-// proof, and returns ctx with the identity, its tenant, its household id for
-// the log and the member's language. It answers 401 not_signed_in for a
-// secured operation without a valid proof, or with an access token's proof
-// on an operation not offered to agents, and 500 when identifying fails; it
-// then returns false.
+// authenticate identifies the request's member, when a carrier finds a proof,
+// and returns ctx with the identity and the member's language. It answers 401
+// not_signed_in for a secured operation without a valid proof, or with an
+// access token's proof on an operation not offered to agents, and 500 when
+// identifying fails; it then returns false.
 func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *http.Request, step authStep) (context.Context, bool) {
 	secured, checkOnly := step.secured, step.checkOnly
 	identified := false
@@ -225,7 +224,6 @@ func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *h
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "access token used on an operation not offered to agents")
 		default:
 			ctx = auth.With(ctx, id)
-			ctx = observability.WithHouseholdID(ctx, id.HouseholdID.String())
 			// The member's saved language wins over Accept-Language.
 			if tag, err := language.Parse(id.Language); err == nil {
 				ctx = i18n.WithLanguage(ctx, tag)

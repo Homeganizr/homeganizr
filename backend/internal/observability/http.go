@@ -91,8 +91,7 @@ func routePattern(r *http.Request, facts *requestFacts) string {
 
 // Middleware records metrics and writes one log line per request, when it
 // completes: method, route pattern, status, duration and response bytes, and
-// the household id once the request was identified (WithHouseholdID); the
-// request id comes from the context. The line is at Info, or at Debug for a
+// the request id, which comes from the context. The line is at Info, or at Debug for a
 // quiet route (the health check, so that probes do not flood the log) that
 // answered below 400.
 //
@@ -132,10 +131,6 @@ func (m *Metrics) Middleware(logger *slog.Logger, quietRoutes ...string) func(ht
 				slog.Int(KeyStatus, status),
 				DurationMS(elapsed),
 				slog.Int(KeyBytes, ww.BytesWritten()),
-			}
-			// The household, when the request was identified further in.
-			if id := facts.household(); id != "" {
-				attrs = append(attrs, slog.String(KeyHouseholdID, id))
 			}
 			logger.LogAttrs(ctx, level, "request", attrs...)
 		})

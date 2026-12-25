@@ -3,11 +3,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/routing/gates.dart';
 import '../../core/routing/screen_route.dart';
-import 'create/create_household_screen.dart';
 import 'links/forgot_password_screen.dart';
 import 'links/link_page.dart';
 import 'links/link_screen.dart';
 import 'server/server_address_screen.dart';
+import 'setup/setup_screen.dart';
 import 'sign_in_screen.dart';
 
 /// The screens for a person who is not signed in.
@@ -19,11 +19,8 @@ List<RouteBase> get authRoutes => [
     (context, state) => const SessionGate(member: false, child: SignInScreen()),
     redirect: redirectIfMember,
   ),
-  screenRoute(
-    '/create',
-    (context, state) => const SessionGate(member: false, child: CreateHouseholdScreen()),
-    redirect: redirectIfMember,
-  ),
+  // `requireHousehold` leads here, and away from here once the household exists.
+  screenRoute(setupPath, (context, state) => const SessionGate(member: false, child: SetupScreen())),
   screenRoute(
     '/forgot-password',
     (context, state) => const SessionGate(member: false, child: ForgotPasswordScreen()),

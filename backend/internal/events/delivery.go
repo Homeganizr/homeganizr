@@ -20,18 +20,17 @@ type deliveryPause struct {
 // the pause through commit or rollback. After commit it publishes
 // session.ended before finishing. Pass disconnect to finish if the outcome
 // is unknown, so the browser reconnects and checks its session again.
-func (h *Hub) PauseMemberDelivery(ctx context.Context, householdID, memberID uuid.UUID) (func(disconnect bool), error) {
-	to := ToMember(householdID, memberID)
+func (h *Hub) PauseMemberDelivery(ctx context.Context, memberID uuid.UUID) (func(disconnect bool), error) {
 	h.mu.Lock()
-	pause := h.pauses[to]
+	pause := h.pauses[memberID]
 	if pause == nil {
 		pause = &deliveryPause{resumed: make(chan struct{})}
-		h.pauses[to] = pause
+		h.pauses[memberID] = pause
 	}
 	pause.users++
 	inFlight := make(map[*conn]chan struct{})
 	for c, done := range h.writes {
-		if to.matches(c.id) {
+		if c.id.MemberID == memberID {
 			inFlight[c] = done
 		}
 	}
@@ -39,24 +38,22 @@ func (h *Hub) PauseMemberDelivery(ctx context.Context, householdID, memberID uui
 
 	finish := func(disconnect bool) {
 		if disconnect {
-			h.disconnectPausedMember(to)
+			h.disconnectPausedMember(memberID)
 		}
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if disconnect {
 			// Include reservations made while the active sockets were
 			// closing. Cancellation precedes reopening the gate.
-			if hc := h.households[householdID]; hc != nil {
-				for res := range hc.pending {
-					if to.matches(res.id) {
-						res.revoke(reasonRemovalUnconfirmed)
-					}
+			for res := range h.pending {
+				if res.id.MemberID == memberID {
+					res.revoke(reasonRemovalUnconfirmed)
 				}
 			}
 		}
 		pause.users--
 		if pause.users == 0 {
-			delete(h.pauses, to)
+			delete(h.pauses, memberID)
 			close(pause.resumed)
 		}
 	}
@@ -64,14 +61,12 @@ func (h *Hub) PauseMemberDelivery(ctx context.Context, householdID, memberID uui
 	return finish, err
 }
 
-func (h *Hub) disconnectPausedMember(to Audience) {
+func (h *Hub) disconnectPausedMember(memberID uuid.UUID) {
 	h.mu.Lock()
 	var active []*conn
-	if hc := h.households[to.household]; hc != nil {
-		for c := range hc.conns {
-			if to.matches(c.id) {
-				active = append(active, c)
-			}
+	for c := range h.conns {
+		if c.id.MemberID == memberID {
+			active = append(active, c)
 		}
 	}
 	h.mu.Unlock()
@@ -155,7 +150,7 @@ func (c *conn) tryBeginWrite() (allowed, tooSlow bool, pause *deliveryPause) {
 	if c.res.revoked != "" || h.stopped {
 		return false, false, nil
 	}
-	if pause := h.pauses[ToMember(c.id.HouseholdID, c.id.MemberID)]; pause != nil {
+	if pause := h.pauses[c.id.MemberID]; pause != nil {
 		return false, false, pause
 	}
 	if c.overflowed {

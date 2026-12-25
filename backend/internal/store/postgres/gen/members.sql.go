@@ -12,77 +12,288 @@ import (
 	"github.com/google/uuid"
 )
 
-const deleteMember = `-- name: DeleteMember :one
-SELECT public.remove_member($1::uuid, $2::uuid, $3::uuid, $4::timestamptz)::boolean AS removed
+const createMember = `-- name: CreateMember :exec
+INSERT INTO members (id, name, colour, language, owner, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $6)
 `
 
-type DeleteMemberParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-	Actor       uuid.UUID
-	At          time.Time
+type CreateMemberParams struct {
+	ID        uuid.UUID
+	Name      string
+	Colour    string
+	Language  string
+	Owner     bool
+	CreatedAt time.Time
 }
 
-func (q *Queries) DeleteMember(ctx context.Context, arg DeleteMemberParams) (bool, error) {
-	row := q.db.QueryRow(ctx, deleteMember,
-		arg.HouseholdID,
+func (q *Queries) CreateMember(ctx context.Context, arg CreateMemberParams) error {
+	_, err := q.db.Exec(ctx, createMember,
 		arg.ID,
-		arg.Actor,
-		arg.At,
+		arg.Name,
+		arg.Colour,
+		arg.Language,
+		arg.Owner,
+		arg.CreatedAt,
 	)
-	var removed bool
-	err := row.Scan(&removed)
-	return removed, err
+	return err
+}
+
+const getMember = `-- name: GetMember :one
+SELECT id, name, colour, language, owner, created_at, updated_at, time_format, version
+FROM members
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type GetMemberRow struct {
+	ID         uuid.UUID
+	Name       string
+	Colour     string
+	Language   string
+	Owner      bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	TimeFormat *string
+	Version    int64
+}
+
+func (q *Queries) GetMember(ctx context.Context, id uuid.UUID) (GetMemberRow, error) {
+	row := q.db.QueryRow(ctx, getMember, id)
+	var i GetMemberRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Colour,
+		&i.Language,
+		&i.Owner,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.TimeFormat,
+		&i.Version,
+	)
+	return i, err
+}
+
+const getMemberWithHousehold = `-- name: GetMemberWithHousehold :one
+SELECT m.id, m.name, m.colour, m.language, m.owner, m.created_at, m.updated_at, m.time_format, m.version,
+    h.time_zone, h.created_at AS household_created_at
+FROM members AS m CROSS JOIN household AS h
+WHERE m.id = $1 AND m.deleted_at IS NULL
+`
+
+type GetMemberWithHouseholdRow struct {
+	ID                 uuid.UUID
+	Name               string
+	Colour             string
+	Language           string
+	Owner              bool
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	TimeFormat         *string
+	Version            int64
+	TimeZone           string
+	HouseholdCreatedAt time.Time
+}
+
+// The member and the household, in one statement: one snapshot, so that the
+// member's version (which goes up when either changes) names exactly what is
+// read here.
+func (q *Queries) GetMemberWithHousehold(ctx context.Context, id uuid.UUID) (GetMemberWithHouseholdRow, error) {
+	row := q.db.QueryRow(ctx, getMemberWithHousehold, id)
+	var i GetMemberWithHouseholdRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Colour,
+		&i.Language,
+		&i.Owner,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.TimeFormat,
+		&i.Version,
+		&i.TimeZone,
+		&i.HouseholdCreatedAt,
+	)
+	return i, err
 }
 
 const holdMember = `-- name: HoldMember :one
-SELECT id FROM members WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL FOR KEY SHARE
+SELECT id FROM members WHERE id = $1 AND deleted_at IS NULL FOR KEY SHARE
 `
-
-type HoldMemberParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-}
 
 // The row lock conflicts with removal. Once a waiting writer acquires it,
 // the live predicate is checked again against the latest row.
-func (q *Queries) HoldMember(ctx context.Context, arg HoldMemberParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, holdMember, arg.HouseholdID, arg.ID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) HoldMember(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, holdMember, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const holdMemberExclusive = `-- name: HoldMemberExclusive :one
-SELECT id FROM members WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL FOR NO KEY UPDATE
+SELECT id FROM members WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE
 `
 
-type HoldMemberExclusiveParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
+// Like HoldMember, but taking turns with the member's other writers that need
+// a count to be exact: a sign-in that makes or renews a device, the creation
+// of an access token (FOR NO KEY UPDATE: a removal, which takes FOR UPDATE,
+// still waits for it, and the foreign-key checks of other writes do not).
+func (q *Queries) HoldMemberExclusive(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, holdMemberExclusive, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
-// Like HoldMember, but taking turns with the member's other writers that need
-// a count to be exact: a sign-in that makes or renews a device (FOR NO KEY
-// UPDATE: a removal, which takes FOR UPDATE, still waits for it, and the
-// foreign-key checks of other writes do not).
-func (q *Queries) HoldMemberExclusive(ctx context.Context, arg HoldMemberExclusiveParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, holdMemberExclusive, arg.HouseholdID, arg.ID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+const holdOwner = `-- name: HoldOwner :one
+SELECT id FROM members WHERE id = $1 AND owner AND deleted_at IS NULL FOR KEY SHARE
+`
+
+// HoldMember, for an act of the owner.
+func (q *Queries) HoldOwner(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, holdOwner, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const listMembers = `-- name: ListMembers :many
+SELECT id, name, colour, language, owner, created_at, updated_at, time_format, version
+FROM members
+WHERE deleted_at IS NULL
+ORDER BY created_at, id
+`
+
+type ListMembersRow struct {
+	ID         uuid.UUID
+	Name       string
+	Colour     string
+	Language   string
+	Owner      bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	TimeFormat *string
+	Version    int64
+}
+
+// The oldest first.
+func (q *Queries) ListMembers(ctx context.Context) ([]ListMembersRow, error) {
+	rows, err := q.db.Query(ctx, listMembers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMembersRow
+	for rows.Next() {
+		var i ListMembersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Colour,
+			&i.Language,
+			&i.Owner,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TimeFormat,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockMemberToRemove = `-- name: LockMemberToRemove :one
+SELECT id FROM members WHERE id = $1 AND NOT owner AND deleted_at IS NULL FOR UPDATE
+`
+
+func (q *Queries) LockMemberToRemove(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockMemberToRemove, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const lockMembers = `-- name: LockMembers :exec
 
-SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.members:' || $1::text, 0))
+SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.members', 0))
 `
 
-// Changes to who belongs to a household. These run only inside the
-// transactor's household transaction.
+// Members. A removed member is kept, marked: every query here leaves them
+// out.
 // Serialises additions to the household so its headcount and choice of
 // colour are consistent with concurrent invites and joins.
-func (q *Queries) LockMembers(ctx context.Context, dollar_1 string) error {
-	_, err := q.db.Exec(ctx, lockMembers, dollar_1)
+func (q *Queries) LockMembers(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockMembers)
 	return err
+}
+
+const markMemberRemoved = `-- name: MarkMemberRemoved :exec
+UPDATE members SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
+WHERE id = $3 AND deleted_at IS NULL
+`
+
+type MarkMemberRemovedParams struct {
+	At    time.Time
+	Actor uuid.UUID
+	ID    uuid.UUID
+}
+
+func (q *Queries) MarkMemberRemoved(ctx context.Context, arg MarkMemberRemovedParams) error {
+	_, err := q.db.Exec(ctx, markMemberRemoved, arg.At, arg.Actor, arg.ID)
+	return err
+}
+
+const updateMemberPreferences = `-- name: UpdateMemberPreferences :one
+UPDATE members SET language = coalesce($1, language),
+    time_format = coalesce($2, time_format), updated_at = $3
+WHERE id = $4 AND deleted_at IS NULL
+RETURNING id, name, colour, language, owner, created_at, updated_at, time_format, version
+`
+
+type UpdateMemberPreferencesParams struct {
+	Language   *string
+	TimeFormat *string
+	UpdatedAt  time.Time
+	ID         uuid.UUID
+}
+
+type UpdateMemberPreferencesRow struct {
+	ID         uuid.UUID
+	Name       string
+	Colour     string
+	Language   string
+	Owner      bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	TimeFormat *string
+	Version    int64
+}
+
+// The member's own settings: each one given (not NULL) is written, the
+// others keep their value. A time format, once chosen, is never set back to
+// none here.
+func (q *Queries) UpdateMemberPreferences(ctx context.Context, arg UpdateMemberPreferencesParams) (UpdateMemberPreferencesRow, error) {
+	row := q.db.QueryRow(ctx, updateMemberPreferences,
+		arg.Language,
+		arg.TimeFormat,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	var i UpdateMemberPreferencesRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Colour,
+		&i.Language,
+		&i.Owner,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.TimeFormat,
+		&i.Version,
+	)
+	return i, err
 }

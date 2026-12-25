@@ -10,9 +10,6 @@ sql:
         sql_package: pgx/v5
         # Nullable columns become pointers (*string, *time.Time, ...) instead of pgtype.*.
         emit_pointers_for_null_types: true
-        # Table names that singularise badly.
-        rename:
-          app_metum: AppMeta
         overrides:
           - db_type: uuid
             go_type: github.com/google/uuid.UUID

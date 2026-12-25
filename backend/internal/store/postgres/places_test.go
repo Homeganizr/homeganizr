@@ -16,23 +16,22 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/store"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
-// home is the id of hh's Home.
-func (d tenancyDB) home(t *testing.T, hh uuid.UUID) uuid.UUID {
+// home is the id of Home.
+func (d testDB) home(t *testing.T) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT id FROM places WHERE household_id = $1 AND parent_id IS NULL`, hh).Scan(&id))
+	require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT id FROM places WHERE parent_id IS NULL`).Scan(&id))
 	return id
 }
 
 // addPlace adds a place named name inside parent, in its own transaction,
-// under the household's lock as the service does.
-func (d tenancyDB) addPlace(t *testing.T, hh, parent uuid.UUID, name string) store.Place {
+// under the places lock as the service does.
+func (d testDB) addPlace(t *testing.T, parent uuid.UUID, name string) store.Place {
 	t.Helper()
 	var place store.Place
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		places := NewPlaceRepository()
 		if err := places.Lock(ctx); err != nil {
 			return err
@@ -49,16 +48,16 @@ func newPlace(parent uuid.UUID, name string) store.NewPlace {
 }
 
 // addRoom adds a place directly under Home.
-func (d tenancyDB) addRoom(t *testing.T, hh uuid.UUID, name string) store.Place {
+func (d testDB) addRoom(t *testing.T, name string) store.Place {
 	t.Helper()
-	return d.addPlace(t, hh, d.home(t, hh), name)
+	return d.addPlace(t, d.home(t), name)
 }
 
-// names lists the places directly inside parent, in the household's order.
-func (d tenancyDB) names(t *testing.T, hh, parent uuid.UUID) []string {
+// names lists the places directly inside parent, in their order.
+func (d testDB) names(t *testing.T, parent uuid.UUID) []string {
 	t.Helper()
 	var names []string
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		list, err := NewPlaceRepository().List(ctx)
 		for _, p := range list {
 			if p.ParentID != nil && *p.ParentID == parent {
@@ -70,38 +69,37 @@ func (d tenancyDB) names(t *testing.T, hh, parent uuid.UUID) []string {
 	return names
 }
 
-func (d tenancyDB) roomNames(t *testing.T, hh uuid.UUID) []string {
+func (d testDB) roomNames(t *testing.T) []string {
 	t.Helper()
-	return d.names(t, hh, d.home(t, hh))
+	return d.names(t, d.home(t))
 }
 
 func TestPlaceRepositoryKeepsTheOrder(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, actor := d.household(t, "a@example.com")
+	d := newTestDB(t)
+	actor := d.household(t, "a@example.com")
 	places := NewPlaceRepository()
-	home := d.home(t, hh)
+	home := d.home(t)
 
-	assert.Empty(t, d.roomNames(t, hh))
-	kitchen := d.addRoom(t, hh, "Kitchen")
-	hall := d.addRoom(t, hh, "Hall")
-	garage := d.addRoom(t, hh, "Garage")
-	assert.Equal(t, hh, kitchen.HouseholdID)
-	assert.Equal(t, []string{"Kitchen", "Hall", "Garage"}, d.roomNames(t, hh), "a new room goes last")
+	assert.Empty(t, d.roomNames(t))
+	kitchen := d.addRoom(t, "Kitchen")
+	hall := d.addRoom(t, "Hall")
+	garage := d.addRoom(t, "Garage")
+	assert.Equal(t, []string{"Kitchen", "Hall", "Garage"}, d.roomNames(t), "a new room goes last")
 
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		return places.Reorder(ctx, home, []uuid.UUID{garage.ID, kitchen.ID, hall.ID}, at.Add(time.Minute))
 	}))
-	assert.Equal(t, []string{"Garage", "Kitchen", "Hall"}, d.roomNames(t, hh))
+	assert.Equal(t, []string{"Garage", "Kitchen", "Hall"}, d.roomNames(t))
 
 	// Removing the first room leaves the others in order; a new room still
 	// goes last.
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return places.Delete(ctx, garage.ID, actor, at) }))
-	d.addRoom(t, hh, "Attic")
-	assert.Equal(t, []string{"Kitchen", "Hall", "Attic"}, d.roomNames(t, hh))
+	require.NoError(t, d.in(t, func(ctx context.Context) error { return places.Delete(ctx, garage.ID, actor, at) }))
+	d.addRoom(t, "Attic")
+	assert.Equal(t, []string{"Kitchen", "Hall", "Attic"}, d.roomNames(t))
 
 	// Putting the rooms in the order they already have changes nothing, not
 	// even their updated_at.
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		before, err := places.List(ctx)
 		require.NoError(t, err)
 		var rooms []uuid.UUID
@@ -124,122 +122,42 @@ func TestPlaceRepositoryKeepsTheOrder(t *testing.T) {
 }
 
 func TestPlaceNamesAreUniqueIgnoringCase(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+	d := newTestDB(t)
+	d.household(t, "a@example.com")
 	places := NewPlaceRepository()
-	kitchen := d.addRoom(t, a, "Kitchen")
-	hall := d.addRoom(t, a, "Hall")
+	kitchen := d.addRoom(t, "Kitchen")
+	hall := d.addRoom(t, "Hall")
 
-	home := d.home(t, a)
-	err := d.inHousehold(t, a, func(ctx context.Context) error {
+	home := d.home(t)
+	err := d.in(t, func(ctx context.Context) error {
 		_, err := places.Create(ctx, newPlace(home, "KITCHEN"))
 		return err
 	})
 	assert.ErrorIs(t, err, store.ErrPlaceNameTaken)
-	err = d.inHousehold(t, a, func(ctx context.Context) error {
+	err = d.in(t, func(ctx context.Context) error {
 		_, err := places.Rename(ctx, hall.ID, "kitchen", "kitchen", at)
 		return err
 	})
 	assert.ErrorIs(t, err, store.ErrPlaceNameTaken)
 
 	// A room may take its own name in another case.
-	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		r, err := places.Rename(ctx, kitchen.ID, "kitchen", "kitchen", at.Add(time.Hour))
 		require.NoError(t, err)
 		assert.Equal(t, "kitchen", r.Name)
 		assert.True(t, at.Add(time.Hour).Equal(r.UpdatedAt))
 		return nil
 	}))
-	// Another household may use the same name.
-	d.addRoom(t, b, "Kitchen")
-	assert.Equal(t, []string{"kitchen", "Hall"}, d.roomNames(t, a))
-}
-
-func TestOneHouseholdCannotReachAnothersPlaces(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	b, actor := d.household(t, "b@example.com")
-	places := NewPlaceRepository()
-	kitchen := d.addRoom(t, a, "Kitchen")
-	hall := d.addRoom(t, a, "Hall")
-	mine := d.addRoom(t, b, "Mine")
-	home := d.home(t, a)
-
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
-		list, err := places.List(ctx)
-		require.NoError(t, err)
-		require.Len(t, list, 2, "b sees only its own places")
-		assert.Nil(t, list[0].ParentID)
-		assert.Equal(t, mine, list[1])
-
-		_, err = places.Rename(ctx, kitchen.ID, "Stolen", "stolen", at)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		assert.ErrorIs(t, places.Delete(ctx, kitchen.ID, actor, at), store.ErrNotFound)
-		_, err = places.RoomOf(ctx, kitchen.ID)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		_, err = places.Move(ctx, kitchen.ID, mine.ID, at)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		// A reorder naming a's rooms moves nothing.
-		require.NoError(t, places.Reorder(ctx, home, []uuid.UUID{hall.ID, kitchen.ID, mine.ID}, at.Add(time.Hour)))
-		return nil
-	}))
-	assert.Equal(t, []string{"Kitchen", "Hall"}, d.roomNames(t, a))
-	assert.Equal(t, []string{"Mine"}, d.roomNames(t, b))
-}
-
-func TestPlacesAreHiddenWithoutATenant(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	d.addRoom(t, a, "Kitchen")
-
-	// The application role, on a connection that names no household, sees no
-	// row and cannot add one.
-	var n int
-	require.NoError(t, d.app.QueryRow(t.Context(), `SELECT count(*) FROM places`).Scan(&n))
-	assert.Zero(t, n)
-	_, err := d.app.Exec(t.Context(), `INSERT INTO places (id, household_id, parent_id, name, name_key, position) VALUES ($1, $2, NULL, 'Sneaky', 'sneaky', 9)`, uuid.Must(uuid.NewV7()), a)
-	assert.Equal(t, "42501", pgCode(err), "row-level security refuses the row")
-	_, err = d.app.Exec(t.Context(), `DELETE FROM places`)
-	assert.Equal(t, "42501", pgCode(err))
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT count(*) FROM places`).Scan(&n))
-	assert.Equal(t, 2, n, "the delete reached no row: Home and the kitchen")
-
-	// A household's transaction cannot write a row for another household.
-	b, _ := d.household(t, "b@example.com")
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
-		tx, err := householdTx(ctx)
-		require.NoError(t, err)
-		_, err = tx.Exec(ctx, `SAVEPOINT s`)
-		require.NoError(t, err)
-		_, err = tx.Exec(ctx, `INSERT INTO places (id, household_id, parent_id, name, name_key, position) VALUES ($1, $2, NULL, 'Sneaky', 'sneaky', 9)`, uuid.Must(uuid.NewV7()), a)
-		assert.Equal(t, "42501", pgCode(err))
-		_, err = tx.Exec(ctx, `ROLLBACK TO SAVEPOINT s`)
-		return err
-	}))
-	// Row-level security is on and forced.
-	var enabled, forced bool
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'places'`).Scan(&enabled, &forced))
-	assert.True(t, enabled)
-	assert.True(t, forced)
-}
-
-func TestPlaceRepositoryRefusesOutsideAHouseholdTransaction(t *testing.T) {
-	d := newTenancyDB(t)
-	places := NewPlaceRepository()
-	_, err := places.List(t.Context())
-	assert.ErrorIs(t, err, ErrNoTransaction)
-	err = d.inIdentity(t, func(ctx context.Context) error { return places.Lock(ctx) })
-	assert.ErrorIs(t, err, ErrNotHouseholdTransaction)
+	assert.Equal(t, []string{"kitchen", "Hall"}, d.roomNames(t))
 }
 
 func TestPlaceTableRules(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	d.addRoom(t, a, "Kitchen")
-	home := d.home(t, a)
+	d := newTestDB(t)
+	d.household(t, "a@example.com")
+	d.addRoom(t, "Kitchen")
+	home := d.home(t)
 	insert := func(name string, position int) error {
-		_, err := d.superuser.Exec(t.Context(), `INSERT INTO places (id, household_id, parent_id, name, name_key, position) VALUES ($1, $2, $3, $4, $5, $6)`, uuid.Must(uuid.NewV7()), a, home, name, strings.ToLower(name), position)
+		_, err := d.owner.Exec(t.Context(), `INSERT INTO places (id, parent_id, name, name_key, position, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, now(), now())`, uuid.Must(uuid.NewV7()), home, name, strings.ToLower(name), position)
 		return err
 	}
 	assert.Equal(t, "23514", pgCode(insert("", 5)), "a name has at least one character")
@@ -254,15 +172,15 @@ func TestPlaceTableRules(t *testing.T) {
 // is lost, and no two share one. (Adds and removals together are in
 // TestPlaceOrderHoldsUnderConcurrentChanges, in cmd/homeganizr.)
 func TestRoomsAddedAtOnceKeepDistinctPlaces(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
-	home := d.home(t, hh)
+	d := newTestDB(t)
+	d.household(t, "a@example.com")
+	home := d.home(t)
 	const n = 24
 	var wg sync.WaitGroup
 	errs := make(chan error, n)
 	for i := range n {
 		wg.Go(func() {
-			errs <- d.inHousehold(t, hh, func(ctx context.Context) error {
+			errs <- d.in(t, func(ctx context.Context) error {
 				places := NewPlaceRepository()
 				if err := places.Lock(ctx); err != nil {
 					return err
@@ -277,7 +195,7 @@ func TestRoomsAddedAtOnceKeepDistinctPlaces(t *testing.T) {
 	for err := range errs {
 		require.NoError(t, err)
 	}
-	rows, err := d.superuser.Query(t.Context(), `SELECT position FROM places WHERE household_id = $1 AND parent_id = $2 AND deleted_at IS NULL ORDER BY position`, hh, home)
+	rows, err := d.owner.Query(t.Context(), `SELECT position FROM places WHERE parent_id = $1 AND deleted_at IS NULL ORDER BY position`, home)
 	require.NoError(t, err)
 	positions, err := pgx.CollectRows(rows, pgx.RowTo[int])
 	require.NoError(t, err)
@@ -288,93 +206,18 @@ func TestRoomsAddedAtOnceKeepDistinctPlaces(t *testing.T) {
 	assert.Equal(t, want, positions)
 }
 
-func TestThePlacesLockIsPerHousehold(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
-	places := NewPlaceRepository()
-	held := make(chan struct{})
-	release := make(chan struct{})
-	done := make(chan error, 1)
-	go func() {
-		done <- NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
-			if err := places.Lock(ctx); err != nil {
-				return err
-			}
-			close(held)
-			<-release
-			return nil
-		})
-	}()
-	select {
-	case <-held:
-	case err := <-done:
-		t.Fatalf("household a never got its lock: %v", err)
-	case <-time.After(10 * time.Second):
-		t.Fatal("household a did not get its lock in time")
-	}
-	// Another household is not made to wait: its add must finish while a
-	// still holds the lock.
-	home := d.home(t, b)
-	added := make(chan error, 1)
-	go func() { // no require in here: it must not call FailNow from this goroutine
-		added <- NewTransactor(d.app).Do(tenant.With(t.Context(), b), func(ctx context.Context) error {
-			places := NewPlaceRepository()
-			if err := places.Lock(ctx); err != nil {
-				return err
-			}
-			_, err := places.Create(ctx, newPlace(home, "Kitchen"))
-			return err
-		})
-	}()
-	select {
-	case err := <-added:
-		require.NoError(t, err)
-	case <-time.After(10 * time.Second):
-		close(release)
-		t.Fatal("household b waited for household a's lock")
-	}
-	close(release)
-	require.NoError(t, <-done)
-}
-
-// A request that cannot have the household's lock within the wait gives up
-// with ErrPlacesBusy, instead of holding its connection until the statement
-// timeout; and the wait applies only inside that transaction.
+// A request that cannot have the places lock within the wait gives up with
+// ErrPlacesBusy, instead of holding its connection until the statement
+// timeout.
 func TestThePlacesLockWaitIsBounded(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	holder := NewPlaceRepository()
+	d := newTestDB(t)
+	release := heldTx(t, NewTransactor(d.app).Do, NewPlaceRepository().Lock)
 	waiter := &PlaceRepository{lockWait: 150 * time.Millisecond}
-	held := make(chan struct{})
-	release := make(chan struct{})
-	done := make(chan error, 1)
-	go func() {
-		done <- NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
-			if err := holder.Lock(ctx); err != nil {
-				return err
-			}
-			close(held)
-			<-release
-			return nil
-		})
-	}()
-	select {
-	case <-held:
-	case err := <-done:
-		t.Fatalf("the holder never got its lock: %v", err)
-	case <-time.After(10 * time.Second):
-		t.Fatal("the holder did not get its lock in time")
-	}
 	start := time.Now()
-	err := NewTransactor(d.app).Do(tenant.With(t.Context(), a), waiter.Lock)
-	assert.ErrorIs(t, err, store.ErrPlacesBusy)
+	assert.ErrorIs(t, d.in(t, waiter.Lock), store.ErrPlacesBusy)
 	assert.Less(t, time.Since(start), 5*time.Second, "it did not wait for the holder")
-	close(release)
-	require.NoError(t, <-done)
-
-	// Once the holder is gone the lock is had at once.
-	require.NoError(t, NewTransactor(d.app).Do(tenant.With(t.Context(), a), waiter.Lock))
+	require.NoError(t, release())
+	require.NoError(t, d.in(t, waiter.Lock), "once the holder is gone the lock is had at once")
 }
 
 // The wait is bounded for the lock call only: afterwards the transaction is
@@ -382,8 +225,8 @@ func TestThePlacesLockWaitIsBounded(t *testing.T) {
 // has one connection, so each check below runs on the connection the
 // transaction used.
 func TestThePlacesLockWaitDoesNotOutliveTheLock(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
+	d := newTestDB(t)
+	d.household(t, "a@example.com")
 	cfg, err := pgxpool.ParseConfig(d.appURL)
 	require.NoError(t, err)
 	cfg.MaxConns = 1
@@ -393,12 +236,10 @@ func TestThePlacesLockWaitDoesNotOutliveTheLock(t *testing.T) {
 	t.Cleanup(pool.Close)
 	repo := &PlaceRepository{lockWait: 150 * time.Millisecond}
 
-	require.NoError(t, NewTransactor(pool).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
-		tx, err := householdTx(ctx)
-		require.NoError(t, err)
+	require.NoError(t, NewTransactor(pool).Do(t.Context(), func(ctx context.Context) error {
 		require.NoError(t, repo.Lock(ctx))
 		var wait string
-		require.NoError(t, tx.QueryRow(ctx, `SHOW lock_timeout`).Scan(&wait))
+		require.NoError(t, txOf(ctx).QueryRow(ctx, `SHOW lock_timeout`).Scan(&wait))
 		assert.Equal(t, "7s", wait, "later waits in the transaction are not cut short")
 		return nil
 	}))
@@ -407,56 +248,31 @@ func TestThePlacesLockWaitDoesNotOutliveTheLock(t *testing.T) {
 	assert.Equal(t, "7s", wait, "nothing leaks to the connection's next use")
 }
 
-// The lock-then-read pattern needs READ COMMITTED: a household transaction
-// begins at that level whatever the server's default is.
-func TestHouseholdTransactionsRunAtReadCommitted(t *testing.T) {
-	d := newTenancyDB(t)
-	cfg, err := pgxpool.ParseConfig(d.appURL)
-	require.NoError(t, err)
-	cfg.ConnConfig.RuntimeParams["default_transaction_isolation"] = "repeatable read"
-	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	require.NoError(t, err)
-	t.Cleanup(pool.Close)
-	var level string
-	require.NoError(t, pool.QueryRow(t.Context(), `SHOW default_transaction_isolation`).Scan(&level))
-	require.Equal(t, "repeatable read", level, "the server default is changed for this pool")
-
-	hh, _ := d.household(t, "a@example.com")
-	require.NoError(t, NewTransactor(pool).Do(tenant.With(t.Context(), hh), func(ctx context.Context) error {
-		tx, err := householdTx(ctx)
-		require.NoError(t, err)
-		require.NoError(t, tx.QueryRow(ctx, `SHOW transaction_isolation`).Scan(&level))
-		return nil
-	}))
-	assert.Equal(t, "read committed", level)
-}
-
-// tryPlaces runs fn in hh's transaction and answers its error.
-func (d tenancyDB) tryPlaces(t *testing.T, hh uuid.UUID, fn func(ctx context.Context, places *PlaceRepository) error) error {
+// tryPlaces runs fn in a transaction and answers its error.
+func (d testDB) tryPlaces(t *testing.T, fn func(ctx context.Context, places *PlaceRepository) error) error {
 	t.Helper()
-	return d.inHousehold(t, hh, func(ctx context.Context) error { return fn(ctx, NewPlaceRepository()) })
+	return d.in(t, func(ctx context.Context) error { return fn(ctx, NewPlaceRepository()) })
 }
 
 // The database holds the shape of the tree itself: these changes skip every
 // check of the service.
 func TestTheDatabaseHoldsTheTree(t *testing.T) {
-	d := newTenancyDB(t)
-	a, actor := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
-	home, foreign := d.home(t, a), d.addRoom(t, b, "Kitchen")
-	garage := d.addRoom(t, a, "Garage")
-	shelf := d.addPlace(t, a, garage.ID, "Shelf")
-	box := d.addPlace(t, a, shelf.ID, "Box")
-	gone := d.addRoom(t, a, "Gone")
-	require.NoError(t, d.tryPlaces(t, a, func(ctx context.Context, p *PlaceRepository) error { return p.Delete(ctx, gone.ID, actor, at) }))
+	d := newTestDB(t)
+	actor := d.household(t, "a@example.com")
+	home := d.home(t)
+	garage := d.addRoom(t, "Garage")
+	shelf := d.addPlace(t, garage.ID, "Shelf")
+	box := d.addPlace(t, shelf.ID, "Box")
+	gone := d.addRoom(t, "Gone")
+	require.NoError(t, d.tryPlaces(t, func(ctx context.Context, p *PlaceRepository) error { return p.Delete(ctx, gone.ID, actor, at) }))
 	move := func(id, parent uuid.UUID) error {
-		return d.tryPlaces(t, a, func(ctx context.Context, p *PlaceRepository) error {
+		return d.tryPlaces(t, func(ctx context.Context, p *PlaceRepository) error {
 			_, err := p.Move(ctx, id, parent, at)
 			return err
 		})
 	}
 	add := func(parent uuid.UUID) error {
-		return d.tryPlaces(t, a, func(ctx context.Context, p *PlaceRepository) error {
+		return d.tryPlaces(t, func(ctx context.Context, p *PlaceRepository) error {
 			_, err := p.Create(ctx, newPlace(parent, "New"))
 			return err
 		})
@@ -465,56 +281,56 @@ func TestTheDatabaseHoldsTheTree(t *testing.T) {
 	assert.ErrorIs(t, move(garage.ID, box.ID), store.ErrPlaceInsideItself)
 	assert.ErrorIs(t, move(garage.ID, garage.ID), store.ErrPlaceInsideItself)
 	assert.ErrorIs(t, move(home, garage.ID), store.ErrHomeIsFixed)
-	for name, parent := range map[string]uuid.UUID{"another household's": foreign.ID, "another household's Home": d.home(t, b), "unknown": newID(), "deleted": gone.ID} {
+	for name, parent := range map[string]uuid.UUID{"unknown": newID(), "deleted": gone.ID} {
 		assert.ErrorIs(t, move(shelf.ID, parent), store.ErrPlaceParentNotFound, name)
 		assert.ErrorIs(t, add(parent), store.ErrPlaceParentNotFound, name)
 	}
-	assert.ErrorIs(t, d.tryPlaces(t, a, func(ctx context.Context, p *PlaceRepository) error { return p.Delete(ctx, home, actor, at) }), store.ErrNotFound)
-	err := d.tryPlaces(t, a, func(ctx context.Context, p *PlaceRepository) error {
+	assert.ErrorIs(t, d.tryPlaces(t, func(ctx context.Context, p *PlaceRepository) error { return p.Delete(ctx, home, actor, at) }), store.ErrNotFound)
+	err := d.tryPlaces(t, func(ctx context.Context, p *PlaceRepository) error {
 		_, err := p.CreateHome(ctx, newID(), "Home", "home", at)
 		return err
 	})
-	assert.Equal(t, "23505", pgCode(err), "one Home a household")
-	// Not even the owner's writes, past row-level security, break these.
-	_, err = d.superuser.Exec(t.Context(), `UPDATE places SET parent_id = NULL WHERE id = $1`, garage.ID)
+	assert.Equal(t, "23505", pgCode(err), "one Home")
+	// Not even the owner role's writes break these.
+	_, err = d.owner.Exec(t.Context(), `UPDATE places SET parent_id = NULL WHERE id = $1`, garage.ID)
 	assert.Equal(t, "23514", pgCode(err), "no place becomes Home")
-	_, err = d.superuser.Exec(t.Context(), `UPDATE places SET deleted_at = now(), deleted_by = $2 WHERE id = $1`, home, actor)
+	_, err = d.owner.Exec(t.Context(), `UPDATE places SET deleted_at = now(), deleted_by = $2 WHERE id = $1`, home, actor)
 	assert.Equal(t, "23514", pgCode(err), "Home is not deleted")
 
 	// Home is no place for a task: a task there has none.
 	tasks := NewTaskRepository()
-	task, _ := d.addTask(t, a, store.TaskFields{Title: "t", Schedule: noDate, PlaceID: &box.ID})
+	task, _ := d.addTask(t, store.TaskFields{Title: "t", Schedule: noDate, PlaceID: &box.ID})
 	atHome := store.TaskFields{Title: "t", Schedule: noDate, PlaceID: &home}
-	err = d.inHousehold(t, a, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), atHome, at); return err })
+	err = d.in(t, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), atHome, at); return err })
 	assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound)
-	err = d.inHousehold(t, a, func(ctx context.Context) error { _, err := tasks.Update(ctx, task.ID, atHome, at); return err })
+	err = d.in(t, func(ctx context.Context) error { _, err := tasks.Update(ctx, task.ID, atHome, at); return err })
 	assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound)
 
 	require.NoError(t, move(shelf.ID, home))
-	assert.Equal(t, []string{"Garage", "Shelf"}, d.roomNames(t, a), "it goes last")
-	assert.Equal(t, []string{"Box"}, d.names(t, a, shelf.ID), "with what is inside it")
+	assert.Equal(t, []string{"Garage", "Shelf"}, d.roomNames(t), "it goes last")
+	assert.Equal(t, []string{"Box"}, d.names(t, shelf.ID), "with what is inside it")
 }
 
 func TestTheDatabaseHoldsTheDepth(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
-	parent := d.home(t, hh)
+	d := newTestDB(t)
+	d.household(t, "a@example.com")
+	parent := d.home(t)
 	path := []uuid.UUID{parent}
 	for i := 2; i <= store.MaxPlaceDepth; i++ {
-		parent = d.addPlace(t, hh, parent, fmt.Sprintf("Level %d", i)).ID
+		parent = d.addPlace(t, parent, fmt.Sprintf("Level %d", i)).ID
 		path = append(path, parent)
 	}
-	err := d.tryPlaces(t, hh, func(ctx context.Context, p *PlaceRepository) error {
+	err := d.tryPlaces(t, func(ctx context.Context, p *PlaceRepository) error {
 		_, err := p.Create(ctx, newPlace(parent, "Level 11"))
 		return err
 	})
 	assert.ErrorIs(t, err, store.ErrPlaceTooDeep)
 
 	// A place that holds another one takes two levels.
-	top := d.addRoom(t, hh, "Top")
-	d.addPlace(t, hh, top.ID, "Under")
+	top := d.addRoom(t, "Top")
+	d.addPlace(t, top.ID, "Under")
 	move := func(to uuid.UUID) error {
-		return d.tryPlaces(t, hh, func(ctx context.Context, p *PlaceRepository) error {
+		return d.tryPlaces(t, func(ctx context.Context, p *PlaceRepository) error {
 			_, err := p.Move(ctx, top.ID, to, at)
 			return err
 		})
@@ -527,17 +343,17 @@ func TestTheDatabaseHoldsTheDepth(t *testing.T) {
 // long, started at once without the service's lock: the trigger takes it, so
 // the second waits for the first, and then sees it.
 func TestOppositeMovesAtOnceMakeNoLoop(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
-	x, y := d.addRoom(t, hh, "X"), d.addRoom(t, hh, "Y")
-	inX, inY := d.addPlace(t, hh, x.ID, "In X"), d.addPlace(t, hh, y.ID, "In Y") // so that no row lock helps
+	d := newTestDB(t)
+	d.household(t, "a@example.com")
+	x, y := d.addRoom(t, "X"), d.addRoom(t, "Y")
+	inX, inY := d.addPlace(t, x.ID, "In X"), d.addPlace(t, y.ID, "In Y") // so that no row lock helps
 	first := make(chan struct{})
 	release := make(chan struct{})
 	letGo := sync.OnceFunc(func() { close(release) })
 	defer letGo()
 	done := make(chan error, 2)
 	go func() {
-		done <- NewTransactor(d.app).Do(tenant.With(t.Context(), hh), func(ctx context.Context) error {
+		done <- d.in(t, func(ctx context.Context) error {
 			_, err := NewPlaceRepository().Move(ctx, x.ID, inY.ID, at)
 			close(first)
 			<-release
@@ -547,70 +363,65 @@ func TestOppositeMovesAtOnceMakeNoLoop(t *testing.T) {
 	<-first
 	second := make(chan error, 1)
 	go func() {
-		second <- NewTransactor(d.app).Do(tenant.With(t.Context(), hh), func(ctx context.Context) error {
+		second <- d.in(t, func(ctx context.Context) error {
 			_, err := NewPlaceRepository().Move(ctx, y.ID, inX.ID, at)
 			return err
 		})
 	}()
-	require.Eventually(t, func() bool {
-		var waiting bool
-		err := d.superuser.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting)
-		return err == nil && waiting
-	}, 4*time.Second, 10*time.Millisecond, "the second move waits for the first")
+	require.Eventually(t, func() bool { return lockWaiters(t, d) > 0 }, 4*time.Second, 10*time.Millisecond, "the second move waits for the first")
 	letGo()
 	require.NoError(t, <-done)
 	assert.ErrorIs(t, <-second, store.ErrPlaceInsideItself)
 }
 
 func TestDeletingAPlaceMovesWhatItHeldUp(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, actor := d.household(t, "a@example.com")
-	garage := d.addRoom(t, hh, "Garage")
-	first := d.addPlace(t, hh, garage.ID, "First")
-	shelf := d.addPlace(t, hh, garage.ID, "Shelf")
-	d.addPlace(t, hh, garage.ID, "Last")
-	box := d.addPlace(t, hh, shelf.ID, "Box")
-	d.addPlace(t, hh, shelf.ID, "Shelf") // its parent's name, which is freed
-	onShelf, _ := d.addTask(t, hh, store.TaskFields{Title: "s", Schedule: noDate, PlaceID: &shelf.ID})
-	inBox, _ := d.addTask(t, hh, store.TaskFields{Title: "b", Schedule: noDate, PlaceID: &box.ID})
+	d := newTestDB(t)
+	actor := d.household(t, "a@example.com")
+	garage := d.addRoom(t, "Garage")
+	first := d.addPlace(t, garage.ID, "First")
+	shelf := d.addPlace(t, garage.ID, "Shelf")
+	d.addPlace(t, garage.ID, "Last")
+	box := d.addPlace(t, shelf.ID, "Box")
+	d.addPlace(t, shelf.ID, "Shelf") // its parent's name, which is freed
+	onShelf, _ := d.addTask(t, store.TaskFields{Title: "s", Schedule: noDate, PlaceID: &shelf.ID})
+	inBox, _ := d.addTask(t, store.TaskFields{Title: "b", Schedule: noDate, PlaceID: &box.ID})
 	placeOf := func(id uuid.UUID) *uuid.UUID {
 		var place *uuid.UUID
-		require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT place_id FROM tasks WHERE id = $1`, id).Scan(&place))
+		require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT place_id FROM tasks WHERE id = $1`, id).Scan(&place))
 		return place
 	}
 	remove := func(id uuid.UUID) error {
-		return d.tryPlaces(t, hh, func(ctx context.Context, p *PlaceRepository) error { return p.Delete(ctx, id, actor, at) })
+		return d.tryPlaces(t, func(ctx context.Context, p *PlaceRepository) error { return p.Delete(ctx, id, actor, at) })
 	}
 
 	require.NoError(t, remove(shelf.ID))
-	assert.Equal(t, []string{"First", "Box", "Shelf", "Last"}, d.names(t, hh, garage.ID), "in its spot, in their order")
+	assert.Equal(t, []string{"First", "Box", "Shelf", "Last"}, d.names(t, garage.ID), "in its spot, in their order")
 	assert.Equal(t, &garage.ID, placeOf(onShelf.ID), "its tasks go to its parent")
 	assert.Equal(t, &box.ID, placeOf(inBox.ID), "a deeper place keeps its own")
 	assert.ErrorIs(t, remove(shelf.ID), store.ErrNotFound)
 
 	// A name that is already there refuses the whole deletion.
-	d.addPlace(t, hh, first.ID, "BOX")
+	d.addPlace(t, first.ID, "BOX")
 	assert.ErrorIs(t, remove(first.ID), store.ErrPlaceNameTaken)
-	assert.Equal(t, []string{"First", "Box", "Shelf", "Last"}, d.names(t, hh, garage.ID))
+	assert.Equal(t, []string{"First", "Box", "Shelf", "Last"}, d.names(t, garage.ID))
 
 	require.NoError(t, remove(garage.ID))
-	assert.Equal(t, []string{"First", "Box", "Shelf", "Last"}, d.roomNames(t, hh))
+	assert.Equal(t, []string{"First", "Box", "Shelf", "Last"}, d.roomNames(t))
 	assert.Nil(t, placeOf(onShelf.ID), "the tasks of a room lose their place")
 	assert.Equal(t, &box.ID, placeOf(inBox.ID))
 }
 
 // A task lists with the room its place is in, however deep the place.
 func TestATaskShowsTheRoomItsPlaceIsIn(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
-	garage := d.addRoom(t, hh, "Garage")
-	shelf := d.addPlace(t, hh, garage.ID, "Shelf")
-	box := d.addPlace(t, hh, shelf.ID, "Box")
-	task, occ := d.addTask(t, hh, store.TaskFields{Title: "b", Schedule: noDate, PlaceID: &box.ID})
-	home := d.home(t, hh)
-	want := store.Room{ID: garage.ID, HouseholdID: hh, Name: "Garage"}
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	d := newTestDB(t)
+	d.household(t, "a@example.com")
+	garage := d.addRoom(t, "Garage")
+	shelf := d.addPlace(t, garage.ID, "Shelf")
+	box := d.addPlace(t, shelf.ID, "Box")
+	task, occ := d.addTask(t, store.TaskFields{Title: "b", Schedule: noDate, PlaceID: &box.ID})
+	home := d.home(t)
+	want := store.Room{ID: garage.ID, Name: "Garage"}
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		list, err := NewOccurrenceRepository().ListOpen(ctx)
 		require.NoError(t, err)
 		require.Len(t, list, 1)
@@ -633,43 +444,15 @@ func TestATaskShowsTheRoomItsPlaceIsIn(t *testing.T) {
 	}))
 }
 
-// The application role has the rights it needs on places and no other: a
-// column it may not write is refused before any policy is asked.
-func TestTheRightsOnPlaces(t *testing.T) {
-	d := newTenancyDB(t)
-	rows, err := d.superuser.Query(t.Context(), `
-		SELECT a.attname || ' ' || r.p FROM pg_attribute a, (VALUES ('INSERT'), ('UPDATE')) r(p)
-		WHERE a.attrelid = 'places'::regclass AND a.attnum > 0 AND NOT a.attisdropped
-			AND has_column_privilege($1, a.attrelid, a.attnum, r.p)
-		ORDER BY 1`, d.app.Config().ConnConfig.User)
-	require.NoError(t, err)
-	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	require.NoError(t, err)
-	assert.Equal(t, []string{
-		"created_at INSERT", "household_id INSERT", "id INSERT", "name INSERT", "name UPDATE", "name_key INSERT", "name_key UPDATE",
-		"parent_id INSERT", "parent_id UPDATE", "position INSERT", "position UPDATE", "updated_at INSERT", "updated_at UPDATE",
-	}, got)
-
-	rows, err = d.superuser.Query(t.Context(), `SELECT polname::text || ' ' || polcmd::text || CASE WHEN polpermissive THEN '' ELSE ' restrictive' END || ' ' || pg_get_expr(polqual, polrelid)
-		FROM pg_policy WHERE polrelid = 'places'::regclass ORDER BY 1`)
-	require.NoError(t, err)
-	got, err = pgx.CollectRows(rows, pgx.RowTo[string])
-	require.NoError(t, err)
-	assert.Equal(t, []string{
-		"places_live * restrictive (deleted_at IS NULL)",
-		"places_tenant * (household_id = (NULLIF(current_setting('app.household_id'::text, true), ''::text))::uuid)",
-	}, got)
-}
-
 // fillPlace adds n places to parent, past the repository, and moves each one
 // position on, so that the table holds old rows too. No statistics are
 // gathered: PostgreSQL plans for the table as it was when small.
-func (d tenancyDB) fillPlace(t *testing.T, hh, parent uuid.UUID, n int) {
+func (d testDB) fillPlace(t *testing.T, parent uuid.UUID, n int) {
 	t.Helper()
-	_, err := d.superuser.Exec(t.Context(), `INSERT INTO places (id, household_id, parent_id, name, name_key, position)
-		SELECT gen_random_uuid(), $1, $2, 'P' || n, 'p' || n, n FROM generate_series(1, $3::int) AS n`, hh, parent, n)
+	_, err := d.owner.Exec(t.Context(), `INSERT INTO places (id, parent_id, name, name_key, position, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, 'P' || n, 'p' || n, n, now(), now() FROM generate_series(1, $2::int) AS n`, parent, n)
 	require.NoError(t, err)
-	_, err = d.superuser.Exec(t.Context(), `UPDATE places SET position = position + 1 WHERE parent_id = $1`, parent)
+	_, err = d.owner.Exec(t.Context(), `UPDATE places SET position = position + 1 WHERE parent_id = $1`, parent)
 	require.NoError(t, err)
 }
 
@@ -690,37 +473,40 @@ func blocksRead(ctx context.Context, t *testing.T, tx pgx.Tx, statement string) 
 	return plans[0].Plan.Hit + plans[0].Plan.Read
 }
 
+// blocksOfTransaction is how many 8 kB blocks of the tables and their indexes
+// the transaction has read so far.
+func blocksOfTransaction(ctx context.Context, t *testing.T, tx pgx.Tx) int {
+	t.Helper()
+	return count(t, ctx, tx, `SELECT coalesce(sum(pg_stat_get_xact_blocks_fetched(oid)), 0)::int
+		FROM pg_class WHERE relnamespace = 'public'::regnamespace`)
+}
+
 // Finding a place's room looks up the places above it, one by one, however
 // many places there are, with the generic plan too: the one PostgreSQL uses
 // once a connection has run the statement a few times. It runs with each
 // read of a task.
 func TestFindingARoomReadsOnlyThePath(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
-	place := d.addRoom(t, hh, "Level 2")
+	d := newTestDB(t)
+	d.household(t, "a@example.com")
+	place := d.addRoom(t, "Level 2")
 	room := place.ID
 	for i := 3; i <= store.MaxPlaceDepth; i++ {
-		place = d.addPlace(t, hh, place.ID, fmt.Sprintf("Level %d", i))
+		place = d.addPlace(t, place.ID, fmt.Sprintf("Level %d", i))
 	}
-	// The rest of the household: the levels above filled, evenly.
-	for id := place; id.ParentID != nil && *id.ParentID != d.home(t, hh); {
-		d.fillPlace(t, hh, *id.ParentID, 237)
-		require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT id, parent_id FROM places WHERE id = $1`, *id.ParentID).Scan(&id.ID, &id.ParentID))
-	}
-	for i := range 60 {
-		small, _ := d.household(t, fmt.Sprintf("small%d@example.com", i))
-		d.addRoom(t, small, "Kitchen")
+	// The other places: the levels above filled, evenly.
+	for id := place; id.ParentID != nil && *id.ParentID != d.home(t); {
+		d.fillPlace(t, *id.ParentID, 237)
+		require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT id, parent_id FROM places WHERE id = $1`, *id.ParentID).Scan(&id.ID, &id.ParentID))
 	}
 	for _, analyzed := range []bool{false, true} {
 		if analyzed {
-			_, err := d.superuser.Exec(t.Context(), `VACUUM ANALYZE places`)
+			_, err := d.owner.Exec(t.Context(), `VACUUM ANALYZE places`)
 			require.NoError(t, err)
 		}
 		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
-			require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-				tx, err := householdTx(ctx)
-				require.NoError(t, err)
-				_, err = tx.Exec(ctx, `SELECT set_config('plan_cache_mode', $1, true)`, mode)
+			require.NoError(t, d.in(t, func(ctx context.Context) error {
+				tx := txOf(ctx)
+				_, err := tx.Exec(ctx, `SELECT set_config('plan_cache_mode', $1, true)`, mode)
 				require.NoError(t, err)
 				got, err := NewPlaceRepository().RoomOf(ctx, place.ID)
 				require.NoError(t, err)
@@ -728,7 +514,7 @@ func TestFindingARoomReadsOnlyThePath(t *testing.T) {
 				// The statement as the repository prepared it.
 				var name string
 				require.NoError(t, tx.QueryRow(ctx, `SELECT name FROM pg_prepared_statements WHERE statement LIKE '-- name: RoomOfPlace %'`).Scan(&name))
-				blocks := blocksRead(ctx, t, tx, fmt.Sprintf(`EXECUTE %s ('%s', '%s')`, pgx.Identifier{name}.Sanitize(), hh, place.ID))
+				blocks := blocksRead(ctx, t, tx, fmt.Sprintf(`EXECUTE %s ('%s')`, pgx.Identifier{name}.Sanitize(), place.ID))
 				t.Logf("%s, analyzed %t: %d blocks", mode, analyzed, blocks)
 				assert.Less(t, blocks, 150, "%s, analyzed %t", mode, analyzed)
 				return nil
@@ -738,14 +524,14 @@ func TestFindingARoomReadsOnlyThePath(t *testing.T) {
 }
 
 // analyze gives PostgreSQL statistics on the tables as they are now.
-func (d tenancyDB) analyze(t *testing.T) {
+func (d testDB) analyze(t *testing.T) {
 	t.Helper()
-	_, err := d.superuser.Exec(t.Context(), `ANALYZE`)
+	_, err := d.owner.Exec(t.Context(), `ANALYZE`)
 	require.NoError(t, err)
 }
 
 // Deleting a place that holds very many moves each of them up with a few
-// lookups by id, not a reading of the household's places for each, while
+// lookups by id, not a reading of all the places for each, while
 // others wait for the lock. So it is whatever PostgreSQL knows of the table
 // (nothing yet, how it was when it was almost empty, how it is now), and with
 // the generic plan too: the one it may use once a connection has run the
@@ -756,28 +542,29 @@ func TestDeletingAVeryLargePlaceReadsLittle(t *testing.T) {
 	for _, statistics := range []string{"none", "old", "fresh"} {
 		for _, mode := range []string{"auto", "force_generic_plan"} {
 			t.Run(statistics+"/"+mode, func(t *testing.T) {
-				d := newTenancyDB(t)
-				hh, actor := d.household(t, "a@example.com")
+				d := newTestDB(t)
+				actor := d.household(t, "a@example.com")
 				if statistics == "old" {
 					d.analyze(t)
 				}
-				nested := []store.Place{d.addRoom(t, hh, "Level 2")}
+				nested := []store.Place{d.addRoom(t, "Level 2")}
 				for i := 3; i < store.MaxPlaceDepth; i++ {
-					nested = append(nested, d.addPlace(t, hh, nested[len(nested)-1].ID, fmt.Sprintf("Level %d", i)))
+					nested = append(nested, d.addPlace(t, nested[len(nested)-1].ID, fmt.Sprintf("Level %d", i)))
 				}
-				d.fillPlace(t, hh, nested[len(nested)-1].ID, children)
+				d.fillPlace(t, nested[len(nested)-1].ID, children)
 				if statistics == "fresh" {
 					d.analyze(t)
 				}
-				require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-					tx, err := householdTx(ctx)
-					require.NoError(t, err)
-					_, err = tx.Exec(ctx, `SELECT set_config('plan_cache_mode', $1, true)`, mode)
+				require.NoError(t, d.in(t, func(ctx context.Context) error {
+					tx := txOf(ctx)
+					_, err := tx.Exec(ctx, `SELECT set_config('plan_cache_mode', $1, true)`, mode)
 					require.NoError(t, err)
 					for i := len(nested) - 1; i >= 0; i-- {
 						start := time.Now()
-						blocks := blocksRead(ctx, t, tx, fmt.Sprintf(`SELECT public.remove_place('%s', '%s', '%s', now())`, hh, nested[i].ID, actor))
+						before := blocksOfTransaction(ctx, t, tx)
+						require.NoError(t, NewPlaceRepository().Delete(ctx, nested[i].ID, actor, at))
 						took := time.Since(start)
+						blocks := blocksOfTransaction(ctx, t, tx) - before
 						t.Logf("%s: %d blocks, %s", nested[i].Name, blocks, took)
 						assert.Less(t, blocks, children*80, nested[i].Name)
 						// Blocks do not show rows compared in memory, nor a
@@ -787,7 +574,7 @@ func TestDeletingAVeryLargePlaceReadsLittle(t *testing.T) {
 					}
 					return nil
 				}))
-				assert.Len(t, d.roomNames(t, hh), children)
+				assert.Len(t, d.roomNames(t), children)
 			})
 		}
 	}
@@ -796,17 +583,17 @@ func TestDeletingAVeryLargePlaceReadsLittle(t *testing.T) {
 // The places inside a deleted one take its spot in their order, with nothing
 // in one position, also when places that left it made gaps between them.
 func TestDeletingAPlaceWithGapsKeepsTheOrder(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, actor := d.household(t, "a@example.com")
-	d.addRoom(t, hh, "Before")
-	box := d.addRoom(t, hh, "Box")
-	d.addRoom(t, hh, "After")
-	home := d.home(t, hh)
+	d := newTestDB(t)
+	actor := d.household(t, "a@example.com")
+	d.addRoom(t, "Before")
+	box := d.addRoom(t, "Box")
+	d.addRoom(t, "After")
+	home := d.home(t)
 	inside := map[string]store.Place{}
 	for _, name := range []string{"P0", "P1", "P2", "P3", "P4"} {
-		inside[name] = d.addPlace(t, hh, box.ID, name)
+		inside[name] = d.addPlace(t, box.ID, name)
 	}
-	require.NoError(t, d.tryPlaces(t, hh, func(ctx context.Context, places *PlaceRepository) error {
+	require.NoError(t, d.tryPlaces(t, func(ctx context.Context, places *PlaceRepository) error {
 		for _, name := range []string{"P0", "P2"} {
 			if _, err := places.Move(ctx, inside[name].ID, home, at); err != nil {
 				return err
@@ -814,5 +601,5 @@ func TestDeletingAPlaceWithGapsKeepsTheOrder(t *testing.T) {
 		}
 		return places.Delete(ctx, box.ID, actor, at)
 	}))
-	assert.Equal(t, []string{"Before", "P1", "P3", "P4", "After", "P0", "P2"}, d.roomNames(t, hh))
+	assert.Equal(t, []string{"Before", "P1", "P3", "P4", "After", "P0", "P2"}, d.roomNames(t))
 }

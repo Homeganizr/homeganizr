@@ -1,41 +1,27 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
-func inviteProof(label string) []byte {
-	proof := sha256.Sum256([]byte("invite " + label))
-	return proof[:]
-}
+func inviteHash(label string) []byte { return bytes32("invite " + label) }
 
-func inviteHash(label string) []byte {
-	sum := sha256.Sum256(inviteProof(label))
-	return sum[:]
-}
-
-// addInvite stores an invite of hh for email, through the application role,
+// addInvite stores an invite for email, through the application role,
 // lasting a week from at.
-func (d tenancyDB) addInvite(t *testing.T, hh uuid.UUID, email string, hash []byte) store.Invite {
+func (d testDB) addInvite(t *testing.T, email string, hash []byte) store.Invite {
 	t.Helper()
 	var inv store.Invite
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		var err error
 		inv, err = NewInviteRepository().Create(ctx, store.NewInvite{
 			ID: newID(), TokenHash: hash, Name: "Kim", Email: email, At: at, ExpiresAt: at.Add(7 * 24 * time.Hour),
@@ -45,38 +31,36 @@ func (d tenancyDB) addInvite(t *testing.T, hh uuid.UUID, email string, hash []by
 	return inv
 }
 
-// findByToken looks an invite up as the join screen does: an identity
-// transaction presenting presented, asking for asked.
-func (d tenancyDB) findByToken(t *testing.T, presented, asked []byte) (store.Invite, error) {
+// findByToken looks an invite up as the join screen does.
+func (d testDB) findByToken(t *testing.T, hash []byte) (store.Invite, error) {
 	t.Helper()
 	var inv store.Invite
-	err := d.inIdentityPresenting(t, lookup.WithInvite(t.Context(), presented), func(ctx context.Context) error {
+	err := d.in(t, func(ctx context.Context) error {
 		var err error
-		inv, err = NewInviteRepository().FindByToken(ctx, asked)
+		inv, err = NewInviteRepository().FindByToken(ctx, hash)
 		return err
 	})
 	return inv, err
 }
 
 func TestInviteRepository(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, owner := d.household(t, "owner@example.com")
+	d := newTestDB(t)
+	owner := d.household(t, "owner@example.com")
 	invites := NewInviteRepository()
 
-	kim := d.addInvite(t, hh, "kim@example.com", inviteHash("kim"))
-	assert.Equal(t, hh, kim.HouseholdID)
+	kim := d.addInvite(t, "kim@example.com", inviteHash("kim"))
 	assert.Equal(t, "Kim", kim.Name)
 	assert.Equal(t, at, kim.SentAt.UTC())
-	lee := d.addInvite(t, hh, "lee@example.com", inviteHash("lee"))
+	lee := d.addInvite(t, "lee@example.com", inviteHash("lee"))
 
-	// The same address twice in one household is refused.
-	err := d.inHousehold(t, hh, func(ctx context.Context) error {
+	// The same address twice is refused.
+	err := d.in(t, func(ctx context.Context) error {
 		_, err := invites.Create(ctx, store.NewInvite{ID: newID(), TokenHash: inviteHash("again"), Name: "K", Email: "kim@example.com", At: at, ExpiresAt: at.Add(time.Hour)})
 		return err
 	})
 	assert.ErrorIs(t, err, store.ErrAlreadyInvited)
 
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		list, err := invites.List(ctx)
 		require.NoError(t, err)
 		require.Len(t, list, 2)
@@ -108,25 +92,23 @@ func TestInviteRepository(t *testing.T) {
 	}))
 
 	// The old token finds nothing any more; the new one finds the invite.
-	_, err = d.findByToken(t, inviteHash("kim"), inviteHash("kim"))
+	_, err = d.findByToken(t, inviteHash("kim"))
 	assert.ErrorIs(t, err, store.ErrNotFound)
-	found, err := d.findByToken(t, inviteHash("kim2"), inviteHash("kim2"))
+	found, err := d.findByToken(t, inviteHash("kim2"))
 	require.NoError(t, err)
 	assert.Equal(t, kim.ID, found.ID)
 	assert.Equal(t, "kim@example.com", found.Email)
 }
 
 // Headcount counts the household's members and invites, expired ones
-// included, and nothing of another household.
+// included.
 func TestTheHeadcount(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "owner@example.com")
-	other, _ := d.household(t, "other@example.com")
-	d.addInvite(t, other, "lee@example.com", inviteHash("other lee"))
+	d := newTestDB(t)
+	d.household(t, "owner@example.com")
 	headcount := func(email string) store.Headcount {
 		t.Helper()
 		var c store.Headcount
-		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		require.NoError(t, d.in(t, func(ctx context.Context) error {
 			var err error
 			c, err = NewInviteRepository().Headcount(ctx, email)
 			return err
@@ -135,231 +117,100 @@ func TestTheHeadcount(t *testing.T) {
 	}
 
 	assert.Equal(t, store.Headcount{People: 1}, headcount("lee@example.com"), "the owner alone")
-	d.addInvite(t, hh, "kim@example.com", inviteHash("kim"))
-	_, err := d.superuser.Exec(t.Context(), `INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at)
-		VALUES ($1, $2, $3, 'old@example.com', 'Old', $4, $4, $5)`, newID(), hh, inviteHash("old"), at.Add(-30*24*time.Hour), at.Add(-23*24*time.Hour))
+	d.addInvite(t, "kim@example.com", inviteHash("kim"))
+	_, err := d.owner.Exec(t.Context(), `INSERT INTO invites (id, token_hash, email, name, created_at, sent_at, expires_at)
+		VALUES ($1, $2, 'old@example.com', 'Old', $3, $3, $4)`, newID(), inviteHash("old"), at.Add(-30*24*time.Hour), at.Add(-23*24*time.Hour))
 	require.NoError(t, err)
 	assert.Equal(t, store.Headcount{People: 3}, headcount("lee@example.com"), "an expired invite still counts")
 	assert.Equal(t, store.Headcount{People: 3, Invited: true}, headcount("kim@example.com"))
 	assert.Equal(t, store.Headcount{People: 3, Invited: true}, headcount("old@example.com"))
 
-	_, err = NewInviteRepository().Headcount(t.Context(), "kim@example.com")
-	require.ErrorIs(t, err, ErrNoTransaction)
-	err = d.inIdentity(t, func(ctx context.Context) error {
-		_, err := NewInviteRepository().Headcount(ctx, "kim@example.com")
+}
+
+// use uses the invite up with the link whose hash is given.
+func (d testDB) use(t *testing.T, id uuid.UUID, hash []byte) (time.Time, error) {
+	t.Helper()
+	var expiresAt time.Time
+	err := d.in(t, func(ctx context.Context) (err error) {
+		expiresAt, err = NewInviteRepository().Use(ctx, id, hash)
 		return err
 	})
-	assert.ErrorIs(t, err, ErrNotHouseholdTransaction)
+	return expiresAt.UTC(), err
 }
 
-func TestAnInviteIsClaimedOnceWhileItLasts(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "owner@example.com")
-	other, _ := d.household(t, "other@example.com")
-	invites := NewInviteRepository()
-	inv := d.addInvite(t, hh, "kim@example.com", inviteHash("kim"))
-	claim := func(household uuid.UUID, proof []byte) error {
-		return NewTransactor(d.app).DoInviteRedemption(tenant.With(t.Context(), household), func(ctx context.Context) error {
-			return invites.Claim(ctx, inv.ID, proof)
-		})
-	}
-	setExpiry := func(offsetSeconds int) {
-		t.Helper()
-		_, err := d.superuser.Exec(t.Context(), `UPDATE invites SET created_at = clock_timestamp() - interval '1 day',
-			sent_at = clock_timestamp() - interval '1 day',
-			expires_at = clock_timestamp() + make_interval(secs => $2) WHERE id = $1`, inv.ID, offsetSeconds)
-		require.NoError(t, err)
-	}
-	setExpiry(-1)
-	assert.ErrorIs(t, claim(hh, inviteProof("kim")), store.ErrNotFound, "the database clock says it ran out")
-	setExpiry(3600)
-
-	assert.ErrorIs(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-		return invites.Claim(ctx, inv.ID, inviteProof("kim"))
-	}), ErrNotInviteRedemption)
-	assert.ErrorIs(t, claim(hh, inviteProof("other")), store.ErrNotFound, "the wrong proof leaves the invite live")
-	assert.ErrorIs(t, claim(hh, inviteHash("kim")), store.ErrNotFound, "the stored digest cannot serve as link proof")
-	assert.ErrorIs(t, claim(other, inviteProof("kim")), store.ErrNotFound, "another household's")
-	require.NoError(t, claim(hh, inviteProof("kim")))
-	assert.ErrorIs(t, claim(hh, inviteProof("kim")), store.ErrNotFound, "used up")
-	assert.Zero(t, count(t, t.Context(), d.superuser, `SELECT count(*) FROM invites`))
-}
-
-// Invites are household data, and the token lookup is an identity question:
-// no transaction can list invites or their addresses across households.
-func TestInvitesStayInTheirHousehold(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	b, ownerB := d.household(t, "b@example.com")
-	invA := d.addInvite(t, a, "kim@example.com", inviteHash("a"))
-	d.addInvite(t, b, "kim@example.com", inviteHash("b"))
-	ctx := t.Context()
-	invites := NewInviteRepository()
-
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
-		list, err := invites.List(ctx)
-		require.NoError(t, err)
-		require.Len(t, list, 1, "only its own, the same address in another household included")
-		assert.NotEqual(t, invA.ID, list[0].ID)
-		_, err = invites.Get(ctx, invA.ID)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		assert.ErrorIs(t, invites.Delete(ctx, invA.ID, ownerB, at), store.ErrNotFound)
-		_, err = invites.Propose(ctx, invA.ID, inviteHash("stolen"), at, at.Add(time.Hour))
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		tx, err := householdTx(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM invites`))
-		// Writing a row for another household is refused by the policy (in
-		// a savepoint, so the transaction goes on).
-		_, err = tx.Exec(ctx, "SAVEPOINT s")
-		require.NoError(t, err)
-		defer func() { _, _ = tx.Exec(ctx, "ROLLBACK TO SAVEPOINT s") }()
-		_, err = tx.Exec(ctx, `INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at)
-			VALUES ($1, $2, $3, 'x@example.com', 'X', now(), now(), now() + interval '1 day')`, newID(), a, inviteHash("x"))
-		assert.Equal(t, insufficientPrivilege, pgCode(err))
-		return nil
-	}))
-	// A household transaction presenting a token hash sees nothing more:
-	// the lookup policy is for identity transactions only, and FindByToken
-	// refuses to run there.
-	require.NoError(t, NewTransactor(d.app).Do(lookup.WithInvite(tenant.With(ctx, b), inviteHash("a")), func(ctx context.Context) error {
-		tx, err := householdTx(ctx)
-		require.NoError(t, err)
-		_, err = tx.Exec(ctx, `SELECT set_config('app.invite_token_hash', encode($1::bytea, 'hex'), true)`, inviteHash("a"))
-		require.NoError(t, err)
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM invites`), "still only its own")
-		_, err = invites.FindByToken(ctx, inviteHash("a"))
-		assert.ErrorIs(t, err, ErrNotIdentityTransaction)
-		return nil
-	}))
-
-	// Without a presented hash, an identity transaction sees no invite;
-	// presenting one, it sees that one and only it.
-	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error {
-		tx, err := identityTx(ctx)
-		require.NoError(t, err)
-		assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM invites`))
-		return nil
-	}))
-	require.NoError(t, d.inIdentityPresenting(t, lookup.WithInvite(ctx, inviteHash("a")), func(ctx context.Context) error {
-		tx, err := identityTx(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM invites`))
-		var canDelete, claimed bool
-		require.NoError(t, tx.QueryRow(ctx, `SELECT has_table_privilege('public.invites', 'DELETE'),
-			public.claim_invite($1, $2, $3)`, a, invA.ID, inviteProof("a")).Scan(&canDelete, &claimed))
-		assert.False(t, canDelete, "only the checked claim may physically delete an invite")
-		assert.False(t, claimed, "presenting the link still requires a household transaction to claim it")
-		_, err = tx.Exec(ctx, `UPDATE invites SET expires_at = now() + interval '1 year'`)
-		require.NoError(t, err)
-		return nil
-	}))
-	assert.Equal(t, 2, count(t, ctx, d.superuser, `SELECT count(*) FROM invites`), "an identity transaction cannot write invites")
-	_, err := d.findByToken(t, inviteHash("a"), inviteHash("b"))
-	assert.ErrorIs(t, err, store.ErrNotFound, "asking for another hash than the one presented finds nothing")
-	_, err = d.findByToken(t, nil, inviteHash("a"))
-	assert.ErrorIs(t, err, store.ErrNotFound)
-
-	_, err = invites.List(ctx)
-	assert.ErrorIs(t, err, ErrNoTransaction)
-	err = d.inIdentity(t, func(ctx context.Context) error { _, err := invites.List(ctx); return err })
-	assert.ErrorIs(t, err, ErrNotHouseholdTransaction)
+func TestAnInviteIsUsedOnce(t *testing.T) {
+	d := newTestDB(t)
+	d.household(t, "owner@example.com")
+	inv := d.addInvite(t, "kim@example.com", inviteHash("kim"))
+	_, err := d.use(t, inv.ID, inviteHash("other"))
+	assert.ErrorIs(t, err, store.ErrNotFound, "another link leaves the invite live")
+	_, err = d.use(t, newID(), inviteHash("kim"))
+	assert.ErrorIs(t, err, store.ErrNotFound, "another invite")
+	expiresAt, err := d.use(t, inv.ID, inviteHash("kim"))
+	require.NoError(t, err)
+	assert.Equal(t, inv.ExpiresAt.UTC(), expiresAt)
+	_, err = d.use(t, inv.ID, inviteHash("kim"))
+	assert.ErrorIs(t, err, store.ErrNotFound, "used up")
+	assert.Zero(t, count(t, t.Context(), d.owner, `SELECT count(*) FROM invites`))
 }
 
 func TestInviteTableRules(t *testing.T) {
-	d := newTenancyDB(t)
+	d := newTestDB(t)
 	ctx := t.Context()
-	hh, _ := d.household(t, "a@example.com")
-	assert.Equal(t, 1, count(t, ctx, d.superuser, `SELECT count(*) FROM pg_class
-		WHERE oid = 'invites'::regclass AND relrowsecurity AND relforcerowsecurity`))
-	insert := `INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $6, $7)`
+	d.household(t, "a@example.com")
+	insert := `INSERT INTO invites (id, token_hash, email, name, created_at, sent_at, expires_at) VALUES ($1, $2, $3, $4, $5, $5, $6)`
 	for name, args := range map[string][]any{
-		"an email with capitals": {newID(), hh, inviteHash("1"), "Kim@example.com", "Kim", at, at.Add(time.Hour)},
-		"an email with spaces":   {newID(), hh, inviteHash("2"), " kim@example.com", "Kim", at, at.Add(time.Hour)},
-		"an empty name":          {newID(), hh, inviteHash("3"), "kim@example.com", "", at, at.Add(time.Hour)},
-		"a short hash":           {newID(), hh, []byte("short"), "kim@example.com", "Kim", at, at.Add(time.Hour)},
-		"an end before sending":  {newID(), hh, inviteHash("4"), "kim@example.com", "Kim", at, at},
+		"an email with capitals": {newID(), inviteHash("1"), "Kim@example.com", "Kim", at, at.Add(time.Hour)},
+		"an email with spaces":   {newID(), inviteHash("2"), " kim@example.com", "Kim", at, at.Add(time.Hour)},
+		"an empty name":          {newID(), inviteHash("3"), "kim@example.com", "", at, at.Add(time.Hour)},
+		"a short hash":           {newID(), []byte("short"), "kim@example.com", "Kim", at, at.Add(time.Hour)},
+		"an end before sending":  {newID(), inviteHash("4"), "kim@example.com", "Kim", at, at},
 	} {
-		_, err := d.superuser.Exec(ctx, insert, args...)
+		_, err := d.owner.Exec(ctx, insert, args...)
 		assert.Equal(t, "23514", pgCode(err), name)
 	}
-	_, err := d.superuser.Exec(ctx, `INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at)
-		VALUES ($1, $2, $3, 'kim@example.com', 'Kim', $4, $5, $6)`, newID(), hh, inviteHash("5"), at, at.Add(-time.Second), at.Add(time.Hour))
+	_, err := d.owner.Exec(ctx, `INSERT INTO invites (id, token_hash, email, name, created_at, sent_at, expires_at)
+		VALUES ($1, $2, 'kim@example.com', 'Kim', $3, $4, $5)`, newID(), inviteHash("5"), at, at.Add(-time.Second), at.Add(time.Hour))
 	assert.Equal(t, "23514", pgCode(err), "sent before it was created")
-	d.addInvite(t, hh, "kim@example.com", inviteHash("same"))
-	other, _ := d.household(t, "b@example.com")
-	_, err = d.superuser.Exec(ctx, insert, newID(), other, inviteHash("same"), "lee@example.com", "Lee", at, at.Add(time.Hour))
-	assert.Equal(t, codeUniqueViolation, pgCode(err), "a token hash is unique across the deployment")
-
-	// The application role changes only what sending again changes.
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-		tx, err := householdTx(ctx)
-		require.NoError(t, err)
-		for _, sql := range []string{
-			`UPDATE invites SET name = 'Other'`,
-			`UPDATE invites SET email = 'other@example.com'`,
-			`UPDATE invites SET household_id = household_id`,
-			`TRUNCATE invites`,
-		} {
-			_, err := tx.Exec(ctx, "SAVEPOINT s")
-			require.NoError(t, err)
-			_, err = tx.Exec(ctx, sql)
-			assert.Equal(t, insufficientPrivilege, pgCode(err), sql)
-			_, err = tx.Exec(ctx, "ROLLBACK TO SAVEPOINT s")
-			require.NoError(t, err)
-		}
-		return nil
-	}))
-	_, err = d.app.Exec(ctx, `ALTER TABLE invites NO FORCE ROW LEVEL SECURITY`)
-	assert.Equal(t, insufficientPrivilege, pgCode(err))
-
-	// A household's removal takes its invites with it.
-	_, err = d.superuser.Exec(ctx, `DELETE FROM households WHERE id = $1`, hh)
-	require.NoError(t, err)
-	assert.Zero(t, count(t, ctx, d.superuser, `SELECT count(*) FROM invites`))
+	d.addInvite(t, "kim@example.com", inviteHash("same"))
+	_, err = d.owner.Exec(ctx, insert, newID(), inviteHash("same"), "lee@example.com", "Lee", at, at.Add(time.Hour))
+	assert.Equal(t, codeUniqueViolation, pgCode(err), "a token hash is unique")
 }
 
 func TestRemovingAMemberThroughTheRepository(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, owner := d.household(t, "a@example.com")
-	other, otherOwner := d.household(t, "b@example.com")
-	kim := d.addMember(t, hh, "Kim", "lime")
-	kimHash := d.session(t, hh, kim, "kim-session")
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	d := newTestDB(t)
+	owner := d.household(t, "a@example.com")
+	kim := d.addMember(t, "Kim", "lime")
+	kimHash := d.session(t, kim, "kim-session")
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		return NewCredentialRepository().Create(ctx, store.Credential{MemberID: kim, Email: "kim@example.com", PasswordHash: "$argon2id$x"}, at)
 	}))
-	assigned, occ := d.addTask(t, hh, store.TaskFields{Title: "assigned", Schedule: noDate, AssigneeID: &kim})
-	_, acted := d.addTask(t, hh, store.TaskFields{Title: "done by Kim", Schedule: noDate})
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	assigned, occ := d.addTask(t, store.TaskFields{Title: "assigned", Schedule: noDate, AssigneeID: &kim})
+	_, acted := d.addTask(t, store.TaskFields{Title: "done by Kim", Schedule: noDate})
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		return NewOccurrenceRepository().Close(ctx, acted.ID, store.Action{State: schedule.Done, On: tomorrow, By: &kim, At: at})
 	}))
 	members := NewMemberRepository()
 
 	// Nobody removes the owner: the database refuses it a second time,
 	// whatever the application asks.
-	err := d.inHousehold(t, hh, func(ctx context.Context) error { return members.Delete(ctx, owner, owner, at) })
+	err := d.in(t, func(ctx context.Context) error { return members.Delete(ctx, owner, owner, at) })
 	assert.ErrorIs(t, err, store.ErrNotFound)
-	assert.Equal(t, "42501", pgCode(d.inHousehold(t, hh, func(ctx context.Context) error {
-		tx, err := householdTx(ctx)
-		require.NoError(t, err)
-		_, err = tx.Exec(ctx, `DELETE FROM members WHERE owner`)
-		return err
-	})))
-	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM members WHERE id = $1 AND deleted_at IS NULL`, owner))
+	assert.Equal(t, 1, count(t, t.Context(), d.owner, `SELECT count(*) FROM members WHERE id = $1 AND deleted_at IS NULL`, owner))
 
-	// Another household cannot remove Kim, nor see that Kim exists.
-	err = d.inHousehold(t, other, func(ctx context.Context) error { return members.Delete(ctx, kim, otherOwner, at) })
+	// Only the owner removes somebody.
+	err = d.in(t, func(ctx context.Context) error { return members.Delete(ctx, kim, kim, at) })
 	assert.ErrorIs(t, err, store.ErrNotFound)
 
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		if err := NewTaskRepository().Lock(ctx); err != nil {
 			return err
 		}
 		return members.Delete(ctx, kim, owner, at)
 	}))
-	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM credentials WHERE member_id = $1 AND retired_at = $2`, kim, at))
-	assert.Zero(t, count(t, t.Context(), d.superuser, `SELECT count(*) FROM sessions WHERE token_hash = $1`, kimHash))
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	assert.Equal(t, 1, count(t, t.Context(), d.owner, `SELECT count(*) FROM credentials WHERE member_id = $1 AND retired_at = $2`, kim, at))
+	assert.Zero(t, count(t, t.Context(), d.owner, `SELECT count(*) FROM sessions WHERE token_hash = $1`, kimHash))
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		got, err := NewTaskRepository().Get(ctx, assigned.ID)
 		require.NoError(t, err)
 		assert.Nil(t, got.AssigneeID, "the task goes on, given to nobody")
@@ -377,23 +228,22 @@ func TestRemovingAMemberThroughTheRepository(t *testing.T) {
 		assert.ErrorIs(t, members.Delete(ctx, kim, owner, at), store.ErrNotFound)
 		return nil
 	}))
-	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM members WHERE id = $1`, otherOwner))
 }
 
 // While a member completes a task given to them, removing that member waits
 // for the completion instead of deadlocking with it: the removal takes the
 // task's row before the member's.
 func TestRemovingAMemberWaitsForTheirCompletion(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, owner := d.household(t, "a@example.com")
-	kim := d.addMember(t, hh, "Kim", "lime")
-	task, occ := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: noDate, AssigneeID: &kim})
+	d := newTestDB(t)
+	owner := d.household(t, "a@example.com")
+	kim := d.addMember(t, "Kim", "lime")
+	task, occ := d.addTask(t, store.TaskFields{Title: "t", Schedule: noDate, AssigneeID: &kim})
 
 	holding := make(chan struct{})
 	finish := make(chan struct{})
 	completed := make(chan error, 1)
 	go func() {
-		completed <- d.inHousehold(t, hh, func(ctx context.Context) error {
+		completed <- d.in(t, func(ctx context.Context) error {
 			if _, err := NewTaskRepository().GetForUpdate(ctx, task.ID); err != nil {
 				return err
 			}
@@ -405,7 +255,7 @@ func TestRemovingAMemberWaitsForTheirCompletion(t *testing.T) {
 	<-holding
 	removed := make(chan error, 1)
 	go func() {
-		removed <- d.inHousehold(t, hh, func(ctx context.Context) error {
+		removed <- d.in(t, func(ctx context.Context) error {
 			if err := NewTaskRepository().Lock(ctx); err != nil {
 				return err
 			}
@@ -418,7 +268,7 @@ func TestRemovingAMemberWaitsForTheirCompletion(t *testing.T) {
 	close(finish)
 	require.NoError(t, <-completed)
 	require.NoError(t, <-removed)
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		o, err := NewOccurrenceRepository().Get(ctx, occ.ID)
 		require.NoError(t, err)
 		assert.Equal(t, schedule.Done, o.State)
@@ -427,25 +277,25 @@ func TestRemovingAMemberWaitsForTheirCompletion(t *testing.T) {
 	}))
 }
 
-// lockWaiters counts the connections waiting for a lock.
-func lockWaiters(t *testing.T, d tenancyDB) int {
+// lockWaiters counts the connections of the application role that wait for a
+// lock.
+func lockWaiters(t *testing.T, d testDB) int {
 	t.Helper()
-	return count(t, t.Context(), d.superuser, `SELECT count(*) FROM pg_stat_activity
+	return count(t, t.Context(), d.app, `SELECT count(*) FROM pg_stat_activity
 		WHERE datname = current_database() AND wait_event_type = 'Lock'`)
 }
 
 // Hold waits for a removal under way and then finds no member; a removal
 // that starts while a member is held waits until the holder is done.
 func TestHoldingAMember(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, owner := d.household(t, "a@example.com")
-	other, _ := d.household(t, "b@example.com")
+	d := newTestDB(t)
+	owner := d.household(t, "a@example.com")
 	members := NewMemberRepository()
-	hold := func(hh, id uuid.UUID) error {
-		return d.inHousehold(t, hh, func(ctx context.Context) error { return members.Hold(ctx, id) })
+	hold := func(id uuid.UUID) error {
+		return d.in(t, func(ctx context.Context) error { return members.Hold(ctx, id) })
 	}
 	remove := func(id uuid.UUID, held func()) error {
-		return d.inHousehold(t, hh, func(ctx context.Context) error {
+		return d.in(t, func(ctx context.Context) error {
 			if err := NewTaskRepository().Lock(ctx); err != nil {
 				return err
 			}
@@ -457,10 +307,9 @@ func TestHoldingAMember(t *testing.T) {
 		})
 	}
 
-	kim := d.addMember(t, hh, "Kim", "lime")
-	require.NoError(t, hold(hh, kim))
-	assert.ErrorIs(t, hold(other, kim), store.ErrNotFound, "another household's member looks unknown")
-	assert.ErrorIs(t, hold(hh, uuid.New()), store.ErrNotFound)
+	kim := d.addMember(t, "Kim", "lime")
+	require.NoError(t, hold(kim))
+	assert.ErrorIs(t, hold(uuid.New()), store.ErrNotFound)
 
 	t.Run("a removal under way is waited for", func(t *testing.T) {
 		deleted, commit := make(chan struct{}), make(chan struct{})
@@ -468,7 +317,7 @@ func TestHoldingAMember(t *testing.T) {
 		go func() { removed <- remove(kim, func() { close(deleted); <-commit }) }()
 		<-deleted
 		held := make(chan error, 1)
-		go func() { held <- hold(hh, kim) }()
+		go func() { held <- hold(kim) }()
 		require.Eventually(t, func() bool { return lockWaiters(t, d) > 0 }, 5*time.Second, 5*time.Millisecond)
 		close(commit)
 		require.NoError(t, <-removed)
@@ -476,11 +325,11 @@ func TestHoldingAMember(t *testing.T) {
 	})
 
 	t.Run("a held member's removal waits", func(t *testing.T) {
-		lea := d.addMember(t, hh, "Lea", "sky")
+		lea := d.addMember(t, "Lea", "sky")
 		holding, release := make(chan struct{}), make(chan struct{})
 		held := make(chan error, 1)
 		go func() {
-			held <- d.inHousehold(t, hh, func(ctx context.Context) error {
+			held <- d.in(t, func(ctx context.Context) error {
 				if err := members.Hold(ctx, lea); err != nil {
 					return err
 				}
@@ -504,15 +353,13 @@ func TestHoldingAMember(t *testing.T) {
 	})
 }
 
-func TestTheMembersLockIsBoundedAndPerHousehold(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+func TestTheMembersLockIsBounded(t *testing.T) {
+	d := newTestDB(t)
 	held := make(chan struct{})
 	release := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- d.inHousehold(t, a, func(ctx context.Context) error {
+		done <- d.in(t, func(ctx context.Context) error {
 			if err := NewMemberRepository().Lock(ctx); err != nil {
 				return err
 			}
@@ -523,69 +370,27 @@ func TestTheMembersLockIsBoundedAndPerHousehold(t *testing.T) {
 	}()
 	<-held
 	start := time.Now()
-	err := d.inHousehold(t, a, func(ctx context.Context) error { return NewMemberRepository().Lock(ctx) })
+	err := d.in(t, func(ctx context.Context) error { return NewMemberRepository().Lock(ctx) })
 	assert.ErrorIs(t, err, store.ErrMembersBusy)
 	assert.GreaterOrEqual(t, time.Since(start), membersLockWait)
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error { return NewMemberRepository().Lock(ctx) }))
 	close(release)
 	require.NoError(t, <-done)
+	require.NoError(t, d.in(t, func(ctx context.Context) error { return NewMemberRepository().Lock(ctx) }))
 }
 
-func TestInviteClaimChecksExpiryAfterWaitingForTheRow(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "owner@example.com")
-	invite := d.addInvite(t, hh, "kim@example.com", inviteHash("locked"))
-	ctx := t.Context()
-
-	var expiry time.Time
-	require.NoError(t, d.superuser.QueryRow(ctx, `UPDATE invites SET created_at = clock_timestamp() - interval '1 day',
-		sent_at = clock_timestamp() - interval '1 day', expires_at = clock_timestamp() + interval '2 seconds'
-		WHERE id = $1 RETURNING expires_at`, invite.ID).Scan(&expiry))
-	lock, err := d.superuser.Begin(ctx)
-	require.NoError(t, err)
-	defer func() { _ = lock.Rollback(context.WithoutCancel(ctx)) }()
-	_, err = lock.Exec(ctx, `SELECT id FROM invites WHERE id = $1 FOR UPDATE`, invite.ID)
-	require.NoError(t, err)
-	claimed := make(chan error, 1)
-	go func() {
-		claimed <- NewTransactor(d.app).DoInviteRedemption(tenant.With(ctx, hh), func(ctx context.Context) error {
-			return NewInviteRepository().Claim(ctx, invite.ID, inviteProof("locked"))
-		})
-	}()
-	require.Eventually(t, func() bool { return lockWaiters(t, d) > 0 }, time.Second, 5*time.Millisecond)
-
-	var unexpired bool
-	require.NoError(t, lock.QueryRow(ctx, `SELECT clock_timestamp() < $1`, expiry).Scan(&unexpired))
-	require.True(t, unexpired, "the claim started before expiry")
-	_, err = lock.Exec(ctx, `SELECT pg_sleep_until($1)`, expiry)
-	require.NoError(t, err)
-	require.NoError(t, lock.Commit(ctx))
-
-	require.ErrorIs(t, <-claimed, store.ErrNotFound)
-	assert.Equal(t, 1, count(t, ctx, d.superuser, `SELECT count(*) FROM invites WHERE id = $1 AND deleted_at IS NULL`, invite.ID))
-}
-
-func TestWithdrawalWinsAgainstAWaitingClaim(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, owner := d.household(t, "owner@example.com")
-	hash := inviteHash("waiting claim")
+// A withdrawal under way is waited for: the link is then of no use.
+func TestWithdrawalWinsAgainstAWaitingUse(t *testing.T) {
+	d := newTestDB(t)
+	owner := d.household(t, "owner@example.com")
+	hash := inviteHash("waiting")
 	invites := NewInviteRepository()
-	var now time.Time
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT clock_timestamp()`).Scan(&now))
-	var invite store.Invite
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-		var err error
-		invite, err = invites.Create(ctx, store.NewInvite{
-			ID: newID(), TokenHash: hash, Name: "Kim", Email: "kim@example.com", At: now, ExpiresAt: now.Add(time.Hour),
-		})
-		return err
-	}))
+	invite := d.addInvite(t, "kim@example.com", hash)
 
 	marked, commit := make(chan struct{}), make(chan struct{})
 	withdrawn := make(chan error, 1)
 	go func() {
-		withdrawn <- d.inHousehold(t, hh, func(ctx context.Context) error {
-			if err := invites.Delete(ctx, invite.ID, owner, now); err != nil {
+		withdrawn <- d.in(t, func(ctx context.Context) error {
+			if err := invites.Delete(ctx, invite.ID, owner, at); err != nil {
 				return err
 			}
 			close(marked)
@@ -599,23 +404,21 @@ func TestWithdrawalWinsAgainstAWaitingClaim(t *testing.T) {
 		require.NoError(t, err)
 		t.Fatal("withdrawal finished before the commit")
 	}
-	claimed := make(chan error, 1)
+	used := make(chan error, 1)
 	go func() {
-		claimed <- NewTransactor(d.app).DoInviteRedemption(tenant.With(t.Context(), hh), func(ctx context.Context) error {
-			return invites.Claim(ctx, invite.ID, inviteProof("waiting claim"))
-		})
+		_, err := d.use(t, invite.ID, hash)
+		used <- err
 	}()
 	waiting := assert.Eventually(t, func() bool { return lockWaiters(t, d) > 0 }, 5*time.Second, 5*time.Millisecond)
 	close(commit)
-	require.True(t, waiting, "the competing claim waits for the withdrawal")
+	require.True(t, waiting, "the join waits for the withdrawal")
 	require.NoError(t, <-withdrawn)
-	require.ErrorIs(t, <-claimed, store.ErrNotFound)
-	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM invites
-		WHERE id = $1 AND deleted_by = $2 AND expires_at > clock_timestamp()`, invite.ID, owner),
-		"the withdrawn invite was live throughout the race")
+	require.ErrorIs(t, <-used, store.ErrNotFound)
+	assert.Equal(t, 1, count(t, t.Context(), d.owner, `SELECT count(*) FROM invites
+		WHERE id = $1 AND deleted_by = $2`, invite.ID, owner))
 
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-		_, err := invites.Propose(ctx, invite.ID, inviteHash("renew"), now, now.Add(time.Hour))
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
+		_, err := invites.Propose(ctx, invite.ID, inviteHash("renew"), at, at.Add(time.Hour))
 		require.ErrorIs(t, err, store.ErrNotFound)
 		headcount, err := invites.Headcount(ctx, invite.Email)
 		require.NoError(t, err)
@@ -624,109 +427,52 @@ func TestWithdrawalWinsAgainstAWaitingClaim(t *testing.T) {
 	}))
 }
 
-func TestInviteClaimBindsProofWithSimpleProtocolDefault(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "owner@example.com")
-	const label = "extended protocol"
-	invites := NewInviteRepository()
-	var now time.Time
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT clock_timestamp()`).Scan(&now))
-	id := newID()
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-		_, err := invites.Create(ctx, store.NewInvite{
-			ID: id, TokenHash: inviteHash(label), Name: "Kim", Email: "kim@example.com", At: now, ExpiresAt: now.Add(time.Hour),
-		})
-		return err
-	}))
-
-	cfg, err := pgx.ParseConfig(d.appURL)
-	require.NoError(t, err)
-	cfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
-	conn, err := pgx.ConnectConfig(t.Context(), cfg)
-	require.NoError(t, err)
-	defer func() { require.NoError(t, conn.Close(t.Context())) }()
-
-	// Trace only the claim using a synthetic proof. Avoid printing the trace.
-	var trace bytes.Buffer
-	require.NoError(t, NewTransactor(conn).DoInviteRedemption(tenant.With(t.Context(), hh), func(ctx context.Context) error {
-		frontend := conn.PgConn().Frontend()
-		frontend.Trace(&trace, pgproto3.TracerOptions{SuppressTimestamps: true})
-		defer frontend.Untrace()
-		return invites.Claim(ctx, id, inviteProof(label))
-	}))
-	assert.True(t, bytes.Contains(trace.Bytes(), []byte("\tBind\t")), "claim uses a Bind message")
-	assert.False(t, bytes.Contains(trace.Bytes(), []byte("\tQuery\t")), "claim sends no simple Query message")
-}
-
 // A pending link sits beside the link in use: both are found by their hashes
-// (the pending one with its own end), both are claimed through the same
-// checked function, and whichever is used first uses the invite up.
+// (the pending one with its own end).
 func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
-	d := newTenancyDB(t)
-	ctx := t.Context()
-	hh, _ := d.household(t, "owner@example.com")
-	other, _ := d.household(t, "other@example.com")
+	d := newTestDB(t)
+	d.household(t, "owner@example.com")
 	invites := NewInviteRepository()
-	inv := d.addInvite(t, hh, "kim@example.com", inviteHash("old"))
+	inv := d.addInvite(t, "kim@example.com", inviteHash("old"))
 	later := at.Add(time.Hour)
 	end := later.Add(7 * 24 * time.Hour)
-	inHousehold := func(household uuid.UUID, fn func(ctx context.Context) error) error {
-		return NewTransactor(d.app).Do(tenant.With(ctx, household), fn)
-	}
 
 	// Proposing changes nothing about the link in use, and answers with the
 	// invite as it stands.
 	var proposed store.Invite
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		var err error
 		proposed, err = invites.Propose(ctx, inv.ID, inviteHash("new"), later, end)
 		return err
 	}))
 	assert.True(t, proposed.ExpiresAt.Equal(inv.ExpiresAt), "the end of the link in use")
 	assert.True(t, proposed.SentAt.Equal(inv.SentAt))
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		got, err := invites.Get(ctx, inv.ID)
 		require.NoError(t, err)
 		assert.True(t, got.ExpiresAt.Equal(inv.ExpiresAt), "the end of the link in use")
 		assert.True(t, got.SentAt.Equal(inv.SentAt))
 		return nil
 	}))
-	byOld, err := d.findByToken(t, inviteHash("old"), inviteHash("old"))
+	byOld, err := d.findByToken(t, inviteHash("old"))
 	require.NoError(t, err)
 	assert.True(t, byOld.ExpiresAt.Equal(inv.ExpiresAt))
-	byNew, err := d.findByToken(t, inviteHash("new"), inviteHash("new"))
+	byNew, err := d.findByToken(t, inviteHash("new"))
 	require.NoError(t, err)
 	assert.Equal(t, inv.ID, byNew.ID)
 	assert.True(t, byNew.ExpiresAt.Equal(end), "the end of the link presented")
 
-	// Another household cannot propose, promote or drop it.
-	assert.ErrorIs(t, inHousehold(other, func(ctx context.Context) error {
-		_, err := invites.Propose(ctx, inv.ID, inviteHash("stolen"), later, end)
-		return err
-	}), store.ErrNotFound)
-	require.NoError(t, inHousehold(other, func(ctx context.Context) error {
-		ok, err := invites.Promote(ctx, inv.ID, inviteHash("new"))
-		assert.False(t, ok)
-		require.NoError(t, err)
-		marked, err := invites.FailResend(ctx, inv.ID, inviteHash("new"))
-		assert.False(t, marked)
-		require.NoError(t, err)
-		return err
-	}))
-	_, err = d.findByToken(t, inviteHash("new"), inviteHash("new"))
-	require.NoError(t, err, "still pending")
-
 	// Dropping a link that is not the pending one does nothing; dropping the
 	// pending one forgets it and leaves the link in use.
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		marked, err := invites.FailResend(ctx, inv.ID, inviteHash("not pending"))
 		require.NoError(t, err)
 		assert.False(t, marked)
 		return nil
 	}))
-	_, err = d.findByToken(t, inviteHash("new"), inviteHash("new"))
+	_, err = d.findByToken(t, inviteHash("new"))
 	require.NoError(t, err)
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		marked, err := invites.FailResend(ctx, inv.ID, inviteHash("new"))
 		assert.True(t, marked)
 		got, gerr := invites.Get(ctx, inv.ID)
@@ -734,22 +480,22 @@ func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
 		assert.True(t, got.DeliveryFailed)
 		return err
 	}))
-	_, err = d.findByToken(t, inviteHash("new"), inviteHash("new"))
+	_, err = d.findByToken(t, inviteHash("new"))
 	assert.ErrorIs(t, err, store.ErrNotFound)
-	_, err = d.findByToken(t, inviteHash("old"), inviteHash("old"))
+	_, err = d.findByToken(t, inviteHash("old"))
 	require.NoError(t, err)
 
 	// A later proposal replaces an earlier one that was never promoted, and
 	// only the pending link is promoted.
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		_, err := invites.Propose(ctx, inv.ID, inviteHash("first"), later, end)
 		require.NoError(t, err)
 		_, err = invites.Propose(ctx, inv.ID, inviteHash("second"), later, end.Add(time.Hour))
 		return err
 	}))
-	_, err = d.findByToken(t, inviteHash("first"), inviteHash("first"))
+	_, err = d.findByToken(t, inviteHash("first"))
 	assert.ErrorIs(t, err, store.ErrNotFound, "replaced")
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		ok, err := invites.Promote(ctx, inv.ID, inviteHash("first"))
 		require.NoError(t, err)
 		assert.False(t, ok, "not the pending link any more")
@@ -766,88 +512,68 @@ func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
 		assert.False(t, got.DeliveryFailed, "an accepted send clears the mark")
 		return nil
 	}))
-	_, err = d.findByToken(t, inviteHash("old"), inviteHash("old"))
+	_, err = d.findByToken(t, inviteHash("old"))
 	assert.ErrorIs(t, err, store.ErrNotFound, "the earlier link stopped working when the new one was promoted")
-	_, err = d.findByToken(t, inviteHash("second"), inviteHash("second"))
+	_, err = d.findByToken(t, inviteHash("second"))
 	require.NoError(t, err)
 }
 
-// Claiming works with either link, checks the end of the one used against
-// the database clock, and uses the invite up so the other link finds nothing.
-func TestEitherLinkOfAnInviteIsClaimedOnce(t *testing.T) {
-	d := newTenancyDB(t)
-	ctx := t.Context()
-	hh, _ := d.household(t, "owner@example.com")
-	invites := NewInviteRepository()
-	claim := func(inviteID uuid.UUID, proof []byte) error {
-		return NewTransactor(d.app).DoInviteRedemption(tenant.With(ctx, hh), func(ctx context.Context) error {
-			return invites.Claim(ctx, inviteID, proof)
-		})
-	}
-	propose := func(inv store.Invite, label string) {
-		t.Helper()
-		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-			_, err := invites.Propose(ctx, inv.ID, inviteHash(label), at, at.Add(time.Hour))
+// Either link uses the invite up, so that the other finds nothing, and
+// answers with its own end.
+func TestEitherLinkOfAnInviteIsUsedOnce(t *testing.T) {
+	d := newTestDB(t)
+	d.household(t, "owner@example.com")
+	inUse, pending := at.Add(7*24*time.Hour), at.Add(time.Hour)
+	for _, c := range []struct {
+		email, used, other string
+		end                time.Time
+	}{
+		{"kim@example.com", "kim new", "kim old", pending},
+		{"lee@example.com", "lee old", "lee new", inUse},
+	} {
+		name := c.used[:3]
+		inv := d.addInvite(t, c.email, inviteHash(name+" old"))
+		require.NoError(t, d.in(t, func(ctx context.Context) error {
+			_, err := NewInviteRepository().Propose(ctx, inv.ID, inviteHash(name+" new"), at, pending)
 			return err
 		}))
-	}
-	setEnds := func(inv store.Invite, inUse, pending int) {
-		t.Helper()
-		_, err := d.superuser.Exec(ctx, `UPDATE invites SET created_at = clock_timestamp() - interval '1 day',
-			sent_at = clock_timestamp() - interval '1 day', next_sent_at = clock_timestamp() - interval '1 day',
-			expires_at = clock_timestamp() + make_interval(secs => $2),
-			next_expires_at = clock_timestamp() + make_interval(secs => $3) WHERE id = $1`, inv.ID, inUse, pending)
+		_, err := d.use(t, inv.ID, inviteHash("neither"))
+		assert.ErrorIs(t, err, store.ErrNotFound)
+		end, err := d.use(t, inv.ID, inviteHash(c.used))
 		require.NoError(t, err)
+		assert.Equal(t, c.end, end)
+		_, err = d.use(t, inv.ID, inviteHash(c.other))
+		assert.ErrorIs(t, err, store.ErrNotFound, "the invite is used up")
 	}
-
-	// The link in use ran out, the pending one has not: only the pending one
-	// is claimed. The reverse, too.
-	inv := d.addInvite(t, hh, "kim@example.com", inviteHash("kim old"))
-	propose(inv, "kim new")
-	setEnds(inv, -1, 3600)
-	assert.ErrorIs(t, claim(inv.ID, inviteProof("kim old")), store.ErrNotFound, "ran out")
-	setEnds(inv, 3600, -1)
-	assert.ErrorIs(t, claim(inv.ID, inviteProof("kim new")), store.ErrNotFound, "the pending link's own end")
-	setEnds(inv, 3600, 3600)
-	assert.ErrorIs(t, claim(inv.ID, inviteProof("neither")), store.ErrNotFound)
-	require.NoError(t, claim(inv.ID, inviteProof("kim new")))
-	assert.ErrorIs(t, claim(inv.ID, inviteProof("kim old")), store.ErrNotFound, "the invite is used up")
-	assert.ErrorIs(t, claim(inv.ID, inviteProof("kim new")), store.ErrNotFound)
-
-	inv = d.addInvite(t, hh, "lee@example.com", inviteHash("lee old"))
-	propose(inv, "lee new")
-	setEnds(inv, 3600, 3600)
-	require.NoError(t, claim(inv.ID, inviteProof("lee old")))
-	assert.ErrorIs(t, claim(inv.ID, inviteProof("lee new")), store.ErrNotFound)
-	assert.Zero(t, count(t, ctx, d.superuser, `SELECT count(*) FROM invites`))
+	assert.Zero(t, count(t, t.Context(), d.owner, `SELECT count(*) FROM invites`))
 }
 
 // The pending link follows the table's rules: all three columns or none, an
 // end after its send, a hash of the right length, unique, and not the hash
 // of the link in use.
 func TestAPendingInviteLinkFollowsTheTableRules(t *testing.T) {
-	d := newTenancyDB(t)
+	d := newTestDB(t)
 	ctx := t.Context()
-	hh, _ := d.household(t, "owner@example.com")
-	inv := d.addInvite(t, hh, "kim@example.com", inviteHash("old"))
+	d.household(t, "owner@example.com")
+	inv := d.addInvite(t, "kim@example.com", inviteHash("old"))
 	for name, set := range map[string]string{
 		"a hash alone":         `next_token_hash = sha256('a'::bytea)`,
 		"an end alone":         `next_expires_at = now() + interval '1 day'`,
 		"a short hash":         `next_token_hash = 'short'::bytea, next_sent_at = now(), next_expires_at = now() + interval '1 day'`,
 		"an end before a send": `next_token_hash = sha256('a'::bytea), next_sent_at = now(), next_expires_at = now() - interval '1 day'`,
 	} {
-		_, err := d.superuser.Exec(ctx, `UPDATE invites SET `+set+` WHERE id = $1`, inv.ID)
+		_, err := d.owner.Exec(ctx, `UPDATE invites SET `+set+` WHERE id = $1`, inv.ID)
 		assert.Equal(t, "23514", pgCode(err), name)
 	}
-	_, err := d.superuser.Exec(ctx, `UPDATE invites SET next_token_hash = token_hash, next_sent_at = created_at,
+	_, err := d.owner.Exec(ctx, `UPDATE invites SET next_token_hash = token_hash, next_sent_at = created_at,
 		next_expires_at = created_at + interval '1 day' WHERE id = $1`, inv.ID)
 	var pgErr *pgconn.PgError
 	require.ErrorAs(t, err, &pgErr, "the hash of the link in use")
 	assert.Equal(t, "23514", pgErr.Code)
 	assert.Equal(t, "invites_next_differs", pgErr.ConstraintName)
-	other := d.addInvite(t, hh, "lee@example.com", inviteHash("lee"))
+	other := d.addInvite(t, "lee@example.com", inviteHash("lee"))
 	for _, id := range []uuid.UUID{inv.ID, other.ID} {
-		_, err := d.superuser.Exec(ctx, `UPDATE invites SET next_token_hash = sha256('same'::bytea), next_sent_at = created_at,
+		_, err := d.owner.Exec(ctx, `UPDATE invites SET next_token_hash = sha256('same'::bytea), next_sent_at = created_at,
 			next_expires_at = created_at + interval '1 day' WHERE id = $1`, id)
 		if id == inv.ID {
 			require.NoError(t, err)

@@ -13,7 +13,6 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // Bringing tasks up to date ("rolling them forward"): when a day ends, an
@@ -23,168 +22,78 @@ import (
 // RollForward decides; this file stores what it decides, by nobody.
 //
 // Three callers share it. The job (RollForwardDue, run by RollForwarder)
-// visits every household whose day has turned. GetNow brings up to date
+// runs it when the household's day has turned. GetNow brings up to date
 // what the job has not reached yet, so nothing stale is ever shown. And
 // every change to a task brings that task up to date under its lock first
 // (Update, Undo; Complete and Discard refuse an occurrence the engine says
 // is no longer there), so nothing stale is acted on. Between two day
-// changes, therefore, no task becomes due: the job visits each household
-// once a day.
+// changes, therefore, no task becomes due: the job does its work once a day.
 //
-// The job and GetNow walk a household's due tasks (walk) one caller at a
-// time: in this process through walkLocks, without holding a database
-// connection; across instances through the household's roll-forward lock
-// (store.RollForwardLock), each waited for at most rollForwardWait. A caller
-// that waited finds, reading again, that nothing is left to do.
-//
-// A walk uses one database connection at a time: the roll-forward lock is
-// held on one connection, and the walk's reads and each task's transaction
-// run on it, one after the other. Callers of different households can each
-// hold one at once; none waits for a second, so they cannot starve the pool
-// between them. Locks are taken in this order: the process's walk lock,
-// a connection, the household's roll-forward lock, then one task row at a
-// time (each in its own transaction, so a task's row is let go before the
-// next is taken). Edits, undos and the other changes take a connection,
-// then the household's tasks lock, the task row, then a member or room row,
-// and never the walk lock or the roll-forward lock, so no wait can go round
-// in a circle.
+// The job and GetNow walk the due tasks (walk) one caller at a time, each
+// waiting at most rollForwardWait for its turn. A caller that waited finds,
+// reading again, that nothing is left to do. A walk takes one task row at a
+// time, each in its own transaction, so a task's row is let go before the next
+// is taken, and nothing that holds a lock in the database waits for a walk's
+// turn: no wait can go round in a circle.
 
-// Log keys of the roll-forward job's summary.
+// Log keys of the roll-forward job.
 const (
-	keyHouseholds       = "households"        // households visited
-	keyHouseholdsFailed = "households_failed" // households whose visit failed
-	keyTasks            = "tasks"             // tasks brought up to date
+	keyTasks  = "tasks"   // tasks brought up to date
+	keyNextAt = "next_at" // when the tasks are next to be brought up to date
 )
 
-// RollForwardSummary is what one run of the job did.
-type RollForwardSummary struct {
-	Households int // households visited and brought up to date
-	Busy       int // households passed over because another caller was walking them
-	Failed     int // households whose visit failed (put off, tried again later)
-	Tasks      int // tasks that changed
-}
-
 const (
-	// rollForwardWait is how long a caller waits for another walk of the
-	// same household in this process, as the database's own bound on the
-	// household's roll-forward lock.
+	// rollForwardWait is how long a caller waits for another walk.
 	rollForwardWait = 2 * time.Second
-	// rollForwardBackoff is how far a household whose visit failed is put
-	// off, so that it does not stay first in every batch and keep the
-	// households behind it waiting.
+	// rollForwardBackoff is how long after a failure the job tries again.
 	rollForwardBackoff = 5 * time.Minute
-	// maxRollForwardBatches is the most batches one run takes: past that,
-	// the next run carries on.
-	maxRollForwardBatches = 100
 )
 
-// errNoRollForward: RollForwardDue was called on a service built without
-// IdentityTx and RollForward, a wiring mistake.
-var errNoRollForward = errors.New("the task service cannot find the households to bring up to date")
+// errTasksNotRolled: some tasks could not be brought up to date (each is
+// logged); the others were.
+var errTasksNotRolled = errors.New("some tasks could not be brought up to date")
 
-// errTasksNotRolled: some tasks of the household could not be brought up to
-// date (each is logged); the others were.
-var errTasksNotRolled = errors.New("some tasks of the household could not be brought up to date")
+// errRollPanicked: bringing the tasks up to date panicked.
+var errRollPanicked = errors.New("bringing the tasks up to date panicked")
 
-// errRollPanicked: bringing a household up to date panicked.
-var errRollPanicked = errors.New("bringing the household's tasks up to date panicked")
-
-// RollForwardDue brings up to date the tasks of every household whose day
-// has turned since it was last visited (store.RollForwardRepository), each
-// household on its own, then records when its next day starts.
-//
-// It takes batches of due households until a batch is smaller than
-// store.RollForwardBatch, holds no household this run has not seen, or
-// maxRollForwardBatches were taken. A household whose visit fails is logged
-// at Error and put off by rollForwardBackoff, so the next batch holds the
-// households behind it; the others carry on. A household another caller is
-// walking at the moment is passed over: that caller brings it up to date.
-// It logs nothing else itself (RollForwarder logs the run).
-func (s *TaskService) RollForwardDue(ctx context.Context) (RollForwardSummary, error) {
-	var sum RollForwardSummary
-	if s.IdentityTx == nil || s.RollForward == nil {
-		return sum, errNoRollForward
-	}
-	seen := make(map[uuid.UUID]bool)
-	for range maxRollForwardBatches {
-		var due []uuid.UUID
-		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
-			var err error
-			due, err = s.RollForward.Due(ctx)
-			return err
-		})
-		if err != nil {
-			return sum, err
-		}
-		fresh := 0
-		for _, id := range due {
-			// A household whose visit failed and could not be put off stays
-			// due: it is not visited twice in one run.
-			if seen[id] {
-				continue
-			}
-			seen[id], fresh = true, fresh+1
-			if err := ctx.Err(); err != nil {
-				return sum, err
-			}
-			hctx := observability.WithHouseholdID(tenant.With(ctx, id), id.String())
-			// A panic fails this household alone, as an error does: it is put
-			// off, and the households behind it are still visited.
-			n, err := 0, errRollPanicked
-			observability.Guard(hctx, func() { n, err = s.rollHousehold(hctx) })
-			sum.Tasks += n
-			switch {
-			case err == nil:
-				sum.Households++
-			case ctx.Err() != nil:
-				return sum, ctx.Err()
-			case errors.Is(err, ErrTasksBusy):
-				sum.Busy++
-				// Another instance, or Now, is walking it.
-				observability.FromContext(hctx).LogAttrs(hctx, slog.LevelDebug, "household passed over: another is bringing it up to date")
-			default:
-				sum.Failed++
-				log := observability.FromContext(hctx)
-				log.LogAttrs(hctx, slog.LevelError, "bringing a household's tasks up to date failed", observability.Err(err))
-				if err := s.putOff(hctx); err != nil {
-					log.LogAttrs(hctx, slog.LevelError, "putting off a household's next visit failed", observability.Err(err))
-				}
-			}
-		}
-		if fresh == 0 || len(due) < store.RollForwardBatch {
-			return sum, nil
-		}
-	}
-	return sum, nil
-}
-
-// putOff moves the context's household's next visit rollForwardBackoff
-// ahead.
-func (s *TaskService) putOff(ctx context.Context) error {
-	at := s.now().Add(rollForwardBackoff)
-	return s.Tx.Do(ctx, func(ctx context.Context) error {
-		return s.Households.DeferRollForwardAt(ctx, at)
+// RollForwardDue brings the tasks up to date when the household's day has
+// turned since that was last done, and says whether it had and how many tasks
+// changed. After a failure it is put off by rollForwardBackoff. ErrTasksBusy
+// when another caller is doing it at the moment, and will have done it.
+func (s *TaskService) RollForwardDue(ctx context.Context) (due bool, tasks int, err error) {
+	err = s.Tx.Do(ctx, func(ctx context.Context) error {
+		var err error
+		due, err = s.Households.RollForwardIsDue(ctx, s.now())
+		return err
 	})
+	if err != nil || !due {
+		return false, 0, err
+	}
+	// A panic is a failure like another: it is put off too.
+	err = errRollPanicked
+	observability.Guard(ctx, func() { tasks, err = s.bringUpToDate(ctx) })
+	if err != nil && ctx.Err() == nil && !errors.Is(err, ErrTasksBusy) {
+		at := s.now().Add(rollForwardBackoff)
+		putOff := s.Tx.Do(ctx, func(ctx context.Context) error { return s.Households.PutOffRollForward(ctx, at) })
+		err = errors.Join(err, putOff)
+	}
+	return true, tasks, err
 }
 
-// rollHousehold brings the tasks of the context's household up to date and
-// moves its next visit to the start of its next day. It returns how many
-// tasks changed. When a task could not be brought up to date, the others
-// still are, and the next visit is left to the caller (errTasksNotRolled).
-func (s *TaskService) rollHousehold(ctx context.Context) (int, error) {
+// bringUpToDate brings the tasks up to date and records the start of the
+// household's next day as the time to do it again. It returns how many tasks
+// changed. When a task could not be brought up to date, the others still are,
+// and the household stays due (errTasksNotRolled).
+func (s *TaskService) bringUpToDate(ctx context.Context) (int, error) {
 	w, err := s.walk(ctx)
-	if errors.Is(err, store.ErrNotFound) {
-		return 0, nil // the household is gone
-	}
 	if err != nil {
 		return w.changed, err
 	}
 	if w.failed > 0 {
 		return w.changed, errTasksNotRolled
 	}
-	// The next visit: when the day after the one just brought up to date
-	// starts. If that moment has already passed (the day turned while this
-	// ran), the household is due again at once.
+	// If that moment has already passed (the day turned while this ran), the
+	// household is due again at once.
 	next := schedule.DayStart(w.today.AddDays(1), w.loc)
 	var written bool
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
@@ -195,22 +104,19 @@ func (s *TaskService) rollHousehold(ctx context.Context) (int, error) {
 	if err != nil {
 		return w.changed, err
 	}
+	log := observability.FromContext(ctx)
 	if !written {
-		// The owner changed the time zone while this visit ran: next was
-		// worked out for the old one. The household is left due, and the next
-		// visit works it out again.
-		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "next roll forward not recorded: the time zone changed meanwhile")
+		// The owner changed the time zone while this ran: next was worked out
+		// for the old one. The household is left due, and the next run works it
+		// out again.
+		log.LogAttrs(ctx, slog.LevelDebug, "next roll forward not recorded: the time zone changed meanwhile")
 		return w.changed, nil
 	}
-	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "household brought up to date",
-		slog.Int(keyTasks, w.changed), slog.Time(keyNextAt, next))
+	log.LogAttrs(ctx, slog.LevelDebug, "tasks brought up to date", slog.Int(keyTasks, w.changed), slog.Time(keyNextAt, next))
 	return w.changed, nil
 }
 
-// keyNextAt is when the household is next to be brought up to date.
-const keyNextAt = "next_at"
-
-// walked is what one walk of a household found and did.
+// walked is what one walk found and did.
 type walked struct {
 	today   schedule.Date  // the household's day when the walk read it
 	loc     *time.Location // the household's time zone
@@ -218,97 +124,50 @@ type walked struct {
 	failed  int            // due tasks that could not be (each logged)
 }
 
-// walk brings the due tasks of the context's household up to date, as the
-// only caller doing so for this household: it waits for another walk of the
-// household, in this process and then across instances (at most
-// rollForwardWait each; past that ErrTasksBusy), then reads the open
-// occurrences again, under that lock, and walks what is due then (nothing,
-// when it waited for another walk). Each task is brought up to date in its
-// own transaction (rollTasks); one that fails is logged at Error and the
-// others carry on. Every transaction runs on the connection holding the
-// roll-forward lock. Once the lock is given back, the household's open
-// screens are told when anything changed.
+// walk brings the due tasks up to date, as the only caller doing so: it waits
+// for its turn (at most rollForwardWait; past that ErrTasksBusy), then reads
+// the open occurrences and walks what is due then (nothing, when it waited for
+// another walk). Each task is brought up to date in its own transaction
+// (rollTasks); one that fails is logged at Error and the others carry on. The
+// open screens are told when anything changed.
 func (s *TaskService) walk(ctx context.Context) (walked, error) {
-	household, ok := tenant.From(ctx)
-	if !ok {
-		return walked{}, errors.New("no household to bring up to date")
-	}
-	if s.RollForwardLock == nil {
-		return walked{}, errNoRollForwardLock
-	}
-	release, err := s.walks.acquire(ctx, household, rollForwardWait)
+	release, err := s.walks.acquire(ctx, rollForwardWait)
 	if err != nil {
 		return walked{}, err
 	}
 	defer release()
-	var w walked
-	err = s.RollForwardLock.Hold(ctx, func(ctx context.Context) error {
-		var open []store.NowOccurrence
-		var err error
-		if w.today, w.loc, open, err = s.readOpen(ctx, nil); err != nil {
-			return err
-		}
-		w.changed, w.failed, err = s.rollTasks(ctx, dueTasks(open, w.today), w.loc)
-		return err
-	})
-	if errors.Is(err, store.ErrTasksBusy) {
-		err = ErrTasksBusy
+	var (
+		w    walked
+		open []store.NowOccurrence
+	)
+	if w.today, w.loc, open, err = s.readOpen(ctx, nil); err != nil {
+		return w, err
 	}
+	w.changed, w.failed, err = s.rollTasks(ctx, dueTasks(open, w.today), w.loc)
 	if w.changed > 0 {
-		s.publishTo(ctx, household)
+		s.publish(ctx)
 	}
 	return w, err
 }
 
-// errNoRollForwardLock: the service was built without its roll-forward
-// lock, a wiring mistake.
-var errNoRollForwardLock = errors.New("the task service has no roll-forward lock")
-
-// walkLocks lets one walk of a household run at a time in this process, so
-// that callers who arrive together wait without holding a database
-// connection. The zero value is ready; an entry lives while someone holds
-// or waits for it.
-type walkLocks struct {
-	mu sync.Mutex
-	m  map[uuid.UUID]*walkLock
+// turns lets one caller at a time through. The zero value is ready.
+type turns struct {
+	once sync.Once
+	turn chan struct{} // holds a token while someone has the turn
 }
 
-type walkLock struct {
-	turn  chan struct{} // holds a token while the walk runs
-	users int           // holder and waiters
-}
-
-// acquire waits at most wait for the household's walk; past that it
-// returns ErrTasksBusy. release ends the turn.
-func (l *walkLocks) acquire(ctx context.Context, household uuid.UUID, wait time.Duration) (release func(), err error) {
-	l.mu.Lock()
-	if l.m == nil {
-		l.m = make(map[uuid.UUID]*walkLock)
-	}
-	w := l.m[household]
-	if w == nil {
-		w = &walkLock{turn: make(chan struct{}, 1)}
-		l.m[household] = w
-	}
-	w.users++
-	l.mu.Unlock()
-	done := func() {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-		if w.users--; w.users == 0 {
-			delete(l.m, household)
-		}
-	}
+// acquire waits at most wait for the turn; past that it returns ErrTasksBusy.
+// release ends the turn.
+func (t *turns) acquire(ctx context.Context, wait time.Duration) (release func(), err error) {
+	t.once.Do(func() { t.turn = make(chan struct{}, 1) })
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
-	case w.turn <- struct{}{}:
-		return func() { <-w.turn; done() }, nil
+	case t.turn <- struct{}{}:
+		return func() { <-t.turn }, nil
 	case <-timer.C:
-		done()
 		return nil, ErrTasksBusy
 	case <-ctx.Done():
-		done()
 		return nil, ctx.Err()
 	}
 }
@@ -321,9 +180,7 @@ func (l *walkLocks) acquire(ctx context.Context, household uuid.UUID, wait time.
 // loc, the household's time zone read by the walk. A task that cannot be
 // brought up to date is logged at Error and the others carry on. It returns
 // how many tasks changed and how many failed; its error is the context's,
-// when it ends, or store.ErrConnectionLost: once the connection the walk
-// runs on is gone, every task after it would fail the same way, so the walk
-// stops there and fails as a whole.
+// when it ends.
 func (s *TaskService) rollTasks(ctx context.Context, ids []uuid.UUID, loc *time.Location) (changed, failed int, err error) {
 	log := observability.FromContext(ctx)
 	for _, id := range ids {
@@ -350,8 +207,6 @@ func (s *TaskService) rollTasks(ctx context.Context, ids []uuid.UUID, loc *time.
 		switch {
 		case err != nil && ctx.Err() != nil:
 			return changed, failed, ctx.Err()
-		case errors.Is(err, store.ErrConnectionLost):
-			return changed, failed, err
 		case err != nil:
 			failed++
 			log.LogAttrs(ctx, slog.LevelError, "bringing a task up to date failed",
@@ -516,7 +371,7 @@ type RollForwarder struct {
 	Now func() time.Time
 }
 
-// Run runs the job until ctx is cancelled. A run that visited a household
+// Run runs the job until ctx is cancelled. A run that found the tasks due
 // is logged at Info with its duration and what it touched, one that found
 // nothing due at Debug, and a failed one at Error; the next tick tries
 // again. A run in progress when ctx is cancelled stops at its next query.
@@ -545,23 +400,24 @@ func (w RollForwarder) RunOnce(ctx context.Context) {
 	}
 	log := observability.FromContext(ctx)
 	start := now()
-	sum, err := w.Tasks.RollForwardDue(ctx)
+	due, tasks, err := w.Tasks.RollForwardDue(ctx)
 	elapsed := now().Sub(start)
+	if ctx.Err() != nil {
+		return // Stopping: whatever failed, failed because of it.
+	}
+	busy := errors.Is(err, ErrTasksBusy)
 	if w.Metrics != nil {
-		w.Metrics.RecordRun(elapsed, sum.Households, sum.Busy, sum.Failed)
+		w.Metrics.RecordRun(elapsed, due, busy, err != nil && !busy)
 	}
-	attrs := []slog.Attr{
-		observability.DurationMS(elapsed),
-		slog.Int(keyHouseholds, sum.Households), slog.Int(keyHouseholdsFailed, sum.Failed), slog.Int(keyTasks, sum.Tasks),
-	}
+	attrs := []slog.Attr{observability.DurationMS(elapsed), slog.Int(keyTasks, tasks)}
 	switch {
-	case ctx.Err() != nil:
-		// Stopping: whatever failed, failed because of it.
+	case busy:
+		log.LogAttrs(ctx, slog.LevelDebug, "tasks not rolled forward: another caller is doing it", attrs...)
 	case err != nil:
 		log.LogAttrs(ctx, slog.LevelError, "rolling tasks forward failed", append(attrs, observability.Err(err))...)
-	case sum.Households+sum.Failed > 0:
+	case due:
 		log.LogAttrs(ctx, slog.LevelInfo, "tasks rolled forward", attrs...)
 	default:
-		log.LogAttrs(ctx, slog.LevelDebug, "tasks rolled forward", attrs...)
+		log.LogAttrs(ctx, slog.LevelDebug, "no tasks to roll forward: the day has not turned", attrs...)
 	}
 }

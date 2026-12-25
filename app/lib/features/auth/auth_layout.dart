@@ -16,7 +16,6 @@ class AuthGaps {
     : panel = _pick(context, compact, compactPhone: 16, phone: 14, wide: 30, computer: 48, compactComputer: 20),
       heading = _pick(context, compact, compactPhone: 0, phone: 5, wide: 10, computer: 10, compactComputer: 6),
       intro = _pick(context, compact, compactPhone: 8, phone: 5, wide: 12, computer: 12, compactComputer: 8),
-      aside = _pick(context, compact, compactPhone: 12, phone: 12, wide: 16, computer: 16, compactComputer: 12),
       form = _pick(context, compact, compactPhone: 16, phone: 14, wide: 22, computer: 22, compactComputer: 14),
       field = _pick(context, compact, compactPhone: 14, phone: 12, wide: 18, computer: 18, compactComputer: 12),
       start = _pick(context, compact, compactPhone: 20, phone: 14, wide: 24, computer: 24, compactComputer: 18),
@@ -36,9 +35,6 @@ class AuthGaps {
 
   /// Above the line under the heading.
   final double intro;
-
-  /// Above a dashed box.
-  final double aside;
 
   /// Above the form, and above its note.
   final double form;

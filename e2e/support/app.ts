@@ -22,15 +22,22 @@ async function wheel(page: Page, by: number) {
 }
 
 /**
- * Brings a control to where it can be clicked, with the wheel, as a person does. Playwright's own way is to scroll the
- * elements over the canvas. Flutter does not follow that, and the click lands on something else.
+ * Brings a control to where it can be clicked, with the wheel, as a person does, and waits until it stays there: the page
+ * can still be on the move, such as to a field that got the focus. Playwright's own way, also when a control moves away
+ * from its click, is to scroll the elements over the canvas. Flutter does not follow that, and the click lands on
+ * something else.
  */
 async function show(control: Locator) {
   await expect(async () => {
     const away = await control.evaluate(
       async (element) => {
-        // Flutter moves the elements in the frame after the wheel.
-        for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+        // Flutter starts to move the elements some frames after what makes them move.
+        for (let still = 0, before = NaN; still < 6;) {
+          await new Promise(requestAnimationFrame);
+          const now = element.getBoundingClientRect().top;
+          still = now === before ? still + 1 : 0;
+          before = now;
+        }
         const { left, top, width, height } = element.getBoundingClientRect();
         const [x, y] = [left + width / 2, top + height / 2];
         return element.contains(document.elementFromPoint(x, y)) ? 0 : y - window.innerHeight * 0.45;

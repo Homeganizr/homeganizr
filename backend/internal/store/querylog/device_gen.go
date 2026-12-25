@@ -25,13 +25,6 @@ func NewDeviceRepository(next store.DeviceRepository, log QueryLog) *DeviceRepos
 	return &DeviceRepository{next: next, log: log}
 }
 
-func (r *DeviceRepository) AdoptSession(ctx context.Context, tokenHash []byte, deviceID uuid.UUID, at time.Time) (bool, error) {
-	start := time.Now()
-	r0, err := r.next.AdoptSession(ctx, tokenHash, deviceID, at)
-	r.log.Observe(ctx, "device", "AdoptSession", start, err)
-	return r0, err
-}
-
 func (r *DeviceRepository) Create(ctx context.Context, d store.NewDevice) error {
 	start := time.Now()
 	err := r.next.Create(ctx, d)
@@ -53,9 +46,9 @@ func (r *DeviceRepository) Delete(ctx context.Context, ids []uuid.UUID) error {
 	return err
 }
 
-func (r *DeviceRepository) DeleteStale(ctx context.Context) (int64, error) {
+func (r *DeviceRepository) DeleteStale(ctx context.Context, unusedSince time.Time, limit int) (int64, error) {
 	start := time.Now()
-	r0, err := r.next.DeleteStale(ctx)
+	r0, err := r.next.DeleteStale(ctx, unusedSince, limit)
 	r.log.Observe(ctx, "device", "DeleteStale", start, err)
 	return r0, err
 }
@@ -67,9 +60,9 @@ func (r *DeviceRepository) EndSessions(ctx context.Context, ids []uuid.UUID) ([]
 	return r0, err
 }
 
-func (r *DeviceRepository) FindForSignIn(ctx context.Context, email string, after time.Time) (store.Device, error) {
+func (r *DeviceRepository) FindForSignIn(ctx context.Context, email string, markerHashes [][]byte, after time.Time) (store.Device, error) {
 	start := time.Now()
-	r0, err := r.next.FindForSignIn(ctx, email, after)
+	r0, err := r.next.FindForSignIn(ctx, email, markerHashes, after)
 	r.log.Observe(ctx, "device", "FindForSignIn", start, err)
 	return r0, err
 }
@@ -78,6 +71,13 @@ func (r *DeviceRepository) Get(ctx context.Context, id uuid.UUID) (store.Device,
 	start := time.Now()
 	r0, err := r.next.Get(ctx, id)
 	r.log.Observe(ctx, "device", "Get", start, err)
+	return r0, err
+}
+
+func (r *DeviceRepository) GetForUpdate(ctx context.Context, memberID uuid.UUID, id uuid.UUID) (store.Device, error) {
+	start := time.Now()
+	r0, err := r.next.GetForUpdate(ctx, memberID, id)
+	r.log.Observe(ctx, "device", "GetForUpdate", start, err)
 	return r0, err
 }
 
@@ -102,31 +102,17 @@ func (r *DeviceRepository) Lock(ctx context.Context, ids []uuid.UUID) error {
 	return err
 }
 
-func (r *DeviceRepository) LockOwn(ctx context.Context, memberID uuid.UUID, id uuid.UUID) (store.Device, error) {
+func (r *DeviceRepository) Remove(ctx context.Context, memberID uuid.UUID, id uuid.UUID, at time.Time, after time.Time) error {
 	start := time.Now()
-	r0, err := r.next.LockOwn(ctx, memberID, id)
-	r.log.Observe(ctx, "device", "LockOwn", start, err)
-	return r0, err
-}
-
-func (r *DeviceRepository) LockPresented(ctx context.Context, id uuid.UUID) (store.Device, error) {
-	start := time.Now()
-	r0, err := r.next.LockPresented(ctx, id)
-	r.log.Observe(ctx, "device", "LockPresented", start, err)
-	return r0, err
-}
-
-func (r *DeviceRepository) OfSession(ctx context.Context, tokenHash []byte) (uuid.UUID, error) {
-	start := time.Now()
-	r0, err := r.next.OfSession(ctx, tokenHash)
-	r.log.Observe(ctx, "device", "OfSession", start, err)
-	return r0, err
-}
-
-func (r *DeviceRepository) Remove(ctx context.Context, memberID uuid.UUID, id uuid.UUID, actor uuid.UUID, at time.Time, after time.Time) error {
-	start := time.Now()
-	err := r.next.Remove(ctx, memberID, id, actor, at, after)
+	err := r.next.Remove(ctx, memberID, id, at, after)
 	r.log.Observe(ctx, "device", "Remove", start, err)
+	return err
+}
+
+func (r *DeviceRepository) RemoveAllBut(ctx context.Context, memberID uuid.UUID, keep uuid.UUID, at time.Time) error {
+	start := time.Now()
+	err := r.next.RemoveAllBut(ctx, memberID, keep, at)
+	r.log.Observe(ctx, "device", "RemoveAllBut", start, err)
 	return err
 }
 
@@ -137,30 +123,16 @@ func (r *DeviceRepository) Rotate(ctx context.Context, id uuid.UUID, markerHash 
 	return err
 }
 
-func (r *DeviceRepository) SaveOwnTries(ctx context.Context, memberID uuid.UUID, id uuid.UUID, t store.Throttle) error {
-	start := time.Now()
-	err := r.next.SaveOwnTries(ctx, memberID, id, t)
-	r.log.Observe(ctx, "device", "SaveOwnTries", start, err)
-	return err
-}
-
-func (r *DeviceRepository) SaveTries(ctx context.Context, id uuid.UUID, t store.Throttle) error {
+func (r *DeviceRepository) SaveTries(ctx context.Context, id uuid.UUID, t store.Tries) error {
 	start := time.Now()
 	err := r.next.SaveTries(ctx, id, t)
 	r.log.Observe(ctx, "device", "SaveTries", start, err)
 	return err
 }
 
-func (r *DeviceRepository) SignOutOthers(ctx context.Context, memberID uuid.UUID, keep uuid.UUID, at time.Time) error {
+func (r *DeviceRepository) Touch(ctx context.Context, id uuid.UUID, at time.Time) error {
 	start := time.Now()
-	err := r.next.SignOutOthers(ctx, memberID, keep, at)
-	r.log.Observe(ctx, "device", "SignOutOthers", start, err)
+	err := r.next.Touch(ctx, id, at)
+	r.log.Observe(ctx, "device", "Touch", start, err)
 	return err
-}
-
-func (r *DeviceRepository) TouchSession(ctx context.Context, tokenHash []byte, at time.Time) (bool, error) {
-	start := time.Now()
-	r0, err := r.next.TouchSession(ctx, tokenHash, at)
-	r.log.Observe(ctx, "device", "TouchSession", start, err)
-	return r0, err
 }

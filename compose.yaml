@@ -14,7 +14,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-homeganizr}
       # The application role `serve` connects as, and the owner role that owns
       # and migrates the development and test databases (not a superuser): created by the init
-      # script below on a new volume, and by `mise run db:up` on an existing one.
+      # script below on a new volume.
       POSTGRES_APP_USER: ${POSTGRES_APP_USER:-homeganizr_app}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-homeganizr_app}
       POSTGRES_OWNER_USER: ${POSTGRES_OWNER_USER:-homeganizr_owner}
@@ -24,9 +24,6 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql
       - ./ops/postgres/init:/docker-entrypoint-initdb.d:ro
-      # A directory, not single files: git replaces a file with a new inode, and
-      # a single-file mount keeps the old one (the file then looks missing).
-      - ./ops/postgres:/homeganizr:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s

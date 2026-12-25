@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -8,7 +9,6 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -26,7 +26,7 @@ import (
 // ends, as stored.
 func (s liveStack) sessionTimes(t *testing.T, member string) (created, used, ends time.Time) {
 	t.Helper()
-	require.NoError(t, s.superuser.QueryRow(t.Context(),
+	require.NoError(t, s.owner.QueryRow(t.Context(),
 		"SELECT created_at, last_used_at, expires_at FROM sessions WHERE member_id = $1", member).Scan(&created, &used, &ends))
 	return created.UTC(), used.UTC(), ends.UTC()
 }
@@ -111,17 +111,11 @@ func (w *browserWindow) check(t *testing.T) {
 }
 
 // stillOpen fails when the connection has ended, or ends or says anything in
-// the next moment. It publishes to every household first: only a connection the
+// the next moment. It publishes to the household first: only a connection the
 // server still serves is sent the message, so a late close cannot pass unseen.
 func (s liveStack) stillOpen(t *testing.T, l *liveClient) {
 	t.Helper()
-	rows, err := s.superuser.Query(t.Context(), "SELECT id FROM households")
-	require.NoError(t, err)
-	households, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	require.NoError(t, err)
-	for _, id := range households {
-		s.hub.Publish(t.Context(), events.ToHousehold(id), events.Message{Type: events.TypePlacesChanged})
-	}
+	s.hub.Publish(t.Context(), events.ToHousehold(), events.Message{Type: events.TypePlacesChanged})
 	require.Equal(t, "places.changed", l.next(t).typ, "the connection was not expected to end or speak")
 	select {
 	case e := <-l.events:
@@ -225,7 +219,7 @@ func TestTheLiveHandshakeSendsTheSessionCookie(t *testing.T) {
 	assert.Equal(t, usedBefore, usedAfter, "nothing was written")
 
 	// Early on, the life is the 30 days.
-	other := s.createHousehold(t, "bea@example.com", "en")
+	other := s.signIn(t, "ada@example.com")
 	_, resp, err = s.dial(t, other)
 	require.NoError(t, err)
 	c = sent(resp)
@@ -330,26 +324,15 @@ func TestLiveCheckRenewsAtMostOnceAnHour(t *testing.T) {
 // whether or not the session was due for renewal.
 func TestLiveCheckStillEndsASessionThatEndedElsewhere(t *testing.T) {
 	t.Parallel()
-	endings := map[string]func(t *testing.T, s liveStack, household, owner, member string){
+	endings := map[string]func(t *testing.T, s liveStack, member uuid.UUID){
 		// Sign-out, a new password and a device's removal all end by deleting
-		// the session's row, which another instance may do.
-		"signed out": func(t *testing.T, s liveStack, _, _, member string) {
-			_, err := s.superuser.Exec(t.Context(), "DELETE FROM sessions WHERE member_id = $1", member)
+		// the session's row.
+		"signed out": func(t *testing.T, s liveStack, member uuid.UUID) {
+			_, err := s.owner.Exec(t.Context(), "DELETE FROM sessions WHERE member_id = $1", member)
 			require.NoError(t, err)
 		},
-		// The owner-run function the removal calls: it marks the member,
-		// retires their credentials and deletes their sessions.
-		"member removed": func(t *testing.T, s liveStack, household, owner, member string) {
-			tx, err := s.superuser.Begin(t.Context())
-			require.NoError(t, err)
-			defer func() { _ = tx.Rollback(t.Context()) }()
-			_, err = tx.Exec(t.Context(), "SELECT set_config('app.household_id', $1, true)", household)
-			require.NoError(t, err)
-			var removed bool
-			require.NoError(t, tx.QueryRow(t.Context(),
-				"SELECT public.remove_member($1::uuid, $2::uuid, $3::uuid, now())", household, member, owner).Scan(&removed))
-			require.True(t, removed)
-			require.NoError(t, tx.Commit(t.Context()))
+		"member removed": func(t *testing.T, s liveStack, member uuid.UUID) {
+			s.inTransaction(t, func(ctx context.Context) error { return s.removeMember(ctx, member) })
 		},
 	}
 	for name, end := range endings {
@@ -360,19 +343,18 @@ func TestLiveCheckStillEndsASessionThatEndedElsewhere(t *testing.T) {
 			}
 			t.Run(label, func(t *testing.T) {
 				t.Parallel()
-				s := newInviteAppStack(t, liveConfig())
+				s := newAppStack(t, liveConfig())
 				ls := serveLive(t, s, liveConfig().HTTP)
 				ada := ls.createHousehold(t, "ada@example.com", "en")
 				owner := membersAPI{s, ada}
 				kimCookie, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
-				household := decodeMe(t, ls.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(ada))).Household.Id.String()
 				l := ls.open(t, kimCookie)
 				ls.liveChecks.Wait(t, 1)
 				if due {
 					ls.clock.Advance(2 * time.Hour)
 				}
 
-				end(t, ls, household, memberID(t, ls, ada), kim.Member.Id.String())
+				end(t, ls, kim.Member.Id)
 				ls.checked(t)
 				assert.Equal(t, "session.ended", l.next(t).typ)
 				assert.Equal(t, websocket.StatusNormalClosure, l.closedWith(t))

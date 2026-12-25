@@ -57,7 +57,7 @@ func serveLive(t *testing.T, s appStack, cfg config.HTTPConfig) liveStack {
 // tests.
 func liveConfig() config.Config {
 	cfg := appConfig(testHTTPConfig())
-	cfg.Live = config.LiveConfig{PingInterval: time.Minute, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10, MaxConnections: 10000}
+	cfg.Live = config.LiveConfig{PingInterval: time.Minute, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10}
 	return cfg
 }
 
@@ -243,13 +243,13 @@ func (s liveStack) signIn(t *testing.T, email string) *http.Cookie {
 func (s liveStack) lastUsed(t *testing.T, member string) time.Time {
 	t.Helper()
 	var at time.Time
-	require.NoError(t, s.superuser.QueryRow(t.Context(), "SELECT last_used_at FROM sessions WHERE member_id = $1", member).Scan(&at))
+	require.NoError(t, s.owner.QueryRow(t.Context(), "SELECT last_used_at FROM sessions WHERE member_id = $1", member).Scan(&at))
 	return at.UTC()
 }
 
 // A member's change reaches every connection of theirs, the second one and
 // the one on another session included, carrying the Me resource as the API
-// returns it; another household receives nothing of it.
+// returns it.
 func TestLiveMeUpdatedCarriesChosenTimeFormat(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
@@ -272,7 +272,7 @@ func TestLiveMeUpdatedReachesTheMemberOnly(t *testing.T) {
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaPhone := s.signIn(t, "ada@example.com")
-	bea := s.createHousehold(t, "bea@example.com", "en")
+	bea, _ := s.inviteMember(t, membersAPI{s.appStack, ada}, "Bea", "bea@example.com")
 
 	first := s.open(t, ada)
 	second := s.open(t, ada)
@@ -291,7 +291,7 @@ func TestLiveMeUpdatedReachesTheMemberOnly(t *testing.T) {
 		assert.Equal(t, want, got.Me)
 	}
 
-	// The other household's next message is its own: nothing of ada's came
+	// The other member's next message is their own: nothing of ada's came
 	// before it.
 	require.Equal(t, http.StatusOK, s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"es"}`, "Cookie", cookieHeader(bea)).Code)
 	m := other.next(t)
@@ -307,7 +307,6 @@ func TestLiveMeUpdatedReachesTheMemberOnly(t *testing.T) {
 	for _, l := range opened {
 		assert.Equal(t, "INFO", l.Level)
 		assert.NotEmpty(t, l.Str(observability.KeyRequestID))
-		assert.NotEmpty(t, l.Str(observability.KeyHouseholdID))
 		assert.NotEmpty(t, l.Str(observability.KeyMemberID))
 	}
 	// The sign-ins before it each published that devices changed, to nobody
@@ -377,14 +376,14 @@ func TestLiveNoticesASessionThatEndedElsewhere(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
-	bea := s.createHousehold(t, "bea@example.com", "en")
+	bea, _ := s.inviteMember(t, membersAPI{s.appStack, ada}, "Bea", "bea@example.com")
 	expiring := s.open(t, ada)
 	deleted := s.open(t, bea)
 	s.liveChecks.Wait(t, 2)
 	beaID := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(bea))).Member.Id
 
-	// Another instance signed bea out: her session row is gone.
-	_, err := s.superuser.Exec(t.Context(), "DELETE FROM sessions WHERE member_id = $1", beaID)
+	// Bea's session row is gone, and nothing was published.
+	_, err := s.owner.Exec(t.Context(), "DELETE FROM sessions WHERE member_id = $1", beaID)
 	require.NoError(t, err)
 	s.liveChecks.Tick(t)
 	assert.Equal(t, "session.ended", deleted.next(t).typ)
@@ -523,7 +522,7 @@ func TestLiveLimitsConnectionsPerMember(t *testing.T) {
 	cfg.Live.MaxConnectionsPerMember = 2
 	s := newLiveStack(t, cfg)
 	ada := s.createHousehold(t, "ada@example.com", "en")
-	bea := s.createHousehold(t, "bea@example.com", "en")
+	bea, _ := s.inviteMember(t, membersAPI{s.appStack, ada}, "Bea", "bea@example.com")
 	first := s.open(t, ada)
 	s.open(t, ada)
 
@@ -575,9 +574,9 @@ func TestLiveShutdownClosesConnections(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
-	bea := s.createHousehold(t, "bea@example.com", "en")
+	phone := s.signIn(t, "ada@example.com")
 	a := s.open(t, ada)
-	b := s.open(t, bea)
+	b := s.open(t, phone)
 	s.stopHub()
 	assert.Equal(t, websocket.StatusGoingAway, a.closedWith(t))
 	assert.Equal(t, websocket.StatusGoingAway, b.closedWith(t))
@@ -587,42 +586,6 @@ func TestLiveShutdownClosesConnections(t *testing.T) {
 	status, e := s.refused(t, ada)
 	assert.Equal(t, http.StatusServiceUnavailable, status)
 	assert.Equal(t, "unavailable", e.Code)
-}
-
-// The instance holds at most live.max-connections connections, all
-// households together; one more is refused with 503 until one closes. The
-// refusals are logged at most once a minute, not one line each.
-func TestLiveLimitsConnectionsPerInstance(t *testing.T) {
-	t.Parallel()
-	cfg := liveConfig()
-	cfg.Live.MaxConnections = 2
-	s := newLiveStack(t, cfg)
-	ada := s.createHousehold(t, "ada@example.com", "en")
-	bea := s.createHousehold(t, "bea@example.com", "en")
-	cyd := s.createHousehold(t, "cyd@example.com", "en")
-	first := s.open(t, ada)
-	s.open(t, bea)
-
-	for _, c := range []*http.Cookie{cyd, ada, cyd} {
-		status, e := s.refused(t, c)
-		assert.Equal(t, http.StatusServiceUnavailable, status)
-		assert.Equal(t, "unavailable", e.Code)
-	}
-	warn := s.logs.One("live connections at the instance limit: refused")
-	assert.Equal(t, "WARN", warn.Level)
-	assert.InDelta(t, 1, warn.Attrs[observability.KeyCount], 0)
-	assert.InDelta(t, 2, warn.Attrs["limit"], 0)
-	assert.Empty(t, s.logs.Find("request refused"), "no refusal line per handshake")
-	assert.Empty(t, s.logs.AtLevel("ERROR"))
-
-	require.NoError(t, first.ws.Close(websocket.StatusNormalClosure, ""))
-	require.Eventually(t, func() bool {
-		ws, _, err := s.dial(t, cyd)
-		if err == nil {
-			_ = ws.CloseNow()
-		}
-		return err == nil
-	}, 5*time.Second, 10*time.Millisecond, "a closed connection frees its place")
 }
 
 // liveGrace is the hub's bound on closing a connection (shutdownGrace in
@@ -707,14 +670,12 @@ func (s liveStack) stopHubWithin(t *testing.T, d time.Duration) {
 
 // A client that announces a huge data frame and sends nothing more is cut
 // at once, without a close handshake: the server never waits for that
-// payload. The member's place and the instance's are free again at once,
-// and stopping the hub does not wait on that client, whose end of the TCP
+// payload. The member's place is free again at once, and stopping the hub does not wait on that client, whose end of the TCP
 // connection is still open.
 func TestLiveCutsAClientThatAnnouncesAFrame(t *testing.T) {
 	t.Parallel()
 	cfg := liveConfig()
 	cfg.Live.MaxConnectionsPerMember = 1
-	cfg.Live.MaxConnections = 1
 	s := newLiveStack(t, cfg)
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	raw := s.openRaw(t, ada)
@@ -723,7 +684,7 @@ func TestLiveCutsAClientThatAnnouncesAFrame(t *testing.T) {
 	raw.send(t, 0x82, 0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04)
 
 	require.Eventually(t, func() bool { return s.canOpen(t, ada) }, liveGrace, 10*time.Millisecond,
-		"the member's place and the instance's are free again")
+		"the member's place is free again")
 	assert.True(t, raw.closedByServer(t, liveGrace), "the server cut the connection")
 	// Two connections close, this one and the one canOpen made, and their
 	// lines come in either order.
@@ -783,8 +744,8 @@ func TestLiveShutdownDoesNotWaitForAnAnswerToItsClose(t *testing.T) {
 //
 // The short deadlines apply to the live connection alone. The household is
 // created, and the change that the connection must announce is made, on the
-// stack's normal settings: a signup hashes a password and writes to the
-// database, and is not what the short deadlines are about.
+// stack's normal settings: the first run hashes a password and writes to
+// the database, and is not what the short deadlines are about.
 //
 // Not parallel: the live connection runs under a 100 ms request timeout on
 // real time, which a machine busy with other tests can miss.

@@ -25,8 +25,6 @@ var (
 	// ErrTooManyConnections: the member already holds
 	// Config.MaxConnectionsPerMember connections.
 	ErrTooManyConnections = errors.New("the member holds the most live connections allowed")
-	// ErrFull: the instance holds Config.MaxConnections connections.
-	ErrFull = errors.New("the instance holds the most live connections allowed")
 	// ErrStopped: the hub is shutting down.
 	ErrStopped = errors.New("the live hub is shutting down")
 	// ErrRecheck: the reservation was cancelled with an unconfirmed removal.
@@ -53,9 +51,6 @@ const (
 	// maxCheckTimeout bounds one session check; a check also gets at most
 	// half the check interval.
 	maxCheckTimeout = 10 * time.Second
-	// fullWarnEvery is how often, at most, refusals at the instance's
-	// limit are logged; each line counts the refusals since the last.
-	fullWarnEvery = time.Minute
 )
 
 // Log keys of the hub's lines.
@@ -65,7 +60,6 @@ const (
 	keyAudienceSize = "audience_size"
 	keyCloseReason  = "close_reason"
 	keyConnections  = "connections"
-	keyLimit        = "limit"
 )
 
 // SessionChecker tells whether the session a connection was opened with is
@@ -82,9 +76,6 @@ type Config struct {
 	Version string
 	// MaxConnectionsPerMember is how many connections one member may hold.
 	MaxConnectionsPerMember int
-	// MaxConnections is how many connections the instance holds, all
-	// households together.
-	MaxConnections int
 	// PingInterval is how often a connection is pinged; one that does not
 	// answer within it is dropped.
 	PingInterval time.Duration
@@ -123,8 +114,7 @@ func checkTimeout(interval time.Duration) time.Duration {
 	return min(interval/2, maxCheckTimeout)
 }
 
-// Hub holds the live connections, keyed by household first, and delivers
-// published messages to them.
+// Hub holds the live connections and delivers published messages to them.
 type Hub struct {
 	cfg      Config
 	encode   Encoder
@@ -135,33 +125,23 @@ type Hub struct {
 	now   func() time.Time
 	grace time.Duration
 
-	mu         sync.Mutex
-	households map[uuid.UUID]*householdConns
-	pauses     map[Audience]*deliveryPause
-	// Include writes on sockets that have already left the registry.
-	writes map[*conn]chan struct{}
-	// total counts every connection, reserved ones included.
-	total   int
-	stopped bool
-	wg      sync.WaitGroup
-	// fullRefused counts the refusals at the instance's limit not logged
-	// yet; fullWarned is when the last were.
-	fullRefused int
-	fullWarned  time.Time
-}
-
-var _ Publisher = (*Hub)(nil)
-
-// householdConns is one household's part of the registry.
-type householdConns struct {
+	mu sync.Mutex
 	// members counts each member's connections, reserved ones included.
 	members map[uuid.UUID]int
 	// Pending reservations can be revoked but cannot receive broadcasts.
 	pending map[*Reservation]struct{}
 	conns   map[*conn]struct{}
+	// pauses are the deliveries held back, by member.
+	pauses map[uuid.UUID]*deliveryPause
+	// Include writes on sockets that have already left the registry.
+	writes  map[*conn]chan struct{}
+	stopped bool
+	wg      sync.WaitGroup
 }
 
-// hubMetrics are the hub's collectors. They are never labelled by household.
+var _ Publisher = (*Hub)(nil)
+
+// hubMetrics are the hub's collectors.
 type hubMetrics struct {
 	connections prometheus.Gauge
 	delivered   *prometheus.CounterVec
@@ -170,8 +150,8 @@ type hubMetrics struct {
 // NewHub returns a hub; Run must run for it to deliver and to stop. Its
 // collectors are registered on reg.
 func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.Registerer) (*Hub, error) {
-	if cfg.MaxConnectionsPerMember <= 0 || cfg.MaxConnections <= 0 || cfg.PingInterval <= 0 || cfg.SessionCheckInterval <= 0 {
-		return nil, errors.New("live hub: the connection limits and the intervals must be positive")
+	if cfg.MaxConnectionsPerMember <= 0 || cfg.PingInterval <= 0 || cfg.SessionCheckInterval <= 0 {
+		return nil, errors.New("live hub: the connection limit and the intervals must be positive")
 	}
 	if encode == nil || sessions == nil {
 		return nil, errors.New("live hub: an encoder and a session checker are required")
@@ -208,8 +188,9 @@ func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.
 	}
 	return &Hub{
 		cfg: cfg, encode: encode, sessions: sessions, metrics: m,
-		now: cfg.Now, grace: shutdownGrace, households: map[uuid.UUID]*householdConns{},
-		pauses: map[Audience]*deliveryPause{}, writes: map[*conn]chan struct{}{},
+		now: cfg.Now, grace: shutdownGrace,
+		members: map[uuid.UUID]int{}, pending: map[*Reservation]struct{}{}, conns: map[*conn]struct{}{},
+		pauses: map[uuid.UUID]*deliveryPause{}, writes: map[*conn]chan struct{}{},
 	}, nil
 }
 
@@ -238,16 +219,14 @@ func (h *Hub) stopAll() (open []*conn, pending int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.stopped = true
-	for _, hc := range h.households {
-		for res := range hc.pending {
-			if res.cancel != nil {
-				pending++
-			}
-			res.revoke(reasonShutdown)
+	for res := range h.pending {
+		if res.cancel != nil {
+			pending++
 		}
-		for c := range hc.conns {
-			open = append(open, c)
-		}
+		res.revoke(reasonShutdown)
+	}
+	for c := range h.conns {
+		open = append(open, c)
 	}
 	return open, pending
 }
@@ -264,44 +243,19 @@ type Reservation struct {
 }
 
 // Reserve takes a place for a connection of id's member, or refuses with
-// ErrTooManyConnections, ErrFull or ErrStopped. Refusals at the instance's
-// limit are logged here, at most once every fullWarnEvery with their count,
-// so that a flood of them does not flood the log.
-func (h *Hub) Reserve(ctx context.Context, id auth.Identity) (*Reservation, error) {
+// ErrTooManyConnections or ErrStopped.
+func (h *Hub) Reserve(id auth.Identity) (*Reservation, error) {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	if h.stopped {
-		h.mu.Unlock()
 		return nil, ErrStopped
 	}
-	hc := h.households[id.HouseholdID]
-	if hc != nil && hc.members[id.MemberID] >= h.cfg.MaxConnectionsPerMember {
-		h.mu.Unlock()
+	if h.members[id.MemberID] >= h.cfg.MaxConnectionsPerMember {
 		return nil, ErrTooManyConnections
 	}
-	if h.total >= h.cfg.MaxConnections {
-		h.fullRefused++
-		refused, warn := h.fullRefused, false
-		if now := h.now(); h.fullWarned.IsZero() || now.Sub(h.fullWarned) >= fullWarnEvery {
-			warn, h.fullWarned, h.fullRefused = true, now, 0
-		}
-		h.mu.Unlock()
-		if warn {
-			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "live connections at the instance limit: refused",
-				slog.Int(observability.KeyCount, refused), slog.Int(keyLimit, h.cfg.MaxConnections))
-		}
-		return nil, ErrFull
-	}
-	if hc == nil {
-		hc = &householdConns{
-			members: map[uuid.UUID]int{}, pending: map[*Reservation]struct{}{}, conns: map[*conn]struct{}{},
-		}
-		h.households[id.HouseholdID] = hc
-	}
 	res := &Reservation{hub: h, id: id}
-	hc.pending[res] = struct{}{}
-	hc.members[id.MemberID]++
-	h.total++
-	h.mu.Unlock()
+	h.pending[res] = struct{}{}
+	h.members[id.MemberID]++
 	return res, nil
 }
 
@@ -321,14 +275,9 @@ func (r *Reservation) release() {
 	}
 	r.released = true
 	h := r.hub
-	h.total--
-	hc := h.households[r.id.HouseholdID]
-	delete(hc.pending, r)
-	if hc.members[r.id.MemberID]--; hc.members[r.id.MemberID] == 0 {
-		delete(hc.members, r.id.MemberID)
-	}
-	if len(hc.members) == 0 {
-		delete(h.households, r.id.HouseholdID)
+	delete(h.pending, r)
+	if h.members[r.id.MemberID]--; h.members[r.id.MemberID] == 0 {
+		delete(h.members, r.id.MemberID)
 	}
 }
 
@@ -555,12 +504,11 @@ func (h *Hub) tryActivate(c *conn, checkFailed, signedOut bool) (closeReason, *d
 	case checkFailed:
 		return reasonSessionCheckFailed, nil
 	}
-	if pause := h.pauses[ToMember(c.id.HouseholdID, c.id.MemberID)]; pause != nil {
+	if pause := h.pauses[c.id.MemberID]; pause != nil {
 		return "", pause
 	}
-	hc := h.households[c.id.HouseholdID]
-	delete(hc.pending, res)
-	hc.conns[c] = struct{}{}
+	delete(h.pending, res)
+	h.conns[c] = struct{}{}
 	h.metrics.connections.Inc()
 	h.wg.Add(1)
 	return "", nil
@@ -570,14 +518,12 @@ func (h *Hub) tryActivate(c *conn, checkFailed, signedOut bool) (closeReason, *d
 func (h *Hub) remove(c *conn) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	hc := h.households[c.id.HouseholdID]
-	delete(hc.conns, c)
+	delete(h.conns, c)
 	c.res.release()
 	h.metrics.connections.Dec()
 }
 
-// Publish delivers msg to every connection of the audience: the household's
-// connections that match, and no other household's.
+// Publish delivers msg to every connection of the audience.
 func (h *Hub) Publish(ctx context.Context, to Audience, msg Message) {
 	log := observability.FromContext(ctx)
 	final := msg.Type == TypeSessionEnded
@@ -614,19 +560,15 @@ func (h *Hub) matching(to Audience, final bool) []*conn {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	hc := h.households[to.household]
-	if hc == nil {
-		return nil
-	}
 	if final {
-		for res := range hc.pending {
+		for res := range h.pending {
 			if to.matches(res.id) {
 				res.revoke(reasonSessionEnded)
 			}
 		}
 	}
 	var out []*conn
-	for c := range hc.conns {
+	for c := range h.conns {
 		if c.res.revoked == "" && to.matches(c.id) {
 			if final {
 				c.markRevoked()
@@ -635,10 +577,4 @@ func (h *Hub) matching(to Audience, final bool) []*conn {
 		}
 	}
 	return out
-}
-
-func (to Audience) matches(id auth.Identity) bool {
-	return id.HouseholdID == to.household && (to.kind == audienceHousehold ||
-		to.kind == audienceMember && id.MemberID == to.member ||
-		to.kind == audienceSession && id.MemberID == to.member && string(id.SessionKey) == to.session)
 }

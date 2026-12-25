@@ -1,33 +1,39 @@
--- Password reset links (00016_password_resets.sql). Find and Discard run in
--- an identity transaction presenting the link's hash
--- (app.password_reset_token_hash); the policies show that one row and
--- nothing else. Issue, Supersede and Redeem run in a household transaction,
--- through the owner's functions, which name the household themselves.
+-- Password reset links. They are deleted when used, replaced or run out, and
+-- with the member they belong to.
 
--- name: IssuePasswordReset :one
--- The link of the member, if they are current and have a live credential:
--- otherwise no row, and nothing stored. The database's clock sets when it
--- stops working.
-SELECT issued.expires_at::timestamptz AS expires_at
-FROM public.issue_password_reset(@household_id::uuid, @member_id::uuid, @token_hash::bytea, @lifetime_us::bigint) AS issued(expires_at)
-WHERE issued.expires_at IS NOT NULL;
+-- name: CreatePasswordReset :exec
+INSERT INTO password_resets (token_hash, member_id, created_at, expires_at) VALUES ($1, $2, $3, $4);
 
--- name: FindPasswordReset :one
--- A link that has not run out by the database's clock.
-SELECT member_id, household_id, expires_at
-FROM password_resets
-WHERE token_hash = $1 AND expires_at > statement_timestamp();
+-- name: GetPasswordReset :one
+SELECT member_id, expires_at FROM password_resets WHERE token_hash = $1;
 
--- name: DiscardPasswordReset :execrows
+-- name: UsePasswordReset :one
+-- Deletes the member's link and gives its end. Of two uses of one link, the
+-- second waits for the first and then finds nothing.
+DELETE FROM password_resets WHERE member_id = @member_id AND token_hash = @token_hash
+RETURNING expires_at;
+
+-- name: DeletePasswordReset :exec
 DELETE FROM password_resets WHERE token_hash = $1;
 
--- name: SupersedePasswordResets :one
-SELECT public.supersede_password_resets(@household_id::uuid, @token_hash::bytea)::bigint AS retired;
+-- name: DeletePasswordResetsOfMember :exec
+DELETE FROM password_resets WHERE member_id = $1;
 
--- name: ResetMemberPassword :one
--- The database checks expiry with its own clock after holding the member's
--- row and deleting the link. The caller rolls back on a false result.
-SELECT public.reset_member_password(@household_id::uuid, @member_id::uuid, @token_hash::bytea, @password_hash::text)::boolean AS reset;
+-- name: DeleteEarlierPasswordResets :exec
+-- The links of the same member that are older than the one with this hash.
+-- None when that one is gone.
+DELETE FROM password_resets AS r USING password_resets AS k
+WHERE k.token_hash = $1 AND r.member_id = k.member_id
+    AND (r.created_at, r.token_hash) < (k.created_at, k.token_hash);
 
--- name: DeleteExpiredPasswordResets :one
-SELECT public.sweep_expired_password_resets()::bigint AS swept;
+-- name: DeleteExpiredPasswordResets :execrows
+-- At most @most links that have run out. It passes over those another
+-- transaction holds, so it never waits.
+WITH due AS (
+    SELECT p.token_hash FROM password_resets p
+    WHERE p.expires_at <= @now
+    ORDER BY p.expires_at
+    LIMIT @most::integer
+    FOR UPDATE SKIP LOCKED
+)
+DELETE FROM password_resets USING due WHERE password_resets.token_hash = due.token_hash;

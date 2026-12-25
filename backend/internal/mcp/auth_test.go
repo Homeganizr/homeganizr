@@ -47,7 +47,7 @@ func (meAccounts) Me(ctx context.Context) (service.Me, error) {
 	return service.Me{
 		Member:    store.Member{ID: id.MemberID, Name: "Ada", Colour: "magenta", Language: "en", Owner: true},
 		Email:     "ada@example.com",
-		Household: store.Household{ID: id.HouseholdID, TimeZone: "Europe/Paris"},
+		Household: store.Household{TimeZone: "Europe/Paris"},
 	}, nil
 }
 
@@ -115,7 +115,7 @@ func TestSecuredToolsAnswerNotSignedIn(t *testing.T) {
 // Tool calls go through the same authentication step as HTTP requests: when
 // a carrier finds a proof, the tool acts as the member it identifies.
 func TestToolsActAsTheAuthenticatedMember(t *testing.T) {
-	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Language: "en"}
+	id := auth.Identity{MemberID: uuid.New(), Language: "en"}
 	session := authSession(t, api.PipelineConfig{Authenticator: oneMember{id: id}, Carriers: []api.Carrier{everyRequest{}}}, meAccounts{})
 	call, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_me", Arguments: map[string]any{}})
 	require.NoError(t, err)
@@ -123,10 +123,8 @@ func TestToolsActAsTheAuthenticatedMember(t *testing.T) {
 	raw, err := json.Marshal(call.StructuredContent)
 	require.NoError(t, err)
 	var me struct {
-		Member    struct{ ID string }
-		Household struct{ ID string }
+		Member struct{ ID string }
 	}
 	require.NoError(t, json.Unmarshal(raw, &me))
 	assert.Equal(t, id.MemberID.String(), me.Member.ID)
-	assert.Equal(t, id.HouseholdID.String(), me.Household.ID)
 }

@@ -78,7 +78,6 @@ func newResendStack(t *testing.T, opts ...stackOption) (appStack, *resendSender)
 	t.Helper()
 	sender := newResendSender()
 	s := newAppStackSending(t, appConfig(testHTTPConfig()), cheapHashing, sender.mailbox, sender, opts...)
-	s.alignInviteClock(t)
 	return s, sender
 }
 
@@ -91,7 +90,7 @@ func (s appStack) linkRows(t *testing.T, token string) int {
 	require.NoError(t, err)
 	digest := sha256.Sum256(raw)
 	var n int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM invites WHERE token_hash = $1`, digest[:]).Scan(&n))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM invites WHERE token_hash = $1`, digest[:]).Scan(&n))
 	return n
 }
 
@@ -104,7 +103,7 @@ func (s appStack) waitUntilRetired(t *testing.T, token string) {
 
 func joinRefused(t *testing.T, s appStack, token string) {
 	t.Helper()
-	requireRefusal(t, s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword)), http.StatusGone, "invite_link_unusable")
+	requireRefusal(t, s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, token, testPassword)), http.StatusGone, "invite_link_unusable")
 }
 
 // A mail server that does not accept the new email leaves the earlier link
@@ -255,19 +254,20 @@ func TestAFailedResendIsStillCounted(t *testing.T) {
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")
 	s.mailbox.receive(t)
-	before := ada.caps(t, "kim@example.com")
 
 	sender.refuse.Store(true)
 	s.clock.Advance(time.Minute)
 	ada.resend(t, inv.Id)
 	require.Eventually(t, func() bool { return len(s.logs.Find("invite delivery failed")) == 1 }, 5*time.Second, 5*time.Millisecond)
-	after := ada.caps(t, "kim@example.com")
-	assert.Equal(t, before.hour+1, after.hour)
-	assert.Equal(t, before.day+1, after.day)
-	assert.Equal(t, before.deployment+1, after.deployment)
-	assert.Equal(t, 1, after.pair, "the household's minute for the mailbox started again")
-	assert.Equal(t, 1, after.delivery, "and so did the deployment's")
 
 	// The minute holds: the next try is refused, though the first failed.
+	requireRefusal(t, ada.tryResend(t, inv.Id), http.StatusTooManyRequests, "too_many_requests")
+
+	// So does the hour of 20 messages: 18 are left after the two.
+	for range 18 {
+		s.clock.Advance(time.Minute)
+		ada.resend(t, inv.Id)
+	}
+	s.clock.Advance(time.Minute)
 	requireRefusal(t, ada.tryResend(t, inv.Id), http.StatusTooManyRequests, "too_many_requests")
 }

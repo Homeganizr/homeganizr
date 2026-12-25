@@ -696,7 +696,7 @@ other = "Sin contenido."
 [mcp.result.failed]
 other = "La operación falló."
 
-# Sign-in and household creation. Shown on screens, so they speak to the person.
+# Sign-in and the first run. Shown on screens, so they speak to the person.
 
 [error.not_signed_in.required]
 other = "No tienes una sesión iniciada. Inicia sesión y vuelve a intentarlo."
@@ -716,8 +716,8 @@ other = "Esa contraseña es un poco corta. Usa al menos 10 caracteres."
 [error.invalid_time_zone.unknown]
 other = "No conocemos esa zona horaria. Elige otra de la lista."
 
-[error.household_creation_closed.closed]
-other = "No se pueden crear hogares nuevos en este servidor. Pregunta a quien lo administra."
+[error.wrong_setup_code.wrong]
+other = "Ese código de instalación no es correcto. Revísalo en el registro del servidor o en sus ajustes e inténtalo de nuevo."
 
 [error.too_many_requests.wait]
 other = "Demasiadas solicitudes a la vez. Espera un momento e inténtalo de nuevo."
@@ -890,36 +890,6 @@ other = "Este nombre tiene caracteres invisibles que no se pueden usar. Vuelve a
 [error.cross_origin.refused]
 other = "Esta solicitud vino de otro sitio web, así que se rechazó. Abre la aplicación y vuelve a intentarlo."
 
-["error.confirmation.link_unusable"]
-other = "Este enlace no se puede usar. Pide un enlace nuevo para confirmar tu correo."
-
-["error.confirmation.password_mismatch"]
-other = "Escribe la contraseña que elegiste al pedir este enlace."
-
-["error.confirmation.delivery_unavailable"]
-other = "No pudimos aceptar tu solicitud en este momento. Espera un poco y vuelve a intentarlo."
-
-["error.confirmation.already_signed_in"]
-other = "Ya tienes una sesión abierta. Cierra sesión y vuelve a abrir el mismo enlace para confirmar tu correo."
-
-["mail.confirmation.subject"]
-other = "Confirma tu correo para Homeganizr"
-
-["mail.confirmation.body"]
-other = "Abre el enlace y escribe la contraseña que elegiste para crear tu hogar. El enlace vence en 24 horas. Si no pediste este correo, puedes ignorarlo."
-
-["mail.confirmation.link"]
-other = "Confirma tu correo"
-
-["mail.existing_account.subject"]
-other = "Inicia sesión en Homeganizr"
-
-["mail.existing_account.body"]
-other = "Ya hay una cuenta de Homeganizr asociada a esta dirección de correo. Inicia sesión para acceder a tu hogar. Si no pediste este correo, puedes ignorarlo."
-
-["mail.existing_account.link"]
-other = "Iniciar sesión"
-
 ["error.not_household_owner.refused"]
 other = "Solo la persona que creó el hogar puede hacer eso."
 
@@ -949,9 +919,6 @@ other = "Un hogar tiene como máximo cinco personas, contando las invitaciones p
 
 ["error.invite_daily_limit.today"]
 other = "Hoy no se pueden enviar más invitaciones desde este hogar. Inténtalo de nuevo mañana."
-
-["error.invite_mail_paused.hour"]
-other = "Los correos de invitación están en pausa por un rato. Inténtalo de nuevo en una hora."
 
 ["error.invite.delivery_unavailable"]
 other = "Ahora mismo no podemos enviar la invitación. No ha cambiado nada. Espera un poco e inténtalo de nuevo."

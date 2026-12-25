@@ -12,51 +12,23 @@ import (
 	"github.com/google/uuid"
 )
 
-const adoptSessionDevice = `-- name: AdoptSessionDevice :one
-SELECT public.adopt_session_device($1::uuid, $2::bytea, $3::uuid, $4::timestamptz)::boolean AS adopted
-`
-
-type AdoptSessionDeviceParams struct {
-	HouseholdID uuid.UUID
-	TokenHash   []byte
-	DeviceID    uuid.UUID
-	At          time.Time
-}
-
-// Household transaction: gives a session that has no device one, through the
-// owner's function. False when it has one already or is gone.
-func (q *Queries) AdoptSessionDevice(ctx context.Context, arg AdoptSessionDeviceParams) (bool, error) {
-	row := q.db.QueryRow(ctx, adoptSessionDevice,
-		arg.HouseholdID,
-		arg.TokenHash,
-		arg.DeviceID,
-		arg.At,
-	)
-	var adopted bool
-	err := row.Scan(&adopted)
-	return adopted, err
-}
-
 const createDevice = `-- name: CreateDevice :exec
-INSERT INTO devices (id, household_id, member_id, marker_hash, browser, system, created_at, last_used_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+INSERT INTO devices (id, member_id, marker_hash, browser, system, created_at, last_used_at)
+VALUES ($1, $2, $3, $4, $5, $6, $6)
 `
 
 type CreateDeviceParams struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	MarkerHash  []byte
-	Browser     string
-	System      string
-	CreatedAt   time.Time
+	ID         uuid.UUID
+	MemberID   uuid.UUID
+	MarkerHash []byte
+	Browser    string
+	System     string
+	CreatedAt  time.Time
 }
 
-// Household transaction.
 func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) error {
 	_, err := q.db.Exec(ctx, createDevice,
 		arg.ID,
-		arg.HouseholdID,
 		arg.MemberID,
 		arg.MarkerHash,
 		arg.Browser,
@@ -67,91 +39,62 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) erro
 }
 
 const deleteDevices = `-- name: DeleteDevices :exec
-DELETE FROM devices WHERE household_id = $1 AND id = ANY($2::uuid[])
+DELETE FROM devices WHERE id = ANY($1::uuid[]) AND removed_at IS NULL
 `
 
-type DeleteDevicesParams struct {
-	HouseholdID uuid.UUID
-	Ids         []uuid.UUID
-}
-
-// Household transaction.
-func (q *Queries) DeleteDevices(ctx context.Context, arg DeleteDevicesParams) error {
-	_, err := q.db.Exec(ctx, deleteDevices, arg.HouseholdID, arg.Ids)
+func (q *Queries) DeleteDevices(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteDevices, ids)
 	return err
 }
 
-const deleteSessionsOfDevices = `-- name: DeleteSessionsOfDevices :many
-DELETE FROM sessions
-WHERE household_id = $1 AND device_id = ANY($2::uuid[])
-RETURNING token_hash, member_id
+const deleteStaleDevices = `-- name: DeleteStaleDevices :execrows
+WITH due AS (
+    SELECT s.id FROM devices s
+    WHERE s.removed_at IS NULL AND s.last_used_at <= $1
+    ORDER BY s.last_used_at
+    LIMIT $2::integer
+    FOR UPDATE SKIP LOCKED
+)
+DELETE FROM devices USING due WHERE devices.id = due.id
 `
 
-type DeleteSessionsOfDevicesParams struct {
-	HouseholdID uuid.UUID
-	Ids         []uuid.UUID
+type DeleteStaleDevicesParams struct {
+	UnusedSince time.Time
+	Most        int32
 }
 
-type DeleteSessionsOfDevicesRow struct {
-	TokenHash []byte
-	MemberID  uuid.UUID
-}
-
-// Household transaction: the sessions of these devices end, and say which.
-func (q *Queries) DeleteSessionsOfDevices(ctx context.Context, arg DeleteSessionsOfDevicesParams) ([]DeleteSessionsOfDevicesRow, error) {
-	rows, err := q.db.Query(ctx, deleteSessionsOfDevices, arg.HouseholdID, arg.Ids)
+// At most @most devices last used at or before @unused_since, with their
+// sessions. It passes over those another transaction holds, so it never
+// waits.
+func (q *Queries) DeleteStaleDevices(ctx context.Context, arg DeleteStaleDevicesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStaleDevices, arg.UnusedSince, arg.Most)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	defer rows.Close()
-	var items []DeleteSessionsOfDevicesRow
-	for rows.Next() {
-		var i DeleteSessionsOfDevicesRow
-		if err := rows.Scan(&i.TokenHash, &i.MemberID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const deleteStaleDevices = `-- name: DeleteStaleDevices :one
-SELECT public.sweep_stale_devices()::bigint AS swept
-`
-
-// Identity transaction: through the owner's function, which shows no row to
-// the caller and deletes only the devices unused for 90 days by the
-// database's clock.
-func (q *Queries) DeleteStaleDevices(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, deleteStaleDevices)
-	var swept int64
-	err := row.Scan(&swept)
-	return swept, err
+	return result.RowsAffected(), nil
 }
 
 const findDeviceForSignIn = `-- name: FindDeviceForSignIn :one
 
-SELECT d.id, d.household_id, d.member_id, d.marker_hash, d.browser, d.system, d.last_used_at,
+SELECT d.id, d.member_id, d.marker_hash, d.browser, d.system, d.last_used_at,
        d.failures, d.level, d.blocked_until, d.last_failure_at, d.counting_since
 FROM devices d
-JOIN credentials c ON c.household_id = d.household_id AND c.member_id = d.member_id
-WHERE c.email = $1 AND d.removed_at IS NULL AND d.last_used_at > $2
+JOIN credentials c ON c.member_id = d.member_id AND c.retired_at IS NULL
+WHERE c.email = $1 AND d.marker_hash = ANY($2::bytea[])
+    AND d.removed_at IS NULL AND d.last_used_at > $3
 ORDER BY d.last_used_at DESC, d.id
 LIMIT 1
 FOR UPDATE OF d
 `
 
 type FindDeviceForSignInParams struct {
-	Email string
-	After time.Time
+	Email        string
+	MarkerHashes [][]byte
+	After        time.Time
 }
 
 type FindDeviceForSignInRow struct {
 	ID            uuid.UUID
-	HouseholdID   uuid.UUID
 	MemberID      uuid.UUID
 	MarkerHash    []byte
 	Browser       string
@@ -164,22 +107,20 @@ type FindDeviceForSignInRow struct {
 	CountingSince *time.Time
 }
 
-// Remembered devices (00021_devices.sql). devices has forced row-level
-// security: an identity transaction sees a row only when it presents the
-// row's marker hash (app.device_marker_hashes), a household transaction only
-// its own household's rows. Each query names what it is after as well; the
-// policies check it again.
-// Identity transaction presenting the email and the marker hashes: the
-// current device among those presented that belongs to the member with this
-// email, locked until the transaction ends so that tries at its password are
-// counted one after the other. The join on the email is what makes a marker
-// of another member, or of an email with no account, find nothing.
+// Remembered devices. A removed device is kept, marked: every query here
+// leaves it out.
+//
+// Lock order of whatever ends devices or sessions: the member's row, then
+// their devices by id, then their sessions.
+// The device among those presented that belongs to the member with this email,
+// locked until the transaction ends so that tries at its password are counted
+// one after the other. The join on the email is what makes a marker of
+// another member, or of an email with no account, find nothing.
 func (q *Queries) FindDeviceForSignIn(ctx context.Context, arg FindDeviceForSignInParams) (FindDeviceForSignInRow, error) {
-	row := q.db.QueryRow(ctx, findDeviceForSignIn, arg.Email, arg.After)
+	row := q.db.QueryRow(ctx, findDeviceForSignIn, arg.Email, arg.MarkerHashes, arg.After)
 	var i FindDeviceForSignInRow
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.MemberID,
 		&i.MarkerHash,
 		&i.Browser,
@@ -195,20 +136,14 @@ func (q *Queries) FindDeviceForSignIn(ctx context.Context, arg FindDeviceForSign
 }
 
 const getDevice = `-- name: GetDevice :one
-SELECT id, household_id, member_id, marker_hash, browser, system, last_used_at,
+SELECT id, member_id, marker_hash, browser, system, last_used_at,
        failures, level, blocked_until, last_failure_at, counting_since
 FROM devices
-WHERE household_id = $1 AND id = $2 AND removed_at IS NULL
+WHERE id = $1 AND removed_at IS NULL
 `
-
-type GetDeviceParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-}
 
 type GetDeviceRow struct {
 	ID            uuid.UUID
-	HouseholdID   uuid.UUID
 	MemberID      uuid.UUID
 	MarkerHash    []byte
 	Browser       string
@@ -221,14 +156,11 @@ type GetDeviceRow struct {
 	CountingSince *time.Time
 }
 
-// Household transaction: a current device of the household, as a sign-in
-// reads it.
-func (q *Queries) GetDevice(ctx context.Context, arg GetDeviceParams) (GetDeviceRow, error) {
-	row := q.db.QueryRow(ctx, getDevice, arg.HouseholdID, arg.ID)
+func (q *Queries) GetDevice(ctx context.Context, id uuid.UUID) (GetDeviceRow, error) {
+	row := q.db.QueryRow(ctx, getDevice, id)
 	var i GetDeviceRow
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.MemberID,
 		&i.MarkerHash,
 		&i.Browser,
@@ -243,34 +175,64 @@ func (q *Queries) GetDevice(ctx context.Context, arg GetDeviceParams) (GetDevice
 	return i, err
 }
 
-const getSessionDevice = `-- name: GetSessionDevice :one
-SELECT device_id FROM sessions WHERE household_id = $1 AND token_hash = $2
+const getDeviceForUpdate = `-- name: GetDeviceForUpdate :one
+SELECT id, member_id, marker_hash, browser, system, last_used_at,
+       failures, level, blocked_until, last_failure_at, counting_since
+FROM devices
+WHERE member_id = $1 AND id = $2 AND removed_at IS NULL
+FOR UPDATE
 `
 
-type GetSessionDeviceParams struct {
-	HouseholdID uuid.UUID
-	TokenHash   []byte
+type GetDeviceForUpdateParams struct {
+	MemberID uuid.UUID
+	ID       uuid.UUID
 }
 
-// Household transaction: the device a session belongs to.
-func (q *Queries) GetSessionDevice(ctx context.Context, arg GetSessionDeviceParams) (*uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getSessionDevice, arg.HouseholdID, arg.TokenHash)
-	var device_id *uuid.UUID
-	err := row.Scan(&device_id)
-	return device_id, err
+type GetDeviceForUpdateRow struct {
+	ID            uuid.UUID
+	MemberID      uuid.UUID
+	MarkerHash    []byte
+	Browser       string
+	System        string
+	LastUsedAt    time.Time
+	Failures      int32
+	Level         int32
+	BlockedUntil  *time.Time
+	LastFailureAt *time.Time
+	CountingSince *time.Time
+}
+
+// A device of the member, locked until the transaction ends, so that tries at
+// the member's password from it are counted one after the other.
+func (q *Queries) GetDeviceForUpdate(ctx context.Context, arg GetDeviceForUpdateParams) (GetDeviceForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getDeviceForUpdate, arg.MemberID, arg.ID)
+	var i GetDeviceForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.MemberID,
+		&i.MarkerHash,
+		&i.Browser,
+		&i.System,
+		&i.LastUsedAt,
+		&i.Failures,
+		&i.Level,
+		&i.BlockedUntil,
+		&i.LastFailureAt,
+		&i.CountingSince,
+	)
+	return i, err
 }
 
 const listCurrentDevices = `-- name: ListCurrentDevices :many
 SELECT id, last_used_at
 FROM devices
-WHERE household_id = $1 AND member_id = $2 AND removed_at IS NULL AND last_used_at > $3
+WHERE member_id = $1 AND removed_at IS NULL AND last_used_at > $2
 ORDER BY last_used_at, id
 `
 
 type ListCurrentDevicesParams struct {
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	LastUsedAt  time.Time
+	MemberID   uuid.UUID
+	LastUsedAt time.Time
 }
 
 type ListCurrentDevicesRow struct {
@@ -278,10 +240,9 @@ type ListCurrentDevicesRow struct {
 	LastUsedAt time.Time
 }
 
-// Household transaction: the member's devices that count, the one used
-// longest ago first.
+// The member's devices that count, the one used longest ago first.
 func (q *Queries) ListCurrentDevices(ctx context.Context, arg ListCurrentDevicesParams) ([]ListCurrentDevicesRow, error) {
-	rows, err := q.db.Query(ctx, listCurrentDevices, arg.HouseholdID, arg.MemberID, arg.LastUsedAt)
+	rows, err := q.db.Query(ctx, listCurrentDevices, arg.MemberID, arg.LastUsedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -302,18 +263,17 @@ func (q *Queries) ListCurrentDevices(ctx context.Context, arg ListCurrentDevices
 
 const listMemberDevices = `-- name: ListMemberDevices :many
 SELECT d.id, d.browser, d.system, d.last_used_at,
-       EXISTS (SELECT 1 FROM sessions s WHERE s.household_id = d.household_id AND s.device_id = d.id AND s.expires_at > $1 AND s.created_at > $2) AS signed_in
+       EXISTS (SELECT 1 FROM sessions s WHERE s.device_id = d.id AND s.expires_at > $1 AND s.created_at > $2) AS signed_in
 FROM devices d
-WHERE d.household_id = $3 AND d.member_id = $4 AND d.removed_at IS NULL AND d.last_used_at > $5
+WHERE d.member_id = $3 AND d.removed_at IS NULL AND d.last_used_at > $4
 ORDER BY d.last_used_at DESC, d.id
 `
 
 type ListMemberDevicesParams struct {
-	Now         time.Time
-	BornAfter   time.Time
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	After       time.Time
+	Now       time.Time
+	BornAfter time.Time
+	MemberID  uuid.UUID
+	After     time.Time
 }
 
 type ListMemberDevicesRow struct {
@@ -324,13 +284,12 @@ type ListMemberDevicesRow struct {
 	SignedIn   bool
 }
 
-// Household transaction: the member's devices that are remembered, with
-// whether each has a session that is still on.
+// The member's devices that are remembered, with whether each has a session
+// that is still on.
 func (q *Queries) ListMemberDevices(ctx context.Context, arg ListMemberDevicesParams) ([]ListMemberDevicesRow, error) {
 	rows, err := q.db.Query(ctx, listMemberDevices,
 		arg.Now,
 		arg.BornAfter,
-		arg.HouseholdID,
 		arg.MemberID,
 		arg.After,
 	)
@@ -360,20 +319,17 @@ func (q *Queries) ListMemberDevices(ctx context.Context, arg ListMemberDevicesPa
 
 const liveMarkerHashes = `-- name: LiveMarkerHashes :many
 SELECT marker_hash FROM devices
-WHERE household_id = $1 AND marker_hash = ANY($2::bytea[])
-  AND removed_at IS NULL AND last_used_at > $3
+WHERE marker_hash = ANY($1::bytea[]) AND removed_at IS NULL AND last_used_at > $2
 `
 
 type LiveMarkerHashesParams struct {
-	HouseholdID uuid.UUID
-	Hashes      [][]byte
-	After       time.Time
+	Hashes [][]byte
+	After  time.Time
 }
 
-// Household transaction: of these marker hashes, the ones that belong to a
-// current device of the household.
+// Of these marker hashes, the ones that belong to a current device.
 func (q *Queries) LiveMarkerHashes(ctx context.Context, arg LiveMarkerHashesParams) ([][]byte, error) {
-	rows, err := q.db.Query(ctx, liveMarkerHashes, arg.HouseholdID, arg.Hashes, arg.After)
+	rows, err := q.db.Query(ctx, liveMarkerHashes, arg.Hashes, arg.After)
 	if err != nil {
 		return nil, err
 	}
@@ -394,21 +350,13 @@ func (q *Queries) LiveMarkerHashes(ctx context.Context, arg LiveMarkerHashesPara
 
 const lockDevices = `-- name: LockDevices :many
 SELECT id FROM devices
-WHERE household_id = $1 AND id = ANY($2::uuid[]) AND removed_at IS NULL
+WHERE id = ANY($1::uuid[]) AND removed_at IS NULL
 ORDER BY id
 FOR UPDATE
 `
 
-type LockDevicesParams struct {
-	HouseholdID uuid.UUID
-	Ids         []uuid.UUID
-}
-
-// Household transaction: takes these current devices of the household, by id,
-// before the sessions that belong to them are taken (the lock order of
-// 00021's header), and says which it took.
-func (q *Queries) LockDevices(ctx context.Context, arg LockDevicesParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, lockDevices, arg.HouseholdID, arg.Ids)
+func (q *Queries) LockDevices(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockDevices, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -427,131 +375,62 @@ func (q *Queries) LockDevices(ctx context.Context, arg LockDevicesParams) ([]uui
 	return items, nil
 }
 
-const lockOwnDevice = `-- name: LockOwnDevice :one
-SELECT id, household_id, member_id, marker_hash, browser, system, last_used_at,
-       failures, level, blocked_until, last_failure_at, counting_since
-FROM devices
-WHERE household_id = $1 AND member_id = $2 AND id = $3 AND removed_at IS NULL
-FOR UPDATE
-`
-
-type LockOwnDeviceParams struct {
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	ID          uuid.UUID
-}
-
-type LockOwnDeviceRow struct {
-	ID            uuid.UUID
-	HouseholdID   uuid.UUID
-	MemberID      uuid.UUID
-	MarkerHash    []byte
-	Browser       string
-	System        string
-	LastUsedAt    time.Time
-	Failures      int32
-	Level         int32
-	BlockedUntil  *time.Time
-	LastFailureAt *time.Time
-	CountingSince *time.Time
-}
-
-// Household transaction: a current device of the member, locked until the
-// transaction ends, so that tries at the member's password from it are
-// counted one after the other, as FindDeviceForSignIn does for a sign-in.
-func (q *Queries) LockOwnDevice(ctx context.Context, arg LockOwnDeviceParams) (LockOwnDeviceRow, error) {
-	row := q.db.QueryRow(ctx, lockOwnDevice, arg.HouseholdID, arg.MemberID, arg.ID)
-	var i LockOwnDeviceRow
-	err := row.Scan(
-		&i.ID,
-		&i.HouseholdID,
-		&i.MemberID,
-		&i.MarkerHash,
-		&i.Browser,
-		&i.System,
-		&i.LastUsedAt,
-		&i.Failures,
-		&i.Level,
-		&i.BlockedUntil,
-		&i.LastFailureAt,
-		&i.CountingSince,
-	)
-	return i, err
-}
-
-const lockPresentedDevice = `-- name: LockPresentedDevice :one
-SELECT id, household_id, member_id, marker_hash, browser, system, last_used_at,
-       failures, level, blocked_until, last_failure_at, counting_since
-FROM devices
-WHERE id = $1 AND removed_at IS NULL
-FOR UPDATE
-`
-
-type LockPresentedDeviceRow struct {
-	ID            uuid.UUID
-	HouseholdID   uuid.UUID
-	MemberID      uuid.UUID
-	MarkerHash    []byte
-	Browser       string
-	System        string
-	LastUsedAt    time.Time
-	Failures      int32
-	Level         int32
-	BlockedUntil  *time.Time
-	LastFailureAt *time.Time
-	CountingSince *time.Time
-}
-
-// Identity transaction presenting the marker hashes: one of the presented
-// devices, by id, locked until the transaction ends.
-func (q *Queries) LockPresentedDevice(ctx context.Context, id uuid.UUID) (LockPresentedDeviceRow, error) {
-	row := q.db.QueryRow(ctx, lockPresentedDevice, id)
-	var i LockPresentedDeviceRow
-	err := row.Scan(
-		&i.ID,
-		&i.HouseholdID,
-		&i.MemberID,
-		&i.MarkerHash,
-		&i.Browser,
-		&i.System,
-		&i.LastUsedAt,
-		&i.Failures,
-		&i.Level,
-		&i.BlockedUntil,
-		&i.LastFailureAt,
-		&i.CountingSince,
-	)
-	return i, err
-}
-
-const removeDevice = `-- name: RemoveDevice :one
-SELECT public.remove_device($1, $2, $3, $4, $5, $6)::boolean AS removed
+const removeDevice = `-- name: RemoveDevice :execrows
+UPDATE devices SET removed_at = $1::timestamptz, removed_by = $2::uuid, marker_hash = NULL
+WHERE member_id = $2::uuid AND id = $3 AND removed_at IS NULL AND last_used_at > $4
 `
 
 type RemoveDeviceParams struct {
-	PHousehold uuid.UUID
-	PMember    uuid.UUID
-	PID        uuid.UUID
-	PActor     uuid.UUID
-	PAt        time.Time
-	PAfter     time.Time
+	At       time.Time
+	MemberID uuid.UUID
+	ID       uuid.UUID
+	After    time.Time
 }
 
-// Household transaction: the member removes one of their devices, through the
-// owner's function. The row stays, marked, and what made it remembered is
-// erased.
-func (q *Queries) RemoveDevice(ctx context.Context, arg RemoveDeviceParams) (bool, error) {
-	row := q.db.QueryRow(ctx, removeDevice,
-		arg.PHousehold,
-		arg.PMember,
-		arg.PID,
-		arg.PActor,
-		arg.PAt,
-		arg.PAfter,
+// The member removes one of their devices: the row stays, marked, and what
+// made it remembered is erased.
+func (q *Queries) RemoveDevice(ctx context.Context, arg RemoveDeviceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeDevice,
+		arg.At,
+		arg.MemberID,
+		arg.ID,
+		arg.After,
 	)
-	var removed bool
-	err := row.Scan(&removed)
-	return removed, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const removeDevicesOfMember = `-- name: RemoveDevicesOfMember :exec
+WITH held AS MATERIALIZED (
+    SELECT h.id FROM devices h
+    WHERE h.member_id = $4 AND h.removed_at IS NULL
+    ORDER BY h.id
+    FOR UPDATE
+)
+UPDATE devices AS d SET removed_at = $1::timestamptz, removed_by = $2::uuid, marker_hash = NULL
+FROM held
+WHERE d.id = held.id AND d.id IS DISTINCT FROM $3::uuid
+`
+
+type RemoveDevicesOfMemberParams struct {
+	At       time.Time
+	Actor    uuid.UUID
+	Keep     *uuid.UUID
+	MemberID uuid.UUID
+}
+
+// Every device of the member, but the one to keep if there is one, is
+// removed by @actor. All are taken in id order first, the kept one too.
+func (q *Queries) RemoveDevicesOfMember(ctx context.Context, arg RemoveDevicesOfMemberParams) error {
+	_, err := q.db.Exec(ctx, removeDevicesOfMember,
+		arg.At,
+		arg.Actor,
+		arg.Keep,
+		arg.MemberID,
+	)
+	return err
 }
 
 const rotateDevice = `-- name: RotateDevice :execrows
@@ -562,23 +441,22 @@ SET marker_hash = $1, browser = $2, system = $3, last_used_at = $4,
     blocked_until = CASE WHEN $5::boolean THEN NULL ELSE blocked_until END,
     last_failure_at = CASE WHEN $5::boolean THEN NULL ELSE last_failure_at END,
     counting_since = CASE WHEN $5::boolean THEN NULL ELSE counting_since END
-WHERE household_id = $6 AND id = $7 AND removed_at IS NULL
+WHERE id = $6 AND removed_at IS NULL
 `
 
 type RotateDeviceParams struct {
-	MarkerHash  []byte
-	Browser     string
-	System      string
-	LastUsedAt  time.Time
-	ClearTries  bool
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
+	MarkerHash []byte
+	Browser    string
+	System     string
+	LastUsedAt time.Time
+	ClearTries bool
+	ID         uuid.UUID
 }
 
-// Household transaction: a new marker for the device, the label as of now and
-// the time. The count of wrong tries (and its pause) is cleared only when
-// clear_tries says so, which a sign-in does after the right password; a
-// replacement of the session that asked for no password keeps it as it is.
+// A new marker for the device, the label as of now and the time. The count of
+// wrong tries (and its pause) is cleared only when clear_tries says so, which
+// a sign-in does after the right password; a replacement of the session that
+// asked for no password keeps it as it is.
 func (q *Queries) RotateDevice(ctx context.Context, arg RotateDeviceParams) (int64, error) {
 	result, err := q.db.Exec(ctx, rotateDevice,
 		arg.MarkerHash,
@@ -586,7 +464,6 @@ func (q *Queries) RotateDevice(ctx context.Context, arg RotateDeviceParams) (int
 		arg.System,
 		arg.LastUsedAt,
 		arg.ClearTries,
-		arg.HouseholdID,
 		arg.ID,
 	)
 	if err != nil {
@@ -597,63 +474,26 @@ func (q *Queries) RotateDevice(ctx context.Context, arg RotateDeviceParams) (int
 
 const saveDeviceTries = `-- name: SaveDeviceTries :execrows
 UPDATE devices
-SET failures = $2, level = $3, blocked_until = $4, last_failure_at = $5, counting_since = $6
-WHERE id = $1
+SET failures = $1, level = $2, blocked_until = $3, last_failure_at = $4, counting_since = $5
+WHERE id = $6 AND removed_at IS NULL
 `
 
 type SaveDeviceTriesParams struct {
-	ID            uuid.UUID
 	Failures      int32
 	Level         int32
 	BlockedUntil  *time.Time
 	LastFailureAt *time.Time
 	CountingSince *time.Time
+	ID            uuid.UUID
 }
 
-// Identity transaction presenting the marker hashes: the device's count of
-// wrong tries, which is all that transaction may change.
 func (q *Queries) SaveDeviceTries(ctx context.Context, arg SaveDeviceTriesParams) (int64, error) {
 	result, err := q.db.Exec(ctx, saveDeviceTries,
-		arg.ID,
 		arg.Failures,
 		arg.Level,
 		arg.BlockedUntil,
 		arg.LastFailureAt,
 		arg.CountingSince,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const saveOwnDeviceTries = `-- name: SaveOwnDeviceTries :execrows
-UPDATE devices
-SET failures = $1, level = $2, blocked_until = $3, last_failure_at = $4, counting_since = $5
-WHERE household_id = $6 AND member_id = $7 AND id = $8 AND removed_at IS NULL
-`
-
-type SaveOwnDeviceTriesParams struct {
-	Failures      int32
-	Level         int32
-	BlockedUntil  *time.Time
-	LastFailureAt *time.Time
-	CountingSince *time.Time
-	HouseholdID   uuid.UUID
-	MemberID      uuid.UUID
-	ID            uuid.UUID
-}
-
-// Household transaction: the count of wrong tries of a device of the member.
-func (q *Queries) SaveOwnDeviceTries(ctx context.Context, arg SaveOwnDeviceTriesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, saveOwnDeviceTries,
-		arg.Failures,
-		arg.Level,
-		arg.BlockedUntil,
-		arg.LastFailureAt,
-		arg.CountingSince,
-		arg.HouseholdID,
-		arg.MemberID,
 		arg.ID,
 	)
 	if err != nil {
@@ -662,50 +502,16 @@ func (q *Queries) SaveOwnDeviceTries(ctx context.Context, arg SaveOwnDeviceTries
 	return result.RowsAffected(), nil
 }
 
-const signOutOtherDevices = `-- name: SignOutOtherDevices :one
-SELECT public.sign_out_other_devices($1::uuid, $2::uuid, $3::uuid, $4::timestamptz)::boolean AS done
+const touchDevice = `-- name: TouchDevice :exec
+UPDATE devices SET last_used_at = $2 WHERE id = $1 AND removed_at IS NULL
 `
 
-type SignOutOtherDevicesParams struct {
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	Keep        *uuid.UUID
-	At          time.Time
+type TouchDeviceParams struct {
+	ID         uuid.UUID
+	LastUsedAt time.Time
 }
 
-// Household transaction: every device of the member but one is marked
-// removed, and its marker hash erased, through the owner's function, in one
-// statement. keep may be NULL: none stays.
-func (q *Queries) SignOutOtherDevices(ctx context.Context, arg SignOutOtherDevicesParams) (bool, error) {
-	row := q.db.QueryRow(ctx, signOutOtherDevices,
-		arg.HouseholdID,
-		arg.MemberID,
-		arg.Keep,
-		arg.At,
-	)
-	var done bool
-	err := row.Scan(&done)
-	return done, err
-}
-
-const touchSessionDevice = `-- name: TouchSessionDevice :execrows
-UPDATE devices SET last_used_at = $3
-WHERE devices.household_id = $1 AND devices.removed_at IS NULL
-  AND devices.id = (SELECT s.device_id FROM sessions s WHERE s.household_id = $1 AND s.token_hash = $2)
-`
-
-type TouchSessionDeviceParams struct {
-	HouseholdID uuid.UUID
-	TokenHash   []byte
-	LastUsedAt  time.Time
-}
-
-// Household transaction: the session's device was used. Says how many devices
-// that was: none for a session that has no device yet (AdoptSessionDevice).
-func (q *Queries) TouchSessionDevice(ctx context.Context, arg TouchSessionDeviceParams) (int64, error) {
-	result, err := q.db.Exec(ctx, touchSessionDevice, arg.HouseholdID, arg.TokenHash, arg.LastUsedAt)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) TouchDevice(ctx context.Context, arg TouchDeviceParams) error {
+	_, err := q.db.Exec(ctx, touchDevice, arg.ID, arg.LastUsedAt)
+	return err
 }

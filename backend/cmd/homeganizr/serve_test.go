@@ -32,22 +32,8 @@ func serveConfig(t *testing.T, databaseURL string) config.Config {
 	return cfg
 }
 
-// serve refuses to start as the bootstrap superuser, before it listens: the
-// role check is part of start-up, not only a function.
-func TestServeRefusesASuperuser(t *testing.T) {
-	t.Parallel()
-	ownerURL, _ := testdb.Migrated(t)
-	logger, rec := logtest.New(t)
-	ctx := observability.WithLogger(t.Context(), logger)
-
-	err := serve(ctx, serveConfig(t, testdb.SuperuserURL(t, ownerURL)), "t")
-	require.ErrorIs(t, err, postgres.ErrRoleSuperuser)
-	assert.Empty(t, rec.Find("listener bound"), "nothing was served")
-}
-
-// serve refuses to start as the migration role too, which owns the tables
-// and the database though it is no superuser and cannot bypass row-level
-// security.
+// serve refuses to start as the migration role, which owns the tables, before
+// it listens: the role check is part of start-up, not only a function.
 func TestServeRefusesTheMigrationRole(t *testing.T) {
 	t.Parallel()
 	ownerURL, _ := testdb.Migrated(t)
@@ -55,14 +41,12 @@ func TestServeRefusesTheMigrationRole(t *testing.T) {
 	ctx := observability.WithLogger(t.Context(), logger)
 
 	err := serve(ctx, serveConfig(t, ownerURL), "t")
-	require.ErrorIs(t, err, postgres.ErrRoleOwnsRelation)
-	require.ErrorIs(t, err, postgres.ErrRoleOwnsDatabase)
+	require.ErrorIs(t, err, postgres.ErrRoleOwns)
 	assert.NotErrorIs(t, err, postgres.ErrRoleSuperuser, "the migration role is no superuser")
 	assert.Empty(t, rec.Find("listener bound"), "nothing was served")
 }
 
-// serve sweeps expired sessions and stale counters at start-up and then on
-// its ticker, with the server's context, and stops the sweeper on shutdown.
+// serve sweeps expired sessions at start-up and then on its ticker, with the server's context, and stops the sweeper on shutdown.
 func TestServeSweepsOnATicker(t *testing.T) {
 	t.Parallel()
 	_, appURL := testdb.Migrated(t)
@@ -74,7 +58,7 @@ func TestServeSweepsOnATicker(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, cfg, "t") }()
-	require.Eventually(t, func() bool { return len(rec.Find("expired sessions and counters swept")) >= 3 }, 10*time.Second, 10*time.Millisecond,
+	require.Eventually(t, func() bool { return len(rec.Find("expired sessions swept")) >= 3 }, 10*time.Second, 10*time.Millisecond,
 		"the first sweep at start-up, then one per tick")
 	cancel()
 	select {
@@ -84,7 +68,7 @@ func TestServeSweepsOnATicker(t *testing.T) {
 		t.Fatal("serve did not stop")
 	}
 	rec.One("sweeper stopped")
-	line := rec.Find("expired sessions and counters swept")[0]
+	line := rec.Find("expired sessions swept")[0]
 	assert.Equal(t, "DEBUG", line.Level, "a sweep that found nothing")
 	assert.Contains(t, line.Attrs, "swept_sessions")
 	assert.Empty(t, rec.AtLevel("ERROR"))

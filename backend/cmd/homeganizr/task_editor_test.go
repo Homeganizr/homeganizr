@@ -95,7 +95,7 @@ func TestTaskEditorLastDoneStartsTheSameScheduleItPreviews(t *testing.T) {
 
 			var count int
 			var due, state string
-			require.NoError(t, s.superuser.QueryRow(t.Context(), `
+			require.NoError(t, s.owner.QueryRow(t.Context(), `
 				SELECT count(*), min(due)::text, min(state) FROM occurrences WHERE task_id = $1
 			`, saved.Id).Scan(&count, &due, &state))
 			assert.Equal(t, 1, count, "creating with lastDone only opens the first occurrence")
@@ -149,7 +149,7 @@ func TestTaskEditorLastDoneRefusals(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, api.do(t, http.MethodPost, "/api/v1/tasks", body).Code)
 	}
 	var count int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM tasks`).Scan(&count))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM tasks`).Scan(&count))
 	assert.Zero(t, count, "refused inputs leave no task")
 
 	once := api.create(t, taskBody(t, "One-off", "noDate", "", nil))
@@ -169,7 +169,7 @@ func TestTaskEditorLastDoneRefusals(t *testing.T) {
 
 func TestTaskEditorCompletionHistory(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	adaMe := decodeMe(t, ada.do(t, http.MethodGet, "/api/v1/me", ""))
 	kimCookie, kimMe := s.inviteMember(t, membersAPI{s, ada.cookie}, "Kim", "kim@example.com")
@@ -244,7 +244,7 @@ func TestTaskEditorCompletionHistory(t *testing.T) {
 
 	// Reorder timestamps independently of the action day, and tie the two
 	// later days, to check the timestamp ordering and the ID tie-break.
-	_, err := s.superuser.Exec(t.Context(), `UPDATE occurrences
+	_, err := s.owner.Exec(t.Context(), `UPDATE occurrences
 		SET acted_at = CASE WHEN id = $1 THEN $4::timestamptz ELSE $5::timestamptz END
 		WHERE id IN ($1, $2, $3)`, secondDay, thirdDay, fourthDay, end, end.Add(-time.Second))
 	require.NoError(t, err)
@@ -271,10 +271,7 @@ func TestTaskEditorCompletionHistory(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), fmt.Sprintf(`{"date":%q}`, day(4)))
 	assert.NotContains(t, rec.Body.String(), kimMe.Member.Id.String())
 
-	other := tasksAPI{s, s.createHousehold(t, "other@example.com", "en")}
-	for _, p := range []string{path, "/api/v1/tasks/" + uuid.NewString()} {
-		requireRefusal(t, other.do(t, http.MethodGet, p, ""), http.StatusNotFound, "task_not_found")
-	}
+	requireRefusal(t, ada.do(t, http.MethodGet, "/api/v1/tasks/"+uuid.NewString(), ""), http.StatusNotFound, "task_not_found")
 	rec = ada.do(t, http.MethodDelete, path, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	requireRefusal(t, ada.do(t, http.MethodGet, path, ""), http.StatusNotFound, "task_not_found")

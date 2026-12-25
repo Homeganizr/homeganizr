@@ -32,24 +32,38 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-  /api/v1/household-confirmations:
+  /api/v1/setup:
+    get:
+      operationId: getSetup
+      summary: Whether the server waits for its first run
+      description: >-
+        Public. Answers 204 while the server has no household yet: every
+        address of the app then leads to the setup screen. Once the household
+        exists the setup is gone for good, and the answer is the one of an
+        address that does not exist (404, code not_found).
+      tags: [session]
+      x-mcp: false
+      security: []
+      responses:
+        "204":
+          description: The server has no household yet and can be set up.
+        "404":
+          $ref: "#/components/responses/NoSetup"
     post:
-      operationId: requestHouseholdConfirmation
+      operationId: setUpHousehold
       x-same-origin: true
       x-ignore-session: true
-      summary: Request a household confirmation email
+      summary: Set up the server's household
       description: >-
-        Public. Starts household creation by requesting a confirmation email.
-        Accept-Language chooses the email and future owner's language (English
-        when none is supported). If the address already belongs to a member,
-        the email points to sign-in. Mail is subject to a per-recipient
-        cooldown, and the HTTP acceptance response is the same in either case,
-        including when the cooldown suppresses mail. To request a new link,
-        submit the same form again with the password re-entered. This step
-        creates no household, member credential or session. Requests from
-        another site or origin are refused before any signup side effects.
-        Rate limits apply per network address and IPv6 network block.
-        A full delivery queue returns 503 regardless of recipient cooldown.
+        Public, and only while the server has no household. Creates the
+        household and its owner, and signs the owner in. The setup code proves
+        that the person runs the server: it is in the server's log at start,
+        or is the one its settings give. Wrong codes are limited like wrong
+        passwords at sign-in. No email is sent. Once the household exists, a
+        request that matches the contract is answered 404 (code not_found),
+        whatever its code. Of two requests at once, one creates the household and the other
+        gets that 404. Browser requests from another site or origin are
+        refused before anything is done.
       tags: [session]
       x-mcp: false
       security: []
@@ -58,70 +72,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/HouseholdSignup"
-      responses:
-        "202":
-          description: >-
-            Accepted. The response has no body or session cookie, including for
-            addresses already in use and addresses on cooldown.
-        "400":
-          description: The request does not match the contract (code invalid_request).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "403":
-          description: >-
-            The operator has closed household creation (code
-            household_creation_closed), or the browser says the request comes
-            from another site or origin (code cross_origin).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "422":
-          description: >-
-            The request fits the contract but a signup rule refuses it.
-            The translated error identifies an unusable name (invalid_name:
-            blank, too long, or holding a forbidden character), an invalid address (invalid_email: see the email of the
-            request), a password shorter than 10
-            characters (password_too_short), or an unknown IANA time zone
-            (invalid_time_zone).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
-        "503":
-          $ref: "#/components/responses/ConfirmationUnavailable"
-  /api/v1/household-confirmations/confirm:
-    post:
-      operationId: confirmHousehold
-      x-check-session-only: true
-      summary: Confirm an email and create a household
-      description: >-
-        Public. Opening the email link only renders the confirmation screen.
-        The person explicitly submits this POST with the opaque token and
-        their original signup password. The token is passed only in the API
-        request body and kept out of client telemetry. It expires after 24
-        hours and can complete creation once. Requiring the original password
-        prevents a recipient from activating a request with a password chosen
-        by someone else. Only successful confirmation consumes the token and
-        creates the household, owner credential and session. Browser requests
-        from another site or origin are refused before any signup or session
-        side effects. Rate limits apply per network address and IPv6 network
-        block. A valid session cookie prevents confirmation. Sign out and
-        reopen the same link to continue.
-      tags: [session]
-      x-mcp: false
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ConfirmHouseholdRequest"
+              $ref: "#/components/schemas/SetupRequest"
       responses:
         "201":
           description: The household was created and its owner is signed in.
@@ -140,61 +91,38 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: >-
-            The operator has closed household creation (code
-            household_creation_closed), or the browser says the request comes
-            from another site or origin (code cross_origin).
+            The browser says the request comes from another site or origin
+            (code cross_origin).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "409":
-          description: >-
-            The browser is already signed in (code confirmation_already_signed_in).
-            The existing session and confirmation link remain usable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "410":
-          description: >-
-            The link is unusable (code confirmation_link_unusable). Invalid,
-            expired and used tokens all get the same translated message. The
-            person can request a new link.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NoSetup"
         "422":
           description: >-
-            The token is valid but the password does not match the original
-            signup password (code confirmation_password_mismatch). The error
-            is translated. The person can retry with the same token before it
-            expires.
+            The code is not the server's setup code (code wrong_setup_code),
+            which is checked first, or a rule refuses another field: an
+            unusable name (invalid_name), an invalid address (invalid_email),
+            a password shorter than 10 characters (password_too_short), or an
+            unknown IANA time zone (invalid_time_zone). The message is
+            translated.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
-        "503":
-          $ref: "#/components/responses/ConfirmationUnavailable"
-  /api/v1/household-creation:
-    get:
-      operationId: getHouseholdCreation
-      summary: Whether a household can be created here
-      description: >-
-        Public. Tells the sign-in screen whether creating a household is open
-        on this deployment, so that it offers the choice only when it works.
-      tags: [session]
-      x-mcp: false
-      security: []
-      responses:
-        "200":
-          description: Whether household creation is open.
+          description: >-
+            Too many wrong codes, or too many requests are waiting to hash a
+            password (code too_many_attempts). The Retry-After header says how
+            many seconds to wait.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/HouseholdCreation"
+                $ref: "#/components/schemas/Error"
   /api/v1/session:
     post:
       operationId: signIn
@@ -352,8 +280,7 @@ paths:
         "503":
           description: >-
             The server takes no new connection (code unavailable): it is
-            shutting down, or it holds the most live connections it allows.
-            Retry shortly.
+            shutting down. Retry shortly.
           content:
             application/json:
               schema:
@@ -365,7 +292,7 @@ paths:
       description: >-
         Returns the member the request acts as (id, name, email, colour marker,
         language, time format, whether they own the household) and their
-        household (id and time zone). Use it to know which member you are
+        household's time zone. Use it to know which member you are
         acting as.
       tags: [session]
       x-mcp-group: reading
@@ -585,8 +512,7 @@ paths:
         "422":
           description: >-
             The name cannot be used (code invalid_name, see PlaceName), or
-            parent_id is not a place of the household (code parent_not_found;
-            a place of another household gets the same answer). The message is
+            parent_id is not a place of the household (code parent_not_found). The message is
             translated.
           content:
             application/json:
@@ -1152,8 +1078,7 @@ paths:
           $ref: "#/components/responses/ItemNotFound"
         "422":
           description: >-
-            place_id is not a place of the household (code place_not_found). A
-            place of another household gets the same answer. Nothing was
+            place_id is not a place of the household (code place_not_found). Nothing was
             changed.
           content:
             application/json:
@@ -1395,8 +1320,7 @@ paths:
         "404":
           description: >-
             The household has no such picture, or its file is missing (code
-            picture_not_found). A picture of another household gets the same
-            answer. The message is translated.
+            picture_not_found). The message is translated.
           content:
             application/json:
               schema:
@@ -1564,7 +1488,6 @@ paths:
         "404":
           description: >-
             There is no such member in the household (code member_not_found).
-            A member of another household gets the same answer.
           content:
             application/json:
               schema:
@@ -1614,11 +1537,10 @@ paths:
         and such an invite can never be used. Only the household's owner may
         do it. A household holds at most five people, members and waiting
         invites together. One address is sent at most one invite message a
-        minute, and one household at most the hourly number of invite
+        minute, and the household sends at most the hourly number of invite
         messages the operator sets (20 by default) and the daily number it
         sets (30 by default, in the 24 hours that start at its first
-        message). All households together send at most the number of invite
-        messages in an hour that the operator sets (100 by default). Spellings
+        message). Spellings
         of one address that differ only by a tag after a plus sign count as
         one address for the minute limits. A refused request stores and sends
         nothing and counts nothing. The owner's connections
@@ -1658,7 +1580,7 @@ paths:
           $ref: "#/components/responses/NotHouseholdOwner"
         "409":
           description: >-
-            The address already has a waiting invite in this household (code
+            The address already has a waiting invite (code
             already_invited: send that one again instead), or the household
             already holds five people, members and waiting invites together
             (code household_full).
@@ -1723,17 +1645,14 @@ paths:
         invite lifetime the operator sets (7 days by default) from now. The
         earlier link keeps working, with its own expiry, until the mail
         server accepts the email with the new link; only then does the new
-        link replace it. A failed or suppressed send leaves the earlier link
+        link replace it. A failed send leaves the earlier link
         and its expiry as they were. When the mail server does not accept the
         email, the invite's delivery_failed becomes true; it becomes false
         again only when a later send is accepted, not when this operation is
-        called. A suppressed send changes neither. When the address was already sent an
-        invite message in the last minute by another household, no message
-        goes out and nothing changes, and the answer is the invite as it
-        stands. The same rules as
+        called. The same rules as
         a new invite decide what the email says. Only the household's owner may do
         it. The limits on invite messages apply, the same as for a new invite
-        (code too_many_requests, invite_daily_limit or invite_mail_paused); a
+        (code too_many_requests or invite_daily_limit); a
         refused request changes nothing. The owner's connections
         receive invites.changed.
       tags: [members]
@@ -1849,7 +1768,7 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/MembersBusy"
-  # Forgotten password. Public, like household confirmation and invite
+  # Forgotten password. Public, like the first run and invite
   # acceptance; reserved for the app (x-mcp: false).
   /api/v1/password-reset-requests:
     post:
@@ -2013,7 +1932,7 @@ paths:
         (the same as in Me). When the zone changed, every connection of the
         household receives a household.changed message and a tasks.changed
         message. A name the server cannot load is refused (422, code
-        invalid_time_zone), as when a household is created. Limited per member
+        invalid_time_zone), as at the first run. Limited per member
         (the same limit as changes to tasks).
       tags: [household]
       x-mcp: false
@@ -2373,7 +2292,7 @@ paths:
         "404":
           description: >-
             The member has no such device (code device_not_found). A device of
-            another member, or of another household, gets the same answer.
+            another member gets the same answer.
           content:
             application/json:
               schema:
@@ -2997,7 +2916,7 @@ components:
       in: cookie
       name: __Host-homeganizr_session
       description: >-
-        The session cookie set by confirmHousehold and signIn. It is HttpOnly
+        The session cookie set by setUpHousehold and signIn. It is HttpOnly
         and is renewed on use. A request without a valid one is answered 401
         with code not_signed_in. Its name is __Host-homeganizr_session, a name
         browsers accept only with Secure, path / and no Domain, so a sibling
@@ -3081,7 +3000,7 @@ components:
         homeganizr_session when the Secure attribute is turned off for
         plain-HTTP development): HttpOnly, SameSite=Lax, path /, Secure, no
         Domain.
-        An answer that starts a session (signIn, confirmHousehold,
+        An answer that starts a session (signIn, setUpHousehold,
         acceptInvite, resetPassword, signOutOtherDevices) also sets a second cookie, the devices
         cookie (__Host-homeganizr_devices; homeganizr_devices without Secure
         in development): HttpOnly, SameSite=Strict, path /, Secure, kept 90
@@ -3101,8 +3020,10 @@ components:
         type: integer
         minimum: 1
   responses:
-    ConfirmationUnavailable:
-      description: Household confirmation is temporarily unavailable (code unavailable).
+    NoSetup:
+      description: >-
+        The server has its household: there is nothing to set up (code
+        not_found).
       content:
         application/json:
           schema:
@@ -3120,16 +3041,15 @@ components:
             $ref: "#/components/schemas/Error"
     PlaceNotFound:
       description: >-
-        There is no such place in the household (code place_not_found). A place
-        of another household gets the same answer.
+        There is no such place in the household (code place_not_found).
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
     ParentNotFound:
       description: >-
-        parent_id is not a place of the household (code parent_not_found). A
-        place of another household gets the same answer. Nothing was changed.
+        parent_id is not a place of the household (code parent_not_found).
+        Nothing was changed.
       content:
         application/json:
           schema:
@@ -3152,7 +3072,7 @@ components:
     ItemNotFound:
       description: >-
         There is no such item in the household (code item_not_found). A
-        deleted item and an item of another household get the same answer.
+        deleted item gets the same answer.
       content:
         application/json:
           schema:
@@ -3162,8 +3082,7 @@ components:
         The request fits the contract but a rule refuses it. Nothing was
         changed. The code says why: invalid_name (see ItemName), invalid_notes
         (see ItemNotes), invalid_expiry (a date before the year 1900) or
-        place_not_found (place_id is not a place of the household; a place of
-        another household gets the same answer). The message is translated.
+        place_not_found (place_id is not a place of the household). The message is translated.
         The field is named in the log, never its value.
       content:
         application/json:
@@ -3263,8 +3182,7 @@ components:
             $ref: "#/components/schemas/Error"
     TaskNotFound:
       description: >-
-        There is no such task in the household (code task_not_found). A task of
-        another household gets the same answer.
+        There is no such task in the household (code task_not_found).
       content:
         application/json:
           schema:
@@ -3272,8 +3190,8 @@ components:
     OccurrenceNotFound:
       description: >-
         There is no such occurrence in the household (code
-        occurrence_not_found). An occurrence of another household, or of a
-        deleted task, gets the same answer.
+        occurrence_not_found). An occurrence of a deleted task
+        gets the same answer.
       content:
         application/json:
           schema:
@@ -3311,8 +3229,7 @@ components:
         00:00 to 23:59, or is given to a one-off task with no date),
         member_not_found (assignee_id is not a member of the household) or
         place_not_found (place_id is Home, or is not a current place of the
-        household). A member or
-        place of another household gets the same answer as an unknown one. The
+        household). The
         message says why, in the request's language. The field is named in the
         log, never its value.
       content:
@@ -3338,8 +3255,7 @@ components:
     InviteNotFound:
       description: >-
         There is no such waiting invite in the household (code
-        invite_not_found): it was used or withdrawn meanwhile. An invite of
-        another household gets the same answer.
+        invite_not_found): it was used or withdrawn meanwhile.
       content:
         application/json:
           schema:
@@ -3390,13 +3306,10 @@ components:
             $ref: "#/components/schemas/Error"
     InviteMailLimited:
       description: >-
-        Too many invite messages. Code too_many_requests: this household wrote
+        Too many invite messages. Code too_many_requests: they were written
         too fast (the same address within a minute, or too many in an hour).
-        Code invite_daily_limit: this household has sent its invite messages
-        for the day, a day that starts at its first message. Code
-        invite_mail_paused: all households together have sent their invite
-        messages for the hour, so none goes out until it is over; the answer
-        is the same for every household and says nothing about who sent what.
+        Code invite_daily_limit: the household has sent its invite messages
+        for the day, a day that starts at its first message.
         Nothing was stored, replaced or sent, and nothing was counted. The
         Retry-After header says how many seconds to wait.
       headers:
@@ -3408,9 +3321,8 @@ components:
             $ref: "#/components/schemas/Error"
     InviteMailLimitedOrAttempts:
       description: >-
-        Either one of the invite message limits (codes too_many_requests,
-        invite_daily_limit and invite_mail_paused, as in InviteMailLimited), or
-        too many wrong passwords from this device (code too_many_attempts, as
+        Either one of the invite message limits (codes too_many_requests
+        and invite_daily_limit, as in InviteMailLimited), or too many wrong passwords from this device (code too_many_attempts, as
         in TooManyRequestsOrAttempts). Nothing was created, replaced or sent.
         The Retry-After header says how many seconds to wait.
       headers:
@@ -3973,11 +3885,19 @@ components:
         A member's colour marker, unique within the household. Cyan is not one:
         it is reserved for state and rooms.
       enum: [magenta, yellow, lime, violet, sky]
-    HouseholdSignup:
+    SetupRequest:
       type: object
       additionalProperties: false
-      required: [name, email, password, time_zone]
+      required: [code, name, email, password, time_zone, language]
       properties:
+        code:
+          type: string
+          format: password
+          description: >-
+            The server's setup code. Surrounding spaces are ignored; so are
+            case, spaces and hyphens when the server made the code.
+          minLength: 1
+          maxLength: 256
         name:
           type: string
           description: >-
@@ -3994,8 +3914,8 @@ components:
         email:
           type: string
           description: >-
-            The email the person signs in with. It belongs to one member across
-            the deployment, whatever its spelling: it is stored and compared
+            The email the person signs in with. It belongs to one member on
+            the server, whatever its spelling: it is stored and compared
             trimmed, with full-width and half-width forms in their normal
             width, in lower case and in Unicode canonical composition (NFC),
             with its domain in the Unicode spelling of the IDNA rules
@@ -4023,32 +3943,8 @@ components:
           description: The household's IANA time zone name.
           maxLength: 64
           example: Europe/Paris
-    ConfirmHouseholdRequest:
-      type: object
-      additionalProperties: false
-      required: [token, password]
-      properties:
-        token:
-          type: string
-          format: password
-          description: Opaque single-use token from the confirmation email.
-          minLength: 1
-          maxLength: 256
-        password:
-          type: string
-          format: password
-          description: The password supplied with the original signup request.
-          minLength: 1
-          maxLength: 256
-    HouseholdCreation:
-      type: object
-      required: [open]
-      properties:
-        open:
-          type: boolean
-          description: >-
-            True when anyone who reaches the app can create a household; false
-            when the operator has closed it.
+        language:
+          $ref: "#/components/schemas/Language"
     SignInRequest:
       type: object
       additionalProperties: false
@@ -4126,14 +4022,11 @@ components:
             chosen one: the time format then follows their language.
         owner:
           type: boolean
-          description: True for the member who created the household.
+          description: True for the member who set the household up.
     Household:
       type: object
-      required: [id, time_zone]
+      required: [time_zone]
       properties:
-        id:
-          type: string
-          format: uuid
         time_zone:
           type: string
           description: The household's IANA time zone name.
@@ -4622,7 +4515,7 @@ components:
           $ref: "#/components/schemas/MemberColour"
         owner:
           type: boolean
-          description: True for the member who created the household.
+          description: True for the member who set the household up.
     Members:
       type: array
       description: >-
@@ -4666,7 +4559,7 @@ components:
           type: string
           description: >-
             The address the invite was sent to, in its stored form (see
-            HouseholdSignup's email).
+            SetupRequest's email).
           example: kim@example.com
         expires_at:
           type: string
@@ -4701,7 +4594,7 @@ components:
           type: string
           description: >-
             The person's name; surrounding spaces are removed. The same rule as
-            a household's first member: 1 to 80 characters, with at least one
+            the household's owner: 1 to 80 characters, with at least one
             visible one, and no control character, line separator or paragraph
             separator, at the ends as anywhere. Otherwise refused with 422
             and code invalid_name. At most 200 characters as sent, so that
@@ -4713,7 +4606,7 @@ components:
           type: string
           description: >-
             The address to send the invite to, stored and compared in the
-            stored form of an email (see HouseholdSignup's email): another
+            stored form of an email (see SetupRequest's email): another
             spelling of a waiting invite's address is that address. One that
             is not an email address in that form, holds an invisible
             character, or is longer than 254 characters, is refused with 422
@@ -4749,7 +4642,7 @@ components:
           type: string
           description: >-
             The email the member signs in with, in any spelling (see
-            HouseholdSignup's email): the link goes to the stored address.
+            SetupRequest's email): the link goes to the stored address.
             Only its shape is checked; the answer never says whether it
             belongs to a member.
           minLength: 1
@@ -5211,7 +5104,7 @@ components:
             The place to put it at: any current place of the household except
             Home, at any depth, from the list of places (the list_places tool,
             which gives each place's id and the place that holds it). Home, a
-            place of another household, a deleted or an unknown id is refused
+            deleted or an unknown id is refused
             with 422 and code place_not_found. Left out when creating, the task
             is at no place. Left out when editing, the task stays at the place
             it has at that moment, wherever that place was moved: leave it out

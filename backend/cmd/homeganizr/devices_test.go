@@ -113,13 +113,25 @@ func (s appStack) asBrowser(t *testing.T, b *browser, method, target, body strin
 	return rec
 }
 
-// newMember creates a household whose first member signs up in a new browser.
+// newMember sets the server up for email in a new browser.
 func (s appStack) newMember(t *testing.T, email string) *browser {
 	t.Helper()
 	b := newBrowser()
-	rec := s.completeSignup(t, "Ada", email, testPassword, "Europe/Paris", "en")
+	rec := s.setUp(t, "Ada", email, testPassword, "Europe/Paris", "en")
 	b.learn(rec)
 	require.NotNil(t, b.session())
+	return b
+}
+
+// invitedMember is someone who joined the household of owner by invite, in a
+// new browser.
+func (s appStack) invitedMember(t *testing.T, owner *browser, name, email string) *browser {
+	t.Helper()
+	membersAPI{s, owner.session()}.invite(t, name, email)
+	rec := s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	b := newBrowser()
+	b.learn(rec)
 	return b
 }
 
@@ -161,7 +173,6 @@ func TestARememberedDeviceSignsInWhileTheEmailIsPaused(t *testing.T) {
 	requireRefusal(t, rec, http.StatusTooManyRequests, "too_many_attempts")
 	assert.Nil(t, deviceCookie(rec), "a refusal sets no device cookie")
 
-	before := s.rows(t, "sign_in_throttles")
 	rec = s.signInAs(t, ada, home, "ada@example.com", testPassword)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, "ada@example.com", decodeMe(t, rec).Member.Email)
@@ -169,7 +180,6 @@ func TestARememberedDeviceSignsInWhileTheEmailIsPaused(t *testing.T) {
 	renewed := deviceCookie(rec)
 	require.NotNil(t, renewed, "the marker is renewed")
 	assert.NotEqual(t, oldMarkers, ada.markers(t))
-	assert.Equal(t, before, s.rows(t, "sign_in_throttles"), "the remembered path writes no counter")
 
 	// The marker that was just used is spent.
 	stale := newBrowser()
@@ -250,8 +260,12 @@ func TestAMarkerNeverSignsInWithoutThePassword(t *testing.T) {
 	assert.Nil(t, deviceCookie(rec))
 	assert.Nil(t, sessionCookie(rec))
 	assert.Empty(t, rec.Header().Values("Set-Cookie"))
-	// The wrong try is the device's: the sign-in counters have none.
-	assert.Zero(t, s.rows(t, "sign_in_throttles"))
+	// The wrong try is the device's alone: without the marker, five more from
+	// the same address are answered before the pause.
+	for range 5 {
+		require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, "ada@example.com", "guess"))
+	}
+	require.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, home, "ada@example.com", "guess"))
 	// The marker still works afterwards.
 	assert.Equal(t, http.StatusOK, s.signInAs(t, ada, home, "ada@example.com", testPassword).Code)
 }
@@ -287,7 +301,7 @@ func TestADevicePausesAfterFiveWrongTriesAndGrows(t *testing.T) {
 		require.Equal(t, http.StatusUnauthorized, wrong().Code, "one wrong try after the pause starts the next")
 	}
 	assert.Equal(t, []string{"60", "120", "240", "480", "900", "900"}, waits)
-	assert.Zero(t, s.rows(t, "sign_in_throttles"), "the device's tries never touch the counters of the sign-in")
+	assert.Equal(t, http.StatusOK, s.signInFrom(t, home, "ada@example.com", testPassword), "the device's tries pause nobody else")
 	s.clock.Advance(time.Hour)
 	assert.Equal(t, http.StatusOK, s.signInAs(t, ada, home, "ada@example.com", testPassword).Code, "after an hour of quiet the count started again")
 }
@@ -329,29 +343,12 @@ func TestTheDeviceCountIsExactUnderConcurrency(t *testing.T) {
 	}
 	assert.Equal(t, 5, codes[http.StatusUnauthorized], "exactly five tries were checked")
 	var failures int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT failures FROM devices WHERE marker_hash IS NOT NULL`).Scan(&failures))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT failures FROM devices WHERE marker_hash IS NOT NULL`).Scan(&failures))
 	assert.Equal(t, 5, failures)
-	assert.Zero(t, s.rows(t, "sign_in_throttles"))
-}
-
-// tally is what the counters hold: how many rows, and the sum of what they
-// count, with no key.
-type tally struct{ throttles, failures, limits, hits int }
-
-func (s appStack) tally(t *testing.T) tally {
-	t.Helper()
-	var c tally
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*), coalesce(sum(failures), 0) FROM sign_in_throttles`).Scan(&c.throttles, &c.failures))
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*), coalesce(sum(hits), 0) FROM rate_limits`).Scan(&c.limits, &c.hits))
-	return c
-}
-
-func (c tally) minus(o tally) tally {
-	return tally{c.throttles - o.throttles, c.failures - o.failures, c.limits - o.limits, c.hits - o.hits}
 }
 
 // A marker that is not a live marker of the member whose email is typed is
-// as if it were not there: the answer, and what is written, are those of a
+// as if it were not there: the answer, and what is counted, are those of a
 // request without it, for an email with an account and for one without.
 func TestAMarkerThatDoesNotMatchTheEmailChangesNothing(t *testing.T) {
 	t.Parallel()
@@ -412,29 +409,28 @@ func TestAMarkerThatDoesNotMatchTheEmailChangesNothing(t *testing.T) {
 				t.Parallel()
 				s := newAppStack(t, proxiedConfig())
 				ada := s.newMember(t, "ada@example.com")
-				bea := s.newMember(t, "bea@example.com")
+				bea := s.invitedMember(t, ada, "Bea", "bea@example.com")
 				email := "ada@example.com"
 				if kind == "no account" {
 					email = "nobody@example.com"
 				}
 				carried := sc.prepare(t, s, ada, bea)
-				base := s.tally(t)
 
-				// The same address, so that the second request meets the rows the
-				// first made: what it adds is what a request adds to rows that exist.
 				plain := s.signInAs(t, newBrowser(), home, email, "guess")
-				afterPlain := s.tally(t)
-				plainAgain := s.signInAs(t, newBrowser(), home, email, "guess")
-				afterPlainAgain := s.tally(t)
 				marked := s.signInAs(t, carried.copyOf(), home, email, "guess")
-				afterMarked := s.tally(t)
 
 				assert.Equal(t, plain.Code, marked.Code)
 				assert.Equal(t, plain.Body.String(), marked.Body.String())
-				assert.Equal(t, plainAgain.Header().Get("Retry-After"), marked.Header().Get("Retry-After"))
 				assert.Empty(t, marked.Header().Values("Set-Cookie"))
-				assert.Positive(t, afterPlain.minus(base).failures)
-				assert.Equal(t, afterPlainAgain.minus(afterPlain), afterMarked.minus(afterPlainAgain), "it counted as a request without the marker does")
+				// It counted as a request without the marker does: three more
+				// tries are answered, and then the pause holds for both.
+				for range 3 {
+					require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, email, "guess"))
+				}
+				plain = s.signInAs(t, newBrowser(), home, email, "guess")
+				marked = s.signInAs(t, carried.copyOf(), home, email, "guess")
+				assert.Equal(t, http.StatusTooManyRequests, plain.Code)
+				requireSameAnswer(t, plain, marked)
 			})
 		}
 	}
@@ -462,12 +458,12 @@ func TestAMarkerOfAGoneDeviceDoesNotGetPastAPause(t *testing.T) {
 			t.Parallel()
 			cfg := proxiedConfig()
 			cfg.SignIn.EmailLimit = 8
-			s := newInviteAppStack(t, cfg)
+			s := newAppStack(t, cfg)
 			ada := s.newMember(t, "ada@example.com")
 			owner := membersAPI{s, ada.session()}
 			owner.invite(t, "Sam", "sam@example.com")
 			joined := newBrowser()
-			rec := s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
+			rec := s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
 			require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 			joined.learn(rec)
 			require.NotNil(t, deviceCookie(rec), "joining remembers the device")
@@ -475,7 +471,7 @@ func TestAMarkerOfAGoneDeviceDoesNotGetPastAPause(t *testing.T) {
 
 			old := act(t, s, ada, joined, samID, ada)
 			var marked bool
-			require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT bool_or(removed_at IS NOT NULL AND marker_hash IS NULL) FROM devices WHERE member_id = $1`, samID).Scan(&marked))
+			require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT bool_or(removed_at IS NOT NULL AND marker_hash IS NULL) FROM devices WHERE member_id = $1`, samID).Scan(&marked))
 			assert.True(t, marked, "the member's devices were marked and their hashes erased")
 			s.exhaustEmail(t, "sam@example.com", 8)
 			requireRefusal(t, s.signInAs(t, old, home, "sam@example.com", testPassword), http.StatusTooManyRequests, "too_many_attempts")
@@ -528,13 +524,17 @@ func TestEverySessionBelongsToOneDeviceThatSignOutKeeps(t *testing.T) {
 func TestACookieHoldsAtMostFiveMarkers(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
+	owner := s.newMember(t, "ada@example.com")
 	b := newBrowser()
 	for i := range 7 {
+		// One browser signs in as each member in turn: each remembers it. They
+		// leave again, as a household has fewer people than that.
 		email := fmt.Sprintf("m%d@example.com", i)
-		s.newMember(t, email)
-		// One browser signs in as each of them in turn: each remembers it.
-		require.Equal(t, http.StatusOK, s.signInAs(t, b, home, email, testPassword).Code)
+		s.invitedMember(t, owner, "Guest", email)
+		rec := s.signInAs(t, b, home, email, testPassword)
+		require.Equal(t, http.StatusOK, rec.Code)
 		assert.LessOrEqual(t, len(b.markers(t)), device.MaxMarkers)
+		require.Equal(t, http.StatusNoContent, s.asBrowser(t, owner, http.MethodDelete, "/api/v1/members/"+decodeMe(t, rec).Member.Id.String(), "").Code)
 	}
 	assert.Len(t, b.markers(t), device.MaxMarkers)
 }
@@ -560,29 +560,22 @@ func TestAMemberHasAtMostTenDevices(t *testing.T) {
 	assert.Equal(t, http.StatusOK, s.asBrowser(t, browsers[1], http.MethodGet, "/api/v1/me", "").Code)
 }
 
-// A member sees their own devices and removes only those: another member's,
-// another household's and an unknown id are all not found. The device in use
+// A member sees their own devices and removes only those: another member's and
+// an unknown id are both not found. The device in use
 // is refused; a removed device's session ends at once and its marker is gone.
 func TestRemovingDevices(t *testing.T) {
 	t.Parallel()
 	cfg := proxiedConfig()
-	s := newInviteAppStack(t, cfg)
+	s := newAppStack(t, cfg)
 	ada := s.newMember(t, "ada@example.com")
-	bea := s.newMember(t, "bea@example.com")
-	owner := membersAPI{s, ada.session()}
-	owner.invite(t, "Sam", "sam@example.com")
-	sam := newBrowser()
-	rec := s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
-	require.Equal(t, http.StatusCreated, rec.Code)
-	sam.learn(rec)
+	sam := s.invitedMember(t, ada, "Sam", "sam@example.com")
 
 	mine := s.listDevices(t, ada)
 	require.Len(t, mine, 1)
 	assert.True(t, mine[0].Current)
 	samDevice := s.listDevices(t, sam)[0].Id
-	beaDevice := s.listDevices(t, bea)[0].Id
 
-	for name, id := range map[string]uuid.UUID{"another member's": samDevice, "another household's": beaDevice, "unknown": uuid.New()} {
+	for name, id := range map[string]uuid.UUID{"another member's": samDevice, "unknown": uuid.New()} {
 		r := s.asBrowser(t, ada, http.MethodDelete, "/api/v1/devices/"+id.String(), "")
 		requireRefusal(t, r, http.StatusNotFound, "device_not_found")
 		_ = name
@@ -603,7 +596,7 @@ func TestRemovingDevices(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, s.asBrowser(t, phone, http.MethodGet, "/api/v1/me", "").Code, "the removed device's session ended")
 	assert.Len(t, s.listDevices(t, ada), 1, "and it is not listed any more")
 	var erased bool
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT removed_at IS NOT NULL AND marker_hash IS NULL AND removed_by IS NOT NULL FROM devices WHERE id = $1`, phoneID).Scan(&erased))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT removed_at IS NOT NULL AND marker_hash IS NULL AND removed_by IS NOT NULL FROM devices WHERE id = $1`, phoneID).Scan(&erased))
 	assert.True(t, erased, "the row is kept, marked, its marker's hash erased")
 	requireRefusal(t, s.asBrowser(t, ada, http.MethodDelete, "/api/v1/devices/"+phoneID.String(), ""), http.StatusNotFound, "device_not_found")
 
@@ -637,12 +630,9 @@ func TestTheSweepDeletesDevicesUnusedForNinetyDays(t *testing.T) {
 	}
 	require.Equal(t, http.StatusNoContent, s.asBrowser(t, phone, http.MethodDelete, "/api/v1/devices/"+adaID.String(), "").Code)
 
-	// The database's clock decides: age one device (and the removed one) by hand,
-	// inside its household as the trigger insists.
-	_, err := s.superuser.Exec(t.Context(), `WITH h AS (SELECT set_config('app.household_id', household_id::text, false) FROM devices LIMIT 1)
-		UPDATE devices SET last_used_at = now() - interval '91 days' FROM h WHERE id = $1 OR removed_at IS NOT NULL`, oldID)
-	require.NoError(t, err)
-	_, err = s.superuser.Exec(t.Context(), `RESET app.household_id`)
+	// Age one device, and the removed one, by hand.
+	longAgo := s.clock.Now().AddDate(0, 0, -91)
+	_, err := s.owner.Exec(t.Context(), `UPDATE devices SET created_at = $2, last_used_at = $2 WHERE id = $1 OR removed_at IS NOT NULL`, oldID, longAgo)
 	require.NoError(t, err)
 
 	swept, err := s.sweeper.Accounts.Sweep(t.Context())

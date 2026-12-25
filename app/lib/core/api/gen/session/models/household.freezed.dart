@@ -27,14 +27,14 @@ $HouseholdCopyWith<Household> get copyWith => _$HouseholdCopyWithImpl<Household>
 @override
 bool operator ==(Object other) {
   final _this = this as Household;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Household&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.timeZone, _this.timeZone) || other.timeZone == _this.timeZone)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Household&&(identical(other.timeZone, _this.timeZone) || other.timeZone == _this.timeZone)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as Household;
-  return Object.hash(runtimeType,_this.id,_this.timeZone,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.timeZone,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 
@@ -46,7 +46,7 @@ abstract mixin class $HouseholdCopyWith<$Res>  {
   factory $HouseholdCopyWith(Household value, $Res Function(Household) _then) = _$HouseholdCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(name: "time_zone", required: true, disallowNullValue: true) String timeZone,@JsonKey(readValue: Household._extras, fromJson: Household._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(name: "time_zone", required: true, disallowNullValue: true) String timeZone,@JsonKey(readValue: Household._extras, fromJson: Household._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -63,10 +63,9 @@ class _$HouseholdCopyWithImpl<$Res>
 
 /// Create a copy of Household
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? timeZone = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? timeZone = null,Object? additionalProperties = null,}) {
   return _then(Household(
-id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as String,timeZone: null == timeZone ? _self.timeZone : timeZone // ignore: cast_nullable_to_non_nullable
+timeZone: null == timeZone ? _self.timeZone : timeZone // ignore: cast_nullable_to_non_nullable
 as String,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));

@@ -38,13 +38,6 @@ func signInBody(t *testing.T, email, password string) string {
 	return string(b)
 }
 
-func householdBody(t *testing.T, name, email, password, timeZone string) string {
-	t.Helper()
-	b, err := json.Marshal(map[string]string{"name": name, "email": email, "password": password, "time_zone": timeZone})
-	require.NoError(t, err)
-	return string(b)
-}
-
 // assertCookieCleared checks that rec tells the browser to forget the
 // session.
 func assertCookieCleared(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -66,7 +59,7 @@ func TestTheProductionHashingParameters(t *testing.T) {
 	s := newAppStackHashing(t, appConfig(httpCfg), service.DefaultPasswordConfig)
 	s.createHousehold(t, "ada@example.com", "en")
 	var hash string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), "SELECT password_hash FROM credentials").Scan(&hash))
+	require.NoError(t, s.owner.QueryRow(t.Context(), "SELECT password_hash FROM credentials").Scan(&hash))
 	assert.True(t, strings.HasPrefix(hash, "$argon2id$v=19$m=19456,t=2,p=1$"), "stored with the production parameters")
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", testPassword)).Code)
 	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", "wrong password")).Code)
@@ -80,14 +73,12 @@ func TestCreateAHouseholdThenSignOutAndBackIn(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 
-	assert.JSONEq(t, `{"open":true}`, s.call(t, http.MethodGet, "/api/v1/household-creation", "").Body.String())
-
-	rec := s.completeSignup(t, "  Ada Lovelace ", " Ada@Example.COM ", testPassword, "Europe/Paris", "fr-FR,fr;q=0.9")
+	rec := s.setUp(t, "  Ada Lovelace ", " Ada@Example.COM ", testPassword, "Europe/Paris", "fr")
 	created := decodeMe(t, rec)
 	assert.Equal(t, "Ada Lovelace", created.Member.Name, "the name is trimmed")
 	assert.Equal(t, "ada@example.com", created.Member.Email, "the email is stored normalised")
 	assert.Equal(t, gen.MemberColour("magenta"), created.Member.Colour, "the first colour marker")
-	assert.Equal(t, gen.Language("fr"), created.Member.Language, "the request's language")
+	assert.Equal(t, gen.Language("fr"), created.Member.Language, "the language the owner chose")
 	assert.True(t, created.Member.Owner)
 	assert.Equal(t, "Europe/Paris", created.Household.TimeZone)
 
@@ -140,12 +131,12 @@ func TestCreateAHouseholdThenSignOutAndBackIn(t *testing.T) {
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(second)).Code)
 
 	// Logging: the outcomes at Info, refused tries at Warn, ids only.
-	householdID := created.Household.Id.String()
+	memberID := created.Member.Id.String()
 	for _, msg := range []string{"household created", "member signed in", "member signed out"} {
 		line := s.logs.One(msg)
 		assert.Equal(t, "INFO", line.Level, msg)
 		if msg != "member signed out" {
-			assert.Equal(t, householdID, line.Str(observability.KeyHouseholdID), msg)
+			assert.Equal(t, memberID, line.Str(observability.KeyMemberID), msg)
 		}
 	}
 	var refusedTries int
@@ -156,13 +147,6 @@ func TestCreateAHouseholdThenSignOutAndBackIn(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 2, refusedTries)
-	var identified int
-	for _, line := range s.logs.Find("request") {
-		if line.Str(observability.KeyHouseholdID) == householdID {
-			identified++
-		}
-	}
-	assert.GreaterOrEqual(t, identified, 4, "request lines of identified requests carry the household id")
 
 	// Nothing secret or personal is ever logged.
 	text := s.logs.Text()
@@ -225,96 +209,13 @@ func TestSignInSlowsDownPerAddress(t *testing.T) {
 	assert.Equal(t, "too_many_attempts", decodeError(t, rec).Code)
 }
 
-func TestHouseholdSignupValidation(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-
-	tests := []struct {
-		name   string
-		body   string
-		status int
-		code   string
-	}{
-		{"password of nine characters", householdBody(t, "Bea", "bea@example.com", "ééééééééé", "Europe/Paris"), http.StatusUnprocessableEntity, "password_too_short"},
-		{"password too long", householdBody(t, "Bea", "bea@example.com", strings.Repeat("p", 257), "Europe/Paris"), http.StatusBadRequest, "invalid_request"},
-		{"unknown time zone", householdBody(t, "Bea", "bea@example.com", testPassword, "Mars/Olympus"), http.StatusUnprocessableEntity, "invalid_time_zone"},
-		{"blank name", householdBody(t, "   ", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
-		{"a name of zero-width spaces", householdBody(t, "\u200b\u200b", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
-		{"a name of invisible characters", householdBody(t, " \u2060\ufeff\u3164\u2800 ", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
-		{"a name of 81 characters", householdBody(t, strings.Repeat("n", 81), "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
-		{"an email of 255 characters", householdBody(t, "Bea", strings.Repeat("a", 243)+"@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_email"},
-		{"a name of 201 characters", householdBody(t, strings.Repeat("n", 201), "bea@example.com", testPassword, "Europe/Paris"), http.StatusBadRequest, "invalid_request"},
-		{"an email of 601 characters", householdBody(t, "Bea", strings.Repeat("a", 589)+"@example.com", testPassword, "Europe/Paris"), http.StatusBadRequest, "invalid_request"},
-		{"not an email", householdBody(t, "Bea", "bea", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_email"},
-		{"a NUL in the name", householdBody(t, "A\x00da", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
-		{"a bell in the name", householdBody(t, "Bea\a", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
-		{"a name that reverses the text after it", householdBody(t, "\u202eCarol", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
-		{"a NUL in the email", householdBody(t, "Bea", "b\x00ea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_email"},
-		{"an invisible character in the email", householdBody(t, "Bea", "bea\u200b@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_email"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := s.call(t, http.MethodPost, requestConfirmationPath, tt.body)
-			assert.Equal(t, tt.status, rec.Code, rec.Body.String())
-			assert.Equal(t, tt.code, decodeError(t, rec).Code)
-			assert.Nil(t, sessionCookie(rec))
-		})
-	}
-
-	assert.Empty(t, s.logs.AtLevel("ERROR"), "a refusal is never a server failure")
-
-	// An invisible name gets the blank name's answer, word for word.
-	blank := decodeError(t, s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "  ", "bea@example.com", testPassword, "Europe/Paris")))
-	invisible := decodeError(t, s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "\u200b", "bea@example.com", testPassword, "Europe/Paris")))
-	assert.Equal(t, blank, invisible)
-
-	// Ten characters are enough, counted as characters and not bytes.
-	s.completeSignup(t, "Bea", "bea@example.com", "éééééééééé", "America/New_York", "en")
-}
-
-// The limits are on the cleaned value, not on what was sent: a name of exactly
-// 80 characters and an email of exactly 254 are accepted, spaces around a name
-// never count against it (up to 200 characters as sent), and what is stored is
-// the trimmed value.
-func TestHouseholdSignupAcceptsTheLimitsAndStoresTheTrimmedValues(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-	name80 := strings.Repeat("n", 80)
-	email254 := strings.Repeat("a", 242) + "@example.com"
-	require.Len(t, email254, 254)
-
-	tests := []struct {
-		label string
-		name  string
-		email string
-	}{
-		{"a name of 80 characters", name80, "name80@example.com"},
-		{"an email of 254 characters", "Bea", email254},
-		{"an 80-character name padded past 80 as sent", "     " + name80 + "     ", "padded@example.com"},
-		{"an 80-character name padded to 200 as sent", strings.Repeat(" ", 60) + name80 + strings.Repeat(" ", 60), "padded200@example.com"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.label, func(t *testing.T) {
-			s.completeSignup(t, tt.name, tt.email, testPassword, "Europe/Paris", "en")
-
-			var storedName, storedEmail string
-			require.NoError(t, s.superuser.QueryRow(t.Context(),
-				`SELECT m.name, c.email FROM members m JOIN credentials c ON c.member_id = m.id WHERE c.email = $1`,
-				tt.email).Scan(&storedName, &storedEmail))
-			assert.Equal(t, strings.Trim(tt.name, " "), storedName)
-			assert.Equal(t, tt.email, storedEmail)
-		})
-	}
-	assert.Empty(t, s.logs.AtLevel("ERROR"))
-}
-
 // A person's name is refused for the reason that is true, on both paths that
-// take one: create household and invite.
+// take one: the first run and an invite.
 func TestPersonNameRefusalsTellTheReason(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
-	created := s.completeSignup(t, "Ada", "owner@example.com", testPassword, "Europe/Paris", "en")
-	owner := membersAPI{s, sessionCookie(created)}
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	fresh := newAppStack(t, appConfig(testHTTPConfig()))
+	owner := membersAPI{s, s.createHousehold(t, "owner@example.com", "en")}
 
 	for _, tt := range []struct {
 		label string
@@ -330,9 +231,9 @@ func TestPersonNameRefusalsTellTheReason(t *testing.T) {
 		t.Run(tt.label, func(t *testing.T) {
 			want := i18n.Render(i18n.English, tt.id, nil)
 
-			signup := s.call(t, http.MethodPost, requestConfirmationPath,
-				householdBody(t, tt.name, "new@example.com", testPassword, "Europe/Paris"))
-			e := requireRefusal(t, signup, http.StatusUnprocessableEntity, "invalid_name")
+			firstRun := fresh.call(t, http.MethodPost, setupPath,
+				setupBody(t, testSetupCode, tt.name, "new@example.com", testPassword, "Europe/Paris", "en"))
+			e := requireRefusal(t, firstRun, http.StatusUnprocessableEntity, "invalid_name")
 			assert.Equal(t, want, e.Message)
 
 			invite := owner.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, tt.name, "new@example.com"))
@@ -343,11 +244,12 @@ func TestPersonNameRefusalsTellTheReason(t *testing.T) {
 	assert.Empty(t, owner.invites(t))
 }
 
-func TestSignupAndInvitesRequireAVisibleNameBase(t *testing.T) {
+func TestTheFirstRunAndInvitesRequireAVisibleNameBase(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	fresh := newAppStack(t, appConfig(testHTTPConfig()))
 	const ownerName = "Jose\u0301"
-	created := s.completeSignup(t, ownerName, "owner@example.com", testPassword, "Europe/Paris", "es")
+	created := s.setUp(t, ownerName, "owner@example.com", testPassword, "Europe/Paris", "es")
 	assert.Equal(t, ownerName, decodeMe(t, created).Member.Name)
 	owner := membersAPI{s, sessionCookie(created)}
 
@@ -359,9 +261,9 @@ func TestSignupAndInvitesRequireAVisibleNameBase(t *testing.T) {
 		{"mixed with existing invisible characters", " \u0301\ue000\u200b\u3164 "},
 	} {
 		t.Run(tt.label, func(t *testing.T) {
-			signup := s.call(t, http.MethodPost, requestConfirmationPath,
-				householdBody(t, tt.name, "new@example.com", testPassword, "Europe/Paris"), "Accept-Language", "fr")
-			err := requireRefusal(t, signup, http.StatusUnprocessableEntity, "invalid_name")
+			firstRun := fresh.call(t, http.MethodPost, setupPath,
+				setupBody(t, testSetupCode, tt.name, "new@example.com", testPassword, "Europe/Paris", "fr"), "Accept-Language", "fr")
+			err := requireRefusal(t, firstRun, http.StatusUnprocessableEntity, "invalid_name")
 			assert.Equal(t, i18n.Render(i18n.French, i18n.ErrorInvalidNameBlank, nil), err.Message)
 
 			invite := owner.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, tt.name, "new@example.com"))
@@ -375,62 +277,6 @@ func TestSignupAndInvitesRequireAVisibleNameBase(t *testing.T) {
 	const inviteName = "👩\u200d👧"
 	_, joined := s.inviteMember(t, owner, inviteName, "new@example.com")
 	assert.Equal(t, inviteName, joined.Member.Name)
-}
-
-func TestHouseholdCreationCanBeClosed(t *testing.T) {
-	t.Parallel()
-	cfg := appConfig(testHTTPConfig())
-	cfg.Households.CreationOpen = false
-	s := newAppStack(t, cfg)
-	assert.JSONEq(t, `{"open":false}`, s.call(t, http.MethodGet, "/api/v1/household-creation", "").Body.String())
-	rec := s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "Ada", "ada@example.com", testPassword, "Europe/Paris"))
-	assert.Equal(t, http.StatusForbidden, rec.Code)
-	assert.Equal(t, "household_creation_closed", decodeError(t, rec).Code)
-}
-
-// Signup requests from one address are limited per window, including for an
-// email with an existing account.
-func TestHouseholdCreationIsLimitedPerAddress(t *testing.T) {
-	t.Parallel()
-	cfg := appConfig(testHTTPConfig())
-	cfg.Households.CreationLimit = 2
-	s := newAppStack(t, cfg)
-	s.createHousehold(t, "a@example.com", "en")
-	s.clock.Advance(time.Minute)
-	// An address already in use gets the same acceptance and counts toward the limit.
-	acceptedSignup(t, s.call(t, http.MethodPost, requestConfirmationPath,
-		householdBody(t, "Ada", " A@example.com ", testPassword, "Europe/Paris")))
-	assert.Equal(t, "https://web.example.test/signin", s.mailbox.receive(t).Link)
-
-	rec := s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "Bea", "b@example.com", testPassword, "Europe/Paris"))
-	assert.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
-	assert.Equal(t, "too_many_requests", decodeError(t, rec).Code)
-	assert.Equal(t, "3540", rec.Header().Get("Retry-After"))
-
-	s.clock.Advance(time.Hour)
-	s.createHousehold(t, "b@example.com", "en")
-}
-
-// A member sees their own household only.
-func TestHouseholdsAreApart(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-	a := s.createHousehold(t, "ada@example.com", "en")
-	b := s.createHousehold(t, "bea@example.com", "es")
-
-	meA := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(a)))
-	meB := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(b)))
-	assert.NotEqual(t, meA.Household.Id, meB.Household.Id)
-	assert.Equal(t, "ada@example.com", meA.Member.Email)
-	assert.Equal(t, "bea@example.com", meB.Member.Email)
-	assert.Equal(t, gen.MemberColour("magenta"), meB.Member.Colour, "colours are per household")
-
-	// Changing one member's language leaves the other alone.
-	rec := s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"fr"}`, "Cookie", cookieHeader(a))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Equal(t, gen.Language("fr"), decodeMe(t, rec).Member.Language)
-	meB = decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(b)))
-	assert.Equal(t, gen.Language("es"), meB.Member.Language)
 }
 
 // A session lasts 30 days after its last use. Its end is pushed back at
@@ -503,8 +349,9 @@ func TestTheMembersLanguageWinsOverAcceptLanguage(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	c := s.createHousehold(t, "ada@example.com", "en")
+	french, _ := s.inviteMember(t, membersAPI{s, c}, "Bea", "bea@example.com")
 	require.Equal(t, http.StatusOK, s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"es"}`, "Cookie", cookieHeader(c)).Code)
-	french := s.createHousehold(t, "bea@example.com", "fr")
+	require.Equal(t, http.StatusOK, s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"fr"}`, "Cookie", cookieHeader(french)).Code)
 
 	// The same refusal, asked in French by both: each reads it in their own
 	// language.

@@ -77,6 +77,6 @@ echo "restore: restoring $name into $database"
 pg_restore --no-password --exit-on-error --single-transaction --dbname="$database" "$file" ||
   fail "pg_restore failed; nothing was restored"
 
-households=$(psql --no-password --dbname="$database" --tuples-only --no-align --command='SELECT count(*) FROM public.households') ||
-  fail "restored, but cannot count the households"
-echo "restore: done, $households households. Start the rest of the stack: docker compose up -d"
+members=$(psql --no-password --dbname="$database" --tuples-only --no-align --command='SELECT count(*) FROM public.members WHERE deleted_at IS NULL') ||
+  fail "restored, but cannot count the members"
+echo "restore: done, a household of $members members. Start the rest of the stack: docker compose up -d"

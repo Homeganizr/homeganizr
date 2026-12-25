@@ -7,7 +7,6 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
-	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
@@ -52,7 +51,7 @@ func (h *Handler) RequestPasswordReset(ctx context.Context, req gen.RequestPassw
 	if req.Body != nil {
 		body = *req.Body
 	}
-	err := h.passwordResets.Request(ctx, body.Email, signupClient(ctx))
+	err := h.passwordResets.Request(ctx, body.Email, clientFrom(ctx))
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
@@ -79,11 +78,10 @@ func (h *Handler) ResetPassword(ctx context.Context, req gen.ResetPasswordReques
 	if req.Body != nil {
 		body = *req.Body
 	}
-	signedIn, err := h.passwordResets.Reset(ctx, body.Token, body.Password, signupClient(ctx))
+	signedIn, err := h.passwordResets.Reset(ctx, body.Token, body.Password, clientFrom(ctx))
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
-		observability.WithHouseholdID(ctx, signedIn.Me.Household.ID.String())
 		cookie := h.cookies.Issue(signedIn.Token)
 		return gen.ResetPassword201JSONResponse{Body: meToAPI(signedIn.Me), Headers: gen.ResetPassword201ResponseHeaders{SetCookie: &cookie}}, nil
 	case errors.Is(err, service.ErrPasswordResetSignedIn):
@@ -99,7 +97,7 @@ func (h *Handler) ResetPassword(ctx context.Context, req gen.ResetPasswordReques
 			status: http.StatusUnprocessableEntity, code: codePasswordTooShort, field: "/password", id: i18n.ErrorPasswordTooShort,
 		})), nil
 	case errors.Is(err, service.ErrPasswordTooLong):
-		r, _ := signupRefusal(err)
+		r, _ := identityRefusal(err)
 		return gen.ResetPassword400JSONResponse(refuse(ctx, r)), nil
 	case errors.As(err, &tooMany):
 		return gen.ResetPassword429JSONResponse{TooManyRequestsJSONResponse: passwordResetTooMany(ctx, tooMany)}, nil

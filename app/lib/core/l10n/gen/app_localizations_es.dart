@@ -1004,6 +1004,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screensSignInIntro => 'Inicia sesión con el correo con el que tu hogar te añadió.';
 
   @override
+  String get screensSignInAlreadySetUp => 'Este servidor ya está configurado. Inicia sesión.';
+
+  @override
   String get screensSignInCountNotSaved => 'Puede que un recuento no se haya guardado.';
 
   @override
@@ -1043,132 +1046,93 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screensSignInHelp => '¿Es tu primera vez? Pide a alguien de tu hogar que te añada desde la pantalla Casa. Te enviará un enlace para crear tu contraseña.';
 
   @override
-  String get screensSignInStartPrompt => '¿Quieres crear tu propio hogar?';
-
-  @override
-  String get screensSignInStartLink => 'Crear un hogar nuevo';
-
-  @override
   String get screensSignInForgot => '¿Olvidaste tu contraseña?';
 
   @override
   String get screensSignInPausedWayOut => 'O resetrecibe por correo un enlace para elegir una contraseña nuevareset: inicia sesión sin esperar.';
 
   @override
-  String get screensCreateKicker => 'Nueva partida';
+  String get screensSetupKicker => 'Nueva partida';
 
   @override
-  String get screensCreateTitle => 'Configura tu hogar';
+  String get screensSetupTitle => 'Configura tu hogar';
 
   @override
-  String get screensCreateIntro => 'Esto crea un hogar nuevo y tú eres el primer jugador.';
+  String get screensSetupIntro => 'Un servidor nuevo, y tú eres el primer jugador.';
 
   @override
-  String get screensCreateJoinTitle => '¿Te unes a un hogar existente?';
+  String get screensSetupCode => 'Código de instalación';
 
   @override
-  String get screensCreateJoinText => 'Pantalla equivocada: pide que te añadan.';
+  String get screensSetupCodeHint => 'El servidor lo escribe en su registro al arrancar, salvo que lo hayas elegido en sus ajustes.';
 
   @override
-  String get screensCreateName => 'Tu nombre';
+  String get screensSetupName => 'Tu nombre';
 
   @override
-  String get screensCreateNamePlaceholder => 'Lucía';
+  String get screensSetupNamePlaceholder => 'Lucía';
 
   @override
-  String get screensCreatePasswordHint => 'Usa de 10 a 256 caracteres. Puedes incluir espacios y palabras.';
+  String get screensSetupPasswordHint => 'Usa de 10 a 256 caracteres. Puedes incluir espacios y palabras.';
 
   @override
-  String screensCreateZoneLine({required String zone}) {
+  String screensSetupZoneLine({required String zone}) {
     return 'Tus días siguen b$zoneb';
   }
 
   @override
-  String get screensCreateZoneChange => 'Cambiar';
+  String get screensSetupZoneChange => 'Cambiar';
 
   @override
-  String get screensCreateZoneDone => 'Listo';
+  String get screensSetupZoneDone => 'Listo';
 
   @override
-  String get screensCreateZoneChangeName => 'Cambiar la zona horaria';
+  String get screensSetupZoneChangeName => 'Cambiar la zona horaria';
 
   @override
-  String get screensCreateZoneDoneName => 'Listo con la zona horaria';
+  String get screensSetupZoneDoneName => 'Listo con la zona horaria';
 
   @override
-  String get screensCreateLanguageChangeName => 'Cambiar el idioma';
+  String get screensSetupLanguageChangeName => 'Cambiar el idioma';
 
   @override
-  String get screensCreateLanguageDoneName => 'Listo con el idioma';
+  String get screensSetupLanguageDoneName => 'Listo con el idioma';
 
   @override
-  String get screensCreateZoneLabel => 'Zona horaria';
+  String get screensSetupZoneLabel => 'Zona horaria';
 
   @override
-  String screensCreateBrowserZone({required String zone}) {
+  String screensSetupBrowserZone({required String zone}) {
     return 'Navegador ($zone)';
   }
 
   @override
-  String screensCreateLanguageLine({required String language}) {
+  String screensSetupLanguageLine({required String language}) {
     return 'Idioma: b$languageb';
   }
 
   @override
-  String get screensCreateSubmit => 'Crear hogar';
+  String get screensSetupSubmit => 'Crear hogar';
 
   @override
-  String get screensCreateHaveAccount => '¿Ya tienes cuenta? signinInicia sesiónsignin';
+  String get screensSetupCodeMissing => 'Escribe primero el código de instalación. Está en el registro del servidor o en sus ajustes.';
 
   @override
-  String get screensCreateNameMissing => '¿Cómo te llamamos? Escribe tu nombre para empezar.';
+  String get screensSetupNameMissing => '¿Cómo te llamamos? Escribe tu nombre para empezar.';
 
   @override
-  String get screensCreateEmailInvalid => 'Ese correo no parece correcto. Revísalo e inténtalo de nuevo.';
+  String get screensSetupEmailInvalid => 'Ese correo no parece correcto. Revísalo e inténtalo de nuevo.';
 
   @override
-  String get screensCreatePasswordShort => 'Esa contraseña es un poco corta. Usa al menos 10 caracteres.';
+  String get screensSetupPasswordShort => 'Esa contraseña es un poco corta. Usa al menos 10 caracteres.';
 
   @override
-  String screensCreatePasswordLong({required String max}) {
+  String screensSetupPasswordLong({required String max}) {
     return 'Esa contraseña es demasiado larga. Usa como máximo $max caracteres.';
   }
 
   @override
-  String get screensCreateUnavailable => 'Ahora mismo no se puede crear un hogar. Inténtalo de nuevo en un momento.';
-
-  @override
-  String get screensConfirmationInboxTitle => 'Revisa tu bandeja de entrada';
-
-  @override
-  String get screensConfirmationInboxIntro => 'Abre el correo para saber cómo continuar.';
-
-  @override
-  String get screensConfirmationTitle => 'Confirma tu correo';
-
-  @override
-  String get screensConfirmationPasswordHint => 'Escribe la contraseña que elegiste al llenar el formulario para crear tu hogar.';
-
-  @override
-  String get screensConfirmationSubmit => 'Confirmar correo';
-
-  @override
-  String get screensConfirmationAlreadySignedIn => 'Ya tienes una sesión abierta. Cierra sesión y vuelve a abrir el mismo enlace para confirmar tu correo.';
-
-  @override
-  String get screensConfirmationOpenAccount => 'Abrir la sesión activa';
-
-  @override
-  String get screensConfirmationUnusableTitle => 'Este enlace no se puede usar';
-
-  @override
-  String get screensConfirmationUnusableIntro => 'Vuelve a llenar el formulario para crear tu hogar y recibir un enlace nuevo.';
-
-  @override
-  String get screensConfirmationNewLink => 'Pedir un enlace nuevo';
-
-  @override
-  String get screensConfirmationUnavailable => 'Ahora mismo no podemos confirmar tu correo. Inténtalo de nuevo en un momento.';
+  String get screensSetupUnavailable => 'Ahora mismo no se puede configurar el hogar. Inténtalo de nuevo en un momento.';
 
   @override
   String get screensJoinTitle => 'Únete a tu hogar';
@@ -1746,9 +1710,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get membersNoteDayLimit => 'Hoy no se pueden enviar más invitaciones desde este hogar. Inténtalo de nuevo mañana.';
-
-  @override
-  String get membersNoteMailPaused => 'Los correos de invitación están en pausa por un rato. Inténtalo de nuevo en una hora.';
 
   @override
   String get membersNoteGone => 'Esa invitación ya no está pendiente.';

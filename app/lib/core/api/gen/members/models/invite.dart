@@ -14,7 +14,7 @@ class const Invite({
   /// The name the owner gave, which the person gets when they join.
   @JsonKey(required: true, disallowNullValue: true) required final String name,
 
-  /// The address the invite was sent to, in its stored form (see HouseholdSignup's email).
+  /// The address the invite was sent to, in its stored form (see SetupRequest's email).
   @JsonKey(required: true, disallowNullValue: true) required final String email,
 
   /// When the link stops working. Once it has passed, the invite stays until it is sent again or withdrawn.

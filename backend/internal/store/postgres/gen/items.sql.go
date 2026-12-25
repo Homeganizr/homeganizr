@@ -15,31 +15,24 @@ import (
 
 const changeItemQuantity = `-- name: ChangeItemQuantity :one
 UPDATE items SET quantity = quantity + $1::integer, updated_at = $2
-WHERE household_id = $3 AND id = $4 AND deleted_at IS NULL
-RETURNING id, household_id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at, deleted_at, deleted_by
+WHERE id = $3 AND deleted_at IS NULL
+RETURNING id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at, deleted_at, deleted_by
 `
 
 type ChangeItemQuantityParams struct {
-	Delta       int32
-	UpdatedAt   time.Time
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
+	Delta     int32
+	UpdatedAt time.Time
+	ID        uuid.UUID
 }
 
 // One statement, on the quantity stored when it has the row: two changes at
 // once both count. The check on the column refuses a result out of range; an
 // item with no quantity keeps none.
 func (q *Queries) ChangeItemQuantity(ctx context.Context, arg ChangeItemQuantityParams) (Item, error) {
-	row := q.db.QueryRow(ctx, changeItemQuantity,
-		arg.Delta,
-		arg.UpdatedAt,
-		arg.HouseholdID,
-		arg.ID,
-	)
+	row := q.db.QueryRow(ctx, changeItemQuantity, arg.Delta, arg.UpdatedAt, arg.ID)
 	var i Item
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.PlaceID,
 		&i.Name,
 		&i.NameKey,
@@ -57,43 +50,38 @@ func (q *Queries) ChangeItemQuantity(ctx context.Context, arg ChangeItemQuantity
 
 const countItems = `-- name: CountItems :one
 
-SELECT count(*) FROM items WHERE household_id = $1 AND deleted_at IS NULL
+SELECT count(*) FROM items WHERE deleted_at IS NULL
 `
 
-// Items (00028_items.sql). These run only inside the transactor's household
-// transaction. Each one names the household itself (the repository passes the
-// transaction's household, never a value from a service), and row-level
-// security enforces the same rule a second time.
-func (q *Queries) CountItems(ctx context.Context, householdID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countItems, householdID)
+// Items. A deleted item is kept, marked: every query here leaves it out.
+func (q *Queries) CountItems(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countItems)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const createItem = `-- name: CreateItem :one
-INSERT INTO items (id, household_id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz, $10::timestamptz)
-RETURNING id, household_id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at, deleted_at, deleted_by
+INSERT INTO items (id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, $9::timestamptz)
+RETURNING id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at, deleted_at, deleted_by
 `
 
 type CreateItemParams struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	PlaceID     uuid.UUID
-	Name        string
-	NameKey     string
-	Notes       string
-	Quantity    *int32
-	Minimum     *int32
-	ExpiresOn   pgtype.Date
-	At          time.Time
+	ID        uuid.UUID
+	PlaceID   uuid.UUID
+	Name      string
+	NameKey   string
+	Notes     string
+	Quantity  *int32
+	Minimum   *int32
+	ExpiresOn pgtype.Date
+	At        time.Time
 }
 
 func (q *Queries) CreateItem(ctx context.Context, arg CreateItemParams) (Item, error) {
 	row := q.db.QueryRow(ctx, createItem,
 		arg.ID,
-		arg.HouseholdID,
 		arg.PlaceID,
 		arg.Name,
 		arg.NameKey,
@@ -106,7 +94,6 @@ func (q *Queries) CreateItem(ctx context.Context, arg CreateItemParams) (Item, e
 	var i Item
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.PlaceID,
 		&i.Name,
 		&i.NameKey,
@@ -122,44 +109,15 @@ func (q *Queries) CreateItem(ctx context.Context, arg CreateItemParams) (Item, e
 	return i, err
 }
 
-const deleteItem = `-- name: DeleteItem :one
-SELECT public.remove_item($1::uuid, $2::uuid, $3::uuid, $4::timestamptz)::boolean AS removed
-`
-
-type DeleteItemParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-	Actor       uuid.UUID
-	At          time.Time
-}
-
-func (q *Queries) DeleteItem(ctx context.Context, arg DeleteItemParams) (bool, error) {
-	row := q.db.QueryRow(ctx, deleteItem,
-		arg.HouseholdID,
-		arg.ID,
-		arg.Actor,
-		arg.At,
-	)
-	var removed bool
-	err := row.Scan(&removed)
-	return removed, err
-}
-
 const getItem = `-- name: GetItem :one
-SELECT id, household_id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at, deleted_at, deleted_by FROM items WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL
+SELECT id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at, deleted_at, deleted_by FROM items WHERE id = $1 AND deleted_at IS NULL
 `
 
-type GetItemParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-}
-
-func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (Item, error) {
-	row := q.db.QueryRow(ctx, getItem, arg.HouseholdID, arg.ID)
+func (q *Queries) GetItem(ctx context.Context, id uuid.UUID) (Item, error) {
+	row := q.db.QueryRow(ctx, getItem, id)
 	var i Item
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.PlaceID,
 		&i.Name,
 		&i.NameKey,
@@ -178,15 +136,14 @@ func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (Item, error) 
 const listExpiringItems = `-- name: ListExpiringItems :many
 SELECT id, place_id, name, quantity, minimum, expires_on
 FROM items
-WHERE household_id = $1 AND deleted_at IS NULL AND expires_on <= $2::date
+WHERE deleted_at IS NULL AND expires_on <= $1::date
 ORDER BY expires_on, name_key, id
-LIMIT $3::integer
+LIMIT $2::integer
 `
 
 type ListExpiringItemsParams struct {
-	HouseholdID uuid.UUID
-	Until       pgtype.Date
-	Page        int32
+	Until pgtype.Date
+	Page  int32
 }
 
 type ListExpiringItemsRow struct {
@@ -198,10 +155,10 @@ type ListExpiringItemsRow struct {
 	ExpiresOn pgtype.Date
 }
 
-// The household's items that expire on a day or before it, the nearest first
-// (items_expiring_idx, 00029).
+// The items that expire on a day or before it, the nearest first
+// (items_expiring_idx).
 func (q *Queries) ListExpiringItems(ctx context.Context, arg ListExpiringItemsParams) ([]ListExpiringItemsRow, error) {
-	rows, err := q.db.Query(ctx, listExpiringItems, arg.HouseholdID, arg.Until, arg.Page)
+	rows, err := q.db.Query(ctx, listExpiringItems, arg.Until, arg.Page)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +185,7 @@ func (q *Queries) ListExpiringItems(ctx context.Context, arg ListExpiringItemsPa
 }
 
 const listItemNames = `-- name: ListItemNames :many
-SELECT id, place_id, name FROM items WHERE household_id = $1 AND deleted_at IS NULL
+SELECT id, place_id, name FROM items WHERE deleted_at IS NULL
 `
 
 type ListItemNamesRow struct {
@@ -238,8 +195,8 @@ type ListItemNamesRow struct {
 }
 
 // What the search reads. It costs the same whatever is searched for.
-func (q *Queries) ListItemNames(ctx context.Context, householdID uuid.UUID) ([]ListItemNamesRow, error) {
-	rows, err := q.db.Query(ctx, listItemNames, householdID)
+func (q *Queries) ListItemNames(ctx context.Context) ([]ListItemNamesRow, error) {
+	rows, err := q.db.Query(ctx, listItemNames)
 	if err != nil {
 		return nil, err
 	}
@@ -261,18 +218,17 @@ func (q *Queries) ListItemNames(ctx context.Context, householdID uuid.UUID) ([]L
 const listItemsInPlace = `-- name: ListItemsInPlace :many
 SELECT id, place_id, name, name_key, quantity, minimum, expires_on
 FROM items
-WHERE household_id = $1 AND place_id = $2 AND deleted_at IS NULL
-    AND name_key >= $3::text AND (name_key > $3::text OR id > $4::uuid)
+WHERE place_id = $1 AND deleted_at IS NULL
+    AND (name_key, id) > ($2::text, $3::uuid)
 ORDER BY name_key, id
-LIMIT $5::integer
+LIMIT $4::integer
 `
 
 type ListItemsInPlaceParams struct {
-	HouseholdID uuid.UUID
-	PlaceID     uuid.UUID
-	AfterKey    string
-	AfterID     uuid.UUID
-	Page        int32
+	PlaceID  uuid.UUID
+	AfterKey string
+	AfterID  uuid.UUID
+	Page     int32
 }
 
 type ListItemsInPlaceRow struct {
@@ -286,11 +242,9 @@ type ListItemsInPlaceRow struct {
 }
 
 // One page, after the item whose key and id are given (” and the zero id for
-// the first). The first comparison starts the index at the key, which
-// row-level security forbids to a comparison of the two together.
+// the first).
 func (q *Queries) ListItemsInPlace(ctx context.Context, arg ListItemsInPlaceParams) ([]ListItemsInPlaceRow, error) {
 	rows, err := q.db.Query(ctx, listItemsInPlace,
-		arg.HouseholdID,
 		arg.PlaceID,
 		arg.AfterKey,
 		arg.AfterID,
@@ -325,15 +279,10 @@ func (q *Queries) ListItemsInPlace(ctx context.Context, arg ListItemsInPlacePara
 const listLowItems = `-- name: ListLowItems :many
 SELECT id, place_id, name, quantity, minimum, expires_on
 FROM items
-WHERE household_id = $1 AND deleted_at IS NULL AND quantity < minimum
+WHERE deleted_at IS NULL AND quantity < minimum
 ORDER BY name_key, id
-LIMIT $2::integer
+LIMIT $1::integer
 `
-
-type ListLowItemsParams struct {
-	HouseholdID uuid.UUID
-	Page        int32
-}
 
 type ListLowItemsRow struct {
 	ID        uuid.UUID
@@ -344,10 +293,10 @@ type ListLowItemsRow struct {
 	ExpiresOn pgtype.Date
 }
 
-// The household's items with less than their minimum, by name
-// (items_low_idx, 00029: its predicate is this comparison).
-func (q *Queries) ListLowItems(ctx context.Context, arg ListLowItemsParams) ([]ListLowItemsRow, error) {
-	rows, err := q.db.Query(ctx, listLowItems, arg.HouseholdID, arg.Page)
+// The items with less than their minimum, by name (items_low_idx: its
+// predicate is this comparison).
+func (q *Queries) ListLowItems(ctx context.Context, page int32) ([]ListLowItemsRow, error) {
+	rows, err := q.db.Query(ctx, listLowItems, page)
 	if err != nil {
 		return nil, err
 	}
@@ -373,30 +322,42 @@ func (q *Queries) ListLowItems(ctx context.Context, arg ListLowItemsParams) ([]L
 	return items, nil
 }
 
+const markItemDeleted = `-- name: MarkItemDeleted :execrows
+UPDATE items SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
+WHERE id = $3 AND deleted_at IS NULL
+`
+
+type MarkItemDeletedParams struct {
+	At    time.Time
+	Actor uuid.UUID
+	ID    uuid.UUID
+}
+
+func (q *Queries) MarkItemDeleted(ctx context.Context, arg MarkItemDeletedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markItemDeleted, arg.At, arg.Actor, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const moveItem = `-- name: MoveItem :one
 UPDATE items SET place_id = $1, updated_at = $2
-WHERE household_id = $3 AND id = $4 AND deleted_at IS NULL
-RETURNING id, household_id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at, deleted_at, deleted_by
+WHERE id = $3 AND deleted_at IS NULL
+RETURNING id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at, deleted_at, deleted_by
 `
 
 type MoveItemParams struct {
-	PlaceID     uuid.UUID
-	UpdatedAt   time.Time
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
+	PlaceID   uuid.UUID
+	UpdatedAt time.Time
+	ID        uuid.UUID
 }
 
 func (q *Queries) MoveItem(ctx context.Context, arg MoveItemParams) (Item, error) {
-	row := q.db.QueryRow(ctx, moveItem,
-		arg.PlaceID,
-		arg.UpdatedAt,
-		arg.HouseholdID,
-		arg.ID,
-	)
+	row := q.db.QueryRow(ctx, moveItem, arg.PlaceID, arg.UpdatedAt, arg.ID)
 	var i Item
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.PlaceID,
 		&i.Name,
 		&i.NameKey,
@@ -414,20 +375,19 @@ func (q *Queries) MoveItem(ctx context.Context, arg MoveItemParams) (Item, error
 
 const updateItem = `-- name: UpdateItem :one
 UPDATE items SET name = $1, name_key = $2, notes = $3, quantity = $4, minimum = $5, expires_on = $6, updated_at = $7
-WHERE household_id = $8 AND id = $9 AND deleted_at IS NULL
-RETURNING id, household_id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at, deleted_at, deleted_by
+WHERE id = $8 AND deleted_at IS NULL
+RETURNING id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at, deleted_at, deleted_by
 `
 
 type UpdateItemParams struct {
-	Name        string
-	NameKey     string
-	Notes       string
-	Quantity    *int32
-	Minimum     *int32
-	ExpiresOn   pgtype.Date
-	UpdatedAt   time.Time
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
+	Name      string
+	NameKey   string
+	Notes     string
+	Quantity  *int32
+	Minimum   *int32
+	ExpiresOn pgtype.Date
+	UpdatedAt time.Time
+	ID        uuid.UUID
 }
 
 func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) (Item, error) {
@@ -439,13 +399,11 @@ func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) (Item, e
 		arg.Minimum,
 		arg.ExpiresOn,
 		arg.UpdatedAt,
-		arg.HouseholdID,
 		arg.ID,
 	)
 	var i Item
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
 		&i.PlaceID,
 		&i.Name,
 		&i.NameKey,

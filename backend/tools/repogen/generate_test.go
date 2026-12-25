@@ -126,14 +126,14 @@ func TestErrors(t *testing.T) {
 		want  string
 	}{
 		{"signature mismatch", map[string]string{
-			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context, id string) error }\n",
-			"postgres/p.go":   pg + "func (*XRepository) Get(ctx context.Context, id int) error { return nil }\n",
-			"cache/c.go":      ca,
+			"r.go":          repoHead + "type XRepository interface{ Get(ctx context.Context, id string) error }\n",
+			"postgres/p.go": pg + "func (*XRepository) Get(ctx context.Context, id int) error { return nil }\n",
+			"cache/c.go":    ca,
 		}, "hand-written method postgres.XRepository.Get has signature"},
 		{"method not in interface", map[string]string{
-			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
-			"postgres/p.go":   pg,
-			"cache/c.go":      ca + "func (c *XRepository) Old(ctx context.Context) error { return nil }\n",
+			"r.go":          repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
+			"postgres/p.go": pg,
+			"cache/c.go":    ca + "func (c *XRepository) Old(ctx context.Context) error { return nil }\n",
 		}, "hand-written method cache.XRepository.Old is not in the interface"},
 		{"embedded queries", map[string]string{
 			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
@@ -145,39 +145,39 @@ func TestErrors(t *testing.T) {
 		}, "method postgres.XRepository.Ping is promoted from the embedded field Queries and is not in the interface store.XRepository: " +
 			"hold sqlc's Queries and other helpers in a named field, never embedded"},
 		{"no context", map[string]string{
-			"r.go": repoHead + "type XRepository interface{ Get(id string) error }\n",
-			"postgres/p.go":   pg, "cache/c.go": ca,
+			"r.go":          repoHead + "type XRepository interface{ Get(id string) error }\n",
+			"postgres/p.go": pg, "cache/c.go": ca,
 		}, "method Get must take context.Context as its first parameter"},
 		{"no error", map[string]string{
-			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) string }\n",
-			"postgres/p.go":   pg, "cache/c.go": ca,
+			"r.go":          repoHead + "type XRepository interface{ Get(ctx context.Context) string }\n",
+			"postgres/p.go": pg, "cache/c.go": ca,
 		}, "method Get must return error as its last result"},
 		{"generic", map[string]string{
-			"r.go": repoHead + "type XRepository[T any] interface{ Get(ctx context.Context) (T, error) }\n",
-			"postgres/p.go":   pg, "cache/c.go": ca,
+			"r.go":          repoHead + "type XRepository[T any] interface{ Get(ctx context.Context) (T, error) }\n",
+			"postgres/p.go": pg, "cache/c.go": ca,
 		}, "type parameters are not supported"},
 		{"label collision", map[string]string{
-			"r.go": repoHead + "type ABTestRepository interface{ Get(ctx context.Context) error }\ntype AbTestRepository interface{ Get(ctx context.Context) error }\n",
-			"postgres/p.go":   "package postgres\n",
-			"cache/c.go":      "package cache\n",
+			"r.go":          repoHead + "type ABTestRepository interface{ Get(ctx context.Context) error }\ntype AbTestRepository interface{ Get(ctx context.Context) error }\n",
+			"postgres/p.go": "package postgres\n",
+			"cache/c.go":    "package cache\n",
 		}, "generates the same files as store.ABTestRepository"},
 		{"unexported type in a signature", map[string]string{
-			"r.go": repoHead + "type item struct{}\ntype XRepository interface{ Get(ctx context.Context) ([]*item, error) }\n",
-			"postgres/p.go":   pg, "cache/c.go": ca,
+			"r.go":          repoHead + "type item struct{}\ntype XRepository interface{ Get(ctx context.Context) ([]*item, error) }\n",
+			"postgres/p.go": pg, "cache/c.go": ca,
 		}, "method Get uses unexported type store.item"},
 		{"unexported type nested in a map and a func", map[string]string{
-			"r.go": repoHead + "type item struct{}\ntype XRepository interface{ Get(ctx context.Context, f func(map[string]item)) error }\n",
-			"postgres/p.go":   pg, "cache/c.go": ca,
+			"r.go":          repoHead + "type item struct{}\ntype XRepository interface{ Get(ctx context.Context, f func(map[string]item)) error }\n",
+			"postgres/p.go": pg, "cache/c.go": ca,
 		}, "uses unexported type store.item"},
 		{"missing storage struct", map[string]string{
-			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
-			"postgres/p.go":   "package postgres\n",
-			"cache/c.go":      ca,
+			"r.go":          repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
+			"postgres/p.go": "package postgres\n",
+			"cache/c.go":    ca,
 		}, "postgres.XRepository: struct not declared"},
 		{"missing next field", map[string]string{
-			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
-			"postgres/p.go":   pg,
-			"cache/c.go":      "package cache\n\ntype XRepository struct{}\n",
+			"r.go":          repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
+			"postgres/p.go": pg,
+			"cache/c.go":    "package cache\n\ntype XRepository struct{}\n",
 		}, "struct needs a field `next store.XRepository`"},
 	}
 	for _, tc := range cases {

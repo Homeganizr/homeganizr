@@ -47,7 +47,7 @@ func TestInviteLifetimeInDays(t *testing.T) {
 // The invite email carries no text the sender chose: the inviter is named by
 // their sign-in address, and the invited person by no name.
 func TestTheInviteEmail(t *testing.T) {
-	s := &MembershipService{mail: &Confirmations{origin: "https://web.example.test"}}
+	s := &MembershipService{origin: "https://web.example.test"}
 	job := inviteDelivery{email: "kim@example.com", token: "tok", inviter: "ada&co@example.com", language: "fr", days: 7}
 
 	free := s.message(job, false)

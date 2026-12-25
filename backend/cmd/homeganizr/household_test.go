@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,7 +40,7 @@ func (a tasksAPI) changeZone(t *testing.T, zone string) gen.Household {
 func (a tasksAPI) taskRow(t *testing.T, s appStack, title string) []occRow {
 	t.Helper()
 	var id string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT id::text FROM tasks WHERE title = $1 AND household_id = $2`, title, a.householdID(t)).Scan(&id))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT id::text FROM tasks WHERE title = $1`, title).Scan(&id))
 	return s.occurrenceRows(t, id)
 }
 
@@ -47,23 +48,21 @@ func autoDiscard() map[string]any       { return map[string]any{"miss_policy": "
 func staysUntilHandled() map[string]any { return map[string]any{"miss_policy": "staysUntilHandled"} }
 
 // Only the owner changes it; a refusal changes nothing; an unknown zone is
-// refused as at creation; the zone the household has changes nothing; another
-// household is out of reach.
+// refused as at the first run; the zone the household has changes nothing.
 func TestOnlyTheOwnerChangesTheTimeZone(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
 	kimCookie, _ := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
 	kim := tasksAPI{s, kimCookie}
-	bea := tasksAPI{s, s.createHousehold(t, "bea@example.com", "en")}
-	before := s.rollForwardAt(t, ada.householdID(t))
+	before := s.rollForwardAt(t)
 
 	requireRefusal(t, kim.do(t, http.MethodPatch, householdPath, zoneBody("Asia/Tokyo")), http.StatusForbidden, "not_household_owner")
 	requireRefusal(t, kim.do(t, http.MethodPatch, householdPath, zoneBody("Mars/Olympus")), http.StatusForbidden, "not_household_owner")
 	assert.Equal(t, "Europe/Paris", ada.household(t).TimeZone, "an ordinary member changed nothing")
 	assert.Equal(t, "Europe/Paris", kim.household(t).TimeZone)
-	assert.True(t, before.Equal(s.rollForwardAt(t, ada.householdID(t))), "nor when the household is next brought up to date")
+	assert.True(t, before.Equal(s.rollForwardAt(t)), "nor when the household is next brought up to date")
 	assert.Empty(t, s.logs.Find("household time zone changed"))
 
 	requireRefusal(t, ada.do(t, http.MethodPatch, householdPath, zoneBody("Mars/Olympus")), http.StatusUnprocessableEntity, "invalid_time_zone")
@@ -73,13 +72,12 @@ func TestOnlyTheOwnerChangesTheTimeZone(t *testing.T) {
 
 	// The zone it already has: success, nothing written, nothing logged.
 	assert.Equal(t, "Europe/Paris", ada.changeZone(t, "Europe/Paris").TimeZone)
-	assert.True(t, before.Equal(s.rollForwardAt(t, ada.householdID(t))))
+	assert.True(t, before.Equal(s.rollForwardAt(t)))
 	assert.Empty(t, s.logs.Find("household time zone changed"))
 
-	// Another household's owner changes only their own.
-	assert.Equal(t, "Asia/Tokyo", bea.changeZone(t, "Asia/Tokyo").TimeZone)
-	assert.Equal(t, "Europe/Paris", ada.household(t).TimeZone)
-	assert.Equal(t, "Asia/Tokyo", bea.household(t).TimeZone)
+	// The owner changes it.
+	assert.Equal(t, "Asia/Tokyo", ada.changeZone(t, "Asia/Tokyo").TimeZone)
+	assert.Equal(t, "Asia/Tokyo", kim.household(t).TimeZone)
 
 	// Not signed in.
 	requireRefusal(t, s.call(t, http.MethodPatch, householdPath, zoneBody("Asia/Tokyo")), http.StatusUnauthorized, "not_signed_in")
@@ -119,7 +117,7 @@ func TestChangingToALaterDayEndsTheDaysInBetween(t *testing.T) {
 	assert.False(t, auto[0].ByMember)
 	assert.Equal(t, "open", openRow(ada.taskRow(t, s, "Stays")).State)
 	assert.Equal(t, "2026-12-05", openRow(ada.taskRow(t, s, "Stays")).Due)
-	assert.True(t, firstMomentOf(t, "2026-12-07", mustZone(t, "Pacific/Auckland")).Equal(s.rollForwardAt(t, ada.householdID(t))),
+	assert.True(t, firstMomentOf(t, "2026-12-07", mustZone(t, "Pacific/Auckland")).Equal(s.rollForwardAt(t)),
 		"the next visit is the new zone's next day start")
 
 	// Visiting again changes nothing.
@@ -171,7 +169,7 @@ func TestChangingToAnEarlierDayBringsNothingBack(t *testing.T) {
 	rows := s.occurrenceRows(t, daily.ID)
 	assert.Equal(t, 1, countState(rows, "expired"))
 	assert.Equal(t, "2026-12-06", openRow(rows).Due)
-	assert.True(t, firstMomentOf(t, "2026-12-06", pago).Equal(s.rollForwardAt(t, ada.householdID(t))),
+	assert.True(t, firstMomentOf(t, "2026-12-06", pago).Equal(s.rollForwardAt(t)),
 		"the next visit is at the new zone's midnight, later than the stored one")
 
 	// That zone's midnight: the 6th is today, nothing ends.
@@ -200,29 +198,28 @@ func TestTheNextVisitMovesToTheNewZonesDayStart(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.clock.set(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC))
 	ada := tasksAPI{s, s.householdIn(t, "ada@example.com", "Europe/Paris").cookie}
-	id := ada.householdID(t)
 	ada.now(t)
 	s.rollForward(t)
-	paris := s.rollForwardAt(t, id)
+	paris := s.rollForwardAt(t)
 	assert.True(t, time.Date(2026, 12, 5, 23, 0, 0, 0, time.UTC).Equal(paris), "Paris midnight: %s", paris)
 
 	ada.changeZone(t, "Asia/Kolkata") // 14:30 on the 5th
-	kolkata := s.rollForwardAt(t, id)
+	kolkata := s.rollForwardAt(t)
 	assert.True(t, time.Date(2026, 12, 5, 18, 30, 0, 0, time.UTC).Equal(kolkata), "Kolkata midnight: %s", kolkata)
 	assert.True(t, kolkata.Before(paris), "earlier than the stored time, which a job's write would have kept")
 
 	// Then back to Paris, and to a zone a day behind.
 	ada.changeZone(t, "Europe/Paris")
-	assert.True(t, paris.Equal(s.rollForwardAt(t, id)))
+	assert.True(t, paris.Equal(s.rollForwardAt(t)))
 	ada.changeZone(t, "Pacific/Pago_Pago")
-	assert.True(t, firstMomentOf(t, "2026-12-05", mustZone(t, "Pacific/Pago_Pago")).Equal(s.rollForwardAt(t, id)))
+	assert.True(t, firstMomentOf(t, "2026-12-05", mustZone(t, "Pacific/Pago_Pago")).Equal(s.rollForwardAt(t)))
 }
 
 // The members list says who the owner is; the agent's member list carries it;
 // the time zone has no tool.
 func TestTheMemberListMarksTheOwnerAndAgentsCannotChangeTheZone(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := membersAPI{s, adaCookie}
 	kimCookie, kimMe := s.inviteMember(t, ada, "Kim", "kim@example.com")
@@ -266,7 +263,6 @@ func TestTheMemberListMarksTheOwnerAndAgentsCannotChangeTheZone(t *testing.T) {
 func TestTheTimeZoneChangeIsLive(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
-	s.alignInviteClock(t)
 	owner := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	ada := tasksAPI{s.appStack, owner.cookie}
@@ -287,7 +283,7 @@ const stillDue = "tasks not brought up to date after a time zone change; the hou
 // walkCannotRun arranges the household as in the later-day test (the 5th in
 // Paris, the 6th in Auckland), with an auto-discard task of the 5th that the
 // change must end.
-func walkCannotRun(t *testing.T) (appStack, tasksAPI, string) {
+func walkCannotRun(t *testing.T) (appStack, tasksAPI) {
 	t.Helper()
 	// A request may last longer than the 2 seconds a walk waits for another.
 	cfg := testHTTPConfig()
@@ -296,58 +292,48 @@ func walkCannotRun(t *testing.T) (appStack, tasksAPI, string) {
 	s.clock.set(time.Date(2026, 12, 5, 15, 0, 0, 0, time.UTC))
 	ada := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	ada.create(t, taskBody(t, "Auto", "scheduledDay", "2026-12-05", autoDiscard()))
-	return s, ada, ada.householdID(t)
+	return s, ada
 }
 
 // finish is what the job and Now do afterwards: the day is brought up to
 // date, and the next visit is the new zone's next day start.
-func finish(t *testing.T, s appStack, ada tasksAPI, household string) {
+func finish(t *testing.T, s appStack, ada tasksAPI) {
 	t.Helper()
 	assert.Equal(t, "2026-12-06", ada.now(t).Today)
 	assert.Equal(t, "expired", ada.taskRow(t, s, "Auto")[0].State)
-	// The test's clock runs behind the database's, so the mark the change left
-	// ("now", by the database) is later than any day start by the test's clock,
-	// and the job's write never moves it back: put it where the two clocks
-	// agreeing would have it.
-	_, err := s.superuser.Exec(t.Context(), `UPDATE households SET roll_forward_at = '2026-12-01T00:00:00Z' WHERE id = $1`, household)
-	require.NoError(t, err)
 	s.rollForward(t)
-	assert.True(t, firstMomentOf(t, "2026-12-07", mustZone(t, "Pacific/Auckland")).Equal(s.rollForwardAt(t, household)))
+	assert.True(t, firstMomentOf(t, "2026-12-07", mustZone(t, "Pacific/Auckland")).Equal(s.rollForwardAt(t)))
 }
 
-// The roll forward cannot run when the zone changes (another walk holds the
-// household): the zone is still changed, the answer says so, the household
+// The roll forward cannot run when the zone changes (another walk is held up
+// on a task): the zone is still changed, the answer says so, the household
 // stays due, a warning is logged, and Now and the job finish the work.
 func TestTheTimeZoneChangeStandsWhenTheWalkIsBusy(t *testing.T) {
 	t.Parallel()
-	s, ada, household := walkCannotRun(t)
+	s, ada := walkCannotRun(t)
 
-	// Another instance's walk: the session-level lock the walk asks for.
-	conn, err := s.superuser.Acquire(t.Context())
-	require.NoError(t, err)
-	released := false
-	release := func() {
-		if !released {
-			released = true
-			_, _ = conn.Exec(t.Context(), `SELECT pg_advisory_unlock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0))`, household)
-			conn.Release()
-		}
-	}
-	t.Cleanup(release)
-	_, err = conn.Exec(t.Context(), `SELECT pg_advisory_lock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0))`, household)
-	require.NoError(t, err)
+	// The day before's task is due: the job's walk is held up on its row.
+	today := s.clock.Now()
+	s.clock.set(today.AddDate(0, 0, -1))
+	older := ada.create(t, taskBody(t, "Older", "scheduledDay", "2026-12-04", autoDiscard()))
+	s.clock.set(today)
+	release := s.holdTask(t, older.ID)
+	var wg sync.WaitGroup
+	wg.Go(func() { s.rollForward(t) })
+	s.waitForALockWait(t, 1)
 
-	before := s.databaseNow(t)
+	before := s.clock.Now()
 	assert.Equal(t, "Pacific/Auckland", ada.changeZone(t, "Pacific/Auckland").TimeZone, "the answer is the new zone")
 	assert.Equal(t, "Pacific/Auckland", ada.household(t).TimeZone)
-	assert.False(t, s.rollForwardAt(t, household).Before(before), "still due from the change, not moved to a day start: %s", s.rollForwardAt(t, household))
+	assert.True(t, s.rollForwardAt(t).Equal(before), "still due from the change, not moved to a day start: %s", s.rollForwardAt(t))
 	assert.Equal(t, "open", ada.taskRow(t, s, "Auto")[0].State, "nothing was rolled")
 	warn := s.logs.One(stillDue)
 	assert.Equal(t, "WARN", warn.Level)
 	assert.NotContains(t, fmt.Sprint(warn.Attrs), "Auckland")
 
 	release()
-	finish(t, s, ada, household)
+	wg.Wait()
+	finish(t, s, ada)
 }
 
 // A task that cannot be brought up to date does not leave the household
@@ -355,25 +341,24 @@ func TestTheTimeZoneChangeStandsWhenTheWalkIsBusy(t *testing.T) {
 // next visit retries.
 func TestTheTimeZoneChangeStandsWhenATaskFails(t *testing.T) {
 	t.Parallel()
-	s, ada, household := walkCannotRun(t)
+	s, ada := walkCannotRun(t)
 	for _, sql := range []string{
 		`CREATE FUNCTION fail_expiry() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'cannot expire'; END $$`,
 		`CREATE TRIGGER fail_expiry BEFORE UPDATE ON occurrences FOR EACH ROW WHEN (NEW.state = 'expired') EXECUTE FUNCTION fail_expiry()`,
 	} {
-		_, err := s.superuser.Exec(t.Context(), sql)
+		_, err := s.owner.Exec(t.Context(), sql)
 		require.NoError(t, err)
 	}
 
-	before := s.databaseNow(t)
+	before := s.clock.Now()
 	assert.Equal(t, "Pacific/Auckland", ada.changeZone(t, "Pacific/Auckland").TimeZone, "the answer is the new zone")
-	assert.False(t, s.rollForwardAt(t, household).Before(before), "still due, not moved to a day start: %s", s.rollForwardAt(t, household))
+	assert.True(t, s.rollForwardAt(t).Equal(before), "still due, not moved to a day start: %s", s.rollForwardAt(t))
 	assert.Equal(t, "open", ada.taskRow(t, s, "Auto")[0].State)
 	assert.Len(t, s.logs.Find("bringing a task up to date failed"), 1)
 	warn := s.logs.One(stillDue)
 	assert.Equal(t, "WARN", warn.Level)
-	assert.InDelta(t, 1, warn.Attrs["tasks_failed"], 0)
 
-	_, err := s.superuser.Exec(t.Context(), `DROP TRIGGER fail_expiry ON occurrences; DROP FUNCTION fail_expiry()`)
+	_, err := s.owner.Exec(t.Context(), `DROP TRIGGER fail_expiry ON occurrences; DROP FUNCTION fail_expiry()`)
 	require.NoError(t, err)
-	finish(t, s, ada, household)
+	finish(t, s, ada)
 }

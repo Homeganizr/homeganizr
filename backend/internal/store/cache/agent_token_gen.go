@@ -48,12 +48,6 @@ func (r *AgentTokenRepository) List(ctx context.Context, memberID uuid.UUID, now
 	return r.next.List(ctx, memberID, now, listedSince, limit)
 }
 
-// LockOwner passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *AgentTokenRepository) LockOwner(ctx context.Context, memberID uuid.UUID) error {
-	return r.next.LockOwner(ctx, memberID)
-}
-
 // Revoke passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *AgentTokenRepository) Revoke(ctx context.Context, memberID uuid.UUID, id uuid.UUID, at time.Time) (bool, error) {

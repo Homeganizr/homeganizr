@@ -8,15 +8,13 @@ part 'household.g.dart';
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const Household({
-  @JsonKey(required: true, disallowNullValue: true) required final String id,
-
   /// The household's IANA time zone name.
   @JsonKey(name: "time_zone", required: true, disallowNullValue: true) required final String timeZone,
 
   @JsonKey(readValue: Household._extras, fromJson: Household._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$Household {
-  static const _knownKeys = <String>{"id", "time_zone"};
+  static const _knownKeys = <String>{"time_zone"};
 
   factory Household.fromJson(Map<String, Object?> json) => _$HouseholdFromJson(json);
 

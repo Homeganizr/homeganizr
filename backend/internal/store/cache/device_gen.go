@@ -12,12 +12,6 @@ import (
 
 var _ store.DeviceRepository = (*DeviceRepository)(nil)
 
-// AdoptSession passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) AdoptSession(ctx context.Context, tokenHash []byte, deviceID uuid.UUID, at time.Time) (bool, error) {
-	return r.next.AdoptSession(ctx, tokenHash, deviceID, at)
-}
-
 // Create passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *DeviceRepository) Create(ctx context.Context, d store.NewDevice) error {
@@ -38,8 +32,8 @@ func (r *DeviceRepository) Delete(ctx context.Context, ids []uuid.UUID) error {
 
 // DeleteStale passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) DeleteStale(ctx context.Context) (int64, error) {
-	return r.next.DeleteStale(ctx)
+func (r *DeviceRepository) DeleteStale(ctx context.Context, unusedSince time.Time, limit int) (int64, error) {
+	return r.next.DeleteStale(ctx, unusedSince, limit)
 }
 
 // EndSessions passes the call to the next layer. Write it by hand in a sibling
@@ -50,14 +44,20 @@ func (r *DeviceRepository) EndSessions(ctx context.Context, ids []uuid.UUID) ([]
 
 // FindForSignIn passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) FindForSignIn(ctx context.Context, email string, after time.Time) (store.Device, error) {
-	return r.next.FindForSignIn(ctx, email, after)
+func (r *DeviceRepository) FindForSignIn(ctx context.Context, email string, markerHashes [][]byte, after time.Time) (store.Device, error) {
+	return r.next.FindForSignIn(ctx, email, markerHashes, after)
 }
 
 // Get passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *DeviceRepository) Get(ctx context.Context, id uuid.UUID) (store.Device, error) {
 	return r.next.Get(ctx, id)
+}
+
+// GetForUpdate passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *DeviceRepository) GetForUpdate(ctx context.Context, memberID uuid.UUID, id uuid.UUID) (store.Device, error) {
+	return r.next.GetForUpdate(ctx, memberID, id)
 }
 
 // ListForMember passes the call to the next layer. Write it by hand in a sibling
@@ -78,28 +78,16 @@ func (r *DeviceRepository) Lock(ctx context.Context, ids []uuid.UUID) error {
 	return r.next.Lock(ctx, ids)
 }
 
-// LockOwn passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) LockOwn(ctx context.Context, memberID uuid.UUID, id uuid.UUID) (store.Device, error) {
-	return r.next.LockOwn(ctx, memberID, id)
-}
-
-// LockPresented passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) LockPresented(ctx context.Context, id uuid.UUID) (store.Device, error) {
-	return r.next.LockPresented(ctx, id)
-}
-
-// OfSession passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) OfSession(ctx context.Context, tokenHash []byte) (uuid.UUID, error) {
-	return r.next.OfSession(ctx, tokenHash)
-}
-
 // Remove passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) Remove(ctx context.Context, memberID uuid.UUID, id uuid.UUID, actor uuid.UUID, at time.Time, after time.Time) error {
-	return r.next.Remove(ctx, memberID, id, actor, at, after)
+func (r *DeviceRepository) Remove(ctx context.Context, memberID uuid.UUID, id uuid.UUID, at time.Time, after time.Time) error {
+	return r.next.Remove(ctx, memberID, id, at, after)
+}
+
+// RemoveAllBut passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *DeviceRepository) RemoveAllBut(ctx context.Context, memberID uuid.UUID, keep uuid.UUID, at time.Time) error {
+	return r.next.RemoveAllBut(ctx, memberID, keep, at)
 }
 
 // Rotate passes the call to the next layer. Write it by hand in a sibling
@@ -108,26 +96,14 @@ func (r *DeviceRepository) Rotate(ctx context.Context, id uuid.UUID, markerHash 
 	return r.next.Rotate(ctx, id, markerHash, browser, system, at, clearTries)
 }
 
-// SaveOwnTries passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) SaveOwnTries(ctx context.Context, memberID uuid.UUID, id uuid.UUID, t store.Throttle) error {
-	return r.next.SaveOwnTries(ctx, memberID, id, t)
-}
-
 // SaveTries passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) SaveTries(ctx context.Context, id uuid.UUID, t store.Throttle) error {
+func (r *DeviceRepository) SaveTries(ctx context.Context, id uuid.UUID, t store.Tries) error {
 	return r.next.SaveTries(ctx, id, t)
 }
 
-// SignOutOthers passes the call to the next layer. Write it by hand in a sibling
+// Touch passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) SignOutOthers(ctx context.Context, memberID uuid.UUID, keep uuid.UUID, at time.Time) error {
-	return r.next.SignOutOthers(ctx, memberID, keep, at)
-}
-
-// TouchSession passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *DeviceRepository) TouchSession(ctx context.Context, tokenHash []byte, at time.Time) (bool, error) {
-	return r.next.TouchSession(ctx, tokenHash, at)
+func (r *DeviceRepository) Touch(ctx context.Context, id uuid.UUID, at time.Time) error {
+	return r.next.Touch(ctx, id, at)
 }

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -47,24 +46,5 @@ func TestAnUploadThatTricklesIsGivenUp(t *testing.T) {
 		assert.Less(t, arrive(1), 25*time.Second)
 		assert.Less(t, arrive(uploadSpeed/2), time.Minute)
 		assert.Greater(t, arrive(uploadSpeed), 3*time.Minute-time.Second, "its whole time")
-	})
-}
-
-func TestAnInterruptedUploadIsNotReadAgain(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		conn := &deadlines{ResponseWriter: httptest.NewRecorder()}
-		start := time.Now()
-		u := &upload{ReadCloser: &endless{10}, conn: http.NewResponseController(conn), end: start.Add(time.Hour), slowest: start.Add(time.Hour)}
-		u.Interrupt()
-		_, err := u.Read(make([]byte, 10)) // it was on its way
-		require.NoError(t, err)
-		assert.Equal(t, start, conn.read)
-		// Once whole, the connection is only watched: stopping that would end
-		// the request.
-		u = &upload{ReadCloser: io.NopCloser(http.NoBody), conn: http.NewResponseController(conn), end: start.Add(time.Hour), slowest: start}
-		_, err = u.Read(make([]byte, 10))
-		require.ErrorIs(t, err, io.EOF)
-		u.Interrupt()
-		assert.True(t, conn.read.After(start))
 	})
 }

@@ -9,7 +9,6 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
-	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
@@ -41,7 +40,6 @@ const (
 	codeAlreadyInvited        = "already_invited"
 	codeHouseholdFull         = "household_full"
 	codeInviteDailyLimit      = "invite_daily_limit"
-	codeInviteMailPaused      = "invite_mail_paused"
 	codeInviteLinkUnusable    = "invite_link_unusable"
 	codeInviteAlreadySignedIn = "invite_already_signed_in"
 )
@@ -62,6 +60,30 @@ func inviteUnavailable(ctx context.Context, err error) gen.InviteUnavailableJSON
 		id = i18n.ErrorMembersBusy
 	}
 	return gen.InviteUnavailableJSONResponse(refuse(ctx, refusal{status: http.StatusServiceUnavailable, code: codeUnavailable, id: id}))
+}
+
+// inviteMailTooMany is the answer to an invite message a limit refuses: the
+// short wait (too_many_requests) or the household's day (invite_daily_limit).
+// It is the same whether or not the address has an account.
+func inviteMailTooMany(ctx context.Context, e *service.TooManyError) gen.InviteMailLimitedJSONResponse {
+	return gen.InviteMailLimitedJSONResponse{
+		Body:    refuse(ctx, inviteMailRefusal(e)),
+		Headers: gen.InviteMailLimitedResponseHeaders{RetryAfter: retryAfter(e.RetryAfter)},
+	}
+}
+
+func inviteMailRefusal(e *service.TooManyError) refusal {
+	if e.Limit == service.LimitInviteDaily {
+		return refusal{status: http.StatusTooManyRequests, code: codeInviteDailyLimit, id: i18n.ErrorInviteDailyLimit}
+	}
+	return refusal{status: http.StatusTooManyRequests, code: codeTooManyRequests, id: i18n.ErrorTooManyRequests}
+}
+
+func acceptTooMany(ctx context.Context, err *service.TooManyError) gen.TooManyRequestsJSONResponse {
+	return gen.TooManyRequestsJSONResponse{
+		Body:    refuse(ctx, refusal{status: http.StatusTooManyRequests, code: codeTooManyRequests, id: i18n.ErrorTooManyRequests}),
+		Headers: gen.TooManyRequestsResponseHeaders{RetryAfter: retryAfter(err.RetryAfter)},
+	}
 }
 
 func membersBusy(ctx context.Context) gen.Error {
@@ -161,11 +183,10 @@ func (h *Handler) AcceptInvite(ctx context.Context, req gen.AcceptInviteRequestO
 	if req.Body != nil {
 		body = *req.Body
 	}
-	signedIn, err := h.membership.Accept(ctx, body.Token, body.Password, i18n.Language(ctx).String(), signupClient(ctx))
+	signedIn, err := h.membership.Accept(ctx, body.Token, body.Password, i18n.Language(ctx).String(), clientFrom(ctx))
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
-		observability.WithHouseholdID(ctx, signedIn.Me.Household.ID.String())
 		cookie := h.cookies.Issue(signedIn.Token)
 		return gen.AcceptInvite201JSONResponse{Body: meToAPI(signedIn.Me), Headers: gen.AcceptInvite201ResponseHeaders{SetCookie: &cookie}}, nil
 	case errors.Is(err, service.ErrInviteSignedIn):
@@ -177,10 +198,10 @@ func (h *Handler) AcceptInvite(ctx context.Context, req gen.AcceptInviteRequestO
 			status: http.StatusUnprocessableEntity, code: codePasswordTooShort, field: "/password", id: i18n.ErrorPasswordTooShort,
 		})), nil
 	case errors.Is(err, service.ErrPasswordTooLong):
-		r, _ := signupRefusal(err)
+		r, _ := identityRefusal(err)
 		return gen.AcceptInvite400JSONResponse(refuse(ctx, r)), nil
 	case errors.As(err, &tooMany):
-		return gen.AcceptInvite429JSONResponse{TooManyRequestsJSONResponse: confirmationTooMany(ctx, tooMany)}, nil
+		return gen.AcceptInvite429JSONResponse{TooManyRequestsJSONResponse: acceptTooMany(ctx, tooMany)}, nil
 	case errors.Is(err, service.ErrMembersBusy):
 		return gen.AcceptInvite503JSONResponse{MembersBusyJSONResponse: gen.MembersBusyJSONResponse(membersBusy(ctx))}, nil
 	}

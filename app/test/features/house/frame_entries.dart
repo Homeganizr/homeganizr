@@ -21,5 +21,5 @@ Map<String, Object?> me({
     'chosen_time_format': ?chosenTimeFormat,
     'owner': owner,
   },
-  'household': {'id': 'home', 'time_zone': timeZone},
+  'household': {'time_zone': timeZone},
 };

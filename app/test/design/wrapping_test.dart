@@ -196,7 +196,6 @@ Widget _french(TextEditingController password) {
       card('discarded', TaskCardStatus.discardedPending),
       for (final look in NoteLook.values)
         Note(sentence, look: look, title: 'Une nouvelle version est prête à être utilisée'),
-      const Note(sentence, look: NoteLook.aside, title: title, compact: true),
       const Align(
         alignment: Alignment.centerLeft,
         child: TextLink('Mot de passe oublié depuis longtemps ?', id: 'link', url: '/', onPressed: _nothing),

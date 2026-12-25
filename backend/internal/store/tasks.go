@@ -10,21 +10,18 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 )
 
-// ErrTasksBusy is returned by TaskRepository.Lock when the household's lock
-// on its open tasks could not be had within the bounded wait (other requests
-// of the household are adding open tasks), and by
-// RollForwardLock.Hold when another caller kept the
-// household's roll-forward lock past it. Nothing was changed; trying again
-// later is right.
-var ErrTasksBusy = errors.New("the household's tasks are busy")
+// ErrTasksBusy is returned by TaskRepository.Lock when the lock could not be
+// had within the bounded wait: other requests are adding open tasks. Nothing
+// was changed; trying again later is right.
+var ErrTasksBusy = errors.New("the tasks are busy")
 
-// ErrMemberNotFound is returned when a task names, as its assignee, a member
-// the household does not have (another household's member looks the same).
-var ErrMemberNotFound = errors.New("no such member in the household")
+// ErrMemberNotFound is returned when a task names, as its assignee, someone
+// who is not a member.
+var ErrMemberNotFound = errors.New("no such member")
 
-// ErrTaskPlaceNotFound is returned when a task names a place the household does
-// not have (another household's place looks the same).
-var ErrTaskPlaceNotFound = errors.New("no such place in the household")
+// ErrTaskPlaceNotFound is returned when a task names a place that is not a
+// current one, or is Home.
+var ErrTaskPlaceNotFound = errors.New("no such place for the task")
 
 // ErrOpenOccurrenceExists is returned when an occurrence would be opened, or
 // brought back, for a task that already has an open one.
@@ -37,9 +34,8 @@ var ErrOccurrenceNotOpen = errors.New("the occurrence is not in the state the ch
 
 // Task is a task's definition.
 type Task struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Title       string
+	ID    uuid.UUID
+	Title string
 	// Notes is "" when the task has none.
 	Notes    string
 	Schedule schedule.Schedule
@@ -85,25 +81,23 @@ type TaskFields struct {
 	PlaceID    *uuid.UUID
 }
 
-// TaskRepository stores the tasks of the transaction's household.
+// TaskRepository stores the tasks. A deleted task is never returned nor
+// changed: every method answers ErrNotFound for it.
 type TaskRepository interface {
-	// Lock holds the household's lock on its tasks until the transaction
-	// ends. Every change that can add an open task (create, edit, undo) and
-	// the deletion of a place take it first, before any row: the count of open
-	// tasks is still true when the change writes, and the locks are always
-	// taken in one order. It waits a few seconds at most, then returns
-	// ErrTasksBusy.
+	// Lock holds the lock on the tasks until the transaction ends. Every change
+	// that can add an open task (create, edit, undo) and the deletion of a
+	// place take it first, before any row: the count of open tasks is still
+	// true when the change writes, and the locks are always taken in one order.
+	// It waits a few seconds at most, then returns ErrTasksBusy.
 	Lock(ctx context.Context) error
-	// CountOpen returns how many tasks of the household have an open
-	// occurrence.
+	// CountOpen returns how many tasks have an open occurrence.
 	CountOpen(ctx context.Context) (int, error)
-	// CountPaused returns how many tasks of the household are paused.
+	// CountPaused returns how many tasks are paused.
 	CountPaused(ctx context.Context) (int, error)
 	// Create stores a new task. It returns ErrMemberNotFound or
-	// ErrTaskPlaceNotFound when the assignee or the place is not the household's.
+	// ErrTaskPlaceNotFound when the assignee or the place is not there.
 	Create(ctx context.Context, id uuid.UUID, f TaskFields, at time.Time) (Task, error)
-	// Get returns the task, or ErrNotFound for a task of another household
-	// and for a deleted task: no method returns a deleted task.
+	// Get returns the task, or ErrNotFound.
 	Get(ctx context.Context, id uuid.UUID) (Task, error)
 	// GetForUpdate returns the task, as Get but without its RoomID, and holds
 	// its row until the transaction ends. Every change to a task or to its
@@ -118,20 +112,17 @@ type TaskRepository interface {
 	Pause(ctx context.Context, id uuid.UUID, at time.Time) (Task, error)
 	Resume(ctx context.Context, id uuid.UUID) (Task, error)
 	// Delete marks the task deleted by the member, at at. The task and its
-	// occurrences are kept, and no method returns them again. It returns
-	// ErrNotFound as Get does.
+	// occurrences are kept.
 	Delete(ctx context.Context, id, by uuid.UUID, at time.Time) error
-	// ListPaused returns the household's paused tasks, in no particular
-	// order.
+	// ListPaused returns the paused tasks, in no particular order.
 	ListPaused(ctx context.Context) ([]ListedTask, error)
 }
 
 // Occurrence is one instance of a task.
 type Occurrence struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	TaskID      uuid.UUID
-	State       schedule.State
+	ID     uuid.UUID
+	TaskID uuid.UUID
+	State  schedule.State
 	// Due is its date (the scheduled day or the deadline); zero for none.
 	Due schedule.Date
 	// For a state change: the day it took effect in the household's time
@@ -188,8 +179,7 @@ type NowOccurrence struct {
 	Place    *TaskPlace
 }
 
-// OccurrenceRepository stores the occurrences of the transaction's
-// household.
+// OccurrenceRepository stores the occurrences.
 type OccurrenceRepository interface {
 	// Open stores a new open occurrence of the task, dated due (zero for
 	// none). It returns ErrOpenOccurrenceExists when the task has one.
@@ -203,11 +193,11 @@ type OccurrenceRepository interface {
 	Following(ctx context.Context, id uuid.UUID) (Occurrence, error)
 	// DeleteNext removes an open occurrence that an action set, when the
 	// action is undone: it was never anybody's to do, so nothing of it is
-	// kept. It returns ErrOccurrenceNotOpen when the occurrence is not open,
-	// follows no other, or is not the household's.
+	// kept. It returns ErrOccurrenceNotOpen when the occurrence is not open
+	// or follows no other.
 	DeleteNext(ctx context.Context, id uuid.UUID) error
-	// Get returns the occurrence, or ErrNotFound for one of another
-	// household.
+	// Get returns the occurrence, or ErrNotFound. That of a deleted task is
+	// returned: the caller reads the task, which is not found.
 	Get(ctx context.Context, id uuid.UUID) (Occurrence, error)
 	// GetOpen returns the task's open occurrence, or ErrNotFound when it has
 	// none.
@@ -222,15 +212,13 @@ type OccurrenceRepository interface {
 	// clock). Each has a date, and there are at most MaxRecorded.
 	Record(ctx context.Context, taskID uuid.UUID, closed []ClosedOccurrence, at time.Time) error
 	// Close records the action on the occurrence. It returns
-	// ErrOccurrenceNotOpen when the occurrence is not open (or not the
-	// household's).
+	// ErrOccurrenceNotOpen when the occurrence is not open.
 	Close(ctx context.Context, id uuid.UUID, a Action) error
 	// Reopen brings a done or discarded occurrence back to open and clears
 	// its recorded action. It returns ErrOccurrenceNotOpen when the
-	// occurrence is in neither state (or not the household's), and
+	// occurrence is in neither state, and
 	// ErrOpenOccurrenceExists when its task has another open occurrence.
 	Reopen(ctx context.Context, id uuid.UUID) error
-	// ListOpen returns every open occurrence of the household, in no
-	// particular order.
+	// ListOpen returns every open occurrence, in no particular order.
 	ListOpen(ctx context.Context) ([]NowOccurrence, error)
 }

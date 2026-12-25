@@ -5,13 +5,11 @@ import 'dart:convert' as convert;
 import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
 import 'models/accept_invite_request.dart' as models show AcceptInviteRequest;
-import 'models/confirm_household_request.dart' as models show ConfirmHouseholdRequest;
 import 'models/devices.dart' as models show Devices;
-import 'models/household_creation.dart' as models show HouseholdCreation;
-import 'models/household_signup.dart' as models show HouseholdSignup;
 import 'models/me.dart' as models show Me;
 import 'models/password_reset_completion.dart' as models show PasswordResetCompletion;
 import 'models/password_reset_request.dart' as models show PasswordResetRequest;
+import 'models/setup_request.dart' as models show SetupRequest;
 import 'models/sign_in_request.dart' as models show SignInRequest;
 import 'models/update_me_request.dart' as models show UpdateMeRequest;
 
@@ -20,10 +18,10 @@ class SessionClient {
 
   final Dio _transport;
 
-  /// Request a household confirmation email
+  /// Whether the server waits for its first run
   ///
-  /// Public. Starts household creation by requesting a confirmation email. Accept-Language chooses the email and future owner's language (English when none is supported). If the address already belongs to a member, the email points to sign-in. Mail is subject to a per-recipient cooldown, and the HTTP acceptance response is the same in either case, including when the cooldown suppresses mail. To request a new link, submit the same form again with the password re-entered. This step creates no household, member credential or session. Requests from another site or origin are refused before any signup side effects. Rate limits apply per network address and IPv6 network block. A full delivery queue returns 503 regardless of recipient cooldown.
-  Future<void> requestHouseholdConfirmation({
+  /// Public. Answers 204 while the server has no household yet: every address of the app then leads to the setup screen. Once the household exists the setup is gone for good, and the answer is the one of an address that does not exist (404, code not_found).
+  Future<void> getSetup({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -31,32 +29,21 @@ class SessionClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required models.HouseholdSignup body,
   }) async {
     final _options = (options ?? Options()).copyWith(
-      method: "POST",
+      method: "GET",
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
-      contentType: "application/json",
-      headers: {
-        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
-          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
-        'Accept': "application/json",
-      },
-      validateStatus: (status) => status != null && (status == 202),
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
     );
-    await _transport.request<dynamic>(
-      "/api/v1/household-confirmations",
-      options: _options,
-      data: convert.jsonEncode(body),
-      cancelToken: cancelToken,
-    );
+    await _transport.request<dynamic>("/api/v1/setup", options: _options, cancelToken: cancelToken);
   }
 
-  /// Confirm an email and create a household
+  /// Set up the server's household
   ///
-  /// Public. Opening the email link only renders the confirmation screen. The person explicitly submits this POST with the opaque token and their original signup password. The token is passed only in the API request body and kept out of client telemetry. It expires after 24 hours and can complete creation once. Requiring the original password prevents a recipient from activating a request with a password chosen by someone else. Only successful confirmation consumes the token and creates the household, owner credential and session. Browser requests from another site or origin are refused before any signup or session side effects. Rate limits apply per network address and IPv6 network block. A valid session cookie prevents confirmation. Sign out and reopen the same link to continue.
-  Future<models.Me> confirmHousehold({
+  /// Public, and only while the server has no household. Creates the household and its owner, and signs the owner in. The setup code proves that the person runs the server: it is in the server's log at start, or is the one its settings give. Wrong codes are limited like wrong passwords at sign-in. No email is sent. Once the household exists, a request that matches the contract is answered 404 (code not_found), whatever its code. Of two requests at once, one creates the household and the other gets that 404. Browser requests from another site or origin are refused before anything is done.
+  Future<models.Me> setUpHousehold({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -64,7 +51,7 @@ class SessionClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required models.ConfirmHouseholdRequest body,
+    required models.SetupRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -79,39 +66,12 @@ class SessionClient {
       validateStatus: (status) => status != null && (status == 201),
     );
     final response = await _transport.request<dynamic>(
-      "/api/v1/household-confirmations/confirm",
+      "/api/v1/setup",
       options: _options,
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
     return models.Me.fromJson(response.data as Map<String, Object?>);
-  }
-
-  /// Whether a household can be created here
-  ///
-  /// Public. Tells the sign-in screen whether creating a household is open on this deployment, so that it offers the choice only when it works.
-  Future<models.HouseholdCreation> getHouseholdCreation({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-    },
-    CancelToken? cancelToken,
-    Options? options,
-  }) async {
-    final _options = (options ?? Options()).copyWith(
-      method: "GET",
-      responseType: ResponseType.json,
-      extra: {...?options?.extra, ...extra},
-      headers: {...?options?.headers, 'Accept': "application/json"},
-      validateStatus: (status) => status != null && (status == 200),
-    );
-    final response = await _transport.request<dynamic>(
-      "/api/v1/household-creation",
-      options: _options,
-      cancelToken: cancelToken,
-    );
-    return models.HouseholdCreation.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Sign in
@@ -186,7 +146,7 @@ class SessionClient {
           "type": "apiKey",
           "name": "__Host-homeganizr_session",
           "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
         },
       },
     },
@@ -204,7 +164,7 @@ class SessionClient {
 
   /// Get the signed-in member
   ///
-  /// Returns the member the request acts as (id, name, email, colour marker, language, time format, whether they own the household) and their household (id and time zone). Use it to know which member you are acting as.
+  /// Returns the member the request acts as (id, name, email, colour marker, language, time format, whether they own the household) and their household's time zone. Use it to know which member you are acting as.
   Future<models.Me> getMe({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -218,7 +178,7 @@ class SessionClient {
           "type": "apiKey",
           "name": "__Host-homeganizr_session",
           "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
         },
       },
     },
@@ -252,7 +212,7 @@ class SessionClient {
           "type": "apiKey",
           "name": "__Host-homeganizr_session",
           "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
         },
       },
     },
@@ -398,7 +358,7 @@ class SessionClient {
           "type": "apiKey",
           "name": "__Host-homeganizr_session",
           "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
         },
       },
     },
@@ -432,7 +392,7 @@ class SessionClient {
           "type": "apiKey",
           "name": "__Host-homeganizr_session",
           "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
         },
       },
     },
@@ -465,7 +425,7 @@ class SessionClient {
           "type": "apiKey",
           "name": "__Host-homeganizr_session",
           "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
         },
       },
     },

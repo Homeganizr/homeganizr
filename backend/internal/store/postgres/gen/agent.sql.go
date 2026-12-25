@@ -13,67 +13,62 @@ import (
 )
 
 const countActiveAgentTokens = `-- name: CountActiveAgentTokens :one
-SELECT count(*) FROM agent_tokens
-WHERE household_id = $1 AND member_id = $2
-    AND least(revoked_at, expires_at) > $3::timestamptz
-    AND revoked_at IS NULL
+SELECT count(*) FROM agent_tokens t
+JOIN members m ON m.id = t.member_id AND m.deleted_at IS NULL
+WHERE t.member_id = $1 AND t.revoked_at IS NULL AND t.expires_at > $2::timestamptz
 `
 
 type CountActiveAgentTokensParams struct {
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	Now         time.Time
+	MemberID uuid.UUID
+	Now      time.Time
 }
 
 // A member's tokens that work: not revoked and not expired at now.
 func (q *Queries) CountActiveAgentTokens(ctx context.Context, arg CountActiveAgentTokensParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countActiveAgentTokens, arg.HouseholdID, arg.MemberID, arg.Now)
+	row := q.db.QueryRow(ctx, countActiveAgentTokens, arg.MemberID, arg.Now)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const countRecentAgentTokens = `-- name: CountRecentAgentTokens :one
-SELECT count(*) FROM agent_tokens
-WHERE household_id = $1 AND member_id = $2
-    AND created_at >= $3::timestamptz
+SELECT count(*) FROM agent_tokens t
+JOIN members m ON m.id = t.member_id AND m.deleted_at IS NULL
+WHERE t.member_id = $1 AND t.created_at >= $2::timestamptz
 `
 
 type CountRecentAgentTokensParams struct {
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	Since       time.Time
+	MemberID uuid.UUID
+	Since    time.Time
 }
 
 // The tokens a member created at or after @since, revoked or not.
 func (q *Queries) CountRecentAgentTokens(ctx context.Context, arg CountRecentAgentTokensParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countRecentAgentTokens, arg.HouseholdID, arg.MemberID, arg.Since)
+	row := q.db.QueryRow(ctx, countRecentAgentTokens, arg.MemberID, arg.Since)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const createAgentToken = `-- name: CreateAgentToken :exec
-INSERT INTO agent_tokens (id, household_id, member_id, token_hash, name, access, tools, created_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8, $9)
+INSERT INTO agent_tokens (id, member_id, token_hash, name, access, tools, created_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6::text[], $7, $8)
 `
 
 type CreateAgentTokenParams struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	TokenHash   []byte
-	Name        string
-	Access      string
-	Tools       []string
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
+	ID        uuid.UUID
+	MemberID  uuid.UUID
+	TokenHash []byte
+	Name      string
+	Access    string
+	Tools     []string
+	CreatedAt time.Time
+	ExpiresAt time.Time
 }
 
 func (q *Queries) CreateAgentToken(ctx context.Context, arg CreateAgentTokenParams) error {
 	_, err := q.db.Exec(ctx, createAgentToken,
 		arg.ID,
-		arg.HouseholdID,
 		arg.MemberID,
 		arg.TokenHash,
 		arg.Name,
@@ -87,7 +82,7 @@ func (q *Queries) CreateAgentToken(ctx context.Context, arg CreateAgentTokenPara
 
 const getAgentSettings = `-- name: GetAgentSettings :one
 
-SELECT agent_access_enabled, agent_disabled_tools, agent_settings_version FROM households WHERE id = $1
+SELECT agent_access_enabled, agent_disabled_tools, agent_settings_version FROM household
 `
 
 type GetAgentSettingsRow struct {
@@ -96,31 +91,61 @@ type GetAgentSettingsRow struct {
 	AgentSettingsVersion int64
 }
 
-// Agent access (00012): the household's limits and the members' access
-// tokens. Every query but GetAgentTokenByHash runs inside the transactor's
-// household transaction and names the household itself; row-level security
-// enforces the same rule a second time.
-func (q *Queries) GetAgentSettings(ctx context.Context, id uuid.UUID) (GetAgentSettingsRow, error) {
-	row := q.db.QueryRow(ctx, getAgentSettings, id)
+// Agent access: the household's limits and the members' access tokens. A
+// token counts only while its member is not removed.
+func (q *Queries) GetAgentSettings(ctx context.Context) (GetAgentSettingsRow, error) {
+	row := q.db.QueryRow(ctx, getAgentSettings)
 	var i GetAgentSettingsRow
 	err := row.Scan(&i.AgentAccessEnabled, &i.AgentDisabledTools, &i.AgentSettingsVersion)
 	return i, err
 }
 
-const getAgentToken = `-- name: GetAgentToken :one
-SELECT id, member_id, name, access, tools, created_at, expires_at, last_used_at, revoked_at
-FROM agent_tokens
-WHERE household_id = $1 AND member_id = $2 AND id = $3
-FOR UPDATE
+const getAgentTokenByHash = `-- name: GetAgentTokenByHash :one
+SELECT t.id, t.member_id, t.access, t.tools, t.expires_at, t.last_used_at, t.revoked_at
+FROM agent_tokens t
+JOIN members m ON m.id = t.member_id AND m.deleted_at IS NULL
+WHERE t.token_hash = $1
 `
 
-type GetAgentTokenParams struct {
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	ID          uuid.UUID
+type GetAgentTokenByHashRow struct {
+	ID         uuid.UUID
+	MemberID   uuid.UUID
+	Access     string
+	Tools      []string
+	ExpiresAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
 }
 
-type GetAgentTokenRow struct {
+func (q *Queries) GetAgentTokenByHash(ctx context.Context, tokenHash []byte) (GetAgentTokenByHashRow, error) {
+	row := q.db.QueryRow(ctx, getAgentTokenByHash, tokenHash)
+	var i GetAgentTokenByHashRow
+	err := row.Scan(
+		&i.ID,
+		&i.MemberID,
+		&i.Access,
+		&i.Tools,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const getAgentTokenForUpdate = `-- name: GetAgentTokenForUpdate :one
+SELECT t.id, t.member_id, t.name, t.access, t.tools, t.created_at, t.expires_at, t.last_used_at, t.revoked_at
+FROM agent_tokens t
+JOIN members m ON m.id = t.member_id AND m.deleted_at IS NULL
+WHERE t.member_id = $1 AND t.id = $2
+FOR UPDATE OF t
+`
+
+type GetAgentTokenForUpdateParams struct {
+	MemberID uuid.UUID
+	ID       uuid.UUID
+}
+
+type GetAgentTokenForUpdateRow struct {
 	ID         uuid.UUID
 	MemberID   uuid.UUID
 	Name       string
@@ -133,9 +158,9 @@ type GetAgentTokenRow struct {
 }
 
 // One token of a member, locked until the transaction ends.
-func (q *Queries) GetAgentToken(ctx context.Context, arg GetAgentTokenParams) (GetAgentTokenRow, error) {
-	row := q.db.QueryRow(ctx, getAgentToken, arg.HouseholdID, arg.MemberID, arg.ID)
-	var i GetAgentTokenRow
+func (q *Queries) GetAgentTokenForUpdate(ctx context.Context, arg GetAgentTokenForUpdateParams) (GetAgentTokenForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getAgentTokenForUpdate, arg.MemberID, arg.ID)
+	var i GetAgentTokenForUpdateRow
 	err := row.Scan(
 		&i.ID,
 		&i.MemberID,
@@ -150,55 +175,19 @@ func (q *Queries) GetAgentToken(ctx context.Context, arg GetAgentTokenParams) (G
 	return i, err
 }
 
-const getAgentTokenByHash = `-- name: GetAgentTokenByHash :one
-SELECT id, household_id, member_id, access, tools, expires_at, last_used_at, revoked_at
-FROM agent_tokens
-WHERE token_hash = $1
-`
-
-type GetAgentTokenByHashRow struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	Access      string
-	Tools       []string
-	ExpiresAt   time.Time
-	LastUsedAt  *time.Time
-	RevokedAt   *time.Time
-}
-
-// Identity transaction presenting the hash (app.agent_token_hash): the one
-// token it names, whatever its household.
-func (q *Queries) GetAgentTokenByHash(ctx context.Context, tokenHash []byte) (GetAgentTokenByHashRow, error) {
-	row := q.db.QueryRow(ctx, getAgentTokenByHash, tokenHash)
-	var i GetAgentTokenByHashRow
-	err := row.Scan(
-		&i.ID,
-		&i.HouseholdID,
-		&i.MemberID,
-		&i.Access,
-		&i.Tools,
-		&i.ExpiresAt,
-		&i.LastUsedAt,
-		&i.RevokedAt,
-	)
-	return i, err
-}
-
 const listAgentTokens = `-- name: ListAgentTokens :many
-SELECT id, member_id, name, access, tools, created_at, expires_at, last_used_at, revoked_at
-FROM agent_tokens
-WHERE household_id = $1 AND member_id = $2
-    AND least(revoked_at, expires_at) >= $3::timestamptz
-ORDER BY (revoked_at IS NULL AND expires_at > $4::timestamptz) DESC,
-    CASE WHEN revoked_at IS NULL AND expires_at > $4::timestamptz THEN created_at END DESC,
-    least(revoked_at, expires_at) DESC,
-    id DESC
-LIMIT $5::integer
+SELECT t.id, t.member_id, t.name, t.access, t.tools, t.created_at, t.expires_at, t.last_used_at, t.revoked_at
+FROM agent_tokens t
+JOIN members m ON m.id = t.member_id AND m.deleted_at IS NULL
+WHERE t.member_id = $1 AND least(t.revoked_at, t.expires_at) >= $2::timestamptz
+ORDER BY (t.revoked_at IS NULL AND t.expires_at > $3::timestamptz) DESC,
+    CASE WHEN t.revoked_at IS NULL AND t.expires_at > $3::timestamptz THEN t.created_at END DESC,
+    least(t.revoked_at, t.expires_at) DESC,
+    t.id DESC
+LIMIT $4::integer
 `
 
 type ListAgentTokensParams struct {
-	HouseholdID uuid.UUID
 	MemberID    uuid.UUID
 	ListedSince time.Time
 	Now         time.Time
@@ -225,7 +214,6 @@ type ListAgentTokensRow struct {
 // stay in the table and are not listed.
 func (q *Queries) ListAgentTokens(ctx context.Context, arg ListAgentTokensParams) ([]ListAgentTokensRow, error) {
 	rows, err := q.db.Query(ctx, listAgentTokens,
-		arg.HouseholdID,
 		arg.MemberID,
 		arg.ListedSince,
 		arg.Now,
@@ -259,80 +247,66 @@ func (q *Queries) ListAgentTokens(ctx context.Context, arg ListAgentTokensParams
 	return items, nil
 }
 
-const lockAgentTokenOwner = `-- name: LockAgentTokenOwner :one
-SELECT id FROM members WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL FOR NO KEY UPDATE
-`
-
-type LockAgentTokenOwnerParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-}
-
-// Before a token is created: holds the member's row until the transaction
-// ends, so that two creations for one member count their active tokens one
-// after the other and the cap holds. FOR NO KEY UPDATE waits for another
-// creation and for a removal under way (which then leaves no row), and does
-// not wait for the writes that only hold the row with the lock a foreign key
-// check takes.
-func (q *Queries) LockAgentTokenOwner(ctx context.Context, arg LockAgentTokenOwnerParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, lockAgentTokenOwner, arg.HouseholdID, arg.ID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const revokeAgentToken = `-- name: RevokeAgentToken :execrows
 UPDATE agent_tokens SET revoked_at = $1::timestamptz, revoked_by = $2::uuid
-WHERE household_id = $3 AND member_id = $2 AND id = $4 AND revoked_at IS NULL
+WHERE member_id = $2 AND id = $3 AND revoked_at IS NULL
 `
 
 type RevokeAgentTokenParams struct {
-	At          time.Time
-	MemberID    uuid.UUID
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
+	At       time.Time
+	MemberID uuid.UUID
+	ID       uuid.UUID
 }
 
+// Those of a removed member are revoked already (RevokeAgentTokensOfMember).
 func (q *Queries) RevokeAgentToken(ctx context.Context, arg RevokeAgentTokenParams) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeAgentToken,
-		arg.At,
-		arg.MemberID,
-		arg.HouseholdID,
-		arg.ID,
-	)
+	result, err := q.db.Exec(ctx, revokeAgentToken, arg.At, arg.MemberID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
 }
 
+const revokeAgentTokensOfMember = `-- name: RevokeAgentTokensOfMember :exec
+UPDATE agent_tokens SET revoked_at = coalesce(revoked_at, $1::timestamptz),
+    revoked_by = CASE WHEN revoked_at IS NULL THEN $2::uuid END
+WHERE member_id = $3
+`
+
+type RevokeAgentTokensOfMemberParams struct {
+	At       time.Time
+	Actor    uuid.UUID
+	MemberID uuid.UUID
+}
+
+// For a member who is removed, by @actor: every token of theirs is revoked,
+// and none names them as the one who revoked it.
+func (q *Queries) RevokeAgentTokensOfMember(ctx context.Context, arg RevokeAgentTokensOfMemberParams) error {
+	_, err := q.db.Exec(ctx, revokeAgentTokensOfMember, arg.At, arg.Actor, arg.MemberID)
+	return err
+}
+
 const touchAgentToken = `-- name: TouchAgentToken :exec
 UPDATE agent_tokens SET last_used_at = $1::timestamptz
-WHERE household_id = $2 AND id = $3
-    AND (last_used_at IS NULL OR last_used_at < $4::timestamptz)
+WHERE id = $2 AND revoked_at IS NULL
+    AND (last_used_at IS NULL OR last_used_at < $3::timestamptz)
 `
 
 type TouchAgentTokenParams struct {
-	At          time.Time
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-	UsedBefore  time.Time
+	At         time.Time
+	ID         uuid.UUID
+	UsedBefore time.Time
 }
 
 // Records that the token was used at @at, unless that was recorded less than
 // an hour before (@used_before): a write per use would be a write per call.
 func (q *Queries) TouchAgentToken(ctx context.Context, arg TouchAgentTokenParams) error {
-	_, err := q.db.Exec(ctx, touchAgentToken,
-		arg.At,
-		arg.HouseholdID,
-		arg.ID,
-		arg.UsedBefore,
-	)
+	_, err := q.db.Exec(ctx, touchAgentToken, arg.At, arg.ID, arg.UsedBefore)
 	return err
 }
 
 const updateAgentSettings = `-- name: UpdateAgentSettings :one
-UPDATE households SET
+UPDATE household SET
     agent_access_enabled = coalesce($1::boolean, agent_access_enabled),
     agent_disabled_tools = ARRAY(
         SELECT DISTINCT t FROM unnest(agent_disabled_tools || $2::text[]) AS t
@@ -340,13 +314,12 @@ UPDATE households SET
         ORDER BY t
     ),
     agent_settings_version = agent_settings_version + 1
-WHERE id = $4
-    AND (agent_access_enabled IS DISTINCT FROM coalesce($1::boolean, agent_access_enabled)
-        OR agent_disabled_tools IS DISTINCT FROM ARRAY(
-            SELECT DISTINCT t FROM unnest(agent_disabled_tools || $2::text[]) AS t
-            WHERE t <> ALL ($3::text[])
-            ORDER BY t
-        ))
+WHERE agent_access_enabled IS DISTINCT FROM coalesce($1::boolean, agent_access_enabled)
+    OR agent_disabled_tools IS DISTINCT FROM ARRAY(
+        SELECT DISTINCT t FROM unnest(agent_disabled_tools || $2::text[]) AS t
+        WHERE t <> ALL ($3::text[])
+        ORDER BY t
+    )
 RETURNING agent_access_enabled, agent_disabled_tools, agent_settings_version
 `
 
@@ -354,7 +327,6 @@ type UpdateAgentSettingsParams struct {
 	Enabled   *bool
 	SwitchOff []string
 	SwitchOn  []string
-	ID        uuid.UUID
 }
 
 type UpdateAgentSettingsRow struct {
@@ -373,12 +345,7 @@ type UpdateAgentSettingsRow struct {
 // repeats. The version grows only when something changes: no row comes back
 // when the change would leave everything as it is.
 func (q *Queries) UpdateAgentSettings(ctx context.Context, arg UpdateAgentSettingsParams) (UpdateAgentSettingsRow, error) {
-	row := q.db.QueryRow(ctx, updateAgentSettings,
-		arg.Enabled,
-		arg.SwitchOff,
-		arg.SwitchOn,
-		arg.ID,
-	)
+	row := q.db.QueryRow(ctx, updateAgentSettings, arg.Enabled, arg.SwitchOff, arg.SwitchOn)
 	var i UpdateAgentSettingsRow
 	err := row.Scan(&i.AgentAccessEnabled, &i.AgentDisabledTools, &i.AgentSettingsVersion)
 	return i, err

@@ -204,7 +204,7 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 	// What the database keeps: the discarded occurrence and the superseded
 	// one, never shown.
 	var states []string
-	rows, err := s.superuser.Query(t.Context(), `SELECT state FROM occurrences WHERE task_id = $1 ORDER BY created_at, state`, bins.ID)
+	rows, err := s.owner.Query(t.Context(), `SELECT state FROM occurrences WHERE task_id = $1 ORDER BY created_at, state`, bins.ID)
 	require.NoError(t, err)
 	for rows.Next() {
 		var st string
@@ -227,38 +227,25 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 	}
 }
 
-// Another household's ids are answered exactly like unknown ones, and its
-// members and rooms cannot be used.
-func TestTasksStayInTheirHousehold(t *testing.T) {
+// Ids that do not exist are refused, and so is a request without a session.
+func TestUnknownTasksAndSignedOutRequests(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	bea := tasksAPI{s, s.createHousehold(t, "bea@example.com", "en")}
-	adaMe := decodeMe(t, ada.do(t, http.MethodGet, "/api/v1/me", ""))
-	adaRoom := placesAPI{s, ada.cookie}.create(t, "Kitchen")
 	task := ada.create(t, taskBody(t, "Ada's", "noDate", "", nil))
 	occ := ada.now(t).AnyTime[0].OccurrenceID
 
-	unknown := func(path, method string) {
-		t.Helper()
-		body := taskBody(t, "x", "noDate", "", nil)
-		theirs := requireRefusal(t, bea.do(t, method, path+task.ID, body), http.StatusNotFound, "task_not_found")
-		none := requireRefusal(t, bea.do(t, method, path+uuid.NewString(), body), http.StatusNotFound, "task_not_found")
-		assert.Equal(t, none, theirs, "the same answer as for a task that does not exist")
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		requireRefusal(t, ada.do(t, method, "/api/v1/tasks/"+uuid.NewString(), taskBody(t, "x", "noDate", "", nil)), http.StatusNotFound, "task_not_found")
 	}
-	unknown("/api/v1/tasks/", http.MethodGet)
-	unknown("/api/v1/tasks/", http.MethodPut)
 	for _, action := range []string{"complete", "discard", "undo"} {
-		e := requireRefusal(t, bea.do(t, http.MethodPost, occurrencePath(occ, action), ""), http.StatusNotFound, "occurrence_not_found")
-		u := requireRefusal(t, bea.do(t, http.MethodPost, occurrencePath(uuid.NewString(), action), ""), http.StatusNotFound, "occurrence_not_found")
-		assert.Equal(t, u, e, "the same answer as for an id that does not exist")
+		requireRefusal(t, ada.do(t, http.MethodPost, occurrencePath(uuid.NewString(), action), ""), http.StatusNotFound, "occurrence_not_found")
 	}
-	requireRefusal(t, bea.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", map[string]any{"place_id": adaRoom.Id})),
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", map[string]any{"place_id": uuid.New()})),
 		http.StatusUnprocessableEntity, "place_not_found")
-	requireRefusal(t, bea.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", map[string]any{"assignee_id": adaMe.Member.Id})),
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", map[string]any{"assignee_id": uuid.New()})),
 		http.StatusUnprocessableEntity, "member_not_found")
-	assert.Empty(t, bea.now(t).AnyTime)
-	assert.Len(t, ada.now(t).AnyTime, 1, "Ada's task is untouched")
+	assert.Len(t, ada.now(t).AnyTime, 1, "nothing was created")
 
 	// Signed out: nothing.
 	for _, req := range [][2]string{
@@ -318,7 +305,7 @@ func TestRacingCompletes(t *testing.T) {
 	}
 	assert.Equal(t, 1, won, "%v", codes)
 	var closed int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE state <> 'open'`).Scan(&closed))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE state <> 'open'`).Scan(&closed))
 	assert.Equal(t, 1, closed)
 }
 
@@ -327,12 +314,11 @@ func TestTaskCeilingHoldsUnderConcurrentAdds(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
-	_, err := s.superuser.Exec(t.Context(), `WITH t AS (
-			INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode)
-			SELECT gen_random_uuid(), $1, 'Task ' || n, 'one_off', 'no_date' FROM generate_series(1, 998) AS n
-			RETURNING id, household_id)
-		INSERT INTO occurrences (id, household_id, task_id, state) SELECT gen_random_uuid(), household_id, id, 'open' FROM t`, me.Household.Id)
+	_, err := s.owner.Exec(t.Context(), `WITH t AS (
+			INSERT INTO tasks (id, title, schedule_kind, one_off_mode, created_at, updated_at)
+			SELECT gen_random_uuid(), 'Task ' || n, 'one_off', 'no_date', $1, $1 FROM generate_series(1, 998) AS n
+			RETURNING id)
+		INSERT INTO occurrences (id, task_id, state, created_at) SELECT gen_random_uuid(), id, 'open', $1 FROM t`, s.clock.Now())
 	require.NoError(t, err)
 
 	const tries = 12
@@ -355,7 +341,7 @@ func TestTaskCeilingHoldsUnderConcurrentAdds(t *testing.T) {
 	assert.Equal(t, 2, created, "%v", codes)
 	requireRefusal(t, api.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "One more", "noDate", "", nil)), http.StatusConflict, "too_many_tasks")
 	var open int
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE state = 'open'`).Scan(&open))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE state = 'open'`).Scan(&open))
 	assert.Equal(t, 1000, open)
 	refused := s.logs.Find("request refused")
 	require.NotEmpty(t, refused)
@@ -382,10 +368,8 @@ func TestLiveTasksChangedReachesTheHousehold(t *testing.T) {
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s.appStack, adaCookie}
 	phone := s.signIn(t, "ada@example.com")
-	beaCookie := s.createHousehold(t, "bea@example.com", "en")
-	bea := tasksAPI{s.appStack, beaCookie}
 
-	first, second, other := s.open(t, adaCookie), s.open(t, phone), s.open(t, beaCookie)
+	first, second := s.open(t, adaCookie), s.open(t, phone)
 	next := func(want ...string) {
 		if want == nil {
 			want = []string{}
@@ -416,9 +400,6 @@ func TestLiveTasksChangedReachesTheHousehold(t *testing.T) {
 	ada.create(t, taskBody(t, "Next", "noDate", "", nil))
 	next("Next")
 
-	bea.create(t, taskBody(t, "Mine", "noDate", "", nil))
-	m := other.next(t)
-	require.Equal(t, "tasks.changed", m.typ, "the other household's first message is its own")
 	assert.NotContains(t, s.logs.Text(), "Water the")
 	assert.Contains(t, s.scrape(t), `homeganizr_live_events_delivered_total{type="tasks.changed"}`)
 }
@@ -439,7 +420,7 @@ func race(t *testing.T, first, second func() int) (int, int) {
 // occurrenceStates is every occurrence of the task, oldest first, as stored.
 func (s appStack) occurrenceStates(t *testing.T, task string) []string {
 	t.Helper()
-	rows, err := s.superuser.Query(t.Context(), `SELECT state FROM occurrences WHERE task_id = $1 ORDER BY created_at, id`, task)
+	rows, err := s.owner.Query(t.Context(), `SELECT state FROM occurrences WHERE task_id = $1 ORDER BY created_at, id`, task)
 	require.NoError(t, err)
 	defer rows.Close()
 	var states []string
@@ -463,7 +444,7 @@ func TestRacingChangesToOneTask(t *testing.T) {
 	openOf := func(task string) string {
 		t.Helper()
 		var id string
-		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT id FROM occurrences WHERE task_id = $1 AND state = 'open'`, task).Scan(&id))
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT id FROM occurrences WHERE task_id = $1 AND state = 'open'`, task).Scan(&id))
 		return id
 	}
 	post := func(occ, action string) func() int {
@@ -544,12 +525,11 @@ func TestUndoKeepsTheCeilingOnNow(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
-	_, err := s.superuser.Exec(t.Context(), `WITH t AS (
-			INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode)
-			SELECT gen_random_uuid(), $1, 'Task ' || n, 'one_off', 'no_date' FROM generate_series(1, 995) AS n
-			RETURNING id, household_id)
-		INSERT INTO occurrences (id, household_id, task_id, state) SELECT gen_random_uuid(), household_id, id, 'open' FROM t`, me.Household.Id)
+	_, err := s.owner.Exec(t.Context(), `WITH t AS (
+			INSERT INTO tasks (id, title, schedule_kind, one_off_mode, created_at, updated_at)
+			SELECT gen_random_uuid(), 'Task ' || n, 'one_off', 'no_date', $1, $1 FROM generate_series(1, 995) AS n
+			RETURNING id)
+		INSERT INTO occurrences (id, task_id, state, created_at) SELECT gen_random_uuid(), id, 'open', $1 FROM t`, s.clock.Now())
 	require.NoError(t, err)
 	for i := range 5 {
 		api.create(t, taskBody(t, fmt.Sprintf("Mine %d", i), "noDate", "", nil))

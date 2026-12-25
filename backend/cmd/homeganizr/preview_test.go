@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -67,7 +68,6 @@ type previewAnswer struct {
 // Accept-Language header of the request.
 func TestPreviewFollowsTheMembersLanguage(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
 	sentences := map[string]string{}
 	for _, tt := range []struct {
 		name    string
@@ -75,12 +75,12 @@ func TestPreviewFollowsTheMembersLanguage(t *testing.T) {
 		lang    language.Tag
 	}{
 		{"en", "en", i18n.English},
-		{"fr", "fr-FR,fr;q=0.9", i18n.French},
+		{"fr", "fr", i18n.French},
 		{"es", "es", i18n.Spanish},
-		{"de", "de", i18n.English},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			ps := previewStack{appStack: s, cookie: s.createHousehold(t, "member-"+tt.name+"@example.com", tt.created)}
+			s := newAppStack(t, appConfig(testHTTPConfig()))
+			ps := previewStack{appStack: s, cookie: s.createHousehold(t, "ada@example.com", tt.created)}
 			rec := ps.preview(t, "ja", onceOnSaturday)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			var got previewAnswer
@@ -99,7 +99,8 @@ func TestPreviewFollowsTheMembersLanguage(t *testing.T) {
 	assert.NotEqual(t, sentences["fr"], sentences["es"])
 
 	// The language the member chooses wins from then on.
-	ps := previewStack{appStack: s, cookie: s.createHousehold(t, "chooser@example.com", "en")}
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	ps := previewStack{appStack: s, cookie: s.createHousehold(t, "ada@example.com", "en")}
 	ps.setLanguage(t, "fr")
 	rec := ps.preview(t, "en", onceOnSaturday)
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -317,6 +318,8 @@ func TestPreviewIsLimitedPerMember(t *testing.T) {
 	cfg.Preview = config.PreviewConfig{RatePerMinute: 60, Burst: 2}
 	s := newAppStack(t, cfg)
 	ps := previewStack{appStack: s, cookie: s.createHousehold(t, "ada@example.com", "en")}
+	bea, _ := s.inviteMember(t, membersAPI{s, ps.cookie}, "Bea", "bea@example.com")
+	s.clock.set(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)) // before the Saturday
 	for range 2 {
 		require.Equal(t, http.StatusOK, ps.preview(t, "en", onceOnSaturday).Code)
 	}
@@ -325,6 +328,6 @@ func TestPreviewIsLimitedPerMember(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"code":"too_many_requests"`)
 	assert.Equal(t, "1", rec.Header().Get("Retry-After"))
 
-	other := previewStack{appStack: s, cookie: s.createHousehold(t, "bea@example.com", "en")}
+	other := previewStack{appStack: s, cookie: bea}
 	assert.Equal(t, http.StatusOK, other.preview(t, "en", onceOnSaturday).Code)
 }

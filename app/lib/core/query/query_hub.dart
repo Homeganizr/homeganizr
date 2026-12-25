@@ -8,7 +8,6 @@ part 'query_hub.g.dart';
 /// A query as the hub sees it.
 abstract interface class QueryEntry {
   Set<LiveEvent> get rereadOn;
-  bool get needsSession;
   bool get followsLanguage;
 
   /// The server refused the first read, and there is nothing to show besides.
@@ -31,7 +30,7 @@ class QueryHub {
   int _reads = 0;
   bool _signedIn = false;
 
-  /// Whether a query that needs a session may read.
+  /// Whether the queries may read.
   bool get signedIn => _signedIn;
 
   /// The number of the last read that started. Note it when a write is answered: an [Answer] with this number or a
@@ -57,12 +56,12 @@ class QueryHub {
 
   void sessionStarted() {
     _signedIn = true;
-    _each((entry) => entry.needsSession, (entry) => entry.outdated());
+    _each((entry) => true, (entry) => entry.outdated());
   }
 
   void sessionEnded() {
     _signedIn = false;
-    _each((entry) => entry.needsSession, (entry) => entry.drop());
+    _each((entry) => true, (entry) => entry.drop());
   }
 
   void _each(bool Function(QueryEntry) which, void Function(QueryEntry) work) =>

@@ -48,8 +48,7 @@ type ScheduleService struct {
 
 // NewScheduleService returns the service, reading the current time from now
 // (time.Now in production, a fixed clock in tests), the household from
-// households through the household transactor tx, and limiting each member
-// with limiter.
+// households in a transaction of tx, and limiting each member with limiter.
 func NewScheduleService(now func() time.Time, households store.HouseholdRepository, tx Transactor, limiter *MemberLimiter) *ScheduleService {
 	return &ScheduleService{now: now, households: households, tx: tx, limiter: limiter}
 }

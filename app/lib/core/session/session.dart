@@ -40,11 +40,19 @@ final class SessionUnknown extends SessionState {
   final bool failed;
 }
 
+/// The server has no household yet: it waits for its first run.
+final class NotSetUp extends SessionState {
+  const NotSetUp();
+}
+
 final class SignedOut extends SessionState {
-  const SignedOut({this.onPurpose = false});
+  const SignedOut({this.onPurpose = false, this.afterFirstRun = false});
 
   /// "Sign out" was pressed in this window. The next sign-in opens Now, not the place where the member was.
   final bool onPurpose;
+
+  /// This window showed the first run, and the server has its household meanwhile. The sign-in screen says so.
+  final bool afterFirstRun;
 }
 
 final class SignedIn extends SessionState {
@@ -92,8 +100,8 @@ class Session extends _$Session {
   Future<void>? _signOutRequest;
   bool _leaving = false;
 
-  /// The request of [enter] that is on its way.
-  Object? _entering;
+  /// The request of [enter] that is on its way: it completes with it.
+  Completer<void>? _entering;
 
   SessionEpoch get _epoch => ref.read(sessionEpochProvider);
   QueryHub get _queries => ref.read(queryHubProvider);
@@ -103,6 +111,9 @@ class Session extends _$Session {
   NotSavedKinds get _notSaved => ref.read(notSavedProvider.notifier);
   SessionClient get _server => ref.read(apiProvider).session;
   ServerRecord get _record => ref.read(serverRecordProvider);
+
+  /// Whether the app still has to find out if anybody can be signed in here.
+  bool get _isOpen => state is SessionUnknown || state is NotSetUp;
 
   @override
   SessionState build() {
@@ -120,7 +131,7 @@ class Session extends _$Session {
     _jobs.stop();
     final epoch = _epoch;
     epoch.onNotSignedIn = (sentIn, {required replaced}) {
-      if (sentIn == epoch.number && state is! SignedOut) _notSignedIn(replaced: replaced);
+      if (sentIn == epoch.number && state is SignedIn) _notSignedIn(replaced: replaced);
     };
     final others = _others = SigningOutOthers(ref.read(tabLineProvider));
     ref.onDispose(() {
@@ -142,19 +153,24 @@ class Session extends _$Session {
     if (state case SessionUnknown(failed: true)) state = const SessionUnknown();
     bool isCurrent() => ref.mounted && reading == _reading && sameSession();
     var (:me, :nobody) = await _ask(reading);
-    if (nobody && isCurrent() && state is SessionUnknown) {
+    if (nobody && isCurrent() && _isOpen && _others.onItsWay) {
       // That was perhaps only the old cookie: see [SigningOutOthers].
       await _others.settled();
       if (!isCurrent()) return;
       (:me, :nobody) = await _ask(reading);
-      if (nobody && isCurrent()) return _end();
     }
-    // "Not signed in" has ended the session already. Any other failure leaves a member where they are.
+    final setUp = nobody && isCurrent() && _isOpen ? await _askIfSetUp(reading) : null;
+    // This can be the household that a request on its way has just set up. When it starts a session, this question is over.
+    if (setUp == true) await _entering?.future;
+    // "Not signed in" has ended the session of a member already. Any other failure leaves them where they are.
     if (!isCurrent()) return;
+    if (setUp == true) return _end();
     _reading = null;
     if (me != null) {
       _readAt = _elapsed;
       _found(me);
+    } else if (setUp == false) {
+      state = const NotSetUp();
     } else if (state is SessionUnknown) {
       state = const SessionUnknown(failed: true);
     }
@@ -178,13 +194,23 @@ class Session extends _$Session {
     }
   }
 
+  /// Asks the server whether it has its household. Without an answer: null.
+  Future<bool?> _askIfSetUp(CancelToken cancel) async {
+    try {
+      await _server.getSetup(cancelToken: cancel);
+      return false;
+    } on ServerMessage catch (refusal) {
+      return refusal.code == 'not_found' ? true : null;
+    } on Object {
+      return null;
+    }
+  }
+
   /// A request of this session was answered "not signed in". That ends the session at once, unless "Sign out everywhere
   /// else" is replacing it, or has just done so: then the request may only have carried the old cookie, and the server is
   /// asked again.
   void _notSignedIn({required bool replaced}) {
     if (!_others.onItsWay && !replaced) return _end();
-    // The first read asks again by itself.
-    if (state is SessionUnknown) return;
     unawaited(
       ended().then((goesOn) {
         if (goesOn && ref.mounted) _queries.connected(first: false);
@@ -239,7 +265,7 @@ class Session extends _$Session {
   /// The window came back to the front. Another tab may have signed in or out meanwhile.
   void windowShown() {
     if (_reading != null || _entering != null || _signingOut != null || _signOutRequest != null) return;
-    if (state is SessionUnknown || _elapsed - _readAt >= _staleAfter) unawaited(refresh());
+    if (_isOpen || _elapsed - _readAt >= _staleAfter) unawaited(refresh());
   }
 
   /// Signs in with an email and a password. See [enter] for what it answers and throws.
@@ -249,7 +275,23 @@ class Session extends _$Session {
     ),
   );
 
-  /// Starts a session with the answer to [send]: a sign-in, a confirmed household, an accepted invite, a new password.
+  /// Sets up the household of a new server, and signs its owner in. See [enter] for what it answers and throws. When the
+  /// server has its household already it answers false, and the session asks who is signed in: another window of this
+  /// browser may have set it up.
+  Future<bool> setUp(SetupRequest request) async {
+    final sameServer = _record.mark();
+    try {
+      return await enter(() => _server.setUpHousehold(body: request));
+    } on ServerMessage catch (refusal) {
+      if (refusal.code != 'not_found') rethrow;
+      if (sameServer()) await refresh();
+      // Without an answer, the first run is over all the same.
+      if (ref.mounted && sameServer() && state is NotSetUp) state = const SessionUnknown(failed: true);
+      return false;
+    }
+  }
+
+  /// Starts a session with the answer to [send]: a sign-in, a first run, an accepted invite, a new password.
   /// These requests all set the session cookie, so they share one slot. While one is on its way, this answers false and
   /// sends nothing. A failure of [send] goes to the caller. When [send] gives null, no session starts.
   ///
@@ -257,7 +299,7 @@ class Session extends _$Session {
   /// nothing more is sent, and an answer that still comes starts no session.
   Future<bool> enter(Future<Me?> Function() send) async {
     if (_entering != null) return false;
-    final entering = _entering = Object();
+    final entering = _entering = Completer();
     final sameServer = _record.mark();
     try {
       // The answer to a sign-out clears the cookie. It may not come after the answer that sets the new one.
@@ -271,6 +313,7 @@ class Session extends _$Session {
       return true;
     } finally {
       if (identical(_entering, entering)) _entering = null;
+      entering.complete();
     }
   }
 
@@ -457,7 +500,7 @@ class Session extends _$Session {
   /// Nobody is signed in any more. When another member has [takenOver] the browser, they are told nothing of what was on
   /// its way.
   void _end({bool takenOver = false}) {
-    final onPurpose = _leaving;
+    final ended = SignedOut(onPurpose: _leaving, afterFirstRun: state is NotSetUp);
     final stopped = _jobs.stop();
     _forget();
     if (takenOver) {
@@ -466,7 +509,7 @@ class Session extends _$Session {
       stopped.forEach(_notSaved.add);
     }
     if (!takenOver) _record.endSession();
-    state = SignedOut(onPurpose: onPurpose);
+    state = ended;
   }
 
   /// Nothing of the session before reaches the next one.

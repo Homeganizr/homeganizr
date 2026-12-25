@@ -44,8 +44,6 @@ mixin Query<T extends Object> on AnyNotifier<Answer<T>, Answer<T>> implements Qu
   @override
   Set<LiveEvent> rereadOn = const {};
   @override
-  bool needsSession = true;
-  @override
   bool followsLanguage = false;
   Duration _staleAfter = Duration.zero;
   String Function(T data)? _dayOf;
@@ -68,19 +66,16 @@ mixin Query<T extends Object> on AnyNotifier<Answer<T>, Answer<T>> implements Qu
   /// - [rereadOn]: the live events after which the answer is out of date.
   /// - [staleAfter]: an answer younger than this is not read again only because the screen or the window is shown again.
   /// - [followsLanguage]: the answer holds sentences that the server made, so a new language or time format reads again.
-  /// - [needsSession]: false for what anybody may read. It then outlives the session.
   /// - [dayOf]: the household's day in the answer. The query then also reads again when that day turns.
   @protected
   Answer<T> query({
     Set<LiveEvent> rereadOn = const {},
     Duration staleAfter = Duration.zero,
     bool followsLanguage = false,
-    bool needsSession = true,
     String Function(T data)? dayOf,
   }) {
     this.rereadOn = rereadOn;
     this.followsLanguage = followsLanguage;
-    this.needsSession = needsSession;
     _staleAfter = staleAfter;
     _dayOf = dayOf;
     _outdated = true;
@@ -101,7 +96,7 @@ mixin Query<T extends Object> on AnyNotifier<Answer<T>, Answer<T>> implements Qu
         outdated();
       });
     }
-    if (needsSession && !hub.signedIn) return Answer<T>();
+    if (!hub.signedIn) return Answer<T>();
     // After build: the state cannot be read before.
     scheduleMicrotask(shown);
     return Answer<T>(reading: true);
@@ -118,7 +113,7 @@ mixin Query<T extends Object> on AnyNotifier<Answer<T>, Answer<T>> implements Qu
   /// Puts in an answer that a write brought back. A read on its way is given up, because it can be older; [then] reads
   /// once more after it. When nobody is signed in any more, it stores nothing.
   void put(T data, {bool then = true}) {
-    if (!ref.mounted || (needsSession && !ref.read(queryHubProvider).signedIn)) return;
+    if (!ref.mounted || !ref.read(queryHubProvider).signedIn) return;
     _giveUp();
     _outdated = false;
     _readAt = _time.elapsed();
@@ -165,7 +160,7 @@ mixin Query<T extends Object> on AnyNotifier<Answer<T>, Answer<T>> implements Qu
 
   void _start() {
     final hub = ref.read(queryHubProvider);
-    if (needsSession && !hub.signedIn) return;
+    if (!hub.signedIn) return;
     _giveUp();
     _dayPause?.cancel();
     _outdated = false;

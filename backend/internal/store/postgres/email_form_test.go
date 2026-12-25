@@ -12,13 +12,14 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
-// A writer that skips the stored form (service.StoredEmail) is refused by
-// the database: an email that is not NFC, or whose domain has a punycode
-// label, breaks a check, through the repositories and the application role.
+// A writer that skips the stored form (service.StoredEmail) is refused by the
+// database: an email that is not lower-cased, trimmed and in NFC, or whose
+// domain has a punycode label, breaks a check, through the repositories and the
+// application role.
 func TestTheDatabaseRefusesAnEmailOutOfItsStoredForm(t *testing.T) {
-	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
-	kim := d.addMember(t, hh, "Kim", "lime")
+	d := newTestDB(t)
+	d.household(t, "a@example.com")
+	kim := d.addMember(t, "Kim", "lime")
 	constraint := func(err error) string {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23514" {
@@ -26,25 +27,21 @@ func TestTheDatabaseRefusesAnEmailOutOfItsStoredForm(t *testing.T) {
 		}
 		return ""
 	}
-	for email, suffix := range map[string]string{
-		"kim\u0301@example.com":     "_email_nfc",
-		"kim@xn--bcher-kva.de":      "_email_unicode_domain",
-		"kim@mail.xn--bcher-kva.de": "_email_unicode_domain",
-	} {
-		err := d.inHousehold(t, hh, func(ctx context.Context) error {
+	for _, email := range []string{"kim\u0301@example.com", "kim@xn--bcher-kva.de", "kim@mail.xn--bcher-kva.de", "Kim@example.com", " kim@example.com"} {
+		err := d.in(t, func(ctx context.Context) error {
 			return NewCredentialRepository().Create(ctx, store.Credential{MemberID: kim, Email: email, PasswordHash: "$argon2id$x"}, at)
 		})
-		assert.Equal(t, "credentials"+suffix, constraint(err), "%q", email)
-		err = d.inHousehold(t, hh, func(ctx context.Context) error {
+		assert.Equal(t, "credentials_email_form", constraint(err), "%q", email)
+		err = d.in(t, func(ctx context.Context) error {
 			_, err := NewInviteRepository().Create(ctx, store.NewInvite{
 				ID: newID(), TokenHash: inviteHash(email), Name: "Kim", Email: email, At: at, ExpiresAt: at.Add(time.Hour),
 			})
 			return err
 		})
-		assert.Equal(t, "invites"+suffix, constraint(err), "%q", email)
+		assert.Equal(t, "invites_email_form", constraint(err), "%q", email)
 	}
 	// The stored form itself is accepted.
-	assert.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	assert.NoError(t, d.in(t, func(ctx context.Context) error {
 		return NewCredentialRepository().Create(ctx, store.Credential{MemberID: kim, Email: "kim@bücher.de", PasswordHash: "$argon2id$x"}, at)
 	}))
 }

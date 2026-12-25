@@ -53,3 +53,10 @@ func (r *CredentialRepository) HoldVerifier(ctx context.Context, memberID uuid.U
 	r.c.observe("credential", "HoldVerifier", start, err)
 	return err
 }
+
+func (r *CredentialRepository) SetPassword(ctx context.Context, memberID uuid.UUID, passwordHash string, at time.Time) error {
+	start := time.Now()
+	err := r.next.SetPassword(ctx, memberID, passwordHash, at)
+	r.c.observe("credential", "SetPassword", start, err)
+	return err
+}

@@ -8,11 +8,7 @@ import 'package:material_ui/material_ui.dart' show TextField;
 import '../../password_field.dart';
 import '../../support.dart';
 
-const _requests = {
-  LinkPage.confirm: 'POST /api/v1/household-confirmations/confirm',
-  LinkPage.join: 'POST /api/v1/invite-acceptances',
-  LinkPage.reset: 'POST /api/v1/password-resets',
-};
+const _requests = {LinkPage.join: 'POST /api/v1/invite-acceptances', LinkPage.reset: 'POST /api/v1/password-resets'};
 const _password = ' correct horse ';
 
 void main() {
@@ -64,7 +60,7 @@ void main() {
       for (final secret in ['secret', _password.trim()]) {
         expect(elsewhere, isNot(contains(secret)));
       }
-      expect(linksOf(core).stateOf(linksOf(core).entryAt(page.path)), LinkState.absent);
+      expect(linksOf(core).holds(linksOf(core).entryAt(page.path)), isFalse);
     });
 
     screenTest('${page.name}: two presses, and Enter, send one request; the field is closed meanwhile', (core) async {
@@ -80,7 +76,7 @@ void main() {
       await core.wait();
       expect(core.server.count(request), 1);
       expect((field(core).readOnly, field(core).obscureText), (true, true));
-      held.answer(refusal(422, page.passwordCode));
+      held.answer(refusal(422, 'password_too_short'));
       await core.wait();
       // About the password: it is empty, open and has the focus.
       expect(find.text('Server words.'), findsOneWidget);
@@ -97,7 +93,7 @@ void main() {
     screenTest('${page.name}: after a refused password, undo does not bring it back, and the next one can be typed', (
       core,
     ) async {
-      core.server.handlers[request] = (_) => refusal(422, page.passwordCode);
+      core.server.handlers[request] = (_) => refusal(422, 'password_too_short');
       await openLink(core, page);
       await typePassword(core, 'password', _password);
       await core.tester.testTextInput.receiveAction(TextInputAction.go);
@@ -131,7 +127,7 @@ void main() {
       final address = await openLink(core, page, me: member());
       expect(find.byType(TextField), findsNothing);
       expect(address(), page.path);
-      expect(linksOf(core).stateOf(linksOf(core).entryAt(page.path)), LinkState.ready);
+      expect(linksOf(core).holds(linksOf(core).entryAt(page.path)), isTrue);
       await core.tester.tap(byId('link.open-account'));
       await core.wait();
       expect(address(), '/now');
@@ -182,10 +178,8 @@ void main() {
       expect(find.textContaining('Use at most 256 characters'), findsOneWidget);
       await send(core, '');
       expect(core.tester.getSemantics(byId('field.password')), isSemantics(isFocused: true));
-      if (page.isNewPassword) {
-        await send(core, '😀' * 9);
-        expect(find.textContaining('Use at least 10 characters'), findsOneWidget);
-      }
+      await send(core, '😀' * 9);
+      expect(find.textContaining('Use at least 10 characters'), findsOneWidget);
       expect(core.server.count(request), 0);
     });
 
@@ -210,16 +204,16 @@ void main() {
 
   screenTest('a session found while the request is on its way leaves the form until the answer', (core) async {
     final held = Held();
-    core.server.handlers[_requests[LinkPage.confirm]!] = held.call;
-    await openLink(core, LinkPage.confirm);
+    core.server.handlers[_requests[LinkPage.reset]!] = held.call;
+    await openLink(core, LinkPage.reset);
     await send(core);
     core.server.handlers['GET /api/v1/me'] = (_) => json(200, member());
     await core.done(core.session.refresh());
     expect(find.byType(TextField), findsOneWidget);
-    held.answer(refusal(410, 'confirmation_link_unusable'));
+    held.answer(refusal(410, 'link_unusable'));
     await core.wait();
     expect(byId('link.open-account'), findsOneWidget);
-    expect(byId('link.way-out'), findsNothing);
+    expect(byId('link.way-out'), findsOneWidget);
   });
 
   screenTest('without a link, a member goes from /join to Now, and /reset-password offers both ways', (core) async {

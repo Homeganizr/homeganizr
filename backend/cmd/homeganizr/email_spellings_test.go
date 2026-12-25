@@ -2,7 +2,6 @@ package main
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -28,7 +27,7 @@ func TestSignInWithAnotherSpellingOfTheEmail(t *testing.T) {
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, zoeDecomposed, "en")
 	var stored string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT email FROM credentials`).Scan(&stored))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT email FROM credentials`).Scan(&stored))
 	assert.Equal(t, zoeStored, stored)
 
 	for _, spelling := range []string{zoeStored, zoeWide, zoePunycode} {
@@ -37,24 +36,18 @@ func TestSignInWithAnotherSpellingOfTheEmail(t *testing.T) {
 		assert.Equal(t, zoeStored, decodeMe(t, rec).Member.Email)
 	}
 
-	base := s.rows(t, "sign_in_throttles")
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, zoeStored, "guess"))
-	assert.Equal(t, 2, s.rows(t, "sign_in_throttles")-base, "the address, and the email from that address: the email's own row exists")
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, zoeWide, "guess"))
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, zoePunycode, "guess"))
-	assert.Equal(t, 2, s.rows(t, "sign_in_throttles")-base, "the other spellings are counted on the same rows")
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, zoeDecomposed, "guess"))
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, zoeStored, "guess"), "the fifth wrong try")
 	assert.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, stranger, zoePunycode, testPassword), "paused for every spelling")
 	assert.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, stranger, zoeWide, testPassword))
 	assert.Equal(t, http.StatusOK, s.signInFrom(t, home, zoeWide, testPassword), "at home")
 
-	// An invisible character is refused, whatever else the email is: it
-	// counts on the address only, as a control character always did.
-	before := s.rows(t, "sign_in_throttles")
+	// An invisible character is refused, whatever else the email is.
 	rec := s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "zo\u034fe@bücher.de", testPassword), "X-Forwarded-For", "198.51.100.77")
 	requireRefusal(t, rec, http.StatusUnprocessableEntity, "invalid_email")
-	assert.Equal(t, 1, s.rows(t, "sign_in_throttles")-before, "the address alone")
 	for _, text := range []string{zoeStored, "bücher", "xn--"} {
 		assert.NotContains(t, s.logs.Text(), text, "no email in the log")
 	}
@@ -74,21 +67,18 @@ func TestARememberedDeviceMatchesAnotherSpellingOfTheEmail(t *testing.T) {
 	s.exhaustEmail(t, zoePunycode, 8)
 	requireRefusal(t, s.signInAs(t, newBrowser(), home, zoeStored, testPassword), http.StatusTooManyRequests, "too_many_attempts")
 
-	before := s.rows(t, "sign_in_throttles")
 	rec := s.signInAs(t, zoe, home, zoeWide, testPassword)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, zoeStored, decodeMe(t, rec).Member.Email)
 	assert.NotNil(t, deviceCookie(rec), "the marker is renewed")
-	assert.Equal(t, before, s.rows(t, "sign_in_throttles"), "the remembered path writes no counter")
 }
 
 // An invite to another spelling of a waiting invite's address is "Already
 // invited", and spellings of one mailbox share the mail limits.
 func TestAnInviteToAnotherSpellingIsAlreadyInvited(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
 	inv := ada.invite(t, "Zoé", zoeDecomposed)
 	assert.Equal(t, zoeStored, inv.Email, "the stored form")
 	assert.Equal(t, zoeStored, s.mailbox.receive(t).To)
@@ -98,13 +88,6 @@ func TestAnInviteToAnotherSpellingIsAlreadyInvited(t *testing.T) {
 	}
 	s.noMail(t)
 	assert.Len(t, ada.invites(t), 1)
-
-	// Another household's invite to another spelling: the deployment's
-	// minute for the mailbox is the same one, so no message goes out.
-	other := bea.invite(t, "Zoé", zoePunycode)
-	assert.Equal(t, zoeStored, other.Email)
-	s.noMail(t)
-	assert.Equal(t, 2, s.counterHits(t, "invite_recipient", zoeStored), "one counter for the mailbox, counted twice")
 
 	// A plus tag and a full-width letter: the household's minute for the
 	// mailbox refuses.
@@ -116,7 +99,7 @@ func TestAnInviteToAnotherSpellingIsAlreadyInvited(t *testing.T) {
 }
 
 // A reset link asked for with another spelling goes to the stored address,
-// and the spellings share the recipient's counters.
+// and the spellings share the recipient's limits.
 func TestAResetForAnotherSpellingGoesToTheStoredAddress(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
@@ -127,56 +110,10 @@ func TestAResetForAnotherSpellingGoesToTheStoredAddress(t *testing.T) {
 	assert.Equal(t, zoeStored, m.To)
 	s.askedReset(t, zoeWide, "X-Forwarded-For", "198.51.100.2")
 	s.noMail(t)
-	for _, limit := range []string{"password_reset_recipient_minute", "password_reset_recipient"} {
-		assert.Positive(t, s.counterHits(t, limit, zoeStored), limit)
-		for _, spelling := range []string{zoeWide, zoePunycode} {
-			assert.Equal(t, -1, s.counterHits(t, limit, spelling), "no counter of its own: %s %q", limit, spelling)
-		}
-	}
 
 	rec := s.resetPassword(t, resetToken(t, m), newPassword)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	assert.Equal(t, http.StatusOK, s.signInFrom(t, home, zoeDecomposed, newPassword))
-}
-
-// Asking to create a household with another spelling of a member's email
-// gets what the exact email gets: the same answer, a sign-in link, no
-// pending confirmation, and the same recipient counter.
-func TestCreatingAHouseholdWithAnotherSpellingOfAMembersEmail(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-	s.createHousehold(t, zoeStored, "en")
-	ask := func(email string) *httptest.ResponseRecorder {
-		return s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "Zoé", email, testPassword, "UTC"))
-	}
-	type outcome struct {
-		code              int
-		body, link        string
-		pending, counters int
-	}
-	var outcomes []outcome
-	for _, spelling := range []string{zoeStored, zoePunycode, zoeWide} {
-		s.clock.Advance(time.Minute)
-		pending, counters := s.rows(t, "pending_household_confirmations"), s.rows(t, "rate_limits")
-		rec := ask(spelling)
-		acceptedSignup(t, rec)
-		m := s.mailbox.receive(t)
-		assert.Equal(t, zoeStored, m.To, "%q", spelling)
-		outcomes = append(outcomes, outcome{rec.Code, rec.Body.String(), m.Link,
-			s.rows(t, "pending_household_confirmations") - pending, s.rows(t, "rate_limits") - counters})
-	}
-	assert.Equal(t, "https://web.example.test/signin", outcomes[0].link, "the member is sent to sign in")
-	for _, o := range outcomes[1:] {
-		assert.Equal(t, outcomes[0], o, "the same as for the exact email")
-	}
-	assert.Equal(t, 1, s.rows(t, "credentials"))
-	assert.Positive(t, s.counterHits(t, "confirmation_recipient", zoeStored))
-	assert.Equal(t, -1, s.counterHits(t, "confirmation_recipient", zoeWide))
-
-	// Within the minute, another spelling is the same recipient: nothing is
-	// sent, with the same answer.
-	acceptedSignup(t, ask(zoeDecomposed))
-	s.noMail(t)
 }
 
 // Two texts that only a compatibility mapping makes alike are two mailboxes:
@@ -195,7 +132,7 @@ func TestAResetForACompatibilitySpellingFindsNoMember(t *testing.T) {
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, thaiComposed, "en")
 	var stored string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT email FROM credentials`).Scan(&stored))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT email FROM credentials`).Scan(&stored))
 	assert.Equal(t, thaiComposed, stored, "kept as typed")
 
 	s.askedReset(t, thaiDecomposed, "X-Forwarded-For", "198.51.100.9")
@@ -211,7 +148,7 @@ func TestAResetForACompatibilitySpellingFindsNoMember(t *testing.T) {
 // another address, not "Already invited".
 func TestAnInviteToACompatibilitySpellingIsAnotherAddress(t *testing.T) {
 	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kham", thaiComposed)
 	assert.Equal(t, thaiComposed, inv.Email)

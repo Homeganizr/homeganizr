@@ -17,7 +17,7 @@ const _me = {
     'time_format': 'h24',
     'owner': true,
   },
-  'household': {'id': '0191d1c0-0000-7000-8000-000000000002', 'time_zone': 'Europe/Paris'},
+  'household': {'time_zone': 'Europe/Paris'},
 };
 
 void main() {

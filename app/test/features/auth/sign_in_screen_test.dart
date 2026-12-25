@@ -262,8 +262,6 @@ void main() {
     expect('${addressOf(router)} ${core.storage.values} ${core.state}', isNot(contains('correct horse')));
   });
 
-  const creation = 'GET /api/v1/household-creation';
-
   screenTest('too many tries: the way out by email follows the note and carries the typed email', (core) async {
     core.server.handlers[_signIn] = (_) => refusal(429, 'too_many_attempts');
     final router = await openApp(core, '/signin');
@@ -303,24 +301,6 @@ void main() {
     await core.done(core.session.signIn(email: 'sam@example.test', password: 'x'));
     expect(core.container.read(typedEmailProvider), '');
   });
-
-  for (final (what, answer, shown) in <(String, Handler, bool)>[
-    ('open', (_) => json(200, {'open': true}), true),
-    ('closed', (_) => json(200, {'open': false}), false),
-    ('unknown', (_) => refusal(500, 'internal'), false),
-  ]) {
-    screenTest('"Start a new household" when creation is $what', (core) async {
-      core.server.handlers[creation] = answer;
-      final router = await openApp(core, '/signin');
-      expect(core.server.count(creation), 1);
-      expect(byId('link.create'), shown ? findsOneWidget : findsNothing);
-      if (!shown) return;
-      await core.tester.ensureVisible(byId('link.create'));
-      await core.tester.tap(byId('link.create'));
-      await core.wait();
-      expect(addressOf(router), '/create');
-    });
-  }
 
   screenTest('the same note twice is a new note for a screen reader', (core) async {
     await openApp(core, '/signin');

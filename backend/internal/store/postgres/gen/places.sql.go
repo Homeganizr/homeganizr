@@ -13,23 +13,21 @@ import (
 )
 
 const createHome = `-- name: CreateHome :one
-INSERT INTO places (id, household_id, name, name_key, position, created_at, updated_at)
-VALUES ($1::uuid, $2::uuid, $3::text, $4::text, 0, $5::timestamptz, $5::timestamptz)
-RETURNING id, household_id, name, name_key, position, created_at, updated_at, deleted_at, deleted_by, live_position, parent_id
+INSERT INTO places (id, name, name_key, position, created_at, updated_at)
+VALUES ($1::uuid, $2::text, $3::text, 0, $4::timestamptz, $4::timestamptz)
+RETURNING id, parent_id, name, name_key, position, live_position, created_at, updated_at, deleted_at, deleted_by
 `
 
 type CreateHomeParams struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Name        string
-	NameKey     string
-	At          time.Time
+	ID      uuid.UUID
+	Name    string
+	NameKey string
+	At      time.Time
 }
 
 func (q *Queries) CreateHome(ctx context.Context, arg CreateHomeParams) (Place, error) {
 	row := q.db.QueryRow(ctx, createHome,
 		arg.ID,
-		arg.HouseholdID,
 		arg.Name,
 		arg.NameKey,
 		arg.At,
@@ -37,42 +35,39 @@ func (q *Queries) CreateHome(ctx context.Context, arg CreateHomeParams) (Place, 
 	var i Place
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
+		&i.ParentID,
 		&i.Name,
 		&i.NameKey,
 		&i.Position,
+		&i.LivePosition,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.DeletedBy,
-		&i.LivePosition,
-		&i.ParentID,
 	)
 	return i, err
 }
 
 const createPlace = `-- name: CreatePlace :one
-INSERT INTO places (id, household_id, parent_id, name, name_key, position, created_at, updated_at)
-SELECT $1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, COALESCE(MAX(position) + 1, 0), $6::timestamptz, $6::timestamptz
+INSERT INTO places (id, parent_id, name, name_key, position, created_at, updated_at)
+SELECT $1::uuid, $2::uuid, $3::text, $4::text, COALESCE(MAX(position) + 1, 0), $5::timestamptz, $5::timestamptz
 FROM places
-WHERE household_id = $2::uuid AND parent_id = $3::uuid AND deleted_at IS NULL
-RETURNING id, household_id, name, name_key, position, created_at, updated_at, deleted_at, deleted_by, live_position, parent_id
+WHERE parent_id = $2::uuid AND deleted_at IS NULL
+RETURNING id, parent_id, name, name_key, position, live_position, created_at, updated_at, deleted_at, deleted_by
 `
 
 type CreatePlaceParams struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	ParentID    uuid.UUID
-	Name        string
-	NameKey     string
-	At          time.Time
+	ID       uuid.UUID
+	ParentID uuid.UUID
+	Name     string
+	NameKey  string
+	At       time.Time
 }
 
 // Placed after every place of its parent.
 func (q *Queries) CreatePlace(ctx context.Context, arg CreatePlaceParams) (Place, error) {
 	row := q.db.QueryRow(ctx, createPlace,
 		arg.ID,
-		arg.HouseholdID,
 		arg.ParentID,
 		arg.Name,
 		arg.NameKey,
@@ -81,41 +76,17 @@ func (q *Queries) CreatePlace(ctx context.Context, arg CreatePlaceParams) (Place
 	var i Place
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
+		&i.ParentID,
 		&i.Name,
 		&i.NameKey,
 		&i.Position,
+		&i.LivePosition,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.DeletedBy,
-		&i.LivePosition,
-		&i.ParentID,
 	)
 	return i, err
-}
-
-const deletePlace = `-- name: DeletePlace :one
-SELECT public.remove_place($1::uuid, $2::uuid, $3::uuid, $4::timestamptz)::boolean AS removed
-`
-
-type DeletePlaceParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-	Actor       uuid.UUID
-	At          time.Time
-}
-
-func (q *Queries) DeletePlace(ctx context.Context, arg DeletePlaceParams) (bool, error) {
-	row := q.db.QueryRow(ctx, deletePlace,
-		arg.HouseholdID,
-		arg.ID,
-		arg.Actor,
-		arg.At,
-	)
-	var removed bool
-	err := row.Scan(&removed)
-	return removed, err
 }
 
 const getLockTimeout = `-- name: GetLockTimeout :one
@@ -123,7 +94,7 @@ SELECT current_setting('lock_timeout')::text
 `
 
 // The wait the transaction has now (0 is none), to put it back once the
-// household's lock is held.
+// lock is held.
 func (q *Queries) GetLockTimeout(ctx context.Context) (string, error) {
 	row := q.db.QueryRow(ctx, getLockTimeout)
 	var column_1 string
@@ -131,17 +102,39 @@ func (q *Queries) GetLockTimeout(ctx context.Context) (string, error) {
 	return column_1, err
 }
 
+const getPlaceToDelete = `-- name: GetPlaceToDelete :one
+SELECT up.id AS parent_id, p.position, (up.parent_id IS NULL)::boolean AS under_home
+FROM places p JOIN places up ON up.id = p.parent_id AND up.deleted_at IS NULL
+WHERE p.id = $1 AND p.deleted_at IS NULL
+FOR UPDATE OF p
+`
+
+type GetPlaceToDeleteRow struct {
+	ParentID  uuid.UUID
+	Position  int32
+	UnderHome bool
+}
+
+// The place, held until the transaction ends, with the place that holds it
+// and whether that one is Home. No row for Home.
+func (q *Queries) GetPlaceToDelete(ctx context.Context, id uuid.UUID) (GetPlaceToDeleteRow, error) {
+	row := q.db.QueryRow(ctx, getPlaceToDelete, id)
+	var i GetPlaceToDeleteRow
+	err := row.Scan(&i.ParentID, &i.Position, &i.UnderHome)
+	return i, err
+}
+
 const listPlaces = `-- name: ListPlaces :many
-SELECT id, household_id, name, name_key, position, created_at, updated_at, deleted_at, deleted_by, live_position, parent_id
+SELECT id, parent_id, name, name_key, position, live_position, created_at, updated_at, deleted_at, deleted_by
 FROM places
-WHERE household_id = $1 AND deleted_at IS NULL
+WHERE deleted_at IS NULL
 ORDER BY position, id
 `
 
 // Every current place, the places of one parent in their order. The service
 // puts the tree together.
-func (q *Queries) ListPlaces(ctx context.Context, householdID uuid.UUID) ([]Place, error) {
-	rows, err := q.db.Query(ctx, listPlaces, householdID)
+func (q *Queries) ListPlaces(ctx context.Context) ([]Place, error) {
+	rows, err := q.db.Query(ctx, listPlaces)
 	if err != nil {
 		return nil, err
 	}
@@ -151,16 +144,15 @@ func (q *Queries) ListPlaces(ctx context.Context, householdID uuid.UUID) ([]Plac
 		var i Place
 		if err := rows.Scan(
 			&i.ID,
-			&i.HouseholdID,
+			&i.ParentID,
 			&i.Name,
 			&i.NameKey,
 			&i.Position,
+			&i.LivePosition,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.DeletedBy,
-			&i.LivePosition,
-			&i.ParentID,
 		); err != nil {
 			return nil, err
 		}
@@ -174,69 +166,178 @@ func (q *Queries) ListPlaces(ctx context.Context, householdID uuid.UUID) ([]Plac
 
 const lockPlaces = `-- name: LockPlaces :exec
 
-SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.places:' || $1::text, 0))
+SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.places', 0))
 `
 
-// Places (00004_rooms.sql, 00027_places.sql). These run only inside the
-// transactor's household transaction. Each one names the household itself
-// (the repository passes the transaction's household, never a value from a
-// service), and row-level security enforces the same rule a second time.
-// Serialises the changes to one household's tree of places until the
-// transaction ends, so that its shape, its names, its size and its order are
-// read and written without another change in between. The database's own
-// checks take the same lock (places_hold_the_tree, remove_place). A
-// transaction-level advisory lock needs no right on any table. Two
-// households may share a lock by a hash collision, which only makes them
-// wait for each other.
-func (q *Queries) LockPlaces(ctx context.Context, dollar_1 string) error {
-	_, err := q.db.Exec(ctx, lockPlaces, dollar_1)
+// The tree of places. A deleted place is kept, marked: every query here leaves
+// it out.
+// Serialises the changes to the tree of places until the transaction ends, so
+// that its shape, its names, its size and its order are read and written
+// without another change in between. The check in the database takes the same
+// lock (places_hold_the_tree).
+func (q *Queries) LockPlaces(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockPlaces)
+	return err
+}
+
+const lockTasksAtPlace = `-- name: LockTasksAtPlace :many
+
+SELECT id FROM tasks WHERE place_id = $1::uuid ORDER BY id FOR UPDATE
+`
+
+// What follows deletes a place and moves what it held up one level, in this
+// order (PlaceRepository.Delete).
+// Deleted tasks too: they leave the place with the others.
+func (q *Queries) LockTasksAtPlace(ctx context.Context, placeID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockTasksAtPlace, placeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const makeRoomForPlaces = `-- name: MakeRoomForPlaces :exec
+UPDATE places SET position = position + $1::integer, updated_at = $2::timestamptz
+WHERE parent_id = $3::uuid AND deleted_at IS NULL AND position > $4::integer
+`
+
+type MakeRoomForPlacesParams struct {
+	By       int32
+	At       time.Time
+	ParentID uuid.UUID
+	After    int32
+}
+
+// Moves the places of a parent that come after a position further by that many.
+func (q *Queries) MakeRoomForPlaces(ctx context.Context, arg MakeRoomForPlacesParams) error {
+	_, err := q.db.Exec(ctx, makeRoomForPlaces,
+		arg.By,
+		arg.At,
+		arg.ParentID,
+		arg.After,
+	)
+	return err
+}
+
+const markPlaceDeleted = `-- name: MarkPlaceDeleted :exec
+UPDATE places SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
+WHERE id = $3 AND deleted_at IS NULL
+`
+
+type MarkPlaceDeletedParams struct {
+	At    time.Time
+	Actor uuid.UUID
+	ID    uuid.UUID
+}
+
+func (q *Queries) MarkPlaceDeleted(ctx context.Context, arg MarkPlaceDeletedParams) error {
+	_, err := q.db.Exec(ctx, markPlaceDeleted, arg.At, arg.Actor, arg.ID)
+	return err
+}
+
+const moveItemsOfPlace = `-- name: MoveItemsOfPlace :exec
+UPDATE items SET place_id = $1::uuid, updated_at = $2::timestamptz
+WHERE place_id = $3::uuid AND deleted_at IS NULL
+`
+
+type MoveItemsOfPlaceParams struct {
+	NewPlaceID uuid.UUID
+	At         time.Time
+	PlaceID    uuid.UUID
+}
+
+func (q *Queries) MoveItemsOfPlace(ctx context.Context, arg MoveItemsOfPlaceParams) error {
+	_, err := q.db.Exec(ctx, moveItemsOfPlace, arg.NewPlaceID, arg.At, arg.PlaceID)
 	return err
 }
 
 const movePlace = `-- name: MovePlace :one
 UPDATE places SET parent_id = $1::uuid, updated_at = $2::timestamptz,
     position = (SELECT COALESCE(MAX(s.position) + 1, 0) FROM places s
-        WHERE s.household_id = $3::uuid AND s.parent_id = $1::uuid AND s.deleted_at IS NULL)
-WHERE places.household_id = $3::uuid AND places.id = $4::uuid AND places.deleted_at IS NULL
-RETURNING id, household_id, name, name_key, position, created_at, updated_at, deleted_at, deleted_by, live_position, parent_id
+        WHERE s.parent_id = $1::uuid AND s.deleted_at IS NULL)
+WHERE places.id = $3::uuid AND places.deleted_at IS NULL
+RETURNING id, parent_id, name, name_key, position, live_position, created_at, updated_at, deleted_at, deleted_by
 `
 
 type MovePlaceParams struct {
-	ParentID    uuid.UUID
-	At          time.Time
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
+	ParentID uuid.UUID
+	At       time.Time
+	ID       uuid.UUID
 }
 
 // Placed after every place of its new parent.
 func (q *Queries) MovePlace(ctx context.Context, arg MovePlaceParams) (Place, error) {
-	row := q.db.QueryRow(ctx, movePlace,
-		arg.ParentID,
-		arg.At,
-		arg.HouseholdID,
-		arg.ID,
-	)
+	row := q.db.QueryRow(ctx, movePlace, arg.ParentID, arg.At, arg.ID)
 	var i Place
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
+		&i.ParentID,
 		&i.Name,
 		&i.NameKey,
 		&i.Position,
+		&i.LivePosition,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.DeletedBy,
-		&i.LivePosition,
-		&i.ParentID,
 	)
 	return i, err
+}
+
+const movePlacesUp = `-- name: MovePlacesUp :exec
+UPDATE places SET parent_id = $1::uuid, position = position + $2::integer, updated_at = $3::timestamptz
+WHERE parent_id = $4::uuid AND deleted_at IS NULL
+`
+
+type MovePlacesUpParams struct {
+	NewParentID uuid.UUID
+	By          int32
+	At          time.Time
+	ParentID    uuid.UUID
+}
+
+// The places inside a deleted place go to the place that held it, in their
+// order: each position grows by the number given.
+func (q *Queries) MovePlacesUp(ctx context.Context, arg MovePlacesUpParams) error {
+	_, err := q.db.Exec(ctx, movePlacesUp,
+		arg.NewParentID,
+		arg.By,
+		arg.At,
+		arg.ParentID,
+	)
+	return err
+}
+
+const moveTasksOfPlace = `-- name: MoveTasksOfPlace :exec
+UPDATE tasks SET place_id = $1::uuid WHERE place_id = $2::uuid
+`
+
+type MoveTasksOfPlaceParams struct {
+	NewPlaceID *uuid.UUID
+	PlaceID    uuid.UUID
+}
+
+func (q *Queries) MoveTasksOfPlace(ctx context.Context, arg MoveTasksOfPlaceParams) error {
+	_, err := q.db.Exec(ctx, moveTasksOfPlace, arg.NewPlaceID, arg.PlaceID)
+	return err
 }
 
 const placeTree = `-- name: PlaceTree :many
 SELECT id, parent_id, name
 FROM places
-WHERE household_id = $1 AND deleted_at IS NULL
+WHERE deleted_at IS NULL
 `
 
 type PlaceTreeRow struct {
@@ -248,8 +349,8 @@ type PlaceTreeRow struct {
 // What finds the room of any place: every current place and what holds it.
 // Read whole and walked in Go: PostgreSQL cannot estimate a recursion over
 // all places, and plans the queries it is part of badly.
-func (q *Queries) PlaceTree(ctx context.Context, householdID uuid.UUID) ([]PlaceTreeRow, error) {
-	rows, err := q.db.Query(ctx, placeTree, householdID)
+func (q *Queries) PlaceTree(ctx context.Context) ([]PlaceTreeRow, error) {
+	rows, err := q.db.Query(ctx, placeTree)
 	if err != nil {
 		return nil, err
 	}
@@ -268,101 +369,106 @@ func (q *Queries) PlaceTree(ctx context.Context, householdID uuid.UUID) ([]Place
 	return items, nil
 }
 
+const positionsInside = `-- name: PositionsInside :one
+SELECT COALESCE(min(position), 0)::integer AS first, COALESCE(max(position), 0)::integer AS last
+FROM places WHERE parent_id = $1::uuid AND deleted_at IS NULL
+`
+
+type PositionsInsideRow struct {
+	First int32
+	Last  int32
+}
+
+// The first and the last position of the places inside a place; 0 and 0 when
+// there is none.
+func (q *Queries) PositionsInside(ctx context.Context, parentID uuid.UUID) (PositionsInsideRow, error) {
+	row := q.db.QueryRow(ctx, positionsInside, parentID)
+	var i PositionsInsideRow
+	err := row.Scan(&i.First, &i.Last)
+	return i, err
+}
+
 const renamePlace = `-- name: RenamePlace :one
-UPDATE places SET name = $3, name_key = $4, updated_at = $5
-WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, household_id, name, name_key, position, created_at, updated_at, deleted_at, deleted_by, live_position, parent_id
+UPDATE places SET name = $1, name_key = $2, updated_at = $3::timestamptz
+WHERE id = $4 AND deleted_at IS NULL
+RETURNING id, parent_id, name, name_key, position, live_position, created_at, updated_at, deleted_at, deleted_by
 `
 
 type RenamePlaceParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-	Name        string
-	NameKey     string
-	UpdatedAt   time.Time
+	Name    string
+	NameKey string
+	At      time.Time
+	ID      uuid.UUID
 }
 
 func (q *Queries) RenamePlace(ctx context.Context, arg RenamePlaceParams) (Place, error) {
 	row := q.db.QueryRow(ctx, renamePlace,
-		arg.HouseholdID,
-		arg.ID,
 		arg.Name,
 		arg.NameKey,
-		arg.UpdatedAt,
+		arg.At,
+		arg.ID,
 	)
 	var i Place
 	err := row.Scan(
 		&i.ID,
-		&i.HouseholdID,
+		&i.ParentID,
 		&i.Name,
 		&i.NameKey,
 		&i.Position,
+		&i.LivePosition,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.DeletedBy,
-		&i.LivePosition,
-		&i.ParentID,
 	)
 	return i, err
 }
 
 const reorderPlaces = `-- name: ReorderPlaces :exec
 UPDATE places SET position = o.spot, updated_at = $1::timestamptz
-FROM (SELECT u.id, (u.ord - 1)::int AS spot FROM unnest($4::uuid[]) WITH ORDINALITY AS u(id, ord)) AS o
-WHERE places.household_id = $2::uuid AND places.parent_id = $3::uuid AND places.id = o.id
+FROM (SELECT u.id, (u.ord - 1)::int AS spot FROM unnest($3::uuid[]) WITH ORDINALITY AS u(id, ord)) AS o
+WHERE places.parent_id = $2::uuid AND places.id = o.id
     AND places.deleted_at IS NULL AND places.position <> o.spot
 `
 
 type ReorderPlacesParams struct {
-	At          time.Time
-	HouseholdID uuid.UUID
-	ParentID    uuid.UUID
-	Ids         []uuid.UUID
+	At       time.Time
+	ParentID uuid.UUID
+	Ids      []uuid.UUID
 }
 
 // Gives each listed place of the parent its position in the list (from 0);
 // one that is already there is left alone. The unique position of a place is
 // checked when the transaction ends.
 func (q *Queries) ReorderPlaces(ctx context.Context, arg ReorderPlacesParams) error {
-	_, err := q.db.Exec(ctx, reorderPlaces,
-		arg.At,
-		arg.HouseholdID,
-		arg.ParentID,
-		arg.Ids,
-	)
+	_, err := q.db.Exec(ctx, reorderPlaces, arg.At, arg.ParentID, arg.Ids)
 	return err
 }
 
 const roomOfPlace = `-- name: RoomOfPlace :one
 WITH RECURSIVE above AS (
     SELECT p.id, p.parent_id FROM places p
-    WHERE p.household_id = $1 AND p.id = $2 AND p.deleted_at IS NULL
+    WHERE p.id = $1 AND p.deleted_at IS NULL
     UNION
     SELECT p.id, p.parent_id FROM above a CROSS JOIN LATERAL (
         SELECT q.id, q.parent_id FROM places q
-        WHERE q.household_id = $1 AND q.id = a.parent_id AND q.deleted_at IS NULL
+        WHERE q.id = a.parent_id AND q.deleted_at IS NULL
         OFFSET 0
     ) p
 )
-SELECT a.id FROM above a JOIN places h ON h.household_id = $1 AND h.id = a.parent_id
-WHERE h.parent_id IS NULL
+SELECT a.id FROM above a JOIN places h ON h.id = a.parent_id
+WHERE h.parent_id IS NULL AND h.deleted_at IS NULL
 `
 
-type RoomOfPlaceParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-}
-
 // The room a place is in: itself, or the place above it that is directly
-// under Home. No row for Home, and for a place that is not the household's
-// or is deleted. Each step up is a lookup of its own (OFFSET 0 keeps it
-// one): joined, PostgreSQL may read all the household's places per level.
-func (q *Queries) RoomOfPlace(ctx context.Context, arg RoomOfPlaceParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, roomOfPlace, arg.HouseholdID, arg.ID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+// under Home. No row for Home, and for a place that is deleted or does not
+// exist. Each step up is a lookup of its own (OFFSET 0 keeps it one): joined,
+// PostgreSQL may read all the places per level.
+func (q *Queries) RoomOfPlace(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, roomOfPlace, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const setLockTimeout = `-- name: SetLockTimeout :exec
@@ -371,7 +477,7 @@ SELECT set_config('lock_timeout', $1::text, true)
 
 // Local to the transaction. Bounds how long it waits for any lock, so that
 // a request queued behind others gives up instead of holding a connection;
-// the repository sets it only around the household's advisory lock.
+// the repository sets it only around an advisory lock.
 func (q *Queries) SetLockTimeout(ctx context.Context, wait string) error {
 	_, err := q.db.Exec(ctx, setLockTimeout, wait)
 	return err

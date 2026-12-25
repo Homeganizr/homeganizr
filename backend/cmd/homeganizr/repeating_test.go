@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -27,7 +28,7 @@ func repeatingBody(t *testing.T, title string, n int, unit, firstDue, end string
 func (s appStack) openOccurrence(t *testing.T, task string) string {
 	t.Helper()
 	var id string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT id FROM occurrences WHERE task_id = $1 AND state = 'open'`, task).Scan(&id))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT id FROM occurrences WHERE task_id = $1 AND state = 'open'`, task).Scan(&id))
 	return id
 }
 
@@ -63,7 +64,7 @@ func TestRepeatingTasksFromCreationToUndo(t *testing.T) {
 	assert.JSONEq(t, `{"next_date":"2026-12-12"}`, rec.Body.String())
 	assert.Equal(t, []string{"done", "open"}, s.occurrenceStates(t, task.ID))
 	var follows string
-	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT follows_id FROM occurrences WHERE task_id = $1 AND state = 'open'`, task.ID).Scan(&follows))
+	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT follows_id FROM occurrences WHERE task_id = $1 AND state = 'open'`, task.ID).Scan(&follows))
 	assert.Equal(t, first, follows)
 	now = api.now(t)
 	assert.Empty(t, now.DueToday, "the next one is not on Now before its day")
@@ -149,7 +150,6 @@ func TestPreviewingTheEditOfATaskEndToEnd(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	other := tasksAPI{s, s.createHousehold(t, "bob@example.com", "en")}
 	body := `{"kind":"afterCompletion","every":1,"unit":"weeks","firstDue":"2026-12-05"}`
 	rec := api.do(t, http.MethodPost, "/api/v1/tasks", `{"title":"t","schedule":`+body+`}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -164,18 +164,16 @@ func TestPreviewingTheEditOfATaskEndToEnd(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"nextDates":["2026-12-05","2026-12-12","2026-12-19"]`)
 
-	requireRefusal(t, other.do(t, http.MethodPost, "/api/v1/schedule/preview?taskId="+task.ID, body), http.StatusNotFound, "task_not_found")
 	requireRefusal(t, api.do(t, http.MethodPost, "/api/v1/schedule/preview?taskId=0193b5c0-0000-7000-8000-000000000000", body),
 		http.StatusNotFound, "task_not_found")
 }
 
-// Over MCP, the preview of another household's task is refused as over
+// Over MCP, the preview of a task that does not exist is refused as over
 // HTTP: task_not_found, and no dates.
-func TestPreviewingAnotherHouseholdsTaskOverMCP(t *testing.T) {
+func TestPreviewingTheEditOfATaskOverMCP(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	bob := s.createHousehold(t, "bob@example.com", "en")
 	body := map[string]any{"kind": "afterCompletion", "every": 1, "unit": "weeks", "firstDue": "2026-12-05"}
 	rec := api.do(t, http.MethodPost, "/api/v1/tasks", `{"title":"t","schedule":{"kind":"afterCompletion","every":1,"unit":"weeks","firstDue":"2026-12-05"}}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -185,17 +183,17 @@ func TestPreviewingAnotherHouseholdsTaskOverMCP(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
 
 	base := s.served(t)
-	call := func(cookie *http.Cookie, args map[string]any) (bool, string) {
+	call := func(args map[string]any) (bool, string) {
 		t.Helper()
-		secret := agentsAPI{s, cookie}.create(t, `{"name":"agent","access":"read"}`).Secret
+		secret := agentsAPI{s, api.cookie}.create(t, `{"name":"agent","access":"read"}`).Secret
 		return useTool(t, agent(t, base, secret), "preview_schedule", args)
 	}
 
-	isError, text := call(api.cookie, map[string]any{"taskId": task.ID, "body": body})
+	isError, text := call(map[string]any{"taskId": task.ID, "body": body})
 	require.False(t, isError, text)
 	assert.Contains(t, text, `"nextDates":["2026-12-05","2026-12-12","2026-12-19"]`, "the owner's agent previews the edit")
 
-	isError, text = call(bob, map[string]any{"taskId": task.ID, "body": body})
+	isError, text = call(map[string]any{"taskId": uuid.NewString(), "body": body})
 	assert.True(t, isError)
 	assert.Contains(t, text, `"code":"task_not_found"`)
 	assert.NotContains(t, text, "nextDates")

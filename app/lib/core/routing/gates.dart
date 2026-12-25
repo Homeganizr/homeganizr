@@ -14,11 +14,22 @@ SessionState _session(BuildContext context) => ProviderScope.containerOf(context
 /// The screen that asks a phone for the address of its server.
 const serverPath = '/server';
 
-/// Before every route. Without a server there is nothing to show but the question for its address.
-String? requireServer(BuildContext context, GoRouterState state) =>
-    ProviderScope.containerOf(context, listen: false).read(serverOriginProvider) == null && state.uri.path != serverPath
-    ? serverPath
-    : null;
+/// The first run of a server that has no household yet.
+const setupPath = '/setup';
+
+/// Before every route. Without a server there is nothing to show but the question for its address, and while the server
+/// has no household, nothing but its first run. After that, the address of the first run leads to Now.
+String? requireHousehold(BuildContext context, GoRouterState state) {
+  final path = state.uri.path;
+  final origin = ProviderScope.containerOf(context, listen: false).read(serverOriginProvider);
+  if (origin == null) return path == serverPath ? null : serverPath;
+  return switch (_session(context)) {
+    SessionUnknown() => null,
+    // A phone can go to another server.
+    NotSetUp() => path == setupPath || (!kIsWeb && path == serverPath) ? null : setupPath,
+    SignedOut() || SignedIn() => path == setupPath ? '/now' : null,
+  };
+}
 
 /// For the routes that only a member may see. Nobody is signed in: the sign-in screen, which keeps the address that the
 /// person asked for in `from`. After "Sign out" it keeps nothing, so the next sign-in opens Now.
@@ -38,8 +49,8 @@ String _withWayBack(Uri address, Object? extra) {
   return '$address';
 }
 
-/// For sign-in and "create a household". A member who is signed in goes to the address in `from`, or to Now. A sign-in
-/// ends here too: the session changes, and the router asks again.
+/// For the screens of a person who is not signed in. A member who is signed in goes to the address in `from`, or to Now.
+/// A sign-in ends here too: the session changes, and the router asks again.
 String? redirectIfMember(BuildContext context, GoRouterState state) => switch (_session(context)) {
   SignedIn() => returnPath(state.uri.queryParameters['from']),
   _ => null,

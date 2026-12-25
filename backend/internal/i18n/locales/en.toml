@@ -630,31 +630,31 @@ description = "Create-agent-token form and invite form on the House screen: the 
 other = "That password isn't right. Check it and try again."
 
 [error.password_too_short.creation]
-description = "Create-household screen: the password has fewer than 10 characters. Spaces count; nothing else is required."
+description = "Setup screen: the password has fewer than 10 characters. Spaces count; nothing else is required."
 other = "That password is a bit short. Use at least 10 characters."
 
 [error.invalid_time_zone.unknown]
-description = "Create-household screen: the time zone (taken from the browser, changeable by the person) is not one the server knows."
+description = "Setup screen: the time zone (taken from the browser, changeable by the person) is not one the server knows."
 other = "That time zone isn't one we know. Pick another one from the list."
 
-[error.household_creation_closed.closed]
-description = "Create-household screen: the person running this server has switched off creating new households. Shown only if the screen was opened anyway."
-other = "New households can't be created on this server. Ask the person who runs it."
+[error.wrong_setup_code.wrong]
+description = "Setup screen, on a server that has no household yet: the setup code typed is not the one of this server. The code is in the server's log, or in its settings when the person who runs it chose one. Shown at the code field; nothing was created. Never blaming."
+other = "That setup code isn't right. Check it in the server's log or its settings and try again."
 
 [error.too_many_requests.wait]
-description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, adding, renaming, moving, ordering or deleting places or items very fast, searching very fast, saving, completing, discarding or undoing tasks very fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
+description = "A request refused for a short while because too many came at once: the task editor's schedule preview while typing fast, adding, renaming, moving, ordering or deleting places or items very fast, searching very fast, saving, completing, discarding or undoing tasks very fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
 other = "That's a lot at once. Wait a moment and try again."
 
 [error.invalid_name.blank]
-description = "Signup and invitations: the person's name has no visible character. Spaces, combining marks, and private-use characters do not count on their own."
+description = "Setup screen and invitations: the person's name has no visible character. Spaces, combining marks, and private-use characters do not count on their own."
 other = "This name needs at least one visible character."
 
 [error.invalid_name.characters]
-description = "Create-household screen and the add-member form: the name holds invisible control characters (such as a line break, or a character that reverses the direction of the text), usually pasted by accident."
+description = "Setup screen and the add-member form: the name holds invisible control characters (such as a line break, or a character that reverses the direction of the text), usually pasted by accident."
 other = "This name has invisible characters that can't be used. Type it again."
 
 [error.invalid_name.too_long]
-description = "Create-household screen and the invitation form: the person's name is longer than 80 characters."
+description = "Setup screen and the invitation form: the person's name is longer than 80 characters."
 other = "This name can't be longer than 80 characters."
 
 [error.invalid_name.place_blank]
@@ -870,11 +870,11 @@ description = "Task editor, Pause or delete panel: the household already has 100
 other = "You already have 1000 paused tasks, the most a household can have. Nothing was changed."
 
 [error.invalid_email.shape]
-description = "Create-household and sign-in screens: the email does not look like an email address (no @, spaces in it, or invisible control characters)."
+description = "Setup and sign-in screens: the email does not look like an email address (no @, spaces in it, or invisible control characters)."
 other = "That doesn't look like an email address."
 
 [error.cross_origin.refused]
-description = "Signing in, creating a household, signing out or opening the live connection that keeps screens up to date, refused because the browser says the request was sent by another website, not by the app itself. A person sees it only if another site tried to act for them."
+description = "Setting the server up, signing in, signing out or opening the live connection that keeps screens up to date, refused because the browser says the request was sent by another website, not by the app itself. A person sees it only if another site tried to act for them."
 other = "This request came from another website, so it was refused. Open the app itself and try again."
 
 [error.payload_too_large.body]
@@ -1192,36 +1192,6 @@ other = "No content."
 description = "Returned to an AI agent when a tool call failed and the operation gave no error detail."
 other = "The operation failed."
 
-["error.confirmation.link_unusable"]
-other = "This link can't be used. Request a new one to confirm your email."
-
-["error.confirmation.password_mismatch"]
-other = "Enter the password you chose when you requested this link."
-
-["error.confirmation.delivery_unavailable"]
-other = "We couldn't accept your request right now. Wait a little and try again."
-
-["error.confirmation.already_signed_in"]
-other = "You're already signed in. Sign out and reopen the same link to confirm your email."
-
-["mail.confirmation.subject"]
-other = "Confirm your email for Homeganizr"
-
-["mail.confirmation.body"]
-other = "Open the link and enter the password you chose to create your household. The link expires in 24 hours. If you didn't request this email, you can ignore it."
-
-["mail.confirmation.link"]
-other = "Confirm your email"
-
-["mail.existing_account.subject"]
-other = "Sign in to Homeganizr"
-
-["mail.existing_account.body"]
-other = "This email address already has a Homeganizr account. Sign in to open your household. If you didn't request this email, you can ignore it."
-
-["mail.existing_account.link"]
-other = "Sign in"
-
 ["error.not_household_owner.refused"]
 description = "House screen: a member who did not create the household tried to manage members or invites, which only the household's creator (the owner) may do. Normally the screen does not offer it."
 other = "Only the person who created the household can do that."
@@ -1261,10 +1231,6 @@ other = "A household holds up to five people, counting invites still waiting."
 ["error.invite_daily_limit.today"]
 description = "House screen, Members panel, add a member or Send again: the household has sent all the invite emails it may send in a day, a day that starts at its first email. Nothing was sent or changed. It names no number."
 other = "No more invites can be sent from this household today. Try again tomorrow."
-
-["error.invite_mail_paused.hour"]
-description = "House screen, Members panel, add a member or Send again: invite emails are paused for everyone on this server until the hour is over. The same for every household. Nothing was sent or changed. It names no number and no household."
-other = "Invite emails are paused for a little while. Try again in an hour."
 
 ["error.invite.delivery_unavailable"]
 description = "House screen, Members panel: an invite could not be accepted for sending right now because many emails are waiting to go out. Nothing changed."

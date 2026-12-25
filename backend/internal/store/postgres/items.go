@@ -14,28 +14,27 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 )
 
-// ItemRepository stores the items of the transaction's household. It takes
-// its queries from the household transaction in the context (Transactor.Do).
+// ItemRepository stores the items.
 type ItemRepository struct{}
 
 func NewItemRepository() *ItemRepository { return &ItemRepository{} }
 
 func (r *ItemRepository) Count(ctx context.Context) (int, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return 0, err
 	}
-	n, err := q.CountItems(ctx, household)
+	n, err := q.CountItems(ctx)
 	return int(n), err
 }
 
 func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID, after store.ItemPosition, limit int) ([]store.Item, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := q.ListItemsInPlace(ctx, gen.ListItemsInPlaceParams{
-		HouseholdID: household, PlaceID: place, AfterKey: after.NameKey, AfterID: after.ID, Page: int32(limit), //nolint:gosec // the service bounds it
+		PlaceID: place, AfterKey: after.NameKey, AfterID: after.ID, Page: int32(limit), //nolint:gosec // the service bounds it
 	})
 	if err != nil {
 		return nil, err
@@ -55,12 +54,12 @@ func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID, after stor
 }
 
 func (r *ItemRepository) ListExpiring(ctx context.Context, until schedule.Date, limit int) ([]store.Item, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := q.ListExpiringItems(ctx, gen.ListExpiringItemsParams{
-		HouseholdID: household, Until: dateToPG(until), Page: int32(limit), //nolint:gosec // the service bounds it
+		Until: dateToPG(until), Page: int32(limit), //nolint:gosec // the service bounds it
 	})
 	if err != nil {
 		return nil, err
@@ -75,11 +74,11 @@ func (r *ItemRepository) ListExpiring(ctx context.Context, until schedule.Date, 
 }
 
 func (r *ItemRepository) ListLow(ctx context.Context, limit int) ([]store.Item, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.ListLowItems(ctx, gen.ListLowItemsParams{HouseholdID: household, Page: int32(limit)}) //nolint:gosec // the service bounds it
+	rows, err := q.ListLowItems(ctx, int32(limit)) //nolint:gosec // the service bounds it
 	if err != nil {
 		return nil, err
 	}
@@ -93,11 +92,11 @@ func (r *ItemRepository) ListLow(ctx context.Context, limit int) ([]store.Item, 
 }
 
 func (r *ItemRepository) Names(ctx context.Context) ([]store.ItemName, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.ListItemNames(ctx, household)
+	rows, err := q.ListItemNames(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -109,70 +108,66 @@ func (r *ItemRepository) Names(ctx context.Context) ([]store.ItemName, error) {
 }
 
 func (r *ItemRepository) Get(ctx context.Context, id uuid.UUID) (store.Item, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return store.Item{}, err
 	}
-	return itemFromRow(q.GetItem(ctx, gen.GetItemParams{HouseholdID: household, ID: id}))
+	return itemFromRow(q.GetItem(ctx, id))
 }
 
 func (r *ItemRepository) Create(ctx context.Context, item store.Item, at time.Time) (store.Item, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return store.Item{}, err
 	}
 	return itemFromRow(q.CreateItem(ctx, gen.CreateItemParams{
-		ID: item.ID, HouseholdID: household, PlaceID: item.PlaceID, Name: item.Name, NameKey: item.NameKey, Notes: item.Notes,
+		ID: item.ID, PlaceID: item.PlaceID, Name: item.Name, NameKey: item.NameKey, Notes: item.Notes,
 		Quantity: numberToPG(item.Quantity), Minimum: numberToPG(item.Minimum), ExpiresOn: dateToPG(item.ExpiresOn), At: at,
 	}))
 }
 
 func (r *ItemRepository) Update(ctx context.Context, item store.Item, at time.Time) (store.Item, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return store.Item{}, err
 	}
 	return itemFromRow(q.UpdateItem(ctx, gen.UpdateItemParams{
-		HouseholdID: household, ID: item.ID, Name: item.Name, NameKey: item.NameKey, Notes: item.Notes,
+		ID: item.ID, Name: item.Name, NameKey: item.NameKey, Notes: item.Notes,
 		Quantity: numberToPG(item.Quantity), Minimum: numberToPG(item.Minimum), ExpiresOn: dateToPG(item.ExpiresOn), UpdatedAt: at,
 	}))
 }
 
 func (r *ItemRepository) Move(ctx context.Context, id, place uuid.UUID, at time.Time) (store.Item, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return store.Item{}, err
 	}
-	return itemFromRow(q.MoveItem(ctx, gen.MoveItemParams{HouseholdID: household, ID: id, PlaceID: place, UpdatedAt: at}))
+	return itemFromRow(q.MoveItem(ctx, gen.MoveItemParams{ID: id, PlaceID: place, UpdatedAt: at}))
 }
 
 func (r *ItemRepository) ChangeQuantity(ctx context.Context, id uuid.UUID, delta int, at time.Time) (store.Item, error) {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return store.Item{}, err
 	}
 	if delta < -store.MaxQuantity || delta > store.MaxQuantity { // out of range from any quantity; and it fits the column's type below
 		return store.Item{}, store.ErrQuantityOutOfRange
 	}
-	return itemFromRow(q.ChangeItemQuantity(ctx, gen.ChangeItemQuantityParams{HouseholdID: household, ID: id, Delta: int32(delta), UpdatedAt: at}))
+	return itemFromRow(q.ChangeItemQuantity(ctx, gen.ChangeItemQuantityParams{ID: id, Delta: int32(delta), UpdatedAt: at}))
 }
 
 func (r *ItemRepository) Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error {
-	q, household, err := householdQueries(ctx)
+	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	removed, err := q.DeleteItem(ctx, gen.DeleteItemParams{HouseholdID: household, ID: id, Actor: actor, At: at})
-	if err != nil {
-		return err
+	if _, err := q.HoldMember(ctx, actor); err != nil {
+		return notFound(err)
 	}
-	if !removed {
-		return store.ErrNotFound
-	}
-	return nil
+	return changedOne(q.MarkItemDeleted(ctx, gen.MarkItemDeletedParams{ID: id, Actor: actor, At: at}))
 }
 
-// listedItem is an item of a list of the whole household's.
+// listedItem is an item of a list that is not of one place.
 func listedItem(id, place uuid.UUID, name string, quantity, minimum *int32, expiresOn pgtype.Date) (store.Item, error) {
 	expires, err := dateFromPG(expiresOn)
 	return store.Item{
@@ -182,12 +177,12 @@ func listedItem(id, place uuid.UUID, name string, quantity, minimum *int32, expi
 }
 
 // itemFromRow is the item of a query's row, or the rule its refusal stands
-// for (00028_items.sql).
+// for.
 func itemFromRow(row gen.Item, err error) (store.Item, error) {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch pgErr.ConstraintName {
-		case "items_place_fkey":
+		case "items_place_id_fkey":
 			return store.Item{}, store.ErrItemPlaceNotFound
 		case "items_quantity_range":
 			return store.Item{}, store.ErrQuantityOutOfRange
