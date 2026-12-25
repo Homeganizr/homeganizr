@@ -65,7 +65,7 @@ Have the integrator fetch and verify `origin/main` before starting independent w
 - Security problems are fixed, not filed: follow that rule in `docs/workflow.md`. Never brief a thread to file an issue for a security finding, to split an issue so a pull request can close it, or to write an owner's decision into an issue. Keep the thread going until the security reviewer says the problem is closed, and ask the owner's choices through `AskUserQuestion`.
 - Before pushing, the integrator runs `mise run lint`, `mise run check-generated` and `mise run secrets` once. The developer runs the broader checks on their change, and CI runs its own checks. Keep issue filing and CI monitoring out of the pre-push check run.
 - Have the integrator check the latest pull request head after the final push or rebase. Request the browser run with the workflow's label once, when the work is ready: after review fixes and translation. Follow the green handover rule in `docs/workflow.md`.
-- Use the owner's configured commit identity and Git LFS for mockup screenshots. After the owner merges, check that the issue closed and the board reflects it.
+- Use the owner's configured commit identity. After the owner merges, check that the issue closed and the board reflects it.
 
 ## Outside pull requests
 
