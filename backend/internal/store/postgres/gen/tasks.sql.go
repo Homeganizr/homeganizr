@@ -22,6 +22,15 @@ func (q *Queries) ClearOccurrencesActor(ctx context.Context, memberID uuid.UUID)
 	return err
 }
 
+const clearTaskItemsDeleter = `-- name: ClearTaskItemsDeleter :exec
+UPDATE task_items SET deleted_by = NULL WHERE deleted_by = $1::uuid
+`
+
+func (q *Queries) ClearTaskItemsDeleter(ctx context.Context, memberID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearTaskItemsDeleter, memberID)
+	return err
+}
+
 const clearTasksAssignee = `-- name: ClearTasksAssignee :exec
 UPDATE tasks SET assignee_id = NULL WHERE assignee_id = $1::uuid
 `
@@ -431,6 +440,60 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, id uuid.UUID) (Task, err
 	return i, err
 }
 
+const holdItemsToName = `-- name: HoldItemsToName :many
+SELECT id FROM items WHERE id = ANY ($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR SHARE
+`
+
+// Those of the items that are current, held until the transaction ends in the
+// order of their ids. FOR SHARE and not KEY SHARE: a deletion only updates
+// the item's row, and must wait. One that was deleted while this waited is
+// left out (the WHERE is checked again).
+func (q *Queries) HoldItemsToName(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, holdItemsToName, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const linkTaskItems = `-- name: LinkTaskItems :exec
+INSERT INTO task_items (id, task_id, item_id, created_at)
+SELECT l.id, $1::uuid, l.item_id, $2::timestamptz
+FROM ROWS FROM (unnest($3::uuid[]), unnest($4::uuid[])) AS l (id, item_id)
+ON CONFLICT (task_id, item_id) WHERE deleted_at IS NULL DO NOTHING
+`
+
+type LinkTaskItemsParams struct {
+	TaskID  uuid.UUID
+	At      time.Time
+	Ids     []uuid.UUID
+	ItemIds []uuid.UUID
+}
+
+// Names the items the task does not name yet. The two arrays are read side by
+// side, as in RecordClosedOccurrences.
+func (q *Queries) LinkTaskItems(ctx context.Context, arg LinkTaskItemsParams) error {
+	_, err := q.db.Exec(ctx, linkTaskItems,
+		arg.TaskID,
+		arg.At,
+		arg.Ids,
+		arg.ItemIds,
+	)
+	return err
+}
+
 const listOpenOccurrences = `-- name: ListOpenOccurrences :many
 SELECT o.id AS occurrence_id, o.due,
     t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date,
@@ -660,6 +723,38 @@ func (q *Queries) ListTaskCompletions(ctx context.Context, taskID uuid.UUID) ([]
 	return items, nil
 }
 
+const listTasksNamingItem = `-- name: ListTasksNamingItem :many
+SELECT t.id
+FROM task_items l
+JOIN items i ON i.id = l.item_id
+JOIN tasks t ON t.id = l.task_id
+WHERE l.item_id = $1 AND l.deleted_at IS NULL AND i.deleted_at IS NULL AND t.deleted_at IS NULL
+    AND (t.paused_at IS NOT NULL
+        OR EXISTS (SELECT 1 FROM occurrences o WHERE o.task_id = t.id AND o.state = 'open'))
+`
+
+// The tasks naming a current item that are paused or have something to do. A
+// task that has ended is neither.
+func (q *Queries) ListTasksNamingItem(ctx context.Context, itemID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listTasksNamingItem, itemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockTasks = `-- name: LockTasks :exec
 
 SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks', 0))
@@ -683,7 +778,8 @@ SELECT id FROM tasks WHERE assignee_id = $1::uuid OR deleted_by = $1::uuid ORDER
 `
 
 // What follows takes a member who is removed off the tasks and occurrences
-// that name them, deleted ones included (MemberRepository.Delete).
+// that name them, and off the links to items they took away, deleted ones
+// included (MemberRepository.Delete).
 func (q *Queries) LockTasksOfMember(ctx context.Context, memberID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockTasksOfMember, memberID)
 	if err != nil {
@@ -849,6 +945,30 @@ func (q *Queries) SetTaskPaused(ctx context.Context, arg SetTaskPausedParams) (T
 		&i.DeletedBy,
 	)
 	return i, err
+}
+
+const unlinkTaskItems = `-- name: UnlinkTaskItems :exec
+UPDATE task_items SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
+WHERE task_id = $3 AND deleted_at IS NULL AND item_id <> ALL ($4::uuid[])
+`
+
+type UnlinkTaskItemsParams struct {
+	At     time.Time
+	Actor  uuid.UUID
+	TaskID uuid.UUID
+	Kept   []uuid.UUID
+}
+
+// Takes the task's items away, but for those kept (an empty array, not NULL,
+// keeps none).
+func (q *Queries) UnlinkTaskItems(ctx context.Context, arg UnlinkTaskItemsParams) error {
+	_, err := q.db.Exec(ctx, unlinkTaskItems,
+		arg.At,
+		arg.Actor,
+		arg.TaskID,
+		arg.Kept,
+	)
+	return err
 }
 
 const updateTask = `-- name: UpdateTask :one

@@ -48,6 +48,12 @@ func (r *TaskRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (store.
 	return r.next.GetForUpdate(ctx, id)
 }
 
+// ListNaming passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TaskRepository) ListNaming(ctx context.Context, item uuid.UUID) ([]uuid.UUID, error) {
+	return r.next.ListNaming(ctx, item)
+}
+
 // ListPaused passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, error) {
@@ -70,6 +76,12 @@ func (r *TaskRepository) Pause(ctx context.Context, id uuid.UUID, at time.Time) 
 // file to cache it: the generator then leaves it alone.
 func (r *TaskRepository) Resume(ctx context.Context, id uuid.UUID) (store.Task, error) {
 	return r.next.Resume(ctx, id)
+}
+
+// SetItems passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TaskRepository) SetItems(ctx context.Context, id uuid.UUID, items []uuid.UUID, by uuid.UUID, at time.Time) error {
+	return r.next.SetItems(ctx, id, items, by, at)
 }
 
 // Update passes the call to the next layer. Write it by hand in a sibling

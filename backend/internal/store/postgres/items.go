@@ -91,6 +91,24 @@ func (r *ItemRepository) ListLow(ctx context.Context, limit int) ([]store.Item, 
 	return items, nil
 }
 
+func (r *ItemRepository) ListOfTask(ctx context.Context, task uuid.UUID) ([]store.Item, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListItemsOfTask(ctx, task)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]store.Item, len(rows))
+	for i, row := range rows {
+		if items[i], err = listedItem(row.ID, row.PlaceID, row.Name, row.Quantity, row.Minimum, row.ExpiresOn); err != nil {
+			return nil, err
+		}
+	}
+	return items, nil
+}
+
 func (r *ItemRepository) Names(ctx context.Context) ([]store.ItemName, error) {
 	q, err := queries(ctx)
 	if err != nil {
@@ -164,7 +182,12 @@ func (r *ItemRepository) Delete(ctx context.Context, id, actor uuid.UUID, at tim
 	if _, err := q.HoldMember(ctx, actor); err != nil {
 		return notFound(err)
 	}
-	return changedOne(q.MarkItemDeleted(ctx, gen.MarkItemDeletedParams{ID: id, Actor: actor, At: at}))
+	// The item's row first, then its links: a task being edited to name the
+	// item holds that row, and its link is there to mark once it lets go.
+	if err := changedOne(q.MarkItemDeleted(ctx, gen.MarkItemDeletedParams{ID: id, Actor: actor, At: at})); err != nil {
+		return err
+	}
+	return q.UnlinkItem(ctx, gen.UnlinkItemParams{ItemID: id, Actor: actor, At: at})
 }
 
 // listedItem is an item of a list that is not of one place.

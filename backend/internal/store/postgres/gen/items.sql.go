@@ -276,6 +276,52 @@ func (q *Queries) ListItemsInPlace(ctx context.Context, arg ListItemsInPlacePara
 	return items, nil
 }
 
+const listItemsOfTask = `-- name: ListItemsOfTask :many
+SELECT i.id, i.place_id, i.name, i.quantity, i.minimum, i.expires_on
+FROM task_items l
+JOIN items i ON i.id = l.item_id
+JOIN tasks t ON t.id = l.task_id
+WHERE l.task_id = $1 AND l.deleted_at IS NULL AND i.deleted_at IS NULL AND t.deleted_at IS NULL
+ORDER BY i.name_key, i.id
+`
+
+type ListItemsOfTaskRow struct {
+	ID        uuid.UUID
+	PlaceID   uuid.UUID
+	Name      string
+	Quantity  *int32
+	Minimum   *int32
+	ExpiresOn pgtype.Date
+}
+
+// The items a task names, by name.
+func (q *Queries) ListItemsOfTask(ctx context.Context, taskID uuid.UUID) ([]ListItemsOfTaskRow, error) {
+	rows, err := q.db.Query(ctx, listItemsOfTask, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemsOfTaskRow
+	for rows.Next() {
+		var i ListItemsOfTaskRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlaceID,
+			&i.Name,
+			&i.Quantity,
+			&i.Minimum,
+			&i.ExpiresOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLowItems = `-- name: ListLowItems :many
 SELECT id, place_id, name, quantity, minimum, expires_on
 FROM items
@@ -371,6 +417,25 @@ func (q *Queries) MoveItem(ctx context.Context, arg MoveItemParams) (Item, error
 		&i.DeletedBy,
 	)
 	return i, err
+}
+
+const unlinkItem = `-- name: UnlinkItem :exec
+UPDATE task_items SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
+WHERE item_id = $3 AND deleted_at IS NULL
+`
+
+type UnlinkItemParams struct {
+	At     time.Time
+	Actor  uuid.UUID
+	ItemID uuid.UUID
+}
+
+// Takes a deleted item off the tasks that name it. A statement of its own,
+// after MarkItemDeleted holds the item's row: it sees the link of a task edit
+// that the deletion waited for.
+func (q *Queries) UnlinkItem(ctx context.Context, arg UnlinkItemParams) error {
+	_, err := q.db.Exec(ctx, unlinkItem, arg.At, arg.Actor, arg.ItemID)
+	return err
 }
 
 const updateItem = `-- name: UpdateItem :one

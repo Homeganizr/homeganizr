@@ -44,6 +44,9 @@ type memTasks struct {
 	deleted int
 	// removed holds the deleted tasks, which no method returns, and by whom.
 	removed map[uuid.UUID]uuid.UUID
+	// things are the current items; named holds those each task names.
+	things map[uuid.UUID]bool
+	named  map[uuid.UUID][]uuid.UUID
 	// extraPaused is added to the count of paused tasks, as extraOpen.
 	extraPaused int
 }
@@ -51,6 +54,7 @@ type memTasks struct {
 func newMemTasks() *memTasks {
 	return &memTasks{
 		tasks: map[uuid.UUID]store.Task{}, occurrences: map[uuid.UUID]store.Occurrence{},
+		things: map[uuid.UUID]bool{}, named: map[uuid.UUID][]uuid.UUID{},
 		members: map[uuid.UUID]bool{}, rooms: map[uuid.UUID]bool{}, removed: map[uuid.UUID]uuid.UUID{},
 	}
 }
@@ -89,6 +93,35 @@ func (m *memTasks) Delete(ctx context.Context, id, by uuid.UUID, _ time.Time) er
 	}
 	m.removed[id] = by
 	return nil
+}
+
+func (m *memTasks) SetItems(_ context.Context, id uuid.UUID, items []uuid.UUID, _ uuid.UUID, _ time.Time) error {
+	for _, item := range items {
+		if !m.things[item] {
+			return store.ErrTaskItemNotFound
+		}
+	}
+	m.named[id] = items
+	return nil
+}
+
+func (m *memTasks) ListNaming(_ context.Context, item uuid.UUID) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for task, items := range m.named {
+		if slices.Contains(items, item) {
+			out = append(out, task)
+		}
+	}
+	return out, nil
+}
+
+// OfTask answers for the item service (service.TaskItems), ids only.
+func (m *memTasks) OfTask(_ context.Context, task uuid.UUID) ([]service.LocatedItem, error) {
+	var out []service.LocatedItem
+	for _, item := range m.named[task] {
+		out = append(out, service.LocatedItem{Item: store.Item{ID: item}})
+	}
+	return out, nil
 }
 
 func (m *memTasks) ListPaused(context.Context) ([]store.ListedTask, error) {
@@ -375,7 +408,7 @@ func newTasksFixture(t *testing.T) (tasksFixture, context.Context) {
 	return tasksFixture{
 		svc: &service.TaskService{
 			Places: repo,
-			Tasks:  repo, Occurrences: memOccurrences{repo}, Households: oneHousehold{timeZone: "Pacific/Auckland"},
+			Tasks: repo, Occurrences: memOccurrences{repo}, Households: oneHousehold{timeZone: "Pacific/Auckland"},
 			Members: memMembers{repo}, Tx: lockedTx{&repo.mu}, Now: clock.Now, Events: pub, UndoWindow: service.DefaultUndoWindow,
 		},
 		repo: repo, pub: pub, logs: logs, clock: clock, member: member,

@@ -23,6 +23,10 @@ var ErrMemberNotFound = errors.New("no such member")
 // current one, or is Home.
 var ErrTaskPlaceNotFound = errors.New("no such place for the task")
 
+// ErrTaskItemNotFound is returned when a task names an item that is not a
+// current one.
+var ErrTaskItemNotFound = errors.New("no such item for the task")
+
 // ErrOpenOccurrenceExists is returned when an occurrence would be opened, or
 // brought back, for a task that already has an open one.
 var ErrOpenOccurrenceExists = errors.New("the task already has an open occurrence")
@@ -111,8 +115,17 @@ type TaskRepository interface {
 	// touches its occurrences. Both return ErrNotFound as Get does.
 	Pause(ctx context.Context, id uuid.UUID, at time.Time) (Task, error)
 	Resume(ctx context.Context, id uuid.UUID) (Task, error)
-	// Delete marks the task deleted by the member, at at. The task and its
-	// occurrences are kept.
+	// SetItems makes the items the ones the task names, each given once, in
+	// place of those it named; it names none after an empty list. The caller
+	// holds the task's row and the member's (by). It holds the items' rows,
+	// in id order, before it changes a link, and returns ErrTaskItemNotFound
+	// when one is not a current item.
+	SetItems(ctx context.Context, id uuid.UUID, items []uuid.UUID, by uuid.UUID, at time.Time) error
+	// ListNaming returns the tasks that name the item and are paused or have
+	// an open occurrence, in no particular order.
+	ListNaming(ctx context.Context, item uuid.UUID) ([]uuid.UUID, error)
+	// Delete marks the task deleted by the member, at at, with its links to
+	// items. The task and its occurrences are kept.
 	Delete(ctx context.Context, id, by uuid.UUID, at time.Time) error
 	// ListPaused returns the paused tasks, in no particular order.
 	ListPaused(ctx context.Context) ([]ListedTask, error)

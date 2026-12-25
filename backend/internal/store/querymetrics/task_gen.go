@@ -68,6 +68,13 @@ func (r *TaskRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (store.
 	return r0, err
 }
 
+func (r *TaskRepository) ListNaming(ctx context.Context, item uuid.UUID) ([]uuid.UUID, error) {
+	start := time.Now()
+	r0, err := r.next.ListNaming(ctx, item)
+	r.c.observe("task", "ListNaming", start, err)
+	return r0, err
+}
+
 func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, error) {
 	start := time.Now()
 	r0, err := r.next.ListPaused(ctx)
@@ -94,6 +101,13 @@ func (r *TaskRepository) Resume(ctx context.Context, id uuid.UUID) (store.Task, 
 	r0, err := r.next.Resume(ctx, id)
 	r.c.observe("task", "Resume", start, err)
 	return r0, err
+}
+
+func (r *TaskRepository) SetItems(ctx context.Context, id uuid.UUID, items []uuid.UUID, by uuid.UUID, at time.Time) error {
+	start := time.Now()
+	err := r.next.SetItems(ctx, id, items, by, at)
+	r.c.observe("task", "SetItems", start, err)
+	return err
 }
 
 func (r *TaskRepository) Update(ctx context.Context, id uuid.UUID, f store.TaskFields, at time.Time) (store.Task, error) {

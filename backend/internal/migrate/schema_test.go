@@ -43,10 +43,12 @@ const (
 	insufficientPrivilege = "42501"
 	checkViolation        = "23514"
 	uniqueViolation       = "23505"
+	foreignKeyViolation   = "23503"
 
 	owner  = "0193a000-0000-7000-8000-000000000001"
 	bins   = "0193a000-0000-7000-8000-000000000002"
 	plants = "0193a000-0000-7000-8000-000000000003"
+	filter = "0193a000-0000-7000-8000-000000000004"
 
 	insertHousehold = `INSERT INTO household (time_zone, created_at, roll_forward_at) VALUES ('Europe/Paris', now(), now())`
 )
@@ -68,7 +70,7 @@ func migrated(t *testing.T) (ownerDB, appDB *sql.DB) {
 // rows, nor change the schema that holds them to that.
 func TestTheApplicationRoleCannotDeleteWhatIsKeptNorChangeTheSchema(t *testing.T) {
 	_, app := migrated(t)
-	for _, table := range []string{"household", "members", "credentials", "agent_tokens", "places", "items", "tasks"} {
+	for _, table := range []string{"household", "members", "credentials", "agent_tokens", "places", "items", "tasks", "task_items"} {
 		refused(t, app, insufficientPrivilege, "", "DELETE FROM "+table)
 	}
 	for _, table := range []string{"devices", "sessions", "password_resets", "invites", "occurrences", "pictures", "picture_erasures"} {
@@ -117,4 +119,29 @@ func TestATaskIsHeldToItsForm(t *testing.T) {
 		`UPDATE tasks SET paused_at = now() WHERE id = '`+plants+`'`,
 		`UPDATE tasks SET deleted_at = now(), deleted_by = '`+owner+`' WHERE id = '`+bins+`'`,
 	)
+}
+
+func TestACurrentLinkIsBetweenACurrentTaskAndACurrentItem(t *testing.T) {
+	db, app := migrated(t)
+	link := func(task string) string {
+		return `INSERT INTO task_items (id, task_id, item_id, created_at) VALUES (gen_random_uuid(), '` + task + `', '` + filter + `', now())`
+	}
+	exec(t, db,
+		`INSERT INTO places (id, name, name_key, position, created_at, updated_at) VALUES ('`+owner+`', 'Home', 'home', 0, now(), now())`,
+		`INSERT INTO items (id, place_id, name, name_key, created_at, updated_at) VALUES ('`+filter+`', '`+owner+`', 'Filter', 'filter', now(), now())`)
+
+	exec(t, app, link(bins), link(plants))
+	refused(t, app, uniqueViolation, "task_items_current_key", link(bins))
+	refused(t, app, checkViolation, "task_items_deleted_by_shape", `UPDATE task_items SET deleted_by = '`+owner+`'`)
+	refused(t, app, checkViolation, "task_items_deleted_at_check", `UPDATE task_items SET deleted_at = 'infinity'`)
+
+	exec(t, app,
+		`UPDATE task_items SET deleted_at = now(), deleted_by = '`+owner+`'`,
+		link(bins), // named again: the old link stays beside the new one
+		`UPDATE task_items SET deleted_at = now() WHERE deleted_at IS NULL`,
+		`UPDATE tasks SET deleted_at = now() WHERE id = '`+bins+`'`)
+	refused(t, app, foreignKeyViolation, "task_items_task_id_fkey", link(bins))
+	exec(t, app, `UPDATE items SET deleted_at = now(), deleted_by = '`+owner+`'`)
+	refused(t, app, foreignKeyViolation, "task_items_item_id_fkey", link(plants))
+	refused(t, app, foreignKeyViolation, "task_items_item_id_fkey", `UPDATE task_items SET deleted_at = NULL, deleted_by = NULL WHERE task_id = '`+plants+`'`)
 }

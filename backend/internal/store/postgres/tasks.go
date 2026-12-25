@@ -183,7 +183,45 @@ func (r *TaskRepository) Delete(ctx context.Context, id, by uuid.UUID, at time.T
 	if err != nil {
 		return err
 	}
-	return changedOne(q.DeleteTask(ctx, gen.DeleteTaskParams{At: &at, DeletedBy: &by, ID: id}))
+	if err := changedOne(q.DeleteTask(ctx, gen.DeleteTaskParams{At: &at, DeletedBy: &by, ID: id})); err != nil {
+		return err
+	}
+	return q.UnlinkTaskItems(ctx, gen.UnlinkTaskItemsParams{TaskID: id, Actor: by, At: at, Kept: []uuid.UUID{}})
+}
+
+func (r *TaskRepository) SetItems(ctx context.Context, id uuid.UUID, items []uuid.UUID, by uuid.UUID, at time.Time) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	if len(items) == 0 {
+		return q.UnlinkTaskItems(ctx, gen.UnlinkTaskItemsParams{TaskID: id, Actor: by, At: at, Kept: []uuid.UUID{}})
+	}
+	held, err := q.HoldItemsToName(ctx, items)
+	if err != nil {
+		return err
+	}
+	if len(held) != len(items) {
+		return store.ErrTaskItemNotFound
+	}
+	if err := q.UnlinkTaskItems(ctx, gen.UnlinkTaskItemsParams{TaskID: id, Actor: by, At: at, Kept: items}); err != nil {
+		return err
+	}
+	links := make([]uuid.UUID, len(items))
+	for i := range links {
+		if links[i], err = uuid.NewV7(); err != nil {
+			return fmt.Errorf("id of a task's item: %w", err)
+		}
+	}
+	return q.LinkTaskItems(ctx, gen.LinkTaskItemsParams{TaskID: id, At: at, Ids: links, ItemIds: items})
+}
+
+func (r *TaskRepository) ListNaming(ctx context.Context, item uuid.UUID) ([]uuid.UUID, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return q.ListTasksNamingItem(ctx, item)
 }
 
 func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, error) {
