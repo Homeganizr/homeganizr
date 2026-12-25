@@ -42,6 +42,12 @@ func (r *SessionRepository) Get(ctx context.Context, tokenHash []byte) (store.Se
 	return r.next.Get(ctx, tokenHash)
 }
 
+// GetWithMember passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *SessionRepository) GetWithMember(ctx context.Context, tokenHash []byte) (store.IdentifiedSession, error) {
+	return r.next.GetWithMember(ctx, tokenHash)
+}
+
 // Touch passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *SessionRepository) Touch(ctx context.Context, tokenHash []byte, lastUsedAt time.Time, expiresAt time.Time, maxLife time.Duration) error {

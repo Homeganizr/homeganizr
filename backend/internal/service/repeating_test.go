@@ -39,7 +39,7 @@ func (f tasksFixture) complete(t *testing.T, ctx context.Context, occ uuid.UUID)
 	t.Helper()
 	next, err := f.svc.Complete(ctx, occ)
 	require.NoError(t, err)
-	return next
+	return next.Date
 }
 
 func (f tasksFixture) openCount(t *testing.T, ctx context.Context) int {
@@ -117,9 +117,9 @@ func TestCompletingARepeatingTaskSetsTheNextOne(t *testing.T) {
 
 	// Discarded: counted from the day of the discard too.
 	f.toDay(22)
-	next, err := f.svc.Discard(ctx, f.openOf(t, ctx, task.ID).ID)
+	discarded, err := f.svc.Discard(ctx, f.openOf(t, ctx, task.ID).ID)
 	require.NoError(t, err)
-	assert.Equal(t, day(29), next)
+	assert.Equal(t, day(29), discarded.Date)
 	assert.Equal(t, day(29), f.openOf(t, ctx, task.ID).Due)
 	assert.NotEmpty(t, f.logs.One("occurrence discarded").Str(observability.KeyNextOccurrenceID))
 
@@ -151,7 +151,7 @@ func TestUndoTakesTheNextOneBack(t *testing.T) {
 	task := f.create(t, ctx, "t", every(1, schedule.Weeks, 6))
 	first := f.openOf(t, ctx, task.ID)
 
-	for _, act := range []func(context.Context, uuid.UUID) (schedule.Date, error){f.svc.Complete, f.svc.Discard} {
+	for _, act := range []func(context.Context, uuid.UUID) (service.Following, error){f.svc.Complete, f.svc.Discard} {
 		_, err := act(ctx, first.ID)
 		require.NoError(t, err)
 		next := f.openOf(t, ctx, task.ID)
@@ -330,15 +330,14 @@ func TestARepeatingTaskThatEndedComesBack(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, day(13), f.openOf(t, ctx, task.ID).Due, "due on the day of the edit")
 	})
-	t.Run("the end date not passed yet, the interval changed", func(t *testing.T) {
-		// The engine restarts a series whose unchanged end date is still
-		// ahead (Edit: "an end date of today or later, or none").
+	t.Run("the end date not passed yet, only the interval changed", func(t *testing.T) {
 		f.toDay(6)
 		task := f.create(t, ctx, "t", until(every(1, schedule.Weeks, 6), 12))
 		f.complete(t, ctx, f.openOf(t, ctx, task.ID).ID)
 		_, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: until(every(2, schedule.Weeks, 6), 12)})
 		require.NoError(t, err)
-		assert.Equal(t, day(6), f.openOf(t, ctx, task.ID).Due)
+		_, err = memOccurrences{f.repo}.GetOpen(ctx, task.ID)
+		assert.ErrorIs(t, err, store.ErrNotFound, "changing only the interval of an ended series leaves it ended")
 	})
 	t.Run("a new first due date", func(t *testing.T) {
 		f.toDay(6)
@@ -456,4 +455,45 @@ func TestActingOnANextOccurrenceTakenBackMeanwhile(t *testing.T) {
 	}
 	_, err := f.svc.Complete(ctx, next.ID)
 	assert.ErrorIs(t, err, service.ErrOccurrenceNotFound)
+}
+
+// A completion and a discard answer the occurrence they set, id and date, for
+// every kind of task; nothing when nothing follows.
+func TestActingAnswersTheOccurrenceThatFollows(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	actions := map[string]func(context.Context, uuid.UUID) (service.Following, error){
+		"complete": f.svc.Complete, "discard": f.svc.Discard,
+	}
+	for name, act := range actions {
+		t.Run(name, func(t *testing.T) {
+			f.toDay(6)
+			follows := func(t *testing.T, in schedule.Schedule, date schedule.Date) {
+				t.Helper()
+				task := f.create(t, ctx, "t", in)
+				next, err := act(ctx, f.openOf(t, ctx, task.ID).ID)
+				require.NoError(t, err)
+				opened := f.openOf(t, ctx, task.ID)
+				assert.Equal(t, service.Following{ID: opened.ID, Date: date}, next)
+			}
+			nothing := func(t *testing.T, in schedule.Schedule) {
+				t.Helper()
+				task := f.create(t, ctx, "t", in)
+				next, err := act(ctx, f.openOf(t, ctx, task.ID).ID)
+				require.NoError(t, err)
+				assert.Zero(t, next)
+			}
+			t.Run("after completion", func(t *testing.T) { follows(t, every(1, schedule.Weeks, 6), day(13)) })
+			t.Run("calendar", func(t *testing.T) { follows(t, calendarEvery(1, schedule.Weeks, 6), day(13)) })
+			t.Run("one-off", func(t *testing.T) { nothing(t, noDate()) })
+			t.Run("past the end date", func(t *testing.T) { nothing(t, until(every(1, schedule.Weeks, 6), 10)) })
+		})
+	}
+}
+
+// calendarEvery is a calendar task every n units from the given day of
+// December 2026.
+func calendarEvery(n int, unit schedule.Unit, from int) schedule.Schedule {
+	return schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{
+		Pattern: schedule.EveryInterval, Every: n, Unit: unit, From: day(from),
+	}}
 }

@@ -31,8 +31,8 @@ type stubTasks struct {
 	up   service.Upcoming
 	list service.TaskList
 	task store.Task
-	from schedule.Date // the day Create and Update say the task shows on Now from
-	next schedule.Date // what Complete and Discard answer
+	from schedule.Date     // the day Create and Update say the task shows on Now from
+	next service.Following // what Complete and Discard answer
 	err  error
 	got  *service.TaskInput
 }
@@ -42,12 +42,14 @@ func (s stubTasks) GetUpcoming(context.Context) (service.Upcoming, error) { retu
 func (s stubTasks) Get(context.Context, uuid.UUID) (service.TaskDetail, error) {
 	return service.TaskDetail{Task: s.task}, s.err
 }
-func (s stubTasks) Complete(context.Context, uuid.UUID) (schedule.Date, error) {
+func (s stubTasks) Complete(context.Context, uuid.UUID) (service.Following, error) {
 	return s.next, s.err
 }
-func (s stubTasks) Discard(context.Context, uuid.UUID) (schedule.Date, error) { return s.next, s.err }
-func (s stubTasks) Undo(context.Context, uuid.UUID) error                     { return s.err }
-func (s stubTasks) ListTasks(context.Context) (service.TaskList, error)       { return s.list, s.err }
+func (s stubTasks) Discard(context.Context, uuid.UUID) (service.Following, error) {
+	return s.next, s.err
+}
+func (s stubTasks) Undo(context.Context, uuid.UUID) error               { return s.err }
+func (s stubTasks) ListTasks(context.Context) (service.TaskList, error) { return s.list, s.err }
 func (s stubTasks) Pause(context.Context, uuid.UUID) (service.SavedTask, error) {
 	return service.SavedTask{Task: s.task}, s.err
 }
@@ -273,22 +275,24 @@ func TestTaskAnswers(t *testing.T) {
 		require.NoError(t, err)
 		raw, err := json.Marshal(c)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{}`, string(raw), "nothing follows: no next_date, and nothing about the occurrence closed")
+		assert.JSONEq(t, `{}`, string(raw), "nothing follows: no next_date or id, and nothing about the occurrence closed")
 		d, err := h.DiscardOccurrence(ctx, gen.DiscardOccurrenceRequestObject{OccurrenceId: uuid.New()})
 		require.NoError(t, err)
 		assert.Equal(t, gen.DiscardOccurrence200JSONResponse{}, d)
 
-		h = tasksHandler(stubTasks{next: schedule.Date{Year: 2027, Month: 1, Day: 6}})
+		nextID := uuid.New()
+		h = tasksHandler(stubTasks{next: service.Following{ID: nextID, Date: schedule.Date{Year: 2027, Month: 1, Day: 6}}})
+		following := `{"next_date":"2027-01-06","next_occurrence_id":"` + nextID.String() + `"}`
 		c, err = h.CompleteOccurrence(ctx, gen.CompleteOccurrenceRequestObject{OccurrenceId: uuid.New()})
 		require.NoError(t, err)
 		raw, err = json.Marshal(c)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"next_date":"2027-01-06"}`, string(raw))
+		assert.JSONEq(t, following, string(raw))
 		d, err = h.DiscardOccurrence(ctx, gen.DiscardOccurrenceRequestObject{OccurrenceId: uuid.New()})
 		require.NoError(t, err)
 		raw, err = json.Marshal(d)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"next_date":"2027-01-06"}`, string(raw))
+		assert.JSONEq(t, following, string(raw))
 		u, err := h.UndoOccurrence(ctx, gen.UndoOccurrenceRequestObject{OccurrenceId: uuid.New()})
 		require.NoError(t, err)
 		assert.Equal(t, gen.UndoOccurrence204Response{}, u)

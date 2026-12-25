@@ -144,10 +144,10 @@ func first(s Schedule, today Date) *Occurrence {
 //     discard. A new end date must be today or later ("afterCompletion.end").
 //     A kept occurrence dated after the new end date stays until handled, as
 //     a calendar occurrence past its end date does. With nothing open (the
-//     series had ended) and an end date of today or later, or none, a new
-//     occurrence opens due today. A paused task stays paused, with no
-//     occurrence. A change of the first due date or of the schedule type is
-//     the previous case.
+//     series had ended), a changed end date (today or later, or none) opens a
+//     new occurrence due today; a new interval alone leaves the series ended.
+//     A paused task stays paused, with no occurrence. A change of the first
+//     due date or of the schedule type is the previous case.
 //   - Only the miss policy changed: the occurrence is kept and the new
 //     policy applies at once (it is rolled forward under updated), so
 //     switching to auto-discard expires an occurrence whose day has passed.
@@ -194,11 +194,11 @@ func Edit(old Task, open *Occurrence, updated Task, today Date) (Result, error) 
 			return Result{}, err
 		}
 		kept := rolled
-		if kept.Open == nil {
-			// The series had ended; it restarts if the end date allows it.
-			if end := updated.Schedule.AfterCompletion.End; end.IsZero() || !end.Before(today) {
-				kept.Open = &Occurrence{Due: today}
-			}
+		// A series that had ended restarts only if its end date changed (a
+		// changed one is today or later, or none: checkNewEnd). A new
+		// interval alone leaves it ended.
+		if kept.Open == nil && old.Schedule.AfterCompletion.End != updated.Schedule.AfterCompletion.End {
+			kept.Open = &Occurrence{Due: today}
 		}
 		again, err := RollForward(updated, kept.Open, today)
 		if err != nil {

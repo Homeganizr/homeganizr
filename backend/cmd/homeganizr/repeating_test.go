@@ -32,6 +32,13 @@ func (s appStack) openOccurrence(t *testing.T, task string) string {
 	return id
 }
 
+// acted is the answer to a completion or a discard that set the task's open
+// occurrence, on date.
+func (s appStack) acted(t *testing.T, task, date string) string {
+	t.Helper()
+	return `{"next_date":"` + date + `","next_occurrence_id":"` + s.openOccurrence(t, task) + `"}`
+}
+
 func TestRepeatingTasksFromCreationToUndo(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
@@ -61,7 +68,7 @@ func TestRepeatingTasksFromCreationToUndo(t *testing.T) {
 	// Completing sets the next one, a week later, and says when.
 	rec = api.do(t, http.MethodPost, occurrencePath(first, "complete"), "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"next_date":"2026-12-12"}`, rec.Body.String())
+	assert.JSONEq(t, s.acted(t, task.ID, "2026-12-12"), rec.Body.String())
 	assert.Equal(t, []string{"done", "open"}, s.occurrenceStates(t, task.ID))
 	var follows string
 	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT follows_id FROM occurrences WHERE task_id = $1 AND state = 'open'`, task.ID).Scan(&follows))
@@ -79,13 +86,13 @@ func TestRepeatingTasksFromCreationToUndo(t *testing.T) {
 	// Discarded, then the next one done: the discard can no longer be undone.
 	rec = api.do(t, http.MethodPost, occurrencePath(first, "discard"), "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"next_date":"2026-12-12"}`, rec.Body.String())
+	assert.JSONEq(t, s.acted(t, task.ID, "2026-12-12"), rec.Body.String())
 	next := s.openOccurrence(t, task.ID)
 	s.clock.Advance(7 * 24 * time.Hour) // the 12th
 	require.Equal(t, []string{"Change the filter"}, titles(api.now(t).DueToday))
 	rec = api.do(t, http.MethodPost, occurrencePath(next, "complete"), "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"next_date":"2026-12-19"}`, rec.Body.String(), "the end date is inclusive")
+	assert.JSONEq(t, s.acted(t, task.ID, "2026-12-19"), rec.Body.String(), "the end date is inclusive")
 	requireRefusal(t, api.do(t, http.MethodPost, occurrencePath(first, "undo"), ""), http.StatusConflict, "cannot_undo")
 	assert.Equal(t, []string{"discarded", "done", "open"}, s.occurrenceStates(t, task.ID))
 

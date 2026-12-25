@@ -213,7 +213,7 @@ func TestTheRemovalWaitsForATaskWriteInProgress(t *testing.T) {
 					return err
 				}
 				go func() { answer <- ada.do(t, http.MethodDelete, "/api/v1/members/"+kimID.String(), "") }() //nolint:contextcheck // a request of its own
-				s.waitForALockWait(t, 1) //nolint:contextcheck // it looks from outside the transaction
+				s.waitForALockWait(t, 1)                                                                      //nolint:contextcheck // it looks from outside the transaction
 				// The write in progress now holds the member's row: the removal
 				// has not taken it yet.
 				return postgres.NewMemberRepository().Hold(ctx, kimID)
@@ -349,7 +349,7 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 			return r.ada.do(t, http.MethodPost, occurrencePath(second, "complete"), "")
 		})
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.JSONEq(t, `{"next_date":"`+r.today.AddDate(0, 0, 7).Format(time.DateOnly)+`"}`, rec.Body.String())
+		assert.JSONEq(t, r.s.acted(t, r.task, r.today.AddDate(0, 0, 7).Format(time.DateOnly)), rec.Body.String())
 		assert.Equal(t, []string{"done", "done", "open"}, r.s.occurrenceStates(t, r.task))
 		noRowNamesKim(t, r)
 		assert.Empty(t, r.s.logs.Find("handler failed"))

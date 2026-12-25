@@ -95,23 +95,25 @@ func (f *fakeTasks) Update(_ context.Context, id uuid.UUID, in service.TaskInput
 // fakeNext is the next date the fake gives a repeating task.
 var fakeNext = schedule.Date{Year: 2026, Month: 12, Day: 13}
 
-func (f *fakeTasks) Complete(_ context.Context, occ uuid.UUID) (schedule.Date, error) {
+var fakeNextID = uuid.MustParse("0192f3a0-0000-7000-8000-00000000000a")
+
+func (f *fakeTasks) Complete(_ context.Context, occ uuid.UUID) (service.Following, error) {
 	task, ok := f.open[occ]
 	if !ok {
 		if _, closed := f.done[occ]; closed {
-			return schedule.Date{}, service.ErrOccurrenceNotOpen
+			return service.Following{}, service.ErrOccurrenceNotOpen
 		}
-		return schedule.Date{}, service.ErrOccurrenceNotFound
+		return service.Following{}, service.ErrOccurrenceNotFound
 	}
 	delete(f.open, occ)
 	f.done[occ] = task
 	if f.tasks[task].Schedule.Kind == schedule.AfterCompletionKind {
-		return fakeNext, nil
+		return service.Following{ID: fakeNextID, Date: fakeNext}, nil
 	}
-	return schedule.Date{}, nil
+	return service.Following{}, nil
 }
 
-func (f *fakeTasks) Discard(ctx context.Context, occ uuid.UUID) (schedule.Date, error) {
+func (f *fakeTasks) Discard(ctx context.Context, occ uuid.UUID) (service.Following, error) {
 	return f.Complete(ctx, occ)
 }
 
@@ -328,7 +330,7 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	require.NotEmpty(t, repeating)
 	res = call("discard_occurrence", map[string]any{"occurrenceId": repeating})
 	require.False(t, res.IsError, "%+v", res.Content)
-	assert.JSONEq(t, `{"next_date":"2026-12-13"}`, string(text(res)))
+	assert.JSONEq(t, `{"next_date":"2026-12-13","next_occurrence_id":"`+fakeNextID.String()+`"}`, string(text(res)))
 	// A new task can start from the day it was last done; the answer holds
 	// only the stored first due date.
 	res = call("create_task", map[string]any{"body": map[string]any{"title": "Descale",

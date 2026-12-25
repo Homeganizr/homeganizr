@@ -32,6 +32,29 @@ func (r *SessionRepository) Get(ctx context.Context, tokenHash []byte) (store.Se
 	return store.Session(s), notFound(err)
 }
 
+func (r *SessionRepository) GetWithMember(ctx context.Context, tokenHash []byte) (store.IdentifiedSession, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return store.IdentifiedSession{}, err
+	}
+	row, err := q.GetSessionWithMember(ctx, tokenHash)
+	if err != nil {
+		return store.IdentifiedSession{}, notFound(err)
+	}
+	out := store.IdentifiedSession{Session: store.Session{
+		TokenHash: row.TokenHash, MemberID: row.MemberID, DeviceID: row.DeviceID,
+		CreatedAt: row.CreatedAt, LastUsedAt: row.LastUsedAt, ExpiresAt: row.ExpiresAt,
+	}}
+	// A current member always has a language.
+	if row.Language != nil {
+		out.Member = &store.SessionMember{Language: *row.Language}
+		if row.TimeFormat != nil {
+			out.Member.TimeFormat = *row.TimeFormat
+		}
+	}
+	return out, nil
+}
+
 func (r *SessionRepository) Touch(ctx context.Context, tokenHash []byte, lastUsedAt, expiresAt time.Time, maxLife time.Duration) error {
 	q, err := queries(ctx)
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
@@ -195,4 +196,41 @@ func (f txFunc) Do(ctx context.Context, fn func(context.Context) error) error { 
 
 func (f txFunc) DoSnapshot(ctx context.Context, fn func(context.Context) error) error {
 	return f(ctx, fn)
+}
+
+// oneReadSessions answers only GetWithMember: any other call of the embedded
+// nil repository panics, as does any call of a repository that is not set.
+type oneReadSessions struct {
+	store.SessionRepository
+	reads int
+	found store.IdentifiedSession
+}
+
+func (s *oneReadSessions) GetWithMember(context.Context, []byte) (store.IdentifiedSession, error) {
+	s.reads++
+	return s.found, nil
+}
+
+// Identifying a session that needs no renewal is one read, the session with
+// its member; a session with no current member identifies nobody.
+func TestIdentifyingASessionReadsOnce(t *testing.T) {
+	now := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	member := uuid.New()
+	sessions := &oneReadSessions{found: store.IdentifiedSession{
+		Session: store.Session{MemberID: member, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour)},
+		Member:  &store.SessionMember{Language: "fr", TimeFormat: "h12"},
+	}}
+	s := NewAccountService(AccountDeps{Sessions: sessions, Tx: direct{}, Now: func() time.Time { return now }}, AccountConfig{})
+
+	id, renewed, err := s.identify(t.Context(), []byte("hash"), true)
+	require.NoError(t, err)
+	assert.False(t, renewed)
+	assert.Equal(t, member, id.MemberID)
+	assert.Equal(t, "fr", id.Language)
+	assert.Equal(t, "h12", id.TimeFormat)
+	assert.Equal(t, 1, sessions.reads)
+
+	sessions.found.Member = nil
+	_, _, err = s.identify(t.Context(), []byte("hash"), true)
+	assert.ErrorIs(t, err, auth.ErrNotSignedIn)
 }

@@ -533,40 +533,47 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 	return task, nil
 }
 
+// Following is the occurrence that a completion or a discard set: the zero
+// value when nothing follows.
+type Following struct {
+	ID   uuid.UUID
+	Date schedule.Date
+}
+
 // Complete marks an open occurrence done, today, by the member. For a task
-// that repeats after completion it opens the next occurrence in the same
-// transaction, one interval after today, and returns its date; the zero date
-// when nothing follows (a one-off task, or a series whose next date would
+// that repeats it opens the next occurrence in the same transaction and
+// returns it (after completion: one interval after today; on the calendar:
+// the following date); the zero value when nothing follows (a one-off task, or a series whose next date would
 // fall after its end date). An occurrence that is not the household's is
 // ErrOccurrenceNotFound; one that is not open (any more) is
 // ErrOccurrenceNotOpen. A member removed while the request was on its way
 // is auth.ErrNotSignedIn, as for every change here. It never changes how
 // many tasks have an open occurrence upward, so it takes only the task's
 // row and never meets the ceiling.
-func (s *TaskService) Complete(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error) {
+func (s *TaskService) Complete(ctx context.Context, occurrenceID uuid.UUID) (Following, error) {
 	return s.act(ctx, occurrenceID, schedule.Done)
 }
 
 // Discard takes an open occurrence off Now without doing it, as Complete,
 // and sets the next occurrence of a repeating task the same way.
-func (s *TaskService) Discard(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error) {
+func (s *TaskService) Discard(ctx context.Context, occurrenceID uuid.UUID) (Following, error) {
 	return s.act(ctx, occurrenceID, schedule.Discarded)
 }
 
-func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how schedule.State) (schedule.Date, error) {
+func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how schedule.State) (Following, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
-		return schedule.Date{}, errNotSignedIn
+		return Following{}, errNotSignedIn
 	}
 	if err := s.allow(id.MemberID); err != nil {
-		return schedule.Date{}, err
+		return Following{}, err
 	}
 	nextID, err := uuid.NewV7()
 	if err != nil {
-		return schedule.Date{}, fmt.Errorf("occurrence id: %w", err)
+		return Following{}, fmt.Errorf("occurrence id: %w", err)
 	}
 	var taskID uuid.UUID
-	var next schedule.Date
+	var next Following
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		task, occ, err := s.lockOccurrence(ctx, occurrenceID)
 		if errors.Is(err, errTaskDeleted) {
@@ -612,16 +619,16 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 			if _, err := s.Occurrences.OpenNext(ctx, nextID, task.ID, occ.ID, res.Open.Due, now); err != nil {
 				return err
 			}
-			next = res.Open.Due
+			next = Following{ID: nextID, Date: res.Open.Due}
 		}
 		return nil
 	})
 	if err != nil {
-		return schedule.Date{}, err
+		return Following{}, err
 	}
 	attrs := []slog.Attr{slog.String(observability.KeyOccurrenceID, occurrenceID.String()), slog.String(observability.KeyTaskID, taskID.String())}
-	if !next.IsZero() {
-		attrs = append(attrs, slog.String(observability.KeyNextOccurrenceID, nextID.String()))
+	if next != (Following{}) {
+		attrs = append(attrs, slog.String(observability.KeyNextOccurrenceID, next.ID.String()))
 	}
 	if how == schedule.Discarded {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "occurrence discarded", attrs...)

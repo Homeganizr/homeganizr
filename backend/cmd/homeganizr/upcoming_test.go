@@ -134,7 +134,7 @@ func TestUpcomingFromCreationToActingEarly(t *testing.T) {
 	assert.Equal(t, cal.ID, bins.TaskID)
 	rec := api.do(t, http.MethodPost, occurrencePath(bins.OccurrenceID, "complete"), "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"next_date":"2026-12-17"}`, rec.Body.String())
+	assert.JSONEq(t, s.acted(t, cal.ID, "2026-12-17"), rec.Body.String())
 	up = api.upcoming(t)
 	assert.Equal(t, []string{"bins"}, up.rows()["2026-12-17"])
 	assert.NotContains(t, up.rows(), "2026-12-10")
@@ -151,7 +151,7 @@ func TestUpcomingFromCreationToActingEarly(t *testing.T) {
 	filter := up.Days[3].Entries[0]
 	rec = api.do(t, http.MethodPost, occurrencePath(filter.OccurrenceID, "discard"), "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"next_date":"2026-12-12"}`, rec.Body.String())
+	assert.JSONEq(t, s.acted(t, filter.TaskID, "2026-12-12"), rec.Body.String())
 	assert.Equal(t, []string{"filter"}, api.upcoming(t).rows()["2026-12-12"])
 
 	// A one-off completed early leaves.

@@ -317,7 +317,7 @@ func (m memOccurrences) ListOpen(context.Context) ([]store.NowOccurrence, error)
 }
 
 // errOf is the error of a completion or a discard, without its next date.
-func errOf(_ schedule.Date, err error) error { return err }
+func errOf(_ service.Following, err error) error { return err }
 
 // lockedTx runs fn holding a mutex, as a database transaction would keep
 // one change from seeing another half done.

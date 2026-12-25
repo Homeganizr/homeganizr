@@ -140,7 +140,7 @@ func (s *AccountService) identify(ctx context.Context, tokenHash []byte, renew b
 	// This is itself the check that the session is on, and ends one that is
 	// over: it is not held to a session.
 	err := s.Tx.Do(auth.WithoutSessionGuard(ctx), func(ctx context.Context) error {
-		session, err := s.Sessions.Get(ctx, tokenHash)
+		session, err := s.Sessions.GetWithMember(ctx, tokenHash)
 		if err != nil {
 			return err
 		}
@@ -149,9 +149,8 @@ func (s *AccountService) identify(ctx context.Context, tokenHash []byte, renew b
 			_, err := s.Sessions.Delete(ctx, tokenHash)
 			return err
 		}
-		m, err := s.Members.Get(ctx, session.MemberID)
-		if err != nil {
-			return err
+		if session.Member == nil {
+			return store.ErrNotFound
 		}
 		ends := session.ExpiresAt
 		if renew && now.Sub(session.LastUsedAt) >= SessionRenewEvery {
@@ -167,7 +166,7 @@ func (s *AccountService) identify(ctx context.Context, tokenHash []byte, renew b
 			}
 		}
 		id = auth.Identity{
-			MemberID: m.ID, Language: m.Language, TimeFormat: m.TimeFormat, SessionKey: tokenHash, SessionRemaining: ends.Sub(now),
+			MemberID: session.MemberID, Language: session.Member.Language, TimeFormat: session.Member.TimeFormat, SessionKey: tokenHash, SessionRemaining: ends.Sub(now),
 		}
 		return nil
 	})

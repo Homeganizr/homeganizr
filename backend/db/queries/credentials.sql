@@ -41,6 +41,16 @@ SELECT token_hash, member_id, device_id, created_at, last_used_at, expires_at
 FROM sessions
 WHERE token_hash = $1;
 
+-- name: GetSessionWithMember :one
+-- What identifying a request reads, in one statement. The join keeps the
+-- session of a removed member, with no member: the caller still ends one that
+-- is over, and refuses the rest. The member is filtered as by GetMember.
+SELECT s.token_hash, s.member_id, s.device_id, s.created_at, s.last_used_at, s.expires_at,
+    m.language, m.time_format
+FROM sessions AS s
+LEFT JOIN members AS m ON m.id = s.member_id AND m.deleted_at IS NULL
+WHERE s.token_hash = $1;
+
 -- name: TouchSession :execrows
 -- The new end is never past the session's absolute end, max_life_seconds
 -- after its start, whatever the caller passes.

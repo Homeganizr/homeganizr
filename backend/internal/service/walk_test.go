@@ -210,7 +210,7 @@ func TestAnUndoIsRefusedOnceTheNextOccurrenceIsOvertaken(t *testing.T) {
 	first := f.openOf(t, ctx, task.ID)
 	next, err := f.svc.Complete(ctx, first.ID)
 	require.NoError(t, err)
-	assert.Equal(t, day(7), next)
+	assert.Equal(t, day(7), next.Date)
 	f.clock.Advance(47 * time.Hour) // Tuesday 8th: the 7th has passed
 
 	assert.ErrorIs(t, f.svc.Undo(ctx, first.ID), service.ErrCannotUndo)
