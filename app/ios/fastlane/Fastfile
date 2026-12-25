@@ -1,0 +1,125 @@
+# Builds the iOS app and sends it to TestFlight. app/README.md says how, under "TestFlight".
+#
+# This repository is public: nothing of an Apple account is in it, and no default for any of it. All of it comes from
+# the environment.
+require 'shellwords'
+
+default_platform(:ios)
+skip_docs
+
+APP = File.expand_path('../..', __dir__)
+OUT = File.join(APP, 'build/testflight')
+IPA = File.join(OUT, 'Homeganizr.ipa')
+
+# The App Store Connect API key, and the team that signs.
+KEY_VARIABLES = %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH].freeze
+SIGNING_VARIABLES = (KEY_VARIABLES + %w[APPLE_TEAM_ID]).freeze
+
+# Stops before any work when a variable is missing, or when there is no key at the path.
+def require_variables!(names)
+  missing = names.select { |name| ENV[name].to_s.strip.empty? }
+  unless missing.empty?
+    UI.user_error!("Set #{missing.join(', ')}. app/README.md says where to keep them, under \"TestFlight\".")
+  end
+  UI.user_error!("ASC_KEY_PATH names no file: #{key_path}") unless File.file?(key_path)
+end
+
+def key_path
+  File.expand_path(ENV['ASC_KEY_PATH'])
+end
+
+# The version that the app sends to its server: the same as the server's own release.
+def release_version
+  version = ENV['HOMEGANIZR_VERSION'].to_s
+  if version.empty?
+    version = Dir.chdir(APP) { `git describe --tags --always --dirty 2>/dev/null`.strip }
+  end
+  version = 'dev' if version.empty?
+  unless version.match?(/\A[A-Za-z0-9._+-]+\z/)
+    UI.user_error!('HOMEGANIZR_VERSION may hold only letters, digits and . _ + -')
+  end
+  version
+end
+
+platform :ios do
+  desc 'Build a signed App Store IPA in app/build/testflight, without uploading'
+  lane :build do
+    require_variables!(SIGNING_VARIABLES)
+
+    name = File.read(File.join(APP, 'pubspec.yaml'))[/^version:\s*([^+\s]+)/, 1]
+    UI.user_error!('No version in pubspec.yaml') unless name
+    # App Store Connect needs a new, higher build number for every upload.
+    number = Time.now.utc.strftime('%y%m%d%H%M')
+    version = release_version
+    archive = File.join(OUT, 'Runner.xcarchive')
+    FileUtils.rm_rf(OUT)
+
+    UI.message("Homeganizr #{name} (#{number}), release #{version}")
+    Dir.chdir(APP) do
+      sh('flutter', 'pub', 'get', '--enforce-lockfile')
+      sh('flutter', 'build', 'ios', '--release', '--no-pub', '--config-only', '--no-codesign',
+         "--build-name=#{name}", "--build-number=#{number}",
+         "--dart-define=HOMEGANIZR_VERSION=#{version}")
+    end
+
+    # Signing the archive would need a development certificate and a registered device. Leave it unsigned, then sign it
+    # ad hoc only to record the entitlements, which the export reads from the app.
+    build_app(
+      workspace: 'Runner.xcworkspace',
+      scheme: 'Runner',
+      configuration: 'Release',
+      destination: 'generic/platform=iOS',
+      archive_path: archive,
+      skip_package_ipa: true,
+      skip_codesigning: true,
+    )
+    sh('codesign', '--force', '--sign', '-',
+       '--entitlements', File.join(APP, 'ios/Runner/Runner.entitlements'),
+       File.join(archive, 'Products/Applications/Runner.app'))
+
+    # Xcode signs the export with Apple's cloud-managed distribution certificate, so no certificate or profile is
+    # created or kept on this Mac.
+    build_app(
+      workspace: 'Runner.xcworkspace',
+      scheme: 'Runner',
+      archive_path: archive,
+      skip_build_archive: true,
+      output_directory: OUT,
+      output_name: File.basename(IPA),
+      export_options: {
+        method: 'app-store-connect',
+        destination: 'export',
+        teamID: ENV['APPLE_TEAM_ID'],
+        signingStyle: 'automatic',
+        manageAppVersionAndBuildNumber: false,
+        uploadSymbols: true,
+      },
+      export_xcargs: '-allowProvisioningUpdates ' \
+                     "-authenticationKeyPath #{key_path.shellescape} " \
+                     "-authenticationKeyID #{ENV['ASC_KEY_ID'].shellescape} " \
+                     "-authenticationKeyIssuerID #{ENV['ASC_ISSUER_ID'].shellescape}",
+    )
+  end
+
+  desc 'Build and upload to TestFlight'
+  lane :beta do
+    require_variables!(SIGNING_VARIABLES)
+    build
+    upload
+  end
+
+  desc 'Upload the IPA from the last build'
+  lane :upload do
+    require_variables!(KEY_VARIABLES)
+    UI.user_error!("No IPA at #{IPA}: build it first") unless File.file?(IPA)
+
+    upload_to_testflight(
+      ipa: IPA,
+      api_key: app_store_connect_api_key(
+        key_id: ENV['ASC_KEY_ID'], issuer_id: ENV['ASC_ISSUER_ID'], key_filepath: key_path,
+      ),
+      # Apple processes the build for some minutes. Nothing here needs to wait for it.
+      skip_waiting_for_build_processing: true,
+    )
+  end
+end

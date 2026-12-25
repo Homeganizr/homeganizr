@@ -14,7 +14,7 @@ fun keyValue(name: String): String =
     requireNotNull(key.getProperty(name)) { "android/key.properties has no $name" }
 
 android {
-    namespace = "org.homeganizr.app"
+    namespace = "com.usehomeganizr.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -24,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.homeganizr.app"
+        applicationId = "com.usehomeganizr.app"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
