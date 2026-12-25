@@ -38,7 +38,7 @@ The member-facing rules are in [[product#One-off tasks on Now]]; the states of a
 | `undoOccurrence` | `POST /api/v1/occurrences/{occurrenceId}/undo` | Answers 204 with no body. |
 | `listTasks` | `GET /api/v1/tasks` | What [[product#All tasks]] shows: `today`, `running` (tasks with an open occurrence, at most 1000) and `paused` (at most 1000). A running task carries what a Now row carries plus `next`, decided by the service: `today`, `on_list_now`, `date`, `deadline` or `any_time`; only `date` and `deadline` carry `next_date`, so nothing says since when a task is on the list. `running` is already in the next-date order of [[product#What it shows]], by the same comparison as Now; `paused` is by title in the member's language, ignoring case and accents, and carries no date, no time of day and nothing about the pause. The browser filters by name and re-sorts A to Z. It brings the household up to date first, through the same code as `getNow`, with the same 503. The household's day, the open occurrences and the paused tasks are read in one read-only snapshot (`DoSnapshot`, a REPEATABLE READ transaction), so a task paused or resumed meanwhile is in exactly one of the two lists; Now and Upcoming read through the same snapshot, and every change still runs at READ COMMITTED. Finished and deleted tasks are never in it. |
 | `pauseTask`, `resumeTask` | `POST /api/v1/tasks/{taskId}/pause`, `/resume` | Answer the `SavedTask`, with `paused`. See [[#Pausing, resuming and deleting]]. |
-| `deleteTask` | `DELETE /api/v1/tasks/{taskId}` | 204. Reserved for the app: it has no MCP tool ([[product#Deleting]]). |
+| `deleteTask` | `DELETE /api/v1/tasks/{taskId}` | 204. The row is kept and marked, and the task's links to items are marked with it ([[product#Deleting]]). Agents have the tool `delete_task` ([[mcp#Agent access (MCP)]]). |
 | `listMembers` | `GET /api/v1/members` | Id, name and colour of each member, oldest first, and `owner`, true for exactly one; for the editor's person choice and the House member list ([[product#The household]]). |
 | `updateHousehold` | `PATCH /api/v1/household` | The owner changes the household's time zone ([[product#The household]]); see [[#The owner changes the time zone]]. Answers the household as `getMe` shows it. Reserved for the app: it has no MCP tool. |
 
@@ -74,6 +74,18 @@ sequenceDiagram
         S-->>A: 404 occurrence_not_found
     end
 ```
+
+### The items of a task
+
+A task can name the items it needs ([[places#Tasks that need an item]]).
+
+- **Storage.** The table `task_items` holds one row for each task and item. A removed link is kept and marked, like tasks and items, and every query filters it. A trigger refuses a current link to a deleted task or a deleted item.
+- **Answers.** Every answer that returns a task carries `items`, the answers to pausing and resuming included.
+- **`createTask`.** `item_ids` is optional. An identifier given twice counts once.
+- **`updateTask`.** `item_ids` is the third field that a missing value does not empty, with `miss_policy` and `place_id`: left out, the items are kept; an empty list clears them; a list replaces the whole set. An explicit `null` is refused with 400.
+- **Refusals.** 422 `too_many_task_items` for more than 20, and 422 `item_not_found` for an unknown or deleted item, both at the field `/item_ids`.
+- **Locks.** A create or an edit holds its items `FOR SHARE`, in the order of their identifiers, and changes the links last. Deleting an item takes the item's row, then its links. So an item deleted while a task edit is adding it gives either a task without the item or `item_not_found`, never a link to a deleted item.
+- **Completing, discarding and undoing** never read or change an item.
 
 ## Starting from an earlier completion
 

@@ -112,6 +112,18 @@ Decided on 2026-12-06 (the owner's choices are marked; the rest are the orchestr
 - **Reading a message in the app.** Each incoming message is read by `readLiveMessage` (`app/lib/core/api/live_message.dart`) into the types generated from the contract. A broken frame, or a `type` this build does not know, is ignored; it never reaches screen code. A query says which events it follows in one line, `query(rereadOn: {LiveEvent.tasks})`, and is read again when one arrives; a message never carries new content, except the member's own `me.updated`.
 - **New version.** The app's build carries its version; `hello` carries the server's. In a browser, when both are release versions and they differ, the shell shows the "new version" note of `product.md`; a phone never shows it. Once shown, the note stays until the page is reloaded, whatever a later `hello` says, and across sign-out. A development build, or a server without a release version, never shows it. A release version is `vX.Y.Z` or `X.Y.Z` exactly; a build between tags, a dirty tree, a bare commit hash and `dev` are not. The release build of the app gets its version as `--dart-define=HOMEGANIZR_VERSION`, from the same source as the backend's (`app/tool/release.sh`); a development run is `dev`. The note can be seen on the component sheet.
 
+### Tasks and their items
+
+A task shows the items it needs, and an item shows its tasks ([[places#Tasks that need an item]]), so each signal reaches the other side too:
+
+- `tasks.changed` also makes an open item read again.
+- `items.changed` and `places.changed` also make an open task read again.
+- Deleting an item sends `items.changed` only, although it takes the item off its tasks.
+
+### The app's version on the connection
+
+A browser cannot set a header on a WebSocket, so the app gives its version as the query value `app_version` when it opens the connection. A version lower than the server's minimum is refused at the handshake with 426 `app_too_old` ([[architecture#HTTP server rules]]). While the app shows its "too old" screen it does not try to connect again ([[product#Live updates]]).
+
 ## Session checks
 
 A successful handshake or later authenticated request can renew the session. Signing out publishes `session.ended` to sockets for that session and closes them.

@@ -48,7 +48,7 @@ flowchart LR
 
   | Rights | Tables |
   |---|---|
-  | Read, insert, update | `household`, `members`, `credentials`, `agent_tokens`, `places`, `items`, `tasks` |
+  | Read, insert, update | `household`, `members`, `credentials`, `agent_tokens`, `places`, `items`, `tasks`, `task_items` |
   | Read, insert, update, delete | `devices`, `sessions`, `password_resets`, `invites`, `occurrences`, `picture_erasures` |
   | Read, insert, delete | `pictures` |
 
@@ -94,7 +94,7 @@ A session is a random 32-byte value; only its SHA-256 is stored. It lasts 30 day
 The app on a phone or a tablet has no browser to keep a cookie. It keeps the same two cookies itself, the session cookie and the devices cookie, and sends them in the `Cookie` header. The server has no second way in for it: sign-in, sign-out, renewal, the live connection and [[#Signing out everywhere else]] follow the rules above, unchanged. The member-facing rules are in [[product#The app on a phone or a tablet]].
 
 - **Where they are kept.** In the Keychain on iOS and in Android's secure storage, never in the app's ordinary preferences.
-- **One server.** What is stored belongs to one server address. The app follows no redirect, so a server cannot send the cookies elsewhere. Before a change of the server address the app tries to sign out of the old server, for 3 seconds at most; the change then erases them whether or not the server answered, and nothing typed for one server is sent to another, also when a request was waiting during the change.
+- **One server.** What is stored belongs to one server address. The app follows no redirect, so a server cannot send the cookies elsewhere. Before a change of the server address the app tries to sign out of the old server, for 3 seconds at most; the change then erases them whether or not the server answered (from the screen of an app too old for its server, the app does not try: that server refuses its requests, see [[product#The app on a phone or a tablet]]), and nothing typed for one server is sent to another, also when a request was waiting during the change.
 - **When they go.** Signing out erases the session. A Keychain item left by an earlier install is erased at the first launch.
 - **Backups.** Android puts nothing of the app in a backup or on another device. The Keychain item stays on its device.
 - **No `Origin`.** The app sends neither `Origin` nor `Sec-Fetch-Site`. The checks against requests from other sites exist because a browser sends cookies by itself; a request with neither header is not from a browser, passes them, and still needs the session cookie ("Origin" in [[live-updates#Real-time events]]).

@@ -220,7 +220,7 @@ services:
 
 ### Releases
 
-The workflow `.github/workflows/release.yml` builds the image and publishes it to `ghcr.io/homeganizr/homeganizr` when a tag `v*` is pushed: the tag `v1.2.3` gives the image tag `1.2.3`, for `linux/amd64` and `linux/arm64`, with provenance and a list of contents (SBOM). It fails unless the tagged commit is on `main`, and fails if that image tag exists already. Only the job that pushes has permission to write packages. Its guards live in the workflow file of the tagged commit, so the repository also needs a rule that lets only the owner create version tags ([[workflow#Repository settings]]).
+The workflow `.github/workflows/release.yml` builds the image and publishes it to `ghcr.io/homeganizr/homeganizr` when a tag `v*` is pushed: the tag `v1.2.3` gives the image tag `1.2.3`, for `linux/amd64` and `linux/arm64`, with provenance and a list of contents (SBOM). It fails unless the tagged commit is on `main`, and fails if that image tag exists already. It also fails if the tag is lower than the oldest app version the server asks for ([[architecture#HTTP server rules]]). That minimum is built into the server: there is no setting for it. Only the job that pushes has permission to write packages. Its guards live in the workflow file of the tagged commit, so the repository also needs a rule that lets only the owner create version tags ([[workflow#Repository settings]]).
 
 To build the image yourself, from the repository root: `docker build -f backend/Dockerfile --build-arg VERSION=<version> -t ghcr.io/homeganizr/homeganizr:<version> .` Then set `HOMEGANIZR_IMAGE_TAG=<version>`. The stack only takes an image of that name, and `docker compose pull` fails for one that was not published.
 
