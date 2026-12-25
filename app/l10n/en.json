@@ -413,6 +413,12 @@
     "text": "A new version is ready.",
     "refresh": "Refresh"
   },
+  "tooOld": {
+    "title": "This app is too old for the server",
+    "versions": "This app is version {{own}}. The server needs version {{needed}} or newer.",
+    "refresh": "Refresh the page to load the newer version.",
+    "install": "Install the newer version from the place where you got this app. Then open the app again."
+  },
   "undo": {
     "done": "Done",
     "discarded": "Discarded",

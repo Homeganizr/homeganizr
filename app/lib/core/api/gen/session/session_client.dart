@@ -152,6 +152,9 @@ class SessionClient {
     },
     CancelToken? cancelToken,
     Options? options,
+
+    /// The version of the app (MAJOR.MINOR.PATCH), for this operation only: a browser cannot set the header Homeganizr-App-Version on a WebSocket handshake. A value that is not a version is ignored, as in the header.
+    String? appVersion,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "GET",
@@ -159,7 +162,12 @@ class SessionClient {
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
     );
-    await _transport.request<dynamic>("/api/v1/live", options: _options, cancelToken: cancelToken);
+    await _transport.request<dynamic>(
+      "/api/v1/live",
+      options: _options,
+      queryParameters: <String, Object?>{if (appVersion != null) "app_version": appVersion},
+      cancelToken: cancelToken,
+    );
   }
 
   /// Get the signed-in member

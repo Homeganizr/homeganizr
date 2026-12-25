@@ -17,6 +17,10 @@ void main() {
   test('the address is on the same server, with wss for https', () {
     expect('${liveAddress('https://house.example')}', 'wss://house.example/api/v1/live');
     expect('${liveAddress('http://localhost:5180')}', 'ws://localhost:5180/api/v1/live');
+    expect(
+      '${liveAddress('https://house.example', version: '1.2.3')}',
+      'wss://house.example/api/v1/live?app_version=1.2.3',
+    );
   });
 
   test('the pause grows, is drawn between half and all of its step, and is capped', () {

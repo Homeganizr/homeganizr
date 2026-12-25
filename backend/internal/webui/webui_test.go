@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/appversion"
 	"github.com/homeganizr/homeganizr/backend/internal/webui"
 )
 
@@ -332,6 +333,12 @@ func TestWithoutAnIndexThereIsNoWebApp(t *testing.T) {
 // failure, so that a wrong embed directive or a copy to the wrong folder
 // cannot pass: the real embed must serve the real page and a real asset.
 func TestEmbeddedFiles(t *testing.T) {
+	version := os.Getenv("HOMEGANIZR_VERSION")
+	// The page and the server are built as the same release, "v1.2.3" or
+	// "1.2.3". Any other version (dev, a commit) is one the app does not send.
+	require.False(t, appversion.TooOld(strings.TrimPrefix(version, "v")),
+		"release %s is lower than %s, the lowest app version this server works with (appversion.Minimum): the server would refuse its own web app. Release a higher version", version, appversion.Minimum)
+
 	required := os.Getenv("HOMEGANIZR_REQUIRE_WEB") == "1"
 	h, err := webui.Embedded(nil)
 	if err != nil {
@@ -364,7 +371,7 @@ func TestEmbeddedFiles(t *testing.T) {
 
 	// The app compares its version with the server's to say that a new one is
 	// out. Without its own it would never say so.
-	if version := os.Getenv("HOMEGANIZR_VERSION"); version != "" {
+	if version != "" {
 		assert.True(t, strings.Contains(app, `"`+version+`"`), "main.dart.js does not hold the version %q", version)
 	}
 

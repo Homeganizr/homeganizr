@@ -78,6 +78,7 @@ final now = await ref.watch(apiProvider).now.getNow();
 - **Bytes**, such as a picture, come from `fetchBytes(dio, path)`, which carries the session. Do not open a client of your own: it would lack the session and the limits, and could follow a redirect with it.
 - **Limits on a phone** are in `SessionAdapter`, for every request: 15 seconds to connect, 60 seconds without a new part of the answer (200 while a picture goes up), and 20 MB for an answer. A frame of the live connection holds 1 MB. A browser has limits of its own.
 - **Language.** Each request names `currentLanguageProvider` in `Accept-Language`.
+- **The version of the app** goes in the header `Homeganizr-App-Version` of each request, and in the address of the live connection, because a browser can set no header there. `appVersionProvider` (`core/server/app_version.dart`) holds it: on a phone the version of the installed app, in a browser the release that the build was made from. Do not import `package_info_plus` in code for the browser: there it reads a file of the server, so an old page would give the version of the new one. A build that is no release has no version, says nothing, and is never refused. See [An app that is too old](#an-app-that-is-too-old).
 - **No secrets in a text.** The generated types have no `toString` of their own (`build.yaml`), because a request can hold a password. Path parameters are encoded by the client: give them as they are.
 - **Failures** are a `RequestFailure` (`server_message.dart`): `ServerMessage` for a refusal, with `text` already in the person's language, `status`, `code` and `field`; `UnexpectedAnswer` for an answer without the contract's error shape; `NoAnswer` for a lost connection. None of them holds a body. Do not log a request or an answer.
 - **Unknown values.** An enum of the contract is a sealed class. A value that this build does not know is an `…Unknown`, so a `switch` needs a case for it. Compare with the constants: `member.language == Language.fr`.
@@ -355,6 +356,7 @@ Below 1000px the page pins them to the foot of the window, above the on-screen k
 - **Title and focus.** On each change of screen, the title of the document follows the heading, and the focus moves to the heading (`route_change.dart`). A control of the new screen with `autofocus` keeps the focus. A change of filter in the same address moves nothing.
 - **A control that goes away** with the focus, or is disabled, leaves it to the heading of the screen. A list that knows a better place, such as the next row, moves it there with `moveKeyboard(node, scope: …)`, which waits for the frame, and does nothing when the person has gone on to a control outside the `scope`. For a move that the person has just asked for, give `scope: FocusManager.instance.rootScope`: it then moves in any case. `neighboursOf(rows, id)` gives the rows to try, in order.
 - **A crash.** `CrashBoundary` (`crash.dart`) shows an apology in the place of the app when a widget fails to build. Errors go to `reportError` (`core/report_error.dart`): the kind only, in development only.
+- **A screen in the place of the whole app** is a `StopScreen` (`stop_screen.dart`): one card with a heading, words and keys. It needs no router. The apology and `TooOldScreen` use it.
 - **The menu** is the list in `places.dart`. Now, Upcoming and All tasks carry the filters `who` and `room` to each other. Every "Add task" key calls `goToNewTask`, also there.
 - **The way back.** Every link to the editor of a task calls `openEditor(context, address)` (`way_back.dart`), which tells it the address to return to. The editor reads it with `EditorOrigin.of(state)` and leaves with `returnFromEditor(context, origin)`. It holds after a reload and with the browser's Back, because it is in the `extra` of the route. Put only plain JSON in an `extra`. A redirect drops the `extra`, so the gate writes the way back into the editor's address (`?back=…`) when it leads to sign-in. `EditorOrigin` reads it there too, by the same rule as `from`: an address of this app only.
 - **From a task to an item and back.** The editor opens the page of an item with `openItem(context, address)`, also there. That page reads `LeftEditor.of(state)`: it returns to the editor, and the editor still knows its own way back.
@@ -603,6 +605,18 @@ class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<Ite
 ```dart
 Answer<TaskList> build() => query(rereadOn: {LiveEvent.tasks, LiveEvent.places});
 ```
+
+### An app that is too old
+
+A server can work with newer apps only. `TooOld` (`core/server/app_version.dart`) learns it in two ways: `minimumVersionProvider` asks the server's health once at the start and once after each change of server, and any request can be answered 426 with the code `app_too_old`. It is held in memory only. It ends when the server changes or the app starts again.
+
+While it lasts:
+
+- `TooOldGate` (`shell/too_old.dart`) shows `TooOldScreen` in the place of the whole app, router and dialogs included. In a browser, its key loads the page again, and the address stays. On a phone, "Change the server" opens `/server`, and no other screen.
+- The client sends nothing, also not through `sendAtOnce`: a request ends at once as a cancelled `NoAnswer`. So a change of server sends no sign-out to the old one. The live connection is closed, and the return of the window reads nothing.
+- The session and its cookies stay. The refusal is a `TooOldAnswer`, a kind of cancelled `NoAnswer`: a screen has nothing to do for it, and a language that waits for its save goes on waiting.
+
+A test sets the version with `appVersionProvider.overrideWithValue('1.0.0')`. Without it a test has no version, as a development build in a browser has none.
 
 ### Before sign-out
 

@@ -2,6 +2,20 @@ openapi: 3.0.3
 info:
   title: Homeganizr API
   version: 0.1.0
+  description: >-
+    The app says which version it is with every request, in the header
+    Homeganizr-App-Version (MAJOR.MINOR.PATCH, such as 1.2.3). When that
+    version is lower than the lowest one this server works with, any operation
+    but getHealth answers 426 with the AppTooOld body (code app_too_old),
+    before anything else is looked at. Nothing is changed, and the session and
+    its cookies stay as they are. Only the 426 of openLive carries an Upgrade
+    header (websocket): HTTP/2 forbids that header, and a browser behind a
+    proxy that passes it on can fail the whole answer. The header
+    Homeganizr-App-Version is optional: a request without
+    it, or with a value that is not three plain numbers with dots, is never
+    refused for its version. The header and this answer are described here
+    once and not on each operation. Only openLive declares them, because it
+    also takes the version as a query parameter.
 servers:
   - url: /
 # The groups an agent's tools are shown in, in this order (see AgentToolGroup).
@@ -17,8 +31,13 @@ paths:
     get:
       operationId: getHealth
       summary: Health check
-      description: Reports the service status and version, and pings the database.
+      description: >-
+        Reports the service status and version, and pings the database. The
+        app also reads the lowest app version the server works with here:
+        this operation needs no sign-in, works before the first run, and
+        answers an app of any version.
       tags: [system]
+      x-any-app-version: true
       responses:
         "200":
           description: The service is healthy.
@@ -246,6 +265,19 @@ paths:
       x-mcp: false
       security:
         - sessionCookie: []
+      parameters:
+        - name: app_version
+          in: query
+          required: false
+          allowEmptyValue: true
+          description: >-
+            The version of the app (MAJOR.MINOR.PATCH), for this operation
+            only: a browser cannot set the header Homeganizr-App-Version on a
+            WebSocket handshake. A value that is not a version is ignored, as
+            in the header.
+          schema:
+            type: string
+          example: 1.2.3
       responses:
         "101":
           description: >-
@@ -268,6 +300,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "426":
+          $ref: "#/components/responses/AppTooOld"
         "429":
           description: >-
             The member already holds the maximum number of live connections
@@ -3045,6 +3079,16 @@ components:
         type: integer
         minimum: 1
   responses:
+    AppTooOld:
+      description: >-
+        The app that sent the request is older than the lowest version this
+        server works with (code app_too_old). Nothing was done, and the
+        session stays as it is. Any operation but getHealth can answer this;
+        see the description of the API.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AppTooOld"
     NoSetup:
       description: >-
         The server has its household: there is nothing to set up (code
@@ -3387,7 +3431,7 @@ components:
       maxLength: 256
     Health:
       type: object
-      required: [status, version]
+      required: [status, version, minimum_app_version]
       properties:
         status:
           type: string
@@ -3395,6 +3439,14 @@ components:
         version:
           type: string
           example: 0.1.0
+        minimum_app_version:
+          type: string
+          description: >-
+            The lowest version of the app this server works with
+            (MAJOR.MINOR.PATCH). The app reads it when it starts and after a
+            change of server, and compares it with its own version number by
+            number. Every other operation refuses an older app with 426.
+          example: 0.0.1
     WSMessage:
       description: >-
         A message the server pushes over the live connection (openLive), told
@@ -5523,6 +5575,24 @@ components:
             "Authorization: Bearer <secret>". Shown this once: nobody can read
             it again. It starts with hgz_ so that secret scanners recognise
             it.
+    AppTooOld:
+      type: object
+      description: >-
+        The answer to an app that is too old for the server: the fields of
+        Error, and the version to update to.
+      required: [code, message, minimum_app_version]
+      properties:
+        code:
+          type: string
+          description: Always app_too_old.
+          example: app_too_old
+        message:
+          type: string
+          description: Human-readable explanation, in the request's language.
+        minimum_app_version:
+          type: string
+          description: The lowest version of the app this server works with (MAJOR.MINOR.PATCH).
+          example: 0.0.1
     Error:
       type: object
       required: [code, message]

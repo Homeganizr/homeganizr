@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../report_error.dart';
+import '../server/app_version.dart';
 import '../server/server_origin.dart';
 import '../server/server_record.dart';
 import 'device_other.dart';
@@ -15,13 +17,21 @@ const _installed = 'homeganizr.installed';
 /// Reads once what the phone keeps, so that everything can be read without a wait afterwards. A part that fails is left
 /// out: the app starts in any case.
 FutureOr<List<Override>> readDevice() async {
-  await Future.wait([_try(loadStored), _try(loadTimeZone)]);
+  String? version;
+  await Future.wait([
+    _try(loadStored),
+    _try(loadTimeZone),
+    _try(() async => version = (await PackageInfo.fromPlatform()).version),
+  ]);
   final record = await ServerRecord.open(
     const PhoneVault(),
     isInstalled: readStored(_installed) != null,
     markInstalled: () => storeNow(_installed, 'yes'),
   );
-  return [serverRecordProvider.overrideWithValue(record)];
+  return [
+    serverRecordProvider.overrideWithValue(record),
+    if (version case final version? when isVersion(version)) appVersionProvider.overrideWithValue(version),
+  ];
 }
 
 Future<void> _try(Future<void> Function() load) async {

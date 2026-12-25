@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import '../server/app_version.dart';
+
 /// Why a request brought no answer to use. The generated client throws nothing else for a refusal or a lost connection.
 ///
 /// Every kind is a [DioException], because dio passes only that type on. None of them holds the request's or the
@@ -44,7 +46,18 @@ final class UnexpectedAnswer extends RequestFailure {
 final class NoAnswer extends RequestFailure {
   NoAnswer(super.sent, DioExceptionType type) : super._(type: type, message: 'no answer (${type.name})');
 
+  /// Whether the app itself gave the request up, or never sent it.
   bool get isCancelled => type == DioExceptionType.cancel;
+}
+
+/// The server does not work with an app as old as this one, and did nothing. The client tells `TooOld`, which takes the
+/// whole app over. So for the caller this is a request that was never sent: it shows no words, takes nothing back that
+/// can be sent later, and does not end the session.
+final class TooOldAnswer extends NoAnswer {
+  TooOldAnswer(RequestOptions sent, this.needed) : super(sent, DioExceptionType.cancel);
+
+  /// The oldest version that the server works with.
+  final String needed;
 }
 
 /// The [RequestFailure] for what dio reports.
@@ -55,6 +68,8 @@ Future<RequestFailure> requestFailure(DioException error) async {
   final status = answer?.statusCode;
   if (answer == null || status == null) return NoAnswer(sent, error.type);
   return switch (await _json(answer.data)) {
+    {'code': 'app_too_old', 'minimum_app_version': final String needed} when status == 426 && isVersion(needed) =>
+      TooOldAnswer(sent, needed),
     {'message': final String text} && final body => ServerMessage(
       sent,
       text: text,

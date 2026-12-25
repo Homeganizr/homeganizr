@@ -11,6 +11,9 @@ const _mostBytes = 4096;
 /// Asks with a client of its own: the address is not trusted yet, so it gets no cookie, and nothing it answers is kept.
 ///
 /// It asks who is signed in. Nobody is, and no other software refuses that with the same code.
+///
+/// It leaves the version header out on purpose: the first request after the change of server finds out that the app is
+/// too old.
 Future<ServerAnswer> checkServer(
   String origin, {
   Duration patience = const Duration(seconds: 10),

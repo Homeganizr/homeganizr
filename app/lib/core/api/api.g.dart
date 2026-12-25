@@ -12,6 +12,8 @@ part of 'api.dart';
 ///
 /// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session. On a
 /// phone it also carries the session ([SessionAdapter]); a browser does that by itself.
+///
+/// While the app is too old for its server ([TooOld]), it sends nothing: a request ends as a cancelled one at once.
 
 @ProviderFor(dio)
 final dioProvider = DioProvider._();
@@ -20,6 +22,8 @@ final dioProvider = DioProvider._();
 ///
 /// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session. On a
 /// phone it also carries the session ([SessionAdapter]); a browser does that by itself.
+///
+/// While the app is too old for its server ([TooOld]), it sends nothing: a request ends as a cancelled one at once.
 
 final class DioProvider extends $FunctionalProvider<Dio, Dio, Dio>
     with $Provider<Dio> {
@@ -27,6 +31,8 @@ final class DioProvider extends $FunctionalProvider<Dio, Dio, Dio>
   ///
   /// It notes the session in which each request is sent. When the answer is "not signed in", it tells the session. On a
   /// phone it also carries the session ([SessionAdapter]); a browser does that by itself.
+  ///
+  /// While the app is too old for its server ([TooOld]), it sends nothing: a request ends as a cancelled one at once.
   DioProvider._()
     : super(
         from: null,
@@ -60,7 +66,7 @@ final class DioProvider extends $FunctionalProvider<Dio, Dio, Dio>
   }
 }
 
-String _$dioHash() => r'7cff33598b172bf8a483a4751cd872f8395b6da5';
+String _$dioHash() => r'f42ffec01fb1a3eb149366ee9d789ad28ed5e13d';
 
 /// The client made from api/openapi.yaml. A call throws a [RequestFailure].
 

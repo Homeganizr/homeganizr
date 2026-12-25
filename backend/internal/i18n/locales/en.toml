@@ -617,6 +617,10 @@ other = "the request body must be the file itself (Content-Type: application/oct
 description = "A request that needs a signed-in member, sent without a valid session: the person never signed in, signed out, or their session ended after 30 days without use. The app usually shows the sign-in screen instead."
 other = "You're not signed in. Sign in and try again."
 
+[error.app_too_old.update]
+description = "Any request of an app whose version is older than the oldest one its server works with. The app covers itself with one screen that asks for the update, on a phone, a tablet or in a browser. Updating is the only thing that helps. Never blaming: the person did nothing wrong."
+other = "This app is too old for your server. Update the app to go on."
+
 [error.invalid_credentials.wrong]
 description = "Sign-in screen: the email and password do not belong together. The same text whether the email has an account or not, so it never tells which one was wrong. Never blaming."
 other = "That email and password don't go together. Check them and try again."

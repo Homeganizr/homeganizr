@@ -1317,6 +1317,20 @@ class AppLocalizationsFr extends AppLocalizations {
   String get newVersionRefresh => 'Actualiser';
 
   @override
+  String get tooOldTitle => 'Cette appli est trop ancienne pour le serveur';
+
+  @override
+  String tooOldVersions({required String own, required String needed}) {
+    return 'Cette appli est en version $own. Le serveur demande la version $needed ou une version plus récente.';
+  }
+
+  @override
+  String get tooOldRefresh => 'Actualise la page pour charger la nouvelle version.';
+
+  @override
+  String get tooOldInstall => 'Récupère la nouvelle version là où tu as obtenu cette appli et installe-la, puis rouvre l\'appli.';
+
+  @override
   String get undoDone => 'Terminée';
 
   @override

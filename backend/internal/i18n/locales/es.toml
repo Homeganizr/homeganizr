@@ -701,6 +701,9 @@ other = "La operación falló."
 [error.not_signed_in.required]
 other = "No tienes una sesión iniciada. Inicia sesión y vuelve a intentarlo."
 
+[error.app_too_old.update]
+other = "Esta app es demasiado antigua para tu servidor. Actualízala para continuar."
+
 [error.invalid_credentials.wrong]
 other = "Ese correo y esa contraseña no coinciden. Revísalos e inténtalo de nuevo."
 

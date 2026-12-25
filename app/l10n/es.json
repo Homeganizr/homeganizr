@@ -435,6 +435,12 @@
     "text": "Hay una versión nueva lista.",
     "refresh": "Actualizar"
   },
+  "tooOld": {
+    "title": "Esta app es demasiado antigua para el servidor",
+    "versions": "La versión de esta app es la {{own}}. El servidor necesita la versión {{needed}} o una más reciente.",
+    "refresh": "Actualiza la página para cargar la nueva versión.",
+    "install": "Instala la nueva versión desde donde obtuviste esta app. Después, vuelve a abrir la app."
+  },
   "undo": {
     "done": "Hecha",
     "discarded": "Descartada",

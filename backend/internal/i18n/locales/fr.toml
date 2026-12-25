@@ -699,6 +699,9 @@ other = "L'opération a échoué."
 [error.not_signed_in.required]
 other = "Tu n'as pas de session ouverte. Connecte-toi, puis réessaie."
 
+[error.app_too_old.update]
+other = "Cette appli est trop ancienne pour ton serveur. Mets-la à jour pour continuer."
+
 [error.invalid_credentials.wrong]
 other = "Cet e-mail et ce mot de passe ne vont pas ensemble. Vérifie-les et réessaie."
 

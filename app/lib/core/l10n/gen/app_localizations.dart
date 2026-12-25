@@ -2171,6 +2171,30 @@ abstract class AppLocalizations {
   /// **'Refresh'**
   String get newVersionRefresh;
 
+  /// tooOld.title
+  ///
+  /// In en, this message translates to:
+  /// **'This app is too old for the server'**
+  String get tooOldTitle;
+
+  /// tooOld.versions
+  ///
+  /// In en, this message translates to:
+  /// **'This app is version {own}. The server needs version {needed} or newer.'**
+  String tooOldVersions({required String own, required String needed});
+
+  /// tooOld.refresh
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh the page to load the newer version.'**
+  String get tooOldRefresh;
+
+  /// tooOld.install
+  ///
+  /// In en, this message translates to:
+  /// **'Install the newer version from the place where you got this app. Then open the app again.'**
+  String get tooOldInstall;
+
   /// undo.done
   ///
   /// In en, this message translates to:

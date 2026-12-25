@@ -435,6 +435,12 @@
     "text": "Une nouvelle version est prête.",
     "refresh": "Actualiser"
   },
+  "tooOld": {
+    "title": "Cette appli est trop ancienne pour le serveur",
+    "versions": "Cette appli est en version {{own}}. Le serveur demande la version {{needed}} ou une version plus récente.",
+    "refresh": "Actualise la page pour charger la nouvelle version.",
+    "install": "Récupère la nouvelle version là où tu as obtenu cette appli et installe-la, puis rouvre l'appli."
+  },
   "undo": {
     "done": "Terminée",
     "discarded": "Écartée",
