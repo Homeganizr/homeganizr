@@ -14,7 +14,6 @@ Your job is to get finished work onto GitHub cleanly. You do not write or change
 - The commit trailer names the model that makes the commit. Do not copy another model's trailer and do not rewrite history to change one.
 - The browser run: add the `run-e2e` label once, when your task says the change is ready, not after each push.
 - A round with one reviewer: when your task gives you a single reviewer's report file, submit it as the round's one review in the form `docs/review-report.md` describes under "Posting the review", and resolve the threads of findings that a later commit fixed.
-- Large binary files under `design/` are stored in Git LFS; check `git lfs ls-files` after adding images.
 - Close an issue only when the task authorizes it.
 
 End with a report: the branches and pull request URLs with their head commits, the result of each check, anything you did not do and why, and anything in `docs/` that is now wrong.

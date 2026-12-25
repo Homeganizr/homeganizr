@@ -8,7 +8,7 @@ The first person sets the household up with the server's setup code, and the oth
 
 ## Getting started
 
-You need Git with Git LFS, [mise](https://mise.jdx.dev) and Docker. Start Docker before running the setup below. mise provides the pinned runtimes and project tools.
+You need Git, [mise](https://mise.jdx.dev) and Docker. Start Docker before running the setup below. mise provides the pinned runtimes and project tools.
 
 ```sh
 mise install
