@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../core/device/time_zones.dart';
 import '../../design/design.dart';
 import 'sheet_basics.dart';
 import 'sheet_forms.dart';
@@ -100,6 +101,9 @@ List<Spec> extraSpecs(BuildContext context) => [
               initial: 'Europe/Paris',
               builder: (value, set) => TimeZonePicker(
                 label: 'Time zone',
+                searchLabel: 'Search time zones',
+                noMatch: 'No time zone matches.',
+                matches: zoneMatches,
                 value: value,
                 onChanged: set,
                 zones: const [

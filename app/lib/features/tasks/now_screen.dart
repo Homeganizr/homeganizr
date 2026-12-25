@@ -73,7 +73,7 @@ class _NowScreenState extends ConsumerState<NowScreen> {
         all,
         today: lists?.today,
         eyebrow: lists == null ? null : format.longDay(lists.today),
-        note: window.note?.words(texts, format),
+        note: window.topNote?.words(texts, format),
         answer: answer,
         tryAgain: tryAgain,
       ),
@@ -95,7 +95,10 @@ class _NowScreenState extends ConsumerState<NowScreen> {
       for (final MapEntry(key: section, value: items) in all.entries)
         section: [
           for (final item in items)
-            if (item.waiting != null || filters.matches(assignee: item.row.assignee?.id, room: item.row.room?.id)) item,
+            if (item.waiting != null ||
+                item.note != null ||
+                filters.matches(assignee: item.row.assignee?.id, room: item.row.room?.id))
+              item,
         ],
     };
     // Today is empty because of the filter when it took a row from Today, or every row from all of Now.
@@ -105,7 +108,13 @@ class _NowScreenState extends ConsumerState<NowScreen> {
             (all.values.any((items) => items.isNotEmpty) && items.values.every((items) => items.isEmpty)));
     _focus.drawn([
       for (final MapEntry(key: section, value: items) in items.entries)
-        (id: section, rows: [for (final item in items) (name: item.row.key, waiting: item.waiting?.action)]),
+        (
+          id: section,
+          rows: [
+            for (final item in items)
+              if (!item.gone) (name: item.row.key, waiting: item.waiting?.action),
+          ],
+        ),
     ]);
 
     return ShellPage(

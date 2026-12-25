@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart' show RequestOptions;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/server/server_check.dart';
@@ -152,6 +154,87 @@ void main() {
     await core.wait();
     expect(record.origin, 'https://new.example');
     expect(addressOf(router), '/signin');
+  });
+
+  group('another server while a session is kept', () {
+    const old = 'https://old.example';
+    const signOut = 'DELETE /api/v1/session';
+
+    /// The old server does not say who is signed in, so the member can ask for another one.
+    Future<void> askForNew(Core core) async {
+      record.hear(record.carriedTo(Uri.parse(old)), [
+        '__Host-homeganizr_session=a1; Path=/; Secure',
+        '__Host-homeganizr_devices=d1; Path=/; Secure',
+      ]);
+      core.server.handlers['GET /api/v1/me'] = (_) => json(503, null);
+      await openApp(core, '/now');
+      await core.tester.tap(find.text('Change the server'));
+      await core.wait();
+      await type(core, 'new.example');
+      core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+    }
+
+    List<RequestOptions> signOuts(Core core) => [
+      for (final request in core.server.sent)
+        if (request.method == 'DELETE') request,
+    ];
+
+    void expectForgotten(Core core) {
+      expect(record.origin, 'https://new.example');
+      expect(vault.held, {'origin': 'https://new.example'});
+      for (final request in core.server.sent) {
+        if (request.uri.host != 'new.example') continue;
+        expect(request.method, isNot('DELETE'));
+        expect(request.headers['cookie'], isNull);
+      }
+    }
+
+    phoneTest('the old one is asked to sign out first, and its cookies are forgotten', origin: old, (core) async {
+      final held = Held();
+      core.server.handlers[signOut] = held.call;
+      await askForNew(core);
+      await press(core, 'button.server');
+      // Twice: one request.
+      await press(core, 'button.server');
+      expect(signOuts(core), hasLength(1));
+      expect(signOuts(core).single.uri.toString(), '$old/api/v1/session');
+      expect(signOuts(core).single.headers['cookie'], contains('a1'));
+      expect(signOuts(core).single.followRedirects, isFalse);
+      expect(record.origin, old);
+      held.answer(noContent());
+      await core.wait();
+      await core.wait();
+      expectForgotten(core);
+    });
+
+    phoneTest('a server that hangs is given up after 3 seconds', origin: old, (core) async {
+      core.server.handlers[signOut] = Held().call;
+      await askForNew(core);
+      await press(core, 'button.server');
+      await core.wait(const Duration(milliseconds: 2900));
+      expect(record.origin, old);
+      await core.wait(const Duration(milliseconds: 200));
+      await core.wait();
+      expectForgotten(core);
+    });
+
+    phoneTest('a server that cannot be reached changes nothing else', origin: old, (core) async {
+      await askForNew(core);
+      await press(core, 'button.server');
+      await core.wait();
+      expect(signOuts(core), hasLength(1));
+      expectForgotten(core);
+    });
+  });
+
+  phoneTest('without a session there is nothing to sign out of', origin: 'https://old.example', (core) async {
+    await openApp(core, '/signin');
+    await press(core, 'link.server');
+    await type(core, 'new.example');
+    await press(core, 'button.server');
+    await core.wait();
+    expect(record.origin, 'https://new.example');
+    expect(core.server.requests.where((request) => request.startsWith('DELETE')), isEmpty);
   });
 
   phoneTest('the same address again asks who is signed in, and keeps the session', origin: homeOrigin, (core) async {

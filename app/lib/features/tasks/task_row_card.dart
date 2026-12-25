@@ -48,11 +48,20 @@ class TaskRowCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = context.l10n;
     final format = ref.watch(formatProvider);
-    final TaskItem(:row, :waiting) = item;
+    final TaskItem(:row, :waiting, :note, :gone) = item;
     final TaskRow(:title, :address, occurrenceId: id) = row;
     final busy = ref.watch(taskActionsProvider.select((asked) => asked.isBusy(id)));
     UndoWindow window() => ref.read(undoWindowProvider(surface).notifier);
-    return TaskCard(
+    // No region: the window announces it. See `UndoWindow`.
+    final said = note == null
+        ? null
+        : Semantics(
+            container: true,
+            identifier: 'note.row.$name',
+            child: Note(note.words(texts, format), look: NoteLook.field),
+          );
+    if (gone) return said!;
+    final card = TaskCard(
       id: name,
       compact: compact,
       title: title,
@@ -102,6 +111,19 @@ class TaskRowCard extends ConsumerWidget {
       chips: [
         if (row.assignee case final member?) ArcadeChip.person(member.name, color: member.colour.mark),
         if (row.place case final place?) ArcadeChip.place(place.name),
+      ],
+    );
+    // The column is there without a note too, so that the card stays the same widget when one comes.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        if (said != null)
+          Padding(
+            padding: const EdgeInsets.only(top: ArcadeSpace.s2),
+            child: said,
+          ),
       ],
     );
   }

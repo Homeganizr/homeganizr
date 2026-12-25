@@ -81,6 +81,9 @@ class ServerRecord {
   /// The address of the server, or null before the member has given one.
   String? get origin => _origin;
 
+  /// Whether there is a session to end at this server.
+  bool get hasSession => _session != null;
+
   /// Goes up when a session starts or ends. While it is the same, no answer has replaced the session.
   int get turn => _turn;
 

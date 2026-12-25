@@ -100,7 +100,12 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
         _close();
       case Refused(:final words):
         setState(() => _problem = words ?? context.l10n.householdNoteFailed);
-      case Dropped() || null:
+      case null:
+        // The dialog's "Keep": the choice is dropped, and the picker shows the zone in use.
+        if (_chosen != null) {
+          setState(() => _chosen = currentZoneName(ref.read(meProvider)?.household.timeZone ?? current));
+        }
+      case Dropped():
     }
   }
 
@@ -151,6 +156,9 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
               onKeyEvent: _onKey,
               child: TimeZonePicker(
                 label: texts.screensSetupZoneLabel,
+                searchLabel: texts.screensSetupZoneSearch,
+                noMatch: texts.screensSetupZoneNoMatch,
+                matches: zoneMatches,
                 zones: ref.watch(deviceTimeZonesProvider).choices(chosen),
                 value: chosen,
                 focusNode: _select,

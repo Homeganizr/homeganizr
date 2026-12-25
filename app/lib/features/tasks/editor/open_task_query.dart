@@ -6,8 +6,8 @@ import '../../../core/query/query.dart';
 
 part 'open_task_query.g.dart';
 
-/// The task that is open in the editor. The form starts from the first answer; what later answers bring shows only
-/// around the form: the title of the page, the pause, "Done before" and a place that the member did not touch.
+/// The task that is open in the editor. The form starts from the first answer. What later answers bring shows around the
+/// form, and in every field that the member did not change.
 @riverpod
 class OpenTask extends _$OpenTask with Query<TaskDetail> {
   @override

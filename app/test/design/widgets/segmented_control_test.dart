@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/design/design.dart';
@@ -118,5 +119,83 @@ void main() {
     expect(value, 'k8');
     final row = tester.getRect(find.byType(SegmentedControl));
     expect(tester.getRect(byId('choice.rooms.k8')).right, lessThanOrEqualTo(row.right));
+  });
+
+  group('a row that scrolls, with a mouse', () {
+    Future<(List<String>, ScrollPosition, ScrollPosition)> pumpRow(WidgetTester tester, {int keys = 12}) async {
+      final chosen = <String>[];
+      await pumpDesign(
+        tester,
+        size: const Size(400, 300),
+        scrolls: true,
+        Column(
+          children: [
+            SegmentedControl(
+              id: 'room',
+              legend: 'Room',
+              scroll: true,
+              value: 'r0',
+              options: [for (var i = 0; i < keys; i++) SegmentedOption('r$i', 'Room $i')],
+              onChanged: chosen.add,
+            ),
+            const SizedBox(height: 900),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      ScrollPosition position(Axis axis) => tester
+          .stateList<ScrollableState>(find.byType(Scrollable))
+          .firstWhere((state) => axisDirectionToAxis(state.axisDirection) == axis)
+          .position;
+      return (chosen, position(Axis.horizontal), position(Axis.vertical));
+    }
+
+    Future<void> wheel(WidgetTester tester, double dy) async {
+      final mouse = TestPointer(1, PointerDeviceKind.mouse)..hover(tester.getCenter(byId('choice.room')));
+      await tester.sendEventToBinding(mouse.scroll(Offset(0, dy)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the wheel moves the row while it can, then the page', (tester) async {
+      final (_, row, page) = await pumpRow(tester);
+      await wheel(tester, 100);
+      expect((row.pixels, page.pixels), (100, 0));
+      await wheel(tester, -500);
+      expect((row.pixels, page.pixels), (0, 0));
+      // At its start the row cannot go back, so the page has the turn. It is at its top and stays there.
+      await wheel(tester, -100);
+      expect(row.pixels, 0);
+      await wheel(tester, 10000);
+      expect((row.pixels, page.pixels), (row.maxScrollExtent, 0));
+      await wheel(tester, 100);
+      expect(row.pixels, row.maxScrollExtent);
+      expect(page.pixels, 100);
+    });
+
+    testWidgets('over a row that fits, the wheel scrolls the page', (tester) async {
+      final (_, row, page) = await pumpRow(tester, keys: 2);
+      await wheel(tester, 100);
+      expect((row.pixels, page.pixels), (0, 100));
+    });
+
+    testWidgets('it can be dragged from a key, which is then not pressed; a click still presses', (tester) async {
+      final (chosen, row, _) = await pumpRow(tester);
+      await tester.drag(byId('choice.room.r2'), const Offset(-120, 0), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(row.pixels, greaterThan(100));
+      expect(chosen, isEmpty);
+      await tester.tap(byId('choice.room.r3'), kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(seconds: 1));
+      expect(chosen, ['r3']);
+      // A shake of the hand is still a click.
+      final dragged = row.pixels;
+      await tester.drag(byId('choice.room.r2'), const Offset(3, 0), kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(seconds: 1));
+      expect(chosen, ['r3', 'r2']);
+      expect(row.pixels, dragged);
+      await tester.tap(byId('choice.room.r3'));
+      await tester.pumpAndSettle();
+      expect(chosen, ['r3', 'r2', 'r3']);
+    });
   });
 }

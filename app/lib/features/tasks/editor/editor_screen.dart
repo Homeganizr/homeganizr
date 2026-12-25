@@ -22,7 +22,8 @@ import 'task_writes.dart';
 
 /// The editor of a task: a new one, or [taskId]. Give it a key with the task's id, so that another task is another form.
 ///
-/// The form is filled once, when everything that it offers is known. After that it belongs to the member: see [TaskForm].
+/// The form is filled once, when everything that it offers is known. After that, what the member types is theirs, and the
+/// rest follows the task: see [TaskForm].
 class EditorScreen extends ConsumerStatefulWidget {
   const EditorScreen({super.key, this.taskId, required this.origin});
 
@@ -60,7 +61,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       final places = ref.read(householdPlacesProvider).data;
       final task = taskId == null ? null : ref.read(openTaskProvider(taskId)).data;
       if (today == null || members == null || places == null || (taskId != null && task == null)) return;
-      final draft = form.draft(members: members, places: places, task: task);
+      // A read that has landed since the last frame counts: what the member did not change is not put back.
+      if (task != null) form.follow(Draft.of(task, today));
+      final draft = form.draft(members: members, places: places);
       final texts = context.l10n;
       form.problem.clear();
       if (_whatIsMissing(texts, draft, today) case (final field, final words)?) {
@@ -145,13 +148,14 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     final ready = !gone && today != null && everyone != null && tree != null && (taskId == null || task != null);
     if (ready) {
       _form ??= TaskForm(task == null ? Draft.blank(today) : Draft.of(task, today));
+      if (task != null) _form!.follow(Draft.of(task, today));
     }
     final form = ready ? _form : null;
 
     return ListenableBuilder(
       listenable: Listenable.merge([form]),
       builder: (context, _) {
-        final draft = form?.draft(members: everyone!, places: tree!, task: task);
+        final draft = form?.draft(members: everyone!, places: tree!);
         void send() => _save(form!);
         final keys = form == null
             ? null

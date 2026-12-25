@@ -348,6 +348,8 @@
       "languageChangeName": "Modifier la langue",
       "languageDoneName": "Valider la langue",
       "zoneLabel": "Fuseau horaire",
+      "zoneSearch": "Chercher un fuseau",
+      "zoneNoMatch": "Aucun fuseau horaire ne correspond.",
       "browserZone": "Navigateur ({{zone}})",
       "languageLine": "Langue : <b>{{language}}</b>",
       "submit": "Créer le foyer",

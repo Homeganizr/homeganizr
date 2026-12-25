@@ -1,5 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../format/fold.dart';
+
 import 'time_zones_other.dart' if (dart.library.js_interop) 'time_zones_web.dart' as device;
 
 part 'time_zones.g.dart';
@@ -32,6 +34,12 @@ String currentZoneName(String zone) => _currentNames[zone] ?? zone;
 /// The city of a zone, short enough for one line: "America/Argentina/Buenos_Aires" is "Buenos Aires". A name without a
 /// slash, such as "UTC", stays as it is.
 String zoneCity(String zone) => zone.split('/').last.replaceAll('_', ' ');
+
+/// Whether a zone's name holds what was typed in a search. Capitals and accents do not matter, and a space stands for
+/// the "_" of the name.
+bool zoneMatches(String name, String typed) => _searched(name).contains(_searched(typed).trim());
+
+String _searched(String text) => fold(text).replaceAll('_', ' ');
 
 const _utc = 'UTC';
 

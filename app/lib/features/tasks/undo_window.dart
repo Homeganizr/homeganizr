@@ -72,15 +72,15 @@ class UndoWindow extends _$UndoWindow {
     if (state.waiting[occurrenceId]?.leaving ?? false) _left(occurrenceId);
   }
 
-  /// Shows [note] until the next action.
-  void tell(TaskNote note) => state = state._with(note: () => note);
+  /// Shows [note] above the list until the next action.
+  void tell(TaskNote note) => state = state._with(note: () => note, at: null);
 
   void _act(TaskAction action, TaskRow row, String group) {
     final id = row.occurrenceId;
     if (id == null || state.waiting.containsKey(id) || ref.read(taskActionsProvider).isBusy(id)) return;
     final order = [for (final item in _shown()?[group] ?? const <TaskItem>[]) item.row.key];
     final waiting = WaitingRow(row: row, group: group, order: order, action: action);
-    state = state._with(waiting: {...state.waiting, id: waiting}, note: () => null);
+    state = state._with(waiting: {...state.waiting, id: waiting}, note: () => null, at: null);
     _timers[id] = Timer(ArcadeMotion.undo, () => _leave(id));
     _say(id, switch (action) {
       TaskAction.complete => _texts.screensNowDoneAnnounce(title: row.title),
@@ -123,13 +123,28 @@ class UndoWindow extends _$UndoWindow {
 
   void _drop(String id, {required TaskNote? note}) {
     _timers.remove(id)?.cancel();
-    state = state._with(waiting: {...state.waiting}..remove(id), note: () => note);
+    state = state._with(waiting: {...state.waiting}..remove(id), note: () => note, at: note == null ? null : state.at);
   }
 
-  /// Any screen may have sent it: the member is told on the one that is open.
-  void _refused(String id, Refused<Object?> refused) {
+  /// Any screen may have sent it: the member is told on the one that is open. The note stands where the row was pressed.
+  /// Pressed on the other screen, it stands at the row here, or above the list when the row is not here.
+  void _refused(String id, Refused<Object?> refused, PressedRow pressed) {
     _left(id);
-    state = state._with(note: () => TaskNote._of(refused));
+    final note = TaskNote._of(refused);
+    final at = note == null ? null : (pressed.surface == surface ? pressed : _placeOf(id));
+    state = state._with(note: () => note, at: at);
+    // A note in a row is no live region: it is said from here, once. The one above the list says itself.
+    if (note != null && at != null) _say(id, note.words(_texts, ref.read(formatProvider)));
+  }
+
+  PressedRow? _placeOf(String id) {
+    for (final MapEntry(key: group, value: items) in (_shown() ?? const <String, List<TaskItem>>{}).entries) {
+      for (final item in items) {
+        if (item.row.occurrenceId != id) continue;
+        return (row: item.row, surface: surface, group: group, order: [for (final other in items) other.row.key]);
+      }
+    }
+    return null;
   }
 
   void _say(String id, String words) {
@@ -157,13 +172,18 @@ class UndoWindow extends _$UndoWindow {
 
 @immutable
 final class UndoWindowState {
-  const UndoWindowState({this.waiting = const {}, this.note, this.said});
+  const UndoWindowState({this.waiting = const {}, this.note, this.at, this.said});
 
   /// The rows in their undo time, by occurrence.
   final Map<String, WaitingRow> waiting;
 
-  /// Shown above the list until the next action. [TaskNote.words] says it.
+  /// Shown until the next action. [TaskNote.words] says it.
   final TaskNote? note;
+
+  /// The row that [note] is about: it stands there. Null: it stands above the list, as [topNote].
+  final PressedRow? at;
+
+  TaskNote? get topNote => at == null ? note : null;
 
   /// The last words for a screen reader. The screen listens to it, and gives each new one to `announce`.
   final Announcement? said;
@@ -179,22 +199,46 @@ final class UndoWindowState {
         ],
     };
     // Only a date of Upcoming can be missing: a section of Now is always there.
-    final missing = waiting.values.any((one) => !groups.containsKey(one.group));
+    var missing = waiting.values.any((one) => !groups.containsKey(one.group));
     for (final group in {for (final one in waiting.values) one.group}) {
       groups[group] = laidIn(groups[group] ?? const [], (item) => item.row.key, [
         for (final MapEntry(key: id, value: one) in waiting.entries)
           if (one.group == group) (key: id, item: TaskItem(one.row, waiting: one), order: one.order),
       ]);
     }
+    if ((note, at) case (final note?, final at?)) missing = _layNote(groups, note, at) || missing;
     return missing ? sortedDates(groups) : groups;
   }
 
-  UndoWindowState _with({Map<String, WaitingRow>? waiting, TaskNote? Function()? note, Announcement? said}) =>
-      UndoWindowState(
-        waiting: waiting ?? this.waiting,
-        note: note == null ? this.note : note(),
-        said: said ?? this.said,
-      );
+  /// Puts [note] on the row that was pressed, or in its place when the row is gone. True when that added a group.
+  bool _layNote(Map<String, List<TaskItem>> groups, TaskNote note, PressedRow at) {
+    final id = at.row.occurrenceId;
+    for (final MapEntry(key: group, value: items) in groups.entries) {
+      final index = items.indexWhere((item) => item.row.occurrenceId == id);
+      if (index < 0) continue;
+      final TaskItem(:row, :waiting) = items[index];
+      groups[group] = [...items]..[index] = TaskItem(row, waiting: waiting, note: note);
+      return false;
+    }
+    final added = !groups.containsKey(at.group);
+    groups[at.group] = laidIn(groups[at.group] ?? const [], (item) => item.row.key, [
+      (key: at.row.key, item: TaskItem(at.row, note: note, gone: true), order: at.order),
+    ]);
+    return added;
+  }
+
+  /// [at] goes with [note]: it counts only when a note is given.
+  UndoWindowState _with({
+    Map<String, WaitingRow>? waiting,
+    TaskNote? Function()? note,
+    PressedRow? at,
+    Announcement? said,
+  }) => UndoWindowState(
+    waiting: waiting ?? this.waiting,
+    note: note == null ? this.note : note(),
+    at: note == null ? this.at : at,
+    said: said ?? this.said,
+  );
 }
 
 /// Each one is new, so that the same sentence is said twice when it happens twice.
@@ -203,13 +247,19 @@ final class Announcement {
   final String words;
 }
 
-/// One row of the screen: open, or in its undo time.
+/// One row of the screen: open, in its undo time, or only the note about a row that is gone.
 @immutable
 final class TaskItem {
-  const TaskItem(this.row, {this.waiting});
+  const TaskItem(this.row, {this.waiting, this.note, this.gone = false});
 
   final TaskRow row;
   final WaitingRow? waiting;
+
+  /// About what was pressed on this row. It shows under it.
+  final TaskNote? note;
+
+  /// The row is not in the list any more: [note] stands in its place.
+  final bool gone;
 }
 
 /// A row in its undo time. It is this window's own, as the member last saw it.
@@ -249,7 +299,7 @@ final class WaitingRow {
 String nextOneWords(AppLocalizations texts, Format format, String next, {String? today}) =>
     texts.screensNowNextOne(date: format.shortDay(next, today: today));
 
-/// A plain line above the list, until the next action.
+/// A plain line at a row or above the list, until the next action.
 @immutable
 sealed class TaskNote {
   const TaskNote();

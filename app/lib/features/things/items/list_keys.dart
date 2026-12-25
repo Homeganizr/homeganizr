@@ -53,6 +53,7 @@ class ListKeys extends StatelessWidget {
                   url: tab.url,
                   variant: ButtonVariant.secondary,
                   block: true,
+                  snug: true,
                   current: tab == current,
                   onPressed: () => context.go(tab.url),
                 ),

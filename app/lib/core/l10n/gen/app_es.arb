@@ -281,6 +281,8 @@
   "screensSetupLanguageChangeName": "Cambiar el idioma",
   "screensSetupLanguageDoneName": "Listo con el idioma",
   "screensSetupZoneLabel": "Zona horaria",
+  "screensSetupZoneSearch": "Buscar zona horaria",
+  "screensSetupZoneNoMatch": "Ninguna zona horaria coincide.",
   "screensSetupBrowserZone": "Navegador ({zone})",
   "screensSetupLanguageLine": "Idioma: b{language}b",
   "screensSetupSubmit": "Crear hogar",

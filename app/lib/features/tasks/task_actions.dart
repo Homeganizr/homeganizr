@@ -17,6 +17,9 @@ part 'task_actions.g.dart';
 
 enum TaskAction { complete, discard }
 
+/// Where an action was pressed: the row as it was shown, on which screen, and among which rows of its group.
+typedef PressedRow = ({TaskRow row, TaskSurface surface, String group, List<String> order});
+
 /// The occurrence that an action opened after the one it closed.
 typedef NextOccurrence = ({String date, String id});
 
@@ -40,7 +43,7 @@ class TaskActions extends _$TaskActions {
   /// The last write about each occurrence: whether it was carried out. The next one waits for it, so that the server
   /// never sees them out of order.
   final _last = <String, Future<bool>>{};
-  final _tellRefusal = <void Function(String occurrenceId, Refused<Object?> refused)>{};
+  final _tellRefusal = <void Function(String occurrenceId, Refused<Object?> refused, PressedRow pressed)>{};
 
   @override
   AskedTasks build() {
@@ -51,7 +54,7 @@ class TaskActions extends _$TaskActions {
 
   /// Calls [tell] for each refusal, whichever screen sent the write, until the function that this returns is called.
   /// The member may have gone from Now to Upcoming, or away and back, before the answer came.
-  void Function() onRefused(void Function(String occurrenceId, Refused<Object?> refused) tell) {
+  void Function() onRefused(void Function(String occurrenceId, Refused<Object?> refused, PressedRow pressed) tell) {
     _tellRefusal.add(tell);
     return () => _tellRefusal.remove(tell);
   }
@@ -153,7 +156,7 @@ class TaskActions extends _$TaskActions {
     queries.event(LiveEvent.tasks);
     if (outcome is Refused<NextOccurrence?>) {
       for (final tell in _tellRefusal.toList()) {
-        tell(id, outcome);
+        tell(id, outcome, (row: asked.row, surface: asked.surface, group: asked.group, order: asked.order));
       }
     }
     return next;

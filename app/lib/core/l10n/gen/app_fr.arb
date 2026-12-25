@@ -281,6 +281,8 @@
   "screensSetupLanguageChangeName": "Modifier la langue",
   "screensSetupLanguageDoneName": "Valider la langue",
   "screensSetupZoneLabel": "Fuseau horaire",
+  "screensSetupZoneSearch": "Chercher un fuseau",
+  "screensSetupZoneNoMatch": "Aucun fuseau horaire ne correspond.",
   "screensSetupBrowserZone": "Navigateur ({zone})",
   "screensSetupLanguageLine": "Langue : b{language}b",
   "screensSetupSubmit": "Créer le foyer",

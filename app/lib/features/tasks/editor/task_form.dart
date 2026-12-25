@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show TextEditingController;
 
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/form/form_problem.dart';
@@ -11,9 +12,9 @@ enum EditorField { title, notes, date, time, every, firstDue, lastDone, end, wee
 
 /// The form of the editor while it is open: what is typed, the one thing that is wrong in it, and the save on its way.
 ///
-/// It is filled once. Nothing that is read later goes into it, so nothing typed is ever replaced.
+/// What the member typed is never replaced. Every other field follows the task when it changes elsewhere: see [follow].
 class TaskForm extends ChangeNotifier {
-  TaskForm(this._typed) {
+  TaskForm(this._typed) : _base = _typed {
     problem.addListener(notifyListeners);
     saving.addListener(notifyListeners);
   }
@@ -21,6 +22,12 @@ class TaskForm extends ChangeNotifier {
   final problem = FormProblem(EditorField.values);
   final saving = OnceGuard();
   Draft _typed;
+
+  /// The task as the form last took it from the server: what differs from it is the member's.
+  Draft _base;
+
+  late final title = TextEditingController(text: _typed.title);
+  late final notes = TextEditingController(text: _typed.notes);
 
   /// The member chose the place here. Until then the form shows the one that the server has.
   bool get placeChosen => _placeChosen;
@@ -30,10 +37,22 @@ class TaskForm extends ChangeNotifier {
   /// kept here too: after a refusal, the next save sends what the fields hold.
   bool get busy => saving.busy;
 
+  /// Takes the task as it was last read. It may be called while the screen is built, because only the fields of the
+  /// form, which are built after it, listen to the text controllers.
+  void follow(Draft theirs) {
+    if (theirs == _base) return;
+    final before = _typed;
+    _typed = before.merged(base: _base, theirs: theirs, placeChosen: _placeChosen);
+    _base = theirs;
+    if (title.text != _typed.title) title.text = _typed.title;
+    if (notes.text != _typed.notes) notes.text = _typed.notes;
+    _answers(before, _typed).forEach(problem.changed);
+  }
+
   /// What was typed, as it is to be shown and saved now. A person or a place that is gone meanwhile is Nobody or No
-  /// place. [task] is the task as it was last read.
-  Draft draft({required List<ListedMember> members, required PlaceTree places, TaskDetail? task}) {
-    final place = places.find(_placeChosen || task == null ? _typed.placeId : task.placeId ?? '');
+  /// place.
+  Draft draft({required List<ListedMember> members, required PlaceTree places}) {
+    final place = places.find(_typed.placeId);
     return _typed.copyWith(
       assigneeId: members.any((member) => member.id == _typed.assigneeId) ? _typed.assigneeId : '',
       placeId: place == null || place.parentId == null ? '' : place.id,
@@ -60,6 +79,8 @@ class TaskForm extends ChangeNotifier {
   void dispose() {
     problem.dispose();
     saving.dispose();
+    title.dispose();
+    notes.dispose();
     super.dispose();
   }
 }

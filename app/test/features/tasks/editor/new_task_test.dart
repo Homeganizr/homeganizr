@@ -45,6 +45,32 @@ void main() {
     expect(addressOf(router), '/house');
   });
 
+  screenTest('a day of the month that does not exist is named, not "how often"', size: tall, (core) async {
+    await core.openEditor();
+    await core.press('choice.kind.calendar');
+    await core.press('select.pattern');
+    await core.press('select.pattern.dayOfMonth');
+    await core.type('day', '32');
+    expect(find.text('Pick a day of the month from 1 to 31.'), findsOneWidget);
+    expect(find.text('Fill in how often to see it in plain words.'), findsNothing);
+  });
+
+  for (final width in [375.0, 320.0]) {
+    screenTest('at ${width.round()}px no weekday key is alone on its line', size: Size(width, 3600), (core) async {
+      await core.openEditor();
+      await core.press('choice.kind.calendar');
+      await core.press('select.pattern');
+      await core.press('select.pattern.weekdays');
+      final keys = [
+        for (final day in ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'])
+          core.tester.getRect(byId('choice.weekdays.$day')),
+      ];
+      expect({for (final key in keys) key.top}, hasLength(1));
+      expect(keys.last.right, lessThanOrEqualTo(width));
+      expectWordsApart(core.tester);
+    });
+  }
+
   screenTest('without a title nothing is sent, and the note goes when it is typed', size: tall, (core) async {
     await core.openEditor();
     await core.press('button.save');

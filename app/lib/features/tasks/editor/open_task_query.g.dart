@@ -8,18 +8,18 @@ part of 'open_task_query.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The task that is open in the editor. The form starts from the first answer; what later answers bring shows only
-/// around the form: the title of the page, the pause, "Done before" and a place that the member did not touch.
+/// The task that is open in the editor. The form starts from the first answer. What later answers bring shows around the
+/// form, and in every field that the member did not change.
 
 @ProviderFor(OpenTask)
 final openTaskProvider = OpenTaskFamily._();
 
-/// The task that is open in the editor. The form starts from the first answer; what later answers bring shows only
-/// around the form: the title of the page, the pause, "Done before" and a place that the member did not touch.
+/// The task that is open in the editor. The form starts from the first answer. What later answers bring shows around the
+/// form, and in every field that the member did not change.
 final class OpenTaskProvider
     extends $NotifierProvider<OpenTask, Answer<TaskDetail>> {
-  /// The task that is open in the editor. The form starts from the first answer; what later answers bring shows only
-  /// around the form: the title of the page, the pause, "Done before" and a place that the member did not touch.
+  /// The task that is open in the editor. The form starts from the first answer. What later answers bring shows around the
+  /// form, and in every field that the member did not change.
   OpenTaskProvider._({
     required OpenTaskFamily super.from,
     required String super.argument,
@@ -66,8 +66,8 @@ final class OpenTaskProvider
 
 String _$openTaskHash() => r'0d81ba5eb3d25057b58bda374741800b22562178';
 
-/// The task that is open in the editor. The form starts from the first answer; what later answers bring shows only
-/// around the form: the title of the page, the pause, "Done before" and a place that the member did not touch.
+/// The task that is open in the editor. The form starts from the first answer. What later answers bring shows around the
+/// form, and in every field that the member did not change.
 
 final class OpenTaskFamily extends $Family
     with
@@ -87,8 +87,8 @@ final class OpenTaskFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// The task that is open in the editor. The form starts from the first answer; what later answers bring shows only
-  /// around the form: the title of the page, the pause, "Done before" and a place that the member did not touch.
+  /// The task that is open in the editor. The form starts from the first answer. What later answers bring shows around the
+  /// form, and in every field that the member did not change.
 
   OpenTaskProvider call(String taskId) =>
       OpenTaskProvider._(argument: taskId, from: this);
@@ -97,8 +97,8 @@ final class OpenTaskFamily extends $Family
   String toString() => r'openTaskProvider';
 }
 
-/// The task that is open in the editor. The form starts from the first answer; what later answers bring shows only
-/// around the form: the title of the page, the pause, "Done before" and a place that the member did not touch.
+/// The task that is open in the editor. The form starts from the first answer. What later answers bring shows around the
+/// form, and in every field that the member did not change.
 
 abstract class _$OpenTask extends $Notifier<Answer<TaskDetail>> {
   late final _$args = ref.$arg as String;

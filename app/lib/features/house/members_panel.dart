@@ -125,6 +125,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     if (!mounted) return;
     switch (outcome) {
       case Done():
+        _form.clear();
         announce(context.l10n.membersSendingAgain(name: invite.name));
       case Refused():
         note(inviteRefusal(context.l10n, outcome));
@@ -140,6 +141,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     if (!mounted) return;
     switch (outcome) {
       case Done():
+        _form.clear();
         announce(context.l10n.membersWithdrawn(name: invite.name));
       case Refused():
         note(inviteRefusal(context.l10n, outcome));
@@ -172,6 +174,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     final now = _membersOf(ref.read(householdMembersProvider).data);
     final key = _node(member.id, _Key.remove);
     if (removed) {
+      _form.clear();
       announce(texts.membersRemoved(name: member.name));
       moveKeyboard(
         _nextTo(member.id, _Key.remove, was: was, now: now),

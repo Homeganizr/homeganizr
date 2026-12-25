@@ -378,6 +378,45 @@ void main() {
     });
   }
 
+  for (final field in ['name', 'email', 'password']) {
+    screenTest('"Already invited" goes when the $field is changed', (core) async {
+      await _open(core, more: {_add: (_) => refusal(409, 'already_invited')});
+      await _fill(core);
+      await _press(core, 'member.add');
+      const note = 'Already invited. Use Send again on their invite.';
+      expect(find.text(note), findsOneWidget);
+      await core.tester.enterText(_editor('member.$field'), 'something else');
+      await core.wait();
+      expect(find.text(note), findsNothing);
+    });
+  }
+
+  screenTest('"Already invited" goes when the form is sent again', (core) async {
+    final held = Held();
+    await _open(core, more: {_add: (_) => refusal(409, 'already_invited')});
+    await _fill(core);
+    await _press(core, 'member.add');
+    core.server.handlers[_add] = held.call;
+    await _press(core, 'member.add');
+    expect(find.text('Already invited. Use Send again on their invite.'), findsNothing);
+    held.answer(json(200, kim));
+    await core.wait();
+  });
+
+  for (final (what, key, request, answer) in [
+    ('Send again', 'invite.resend.kim', _again, json(200, kim)),
+    ('Withdraw', 'invite.withdraw.kim', _withdraw, noContent()),
+  ]) {
+    screenTest('"Already invited" goes when $what succeeds', (core) async {
+      await _open(core, invites: [kim], more: {_add: (_) => refusal(409, 'already_invited'), request: (_) => answer});
+      await _fill(core);
+      await _press(core, 'member.add');
+      expect(find.text('Already invited. Use Send again on their invite.'), findsOneWidget);
+      await _press(core, key);
+      expect(find.text('Already invited. Use Send again on their invite.'), findsNothing);
+    });
+  }
+
   for (final (status, code, note) in [
     (422, 'wrong_password', "That password isn't right. Check it and try again."),
     (429, 'too_many_attempts', 'Server words.'),

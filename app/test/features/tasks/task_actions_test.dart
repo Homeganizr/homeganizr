@@ -202,7 +202,7 @@ void main() {
     await world.start();
     final row = world.a;
     final refused = <String>[];
-    world.actions.onRefused((id, _) => refused.add(id));
+    world.actions.onRefused((id, _, _) => refused.add(id));
     world.actions.act(TaskAction.complete, row, surface: TaskSurface.now, group: _any, order: const []).ignore();
     world.actions.undo(row, surface: TaskSurface.now, group: _any, order: const []).ignore();
     await core.wait();

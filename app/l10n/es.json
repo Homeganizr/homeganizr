@@ -348,6 +348,8 @@
       "languageChangeName": "Cambiar el idioma",
       "languageDoneName": "Listo con el idioma",
       "zoneLabel": "Zona horaria",
+      "zoneSearch": "Buscar zona horaria",
+      "zoneNoMatch": "Ninguna zona horaria coincide.",
       "browserZone": "Navegador ({{zone}})",
       "languageLine": "Idioma: <b>{{language}}</b>",
       "submit": "Crear hogar",

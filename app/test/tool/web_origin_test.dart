@@ -187,4 +187,55 @@ void main() {
       expect(body, isNot(contains('secret')), reason: path);
     }
   });
+
+  /// Everything that the proxy puts on the wire for one request, on a connection that stays open as a browser's does.
+  /// A second request follows on it, and its answer marks the end of the first.
+  Future<String> wire(String method, String path, {String headers = ''}) async {
+    final socket = await Socket.connect(InternetAddress.loopbackIPv4, origin.port);
+    addTearDown(socket.destroy);
+    String request(String method, String path, String headers) =>
+        '$method $path HTTP/1.1\r\nHost: 127.0.0.1\r\n$headers\r\n';
+    socket.write(request(method, path, headers) + request('GET', '/', 'Connection: close\r\n'));
+    final all = await latin1.decodeStream(socket);
+    return all.substring(0, all.lastIndexOf('HTTP/1.1 '));
+  }
+
+  /// What stands after the headers.
+  String after(String answer) => answer.substring(answer.indexOf('\r\n\r\n') + 4);
+
+  test('puts no byte after the headers of a 204, a 304 or an answer to HEAD', () async {
+    // The Homeganizr server says no length with a 204 or a 304. Dart's own server always says one, so it cannot stand in.
+    final plain = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(plain.close);
+    plain.listen((socket) {
+      socket.listen((bytes) {
+        final path = latin1.decode(bytes).split(' ')[1];
+        final status = path == '/api/v1/same' ? '304 Not Modified' : '204 No Content';
+        final head = latin1.decode(bytes).startsWith('HEAD');
+        socket.write('HTTP/1.1 ${head ? '200 OK\r\nContent-Length: 12' : status}\r\n\r\n');
+      });
+    });
+    await origin.close();
+    origin = await WebOrigin.start(
+      port: 0,
+      backend: Uri.parse('http://127.0.0.1:${plain.port}'),
+      app: (_) => serveBuild(build),
+    );
+    for (final (method, path, status) in [
+      ('DELETE', '/api/v1/nothing', 204),
+      ('GET', '/api/v1/same', 304),
+      ('HEAD', '/api/v1/me', 200),
+      ('HEAD', '/main.js', 200),
+      ('HEAD', '/', 200),
+      ('HEAD', '/missing.js', 404),
+    ]) {
+      final answer = await wire(method, path);
+      expect(answer, startsWith('HTTP/1.1 $status '), reason: '$method $path');
+      expect(after(answer), isEmpty, reason: '$method $path');
+    }
+    final etag = RegExp('etag: (.*)\r').firstMatch(await wire('HEAD', '/main.js'))!.group(1)!;
+    final same = await wire('GET', '/main.js', headers: 'If-None-Match: $etag\r\n');
+    expect(same, startsWith('HTTP/1.1 304 '));
+    expect(after(same), isEmpty);
+  });
 }

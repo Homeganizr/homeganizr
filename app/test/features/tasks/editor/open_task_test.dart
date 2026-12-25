@@ -73,9 +73,58 @@ void main() {
     expect(core.server.count(readTask), 2);
     expect(core.heading, 'Elsewhere');
     expect(core.hasFocus('title'), isTrue);
-    expect((core.typed('title'), core.typed('notes')), ('Mow the lawn', 'Front'));
+    expect((core.typed('title'), core.typed('notes')), ('Mow the lawn', 'Theirs'));
     await core.press('button.save');
-    expect((core.body(putTask)['title'], core.body(putTask)['notes']), ('Mow the lawn', 'Front'));
+    expect((core.body(putTask)['title'], core.body(putTask)['notes']), ('Mow the lawn', 'Theirs'));
+  });
+
+  group('a change from elsewhere', () {
+    final before = sent.task('Mow', id: taskId, assignee: 'sam');
+    final after = sent.task(
+      'Rake',
+      id: taskId,
+      assignee: 'alex',
+      schedule: const {
+        'kind': 'oneOff',
+        'when': {'mode': 'scheduledDay', 'date': '2026-12-20'},
+      },
+    );
+
+    Future<void> arrive(Core core, Map<String, Object?> task) async {
+      core.server.handlers[readTask] = (_) => json(200, task);
+      core.socket.say('tasks.changed');
+      await core.settle();
+    }
+
+    screenTest('shows in the fields that were not changed, and Save keeps it', size: tall, (core) async {
+      core.server.handlers[putTask] = (_) => json(200, saved());
+      await core.openEditor(task: before);
+      await arrive(core, after);
+      expect(core.typed('title'), 'Rake');
+      expect(core.typed('date'), contains('20'));
+      expect(core.chosen('choice.person.alex'), isTrue);
+      await core.type('notes', 'Back door');
+      await core.press('button.save');
+      expect(core.body(putTask), {
+        'title': 'Rake',
+        'notes': 'Back door',
+        'schedule': after['schedule'],
+        'miss_policy': 'staysUntilHandled',
+        'assignee_id': 'alex',
+      });
+    });
+
+    screenTest('does not replace a field that both changed', size: tall, (core) async {
+      core.server.handlers[putTask] = (_) => json(200, saved());
+      await core.openEditor(task: before);
+      await core.type('title', 'Sweep');
+      await core.press('choice.person.');
+      await arrive(core, after);
+      expect(core.typed('title'), 'Sweep');
+      expect(core.chosen('choice.person.'), isTrue);
+      await core.press('button.save');
+      expect(core.body(putTask), {'title': 'Sweep', 'schedule': after['schedule'], 'miss_policy': 'staysUntilHandled'});
+    });
   });
 
   group('the place', () {
@@ -181,6 +230,15 @@ void main() {
     answer.answer(json(200, _mow));
     await core.settle();
     expect(core.typed('title'), 'Mow');
+  });
+
+  screenTest('a series that has ended says so, and speaks of no next one', size: tall, (core) async {
+    const note = 'First due 2 December. Done early or late, the next one moves with it.';
+    core.server.handlers[previewPlain] = (_) => json(200, sent.preview('Every 2 weeks.', note: note, dates: []));
+    await core.openEditor(task: _mow);
+    expect(find.text('Every 2 weeks.'), findsOneWidget);
+    expect(find.text('Then it ends.'), findsOneWidget);
+    expect(find.text(note), findsNothing);
   });
 
   group('pause', () {

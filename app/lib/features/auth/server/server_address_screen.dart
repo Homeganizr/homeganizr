@@ -64,7 +64,7 @@ class _ServerAddressScreenState extends ConsumerState<ServerAddressScreen> {
     if (!mounted) return;
     switch (answer) {
       case ServerAnswer.ready:
-        _keep(origin);
+        await _keep(origin);
       case ServerAnswer.none:
         _show((texts) => texts.serverNone);
       case ServerAnswer.untrusted:
@@ -78,12 +78,14 @@ class _ServerAddressScreenState extends ConsumerState<ServerAddressScreen> {
     }
   }
 
-  void _keep(String origin) {
+  Future<void> _keep(String origin) async {
+    final session = ref.read(sessionProvider.notifier);
     if (origin == ref.read(serverOriginProvider)) {
       // The same server answers again: the member is perhaps still signed in there.
-      unawaited(ref.read(sessionProvider.notifier).refresh());
+      unawaited(session.refresh());
     } else {
-      ref.read(serverRecordProvider).moveTo(origin);
+      await session.moveTo(origin);
+      if (!mounted) return;
     }
     context.go('/now');
   }
