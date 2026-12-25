@@ -125,3 +125,45 @@ func TestADeviceHasOneSession(t *testing.T) {
 		VALUES ($1, $2, $3, now(), now(), now())`, sessionHash("second"), member, device)
 	assert.Equal(t, codeUniqueViolation, pgCode(err))
 }
+
+// The session is read with its member in one statement, and a removed
+// member's session comes back with none.
+func TestASessionIsReadWithItsCurrentMember(t *testing.T) {
+	d := newTestDB(t)
+	d.household(t, "seed@example.com")
+	member := d.addMember(t, "Kim", "sky")
+	device, _ := d.device(t, member, "phone")
+	sessions := NewSessionRepository()
+	hash := sessionHash("phone")
+	d.insertSession(t, member, device, hash, at, at.Add(time.Hour))
+	read := func() (got store.IdentifiedSession) {
+		require.NoError(t, d.in(t, func(ctx context.Context) error {
+			var err error
+			got, err = sessions.GetWithMember(ctx, hash)
+			return err
+		}))
+		return got
+	}
+
+	got := read()
+	assert.Equal(t, member, got.MemberID)
+	assert.Equal(t, device, got.DeviceID)
+	require.NotNil(t, got.Member)
+	assert.NotEmpty(t, got.Member.Language)
+	assert.Empty(t, got.Member.TimeFormat, "not chosen")
+
+	_, err := d.owner.Exec(t.Context(), `UPDATE members SET time_format = 'h24' WHERE id = $1`, member)
+	require.NoError(t, err)
+	assert.Equal(t, "h24", read().Member.TimeFormat)
+
+	_, err = d.owner.Exec(t.Context(), `UPDATE members SET deleted_at = now(), deleted_by = id WHERE id = $1`, member)
+	require.NoError(t, err)
+	got = read()
+	assert.Equal(t, member, got.MemberID, "the session is still read, to be ended when it is over")
+	assert.Nil(t, got.Member)
+
+	require.ErrorIs(t, d.in(t, func(ctx context.Context) error {
+		_, err := sessions.GetWithMember(ctx, sessionHash("unknown"))
+		return err
+	}), store.ErrNotFound)
+}

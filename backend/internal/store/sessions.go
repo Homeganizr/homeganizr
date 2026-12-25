@@ -17,12 +17,27 @@ type Session struct {
 	ExpiresAt  time.Time
 }
 
+// SessionMember is what identifying a request needs of the session's member.
+type SessionMember struct {
+	Language   string // a Language of the API contract
+	TimeFormat string // as Member.TimeFormat
+}
+
+// IdentifiedSession is a session with its member; Member is nil when the
+// member has been removed.
+type IdentifiedSession struct {
+	Session
+	Member *SessionMember
+}
+
 // SessionRepository stores sessions. A session that ends is deleted.
 type SessionRepository interface {
 	Create(ctx context.Context, s Session) error
 	// Get returns the session, or ErrNotFound. An expired session, or one past
 	// its absolute end, is returned: the caller decides.
 	Get(ctx context.Context, tokenHash []byte) (Session, error)
+	// GetWithMember is Get with the session's member, in one statement.
+	GetWithMember(ctx context.Context, tokenHash []byte) (IdentifiedSession, error)
 	// Touch pushes back the end of the session; ErrNotFound when it is gone.
 	// The end written is expiresAt or maxLife after the session's start,
 	// whichever is earlier: the database itself keeps a renewal inside the

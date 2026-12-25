@@ -86,7 +86,7 @@ final class TaskActionsProvider
   }
 }
 
-String _$taskActionsHash() => r'f4a4e7c2f2c9027f01107354d5541279855d90ab';
+String _$taskActionsHash() => r'fb72e83334e87fd854ae8b4626ec99b9db122107';
 
 /// What this window asked the server to do with occurrences: done, discard, undo. It belongs to the session, not to a
 /// screen: a write goes on after its screen is left, and its task is busy on every screen meanwhile.

@@ -260,6 +260,44 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (Session, er
 	return i, err
 }
 
+const getSessionWithMember = `-- name: GetSessionWithMember :one
+SELECT s.token_hash, s.member_id, s.device_id, s.created_at, s.last_used_at, s.expires_at,
+    m.language, m.time_format
+FROM sessions AS s
+LEFT JOIN members AS m ON m.id = s.member_id AND m.deleted_at IS NULL
+WHERE s.token_hash = $1
+`
+
+type GetSessionWithMemberRow struct {
+	TokenHash  []byte
+	MemberID   uuid.UUID
+	DeviceID   uuid.UUID
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+	ExpiresAt  time.Time
+	Language   *string
+	TimeFormat *string
+}
+
+// What identifying a request reads, in one statement. The join keeps the
+// session of a removed member, with no member: the caller still ends one that
+// is over, and refuses the rest. The member is filtered as by GetMember.
+func (q *Queries) GetSessionWithMember(ctx context.Context, tokenHash []byte) (GetSessionWithMemberRow, error) {
+	row := q.db.QueryRow(ctx, getSessionWithMember, tokenHash)
+	var i GetSessionWithMemberRow
+	err := row.Scan(
+		&i.TokenHash,
+		&i.MemberID,
+		&i.DeviceID,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.ExpiresAt,
+		&i.Language,
+		&i.TimeFormat,
+	)
+	return i, err
+}
+
 const holdCredentialVerifier = `-- name: HoldCredentialVerifier :one
 SELECT member_id FROM credentials
 WHERE member_id = $1 AND retired_at IS NULL AND password_hash = $2::text

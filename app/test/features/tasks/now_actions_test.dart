@@ -46,7 +46,7 @@ class _House {
 
   ResponseBody _act(String name) {
     gone.add(name);
-    return json(200, {'next_date': ?next});
+    return json(200, {'next_date': ?next, if (next != null) 'next_occurrence_id': 'o-$name-next'});
   }
 
   Map<String, Object?> now({String today = '2026-12-02'}) {
@@ -192,7 +192,7 @@ void main() {
       await core.wait(const Duration(milliseconds: 50));
       expect(find.textContaining('Next one on'), findsNothing);
       expect(spoken(core), ['A marked done. Undo is available for a few seconds.']);
-      held.answer(json(200, {'next_date': '2027-01-04'}));
+      held.answer(json(200, {'next_date': '2027-01-04', 'next_occurrence_id': 'o-A-next'}));
       await core.wait();
       await core.wait(const Duration(milliseconds: 50));
       expect(find.text('Next one on Mon 4 Jan 2027.'), findsOneWidget);
@@ -222,7 +222,7 @@ void main() {
       'A marked done. Undo is available for a few seconds.',
       'B discarded. Undo is available for a few seconds.',
     ]);
-    held.answer(json(200, {'next_date': '2027-01-04'}));
+    held.answer(json(200, {'next_date': '2027-01-04', 'next_occurrence_id': 'o-A-next'}));
     await core.wait();
     expect(find.text('Next one on Mon 4 Jan 2027.'), findsOneWidget);
     expect(spoken(core), isEmpty);

@@ -17,6 +17,9 @@ part 'task_actions.g.dart';
 
 enum TaskAction { complete, discard }
 
+/// The occurrence that an action opened after the one it closed.
+typedef NextOccurrence = ({String date, String id});
+
 /// What this window asked the server to do with occurrences: done, discard, undo. It belongs to the session, not to a
 /// screen: a write goes on after its screen is left, and its task is busy on every screen meanwhile.
 ///
@@ -55,9 +58,9 @@ class TaskActions extends _$TaskActions {
 
   /// Sends "done" or "discard" for [row] at once. The row leaves the lists at once too.
   ///
-  /// [group] and [order] (the keys of the group as shown) say where it stood, to lay it back there. Answers the date of
-  /// the next occurrence, when one follows. While a write about it is on its way, this does nothing.
-  Future<String?> act(
+  /// [group] and [order] (the keys of the group as shown) say where it stood, to lay it back there. Answers the next
+  /// occurrence, when one follows. While a write about it is on its way, this does nothing.
+  Future<NextOccurrence?> act(
     TaskAction action,
     TaskRow row, {
     required TaskSurface surface,
@@ -70,9 +73,15 @@ class TaskActions extends _$TaskActions {
     _set(id, _Asked(row: row, surface: surface, group: group, order: order, open: false, onTheirWay: 1));
     return _send(
       id,
-      send: (client) async => switch (action) {
-        TaskAction.complete => (await client.completeOccurrence(occurrenceId: id)).nextDate,
-        TaskAction.discard => (await client.discardOccurrence(occurrenceId: id)).nextDate,
+      send: (client) async {
+        final acted = switch (action) {
+          TaskAction.complete => await client.completeOccurrence(occurrenceId: id),
+          TaskAction.discard => await client.discardOccurrence(occurrenceId: id),
+        };
+        return switch ((acted.nextDate, acted.nextOccurrenceId)) {
+          (final date?, final id?) => (date: date, id: id),
+          _ => null,
+        };
       },
       // Somebody else handled it a moment before: it is not open. After any other refusal it still is.
       openWhenRefused: (refused) => !isHandledElsewhere(refused),
@@ -82,20 +91,21 @@ class TaskActions extends _$TaskActions {
   /// Takes back the last action on [row]: it is in the lists again at once, where it stood. The request goes when the
   /// action has been answered, and never when that action was refused.
   ///
-  /// [next] is the date that [act] answered. The occurrence on it leaves again, and no other one.
+  /// [next] is what [act] answered. That occurrence leaves again, and no other one. While the action has no answer yet,
+  /// nobody knows which one it opens, so no other occurrence of the task can be acted on until then.
   Future<void> undo(
     TaskRow row, {
     required TaskSurface surface,
     required String group,
     required List<String> order,
-    String? next,
+    NextOccurrence? next,
   }) {
     final id = row.occurrenceId!;
     // Nothing is left of an action that was answered and forgotten. It was carried out: a refused one has no Undo.
     final before =
         state._asked[id] ??
         _Asked(row: row, surface: surface, group: group, order: order, open: true, onTheirWay: 0, answered: true);
-    _set(id, before.copyWith(open: true, onTheirWay: before.onTheirWay + 1, next: next));
+    _set(id, before.copyWith(open: true, onTheirWay: before.onTheirWay + 1, nextId: next?.id));
     return _send(
       id,
       send: (client) async {
@@ -108,9 +118,9 @@ class TaskActions extends _$TaskActions {
     );
   }
 
-  Future<String?> _send(
+  Future<NextOccurrence?> _send(
     String id, {
-    required Future<String?> Function(NowClient client) send,
+    required Future<NextOccurrence?> Function(NowClient client) send,
     required bool Function(Refused<Object?> refused) openWhenRefused,
     bool onlyAfterSuccess = false,
   }) async {
@@ -125,7 +135,7 @@ class TaskActions extends _$TaskActions {
     // Nothing of a session that ended reaches the next one.
     if (!sameSession() || outcome is Dropped) return null;
 
-    final next = outcome is Done<String?> ? outcome.data : null;
+    final next = outcome is Done<NextOccurrence?> ? outcome.data : null;
     final asked = state._asked[id]!;
     final queries = ref.read(queryHubProvider);
     _set(
@@ -134,14 +144,14 @@ class TaskActions extends _$TaskActions {
         onTheirWay: asked.onTheirWay - 1,
         settledAt: queries.lastRead,
         answered: true,
-        open: outcome is Refused<String?> ? openWhenRefused(outcome) : null,
-        next: next,
+        open: outcome is Refused<NextOccurrence?> ? openWhenRefused(outcome) : null,
+        nextId: next?.id,
       ),
     );
     carriedOut.complete(outcome is Done);
     // Every list that follows the tasks. Reads on their way are given up: they started before the answer.
     queries.event(LiveEvent.tasks);
-    if (outcome is Refused<String?>) {
+    if (outcome is Refused<NextOccurrence?>) {
       for (final tell in _tellRefusal.toList()) {
         tell(id, outcome);
       }
@@ -195,7 +205,7 @@ final class _Asked {
     required this.onTheirWay,
     this.settledAt,
     this.answered = false,
-    this.next,
+    this.nextId,
   });
 
   /// The row as it was shown, and where. It is laid back on that screen only.
@@ -213,15 +223,15 @@ final class _Asked {
   /// The last read that had started when the last write was answered.
   final int? settledAt;
 
-  /// Whether the action was answered, so that [next] is known. Null then means that nothing follows.
+  /// Whether the action was answered, so that [nextId] is known. Null then means that nothing follows.
   final bool answered;
 
-  /// The date of the occurrence that the action opened after this one.
-  final String? next;
+  /// The occurrence that the action opened after this one.
+  final String? nextId;
 
   bool countsOver(int readNumber) => onTheirWay > 0 || settledAt == null || readNumber <= settledAt!;
 
-  _Asked copyWith({bool? open, int? onTheirWay, int? settledAt, bool? answered, String? next}) => _Asked(
+  _Asked copyWith({bool? open, int? onTheirWay, int? settledAt, bool? answered, String? nextId}) => _Asked(
     row: row,
     surface: surface,
     group: group,
@@ -230,7 +240,7 @@ final class _Asked {
     onTheirWay: onTheirWay ?? this.onTheirWay,
     settledAt: settledAt ?? this.settledAt,
     answered: answered ?? this.answered,
-    next: next ?? this.next,
+    nextId: nextId ?? this.nextId,
   );
 }
 
@@ -267,13 +277,15 @@ final class AskedTasks {
     };
     if (counting.isEmpty) return lists;
 
-    // For each task with an undo: the occurrence that the undone action opened, by its date.
+    // For each task with an undo: the occurrence that the undone action opened. Before the action is answered, it is
+    // not known which one that is, so it is any other one.
     final following = {
       for (final MapEntry(key: id, value: asked) in counting.entries)
-        if (asked.open && asked.next != null) asked.row.taskId: (undone: id, date: asked.next),
+        if (asked.open && (!asked.answered || asked.nextId != null)) asked.row.taskId: (undone: id, next: asked.nextId),
     };
     bool isFollowing(TaskRow row) => switch (following[row.taskId]) {
-      (:final undone, :final date) => row.occurrenceId != null && row.occurrenceId != undone && row.date == date,
+      (:final undone, :final next) =>
+        row.occurrenceId != null && row.occurrenceId != undone && (next == null || row.occurrenceId == next),
       null => false,
     };
 
@@ -295,8 +307,8 @@ final class AskedTasks {
     };
 
     // An undone row that the answer lacks is laid back where it stood. Not beside another occurrence of its task that
-    // can be acted on, such as the one that an edit elsewhere put in its place. Before the action is answered, the
-    // occurrence that it opened cannot be told apart from such a one, and the row is laid back.
+    // can be acted on, such as the one that an edit elsewhere put in its place. Before the action is answered, no other
+    // one counts as such (see above), and the row is laid back.
     final shown = groups.values.expand((rows) => rows).toList();
     bool hasAnother(_Asked asked, String id) =>
         shown.any((row) => row.taskId == asked.row.taskId && row.occurrenceId != null && row.occurrenceId != id);

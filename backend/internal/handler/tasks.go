@@ -26,8 +26,8 @@ type Tasks interface {
 	Update(ctx context.Context, id uuid.UUID, in service.TaskInput) (service.SavedTask, error)
 	// Complete and Discard return the date of the next occurrence they set,
 	// or the zero date when nothing follows.
-	Complete(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error)
-	Discard(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error)
+	Complete(ctx context.Context, occurrenceID uuid.UUID) (service.Following, error)
+	Discard(ctx context.Context, occurrenceID uuid.UUID) (service.Following, error)
 	Undo(ctx context.Context, occurrenceID uuid.UUID) error
 	ListTasks(ctx context.Context) (service.TaskList, error)
 	Pause(ctx context.Context, id uuid.UUID) (service.SavedTask, error)
@@ -326,15 +326,15 @@ func (h *Handler) DeleteTask(ctx context.Context, req gen.DeleteTaskRequestObjec
 	return nil, err
 }
 
-// occurrenceActed is the answer to a completion or a discard: the date of
-// the next occurrence it set, absent when nothing follows. Nothing about the
-// occurrence that was closed.
-func occurrenceActed(next schedule.Date) gen.OccurrenceActed {
-	if next.IsZero() {
+// occurrenceActed is the answer to a completion or a discard: the id and date
+// of the next occurrence it set, both absent when nothing follows. Nothing
+// about the occurrence that was closed.
+func occurrenceActed(next service.Following) gen.OccurrenceActed {
+	if next == (service.Following{}) {
 		return gen.OccurrenceActed{}
 	}
-	d := dateToAPI(next)
-	return gen.OccurrenceActed{NextDate: &d}
+	d := dateToAPI(next.Date)
+	return gen.OccurrenceActed{NextDate: &d, NextOccurrenceId: &next.ID}
 }
 
 // taskRefusal is the answer to a task refused by one of the task service's

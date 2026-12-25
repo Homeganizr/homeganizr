@@ -27,14 +27,14 @@ $OccurrenceActedCopyWith<OccurrenceActed> get copyWith => _$OccurrenceActedCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as OccurrenceActed;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is OccurrenceActed&&(identical(other.nextDate, _this.nextDate) || other.nextDate == _this.nextDate)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is OccurrenceActed&&(identical(other.nextDate, _this.nextDate) || other.nextDate == _this.nextDate)&&(identical(other.nextOccurrenceId, _this.nextOccurrenceId) || other.nextOccurrenceId == _this.nextOccurrenceId)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as OccurrenceActed;
-  return Object.hash(runtimeType,_this.nextDate,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.nextDate,_this.nextOccurrenceId,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 
@@ -46,7 +46,7 @@ abstract mixin class $OccurrenceActedCopyWith<$Res>  {
   factory $OccurrenceActedCopyWith(OccurrenceActed value, $Res Function(OccurrenceActed) _then) = _$OccurrenceActedCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: "next_date", disallowNullValue: true, includeIfNull: false) String? nextDate,@JsonKey(readValue: OccurrenceActed._extras, fromJson: OccurrenceActed._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(name: "next_date", disallowNullValue: true, includeIfNull: false) String? nextDate,@JsonKey(name: "next_occurrence_id", disallowNullValue: true, includeIfNull: false) String? nextOccurrenceId,@JsonKey(readValue: OccurrenceActed._extras, fromJson: OccurrenceActed._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -63,9 +63,10 @@ class _$OccurrenceActedCopyWithImpl<$Res>
 
 /// Create a copy of OccurrenceActed
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? nextDate = freezed,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? nextDate = freezed,Object? nextOccurrenceId = freezed,Object? additionalProperties = null,}) {
   return _then(OccurrenceActed(
 nextDate: freezed == nextDate ? _self.nextDate : nextDate // ignore: cast_nullable_to_non_nullable
+as String?,nextOccurrenceId: freezed == nextOccurrenceId ? _self.nextOccurrenceId : nextOccurrenceId // ignore: cast_nullable_to_non_nullable
 as String?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));

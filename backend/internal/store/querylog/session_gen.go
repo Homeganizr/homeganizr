@@ -60,6 +60,13 @@ func (r *SessionRepository) Get(ctx context.Context, tokenHash []byte) (store.Se
 	return r0, err
 }
 
+func (r *SessionRepository) GetWithMember(ctx context.Context, tokenHash []byte) (store.IdentifiedSession, error) {
+	start := time.Now()
+	r0, err := r.next.GetWithMember(ctx, tokenHash)
+	r.log.Observe(ctx, "session", "GetWithMember", start, err)
+	return r0, err
+}
+
 func (r *SessionRepository) Touch(ctx context.Context, tokenHash []byte, lastUsedAt time.Time, expiresAt time.Time, maxLife time.Duration) error {
 	start := time.Now()
 	err := r.next.Touch(ctx, tokenHash, lastUsedAt, expiresAt, maxLife)

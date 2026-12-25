@@ -63,7 +63,7 @@ func TestACalendarTaskDoneEarly(t *testing.T) {
 
 	next, err := f.svc.Complete(ctx, first.ID)
 	require.NoError(t, err)
-	assert.Equal(t, day(10), next)
+	assert.Equal(t, day(10), next.Date)
 	assert.Equal(t, day(10), f.openOf(t, ctx, task.ID).Due)
 
 	require.NoError(t, f.svc.Undo(ctx, first.ID))
@@ -72,7 +72,7 @@ func TestACalendarTaskDoneEarly(t *testing.T) {
 
 	next, err = f.svc.Discard(ctx, first.ID)
 	require.NoError(t, err)
-	assert.Equal(t, day(10), next, "a discard too")
+	assert.Equal(t, day(10), next.Date, "a discard too")
 }
 
 // Left out, the miss policy is the kind's default on creation and the

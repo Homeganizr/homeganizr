@@ -392,7 +392,7 @@ func describe(err error) refusal {
 	case errors.As(err, &pe):
 		return refusal{rule: "parse", field: field, id: ids.unparsable, data: data}
 	case re != nil && re.RequestBody != nil:
-		return refusal{rule: "body_decode", field: field, id: i18n.ErrorInvalidRequestBodyUndecodable, data: data}
+		return refusal{rule: "body_decode", field: field, id: i18n.ErrorInvalidRequestBodyUndecodable}
 	}
 	return refusal{rule: "contract", field: field, id: ids.mismatch, data: data}
 }

@@ -133,25 +133,21 @@ func Note(s Schedule, lang language.Tag) (string, error) {
 	}
 	return i18n.Compose(lang, func(c *i18n.Composer) string {
 		var sentences []string
-		add := func(id i18n.MessageID, date Date) {
-			var data i18n.Data
-			if !date.IsZero() {
-				data = i18n.Data{"Date": longDate(c, date)}
-			}
-			sentences = append(sentences, i18n.Capitalize(c.Language(), c.Render(id, data)))
+		add := func(sentence string) {
+			sentences = append(sentences, i18n.Capitalize(c.Language(), sentence))
 		}
 		switch s.Kind {
 		case OneOffKind:
 			if s.OneOff.Mode == NoDate {
-				add(i18n.ScheduleNoteWhenever, Date{})
+				add(c.Render(i18n.ScheduleNoteWhenever, nil))
 			}
 		case AfterCompletionKind:
-			add(i18n.ScheduleNoteAfterCompletion, s.AfterCompletion.FirstDue)
+			add(c.Render(i18n.ScheduleNoteAfterCompletion, i18n.Data{"Date": longDate(c, s.AfterCompletion.FirstDue)}))
 		default:
 			if s.Calendar.Pattern != EveryInterval {
-				add(i18n.ScheduleNoteCountedFrom, s.Calendar.From)
+				add(c.Render(i18n.ScheduleNoteCountedFrom, i18n.Data{"Date": longDate(c, s.Calendar.From)}))
 			}
-			add(i18n.ScheduleNoteFixed, Date{})
+			add(c.Render(i18n.ScheduleNoteFixed, nil))
 		}
 		return strings.Join(sentences, " ")
 	}), nil

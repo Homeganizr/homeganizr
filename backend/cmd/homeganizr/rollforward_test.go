@@ -583,7 +583,7 @@ func TestTheJobRacingNowAndMembers(t *testing.T) {
 	occ := openRow(s.occurrenceRows(t, tasks[2].ID)).ID
 	rec := api.do(t, http.MethodPost, occurrencePath(occ, "complete"), "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"next_date":"2026-12-12"}`, rec.Body.String())
+	assert.JSONEq(t, s.acted(t, tasks[2].ID, "2026-12-12"), rec.Body.String())
 	s.clock.set(time.Date(2026, 12, 11, 23, 0, 2, 0, time.UTC)) // 00:00:02 on the 12th
 	assert.Equal(t, http.StatusNoContent, race(http.MethodPost, occurrencePath(occ, "undo"), "", tasks[2].ID, tasks[3].ID))
 	rows = s.occurrenceRows(t, tasks[2].ID)
@@ -639,7 +639,7 @@ func TestCalendarTasksFromCreationToUndo(t *testing.T) {
 	occ := openRow(s.occurrenceRows(t, task.ID)).ID
 	rec = api.do(t, http.MethodPost, occurrencePath(occ, "complete"), "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"next_date":"2026-12-10"}`, rec.Body.String(), "done early, the next one stays on its calendar date")
+	assert.JSONEq(t, s.acted(t, task.ID, "2026-12-10"), rec.Body.String(), "done early, the next one stays on its calendar date")
 	require.Equal(t, http.StatusNoContent, api.do(t, http.MethodPost, occurrencePath(occ, "undo"), "").Code)
 	assert.Equal(t, occRow{ID: occ, State: "open", Due: "2026-12-07"}, openRow(s.occurrenceRows(t, task.ID)))
 

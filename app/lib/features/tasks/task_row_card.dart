@@ -83,7 +83,7 @@ class TaskRowCard extends ConsumerWidget {
                   ? texts.undoNameDone(title: title)
                   : texts.undoNameDiscarded(title: title),
               next: switch (waiting.next) {
-                final next? => nextOneWords(texts, format, next, today: today),
+                final next? => nextOneWords(texts, format, next.date, today: today),
                 null => null,
               },
               focusNode: focus.of(name, RowPart.undo),

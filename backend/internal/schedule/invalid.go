@@ -103,10 +103,12 @@ func (e *ValidationError) Message(lang language.Tag) string {
 	}
 	return i18n.Compose(lang, func(c *i18n.Composer) string {
 		data := i18n.Data{}
-		switch e.Reason {
-		case EveryOutOfRange:
+		// Switched on the message, not the reason, so that the placeholder
+		// check can tell which data goes with which message.
+		switch id {
+		case i18n.ScheduleInvalidEveryRange:
 			data["Max"] = e.Max
-		case EndBeforeStart:
+		case i18n.ScheduleInvalidEndBeforeStart:
 			data["Date"] = longDate(c, e.Start)
 		}
 		return c.Render(id, data)

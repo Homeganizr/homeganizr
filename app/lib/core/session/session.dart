@@ -86,8 +86,13 @@ class Session extends _$Session {
   /// The last copy of the member, as the server sent it. The state shows it with the pending language on top.
   Me? _held;
 
-  /// Only the latest choice of a language may be taken back.
-  int _choice = 0;
+  /// The language of the save that is on its way in this session. There is never more than one, so that the server gets
+  /// the choices in their order.
+  String? _sending;
+
+  /// A save was asked for while one was on its way. When that one is over, what still waits is sent.
+  bool _sendAgain = false;
+  final _saveTimers = <Timer>{};
   CancelToken? _reading;
   Duration _readAt = Duration.zero;
   Future<bool>? _check;
@@ -128,6 +133,8 @@ class Session extends _$Session {
     _leaving = false;
     _wait?.stop();
     _wait = null;
+    _sending = null;
+    _sendAgain = false;
     _jobs.stop();
     final epoch = _epoch;
     epoch.onNotSignedIn = (sentIn, {required replaced}) {
@@ -137,6 +144,10 @@ class Session extends _$Session {
     ref.onDispose(() {
       epoch.onNotSignedIn = null;
       others.close();
+      for (final timer in _saveTimers) {
+        timer.cancel();
+      }
+      _saveTimers.clear();
       _reading?.cancel();
       epoch.next();
     });
@@ -224,7 +235,8 @@ class Session extends _$Session {
 
   /// Changes the language at once and remembers it on this device. When a member is signed in, it is also saved on their
   /// account, in a way that outlives the page. A refusal brings the earlier language back. Without an answer, the choice
-  /// stays, and is sent again when the app starts the next time. It never throws.
+  /// stays, and is sent again when the live connection returns ([connected]) or the app starts the next time. While an
+  /// earlier save is on its way, the choice is sent when that one is over. It never throws.
   Future<void> chooseLanguage(String code) async {
     if (!supportedLanguages.any((one) => one.languageCode == code)) return;
     final held = _held;
@@ -239,10 +251,18 @@ class Session extends _$Session {
   }
 
   Future<void> _saveLanguage(String code) async {
+    if (_sending != null) {
+      _sendAgain = true;
+      return;
+    }
     final sameSession = _epoch.mark();
-    final choice = _choice += 1;
+    _sending = code;
+    final cancel = CancelToken();
+    // A save that never gets its answer must not keep the choice from being sent again.
+    final timer = Timer(patience, cancel.cancel);
+    _saveTimers.add(timer);
     try {
-      final answer = await sendAtOnce(ref, 'PATCH', '/api/v1/me', body: {'language': code});
+      final answer = await sendAtOnce(ref, 'PATCH', '/api/v1/me', body: {'language': code}, cancelToken: cancel);
       final me = Me.fromJson(answer! as Map<String, Object?>);
       if (!ref.mounted || !sameSession() || me.member.id != _held?.member.id) return;
       // The save was stored, so its answer confirms the choice also when a newer copy is here already.
@@ -252,14 +272,35 @@ class Session extends _$Session {
     } on NoAnswer {
       // It may have arrived. The choice stays pending.
     } on RequestFailure {
-      if (!ref.mounted || !sameSession() || choice != _choice) return;
-      // A copy that came meanwhile may have confirmed it.
+      if (!ref.mounted || !sameSession()) return;
+      // A copy that came meanwhile may have confirmed it, or a later choice took its place.
       if (_pending.read()?.language != code) return;
       _pending.clear();
       _show();
     } on Object catch (error) {
       reportError(error, 'language');
+    } finally {
+      timer.cancel();
+      _saveTimers.remove(timer);
+      if (ref.mounted && sameSession()) {
+        _sending = null;
+        if (_sendAgain) connected();
+      }
     }
+  }
+
+  /// The live connection is open. A choice of a language that still waits for its save is sent again. While a save is on
+  /// its way, that waits until it is over. Nothing else sends it again, so a server that cannot be reached is not asked
+  /// over and over.
+  void connected() {
+    if (_sending != null) {
+      _sendAgain = true;
+      return;
+    }
+    _sendAgain = false;
+    final pending = _pending.read();
+    if (pending == null || pending.member != _held?.member.id) return;
+    unawaited(_saveLanguage(pending.language));
   }
 
   /// The window came back to the front. Another tab may have signed in or out meanwhile.
@@ -454,18 +495,23 @@ class Session extends _$Session {
   /// not from before the choice.
   void _confirmFromOlder(Me me) {
     final pending = _pending.read();
-    if (pending == null || pending.member != me.member.id || pending.language != me.member.language.toJson()) return;
+    if (pending == null || pending.member != me.member.id || !_confirms(me, pending)) return;
     if (pending.after case final after? when me.version <= after) return;
     _pending.clear();
     _show();
   }
 
-  /// Shows the copy held, with the pending language on top. A copy that has that language already confirms it.
+  /// Whether a copy of the member shows that the server has [pending]. It does not while a save of another language is
+  /// on its way, which can still change the account.
+  bool _confirms(Me me, PendingLanguage pending) =>
+      pending.language == me.member.language.toJson() && (_sending == null || _sending == pending.language);
+
+  /// Shows the copy held, with the pending language on top. A copy that confirms it ends it.
   void _show() {
     var shown = _held!;
     final pending = _pending.read();
     if (pending != null && pending.member == shown.member.id) {
-      if (pending.language == shown.member.language.toJson()) {
+      if (_confirms(shown, pending)) {
         _pending.clear();
       } else {
         shown = _inLanguage(shown, pending.language);
@@ -521,6 +567,8 @@ class Session extends _$Session {
     _signingOut = null;
     _wait?.stop();
     _wait = null;
+    _sending = null;
+    _sendAgain = false;
     _reading?.cancel();
     _reading = null;
     _readAt = _elapsed;

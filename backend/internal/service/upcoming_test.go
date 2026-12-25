@@ -290,9 +290,11 @@ func TestActingEarlyOnAFutureOccurrence(t *testing.T) {
 	for _, how := range []string{"complete", "discard"} {
 		act := func(f tasksFixture, ctx context.Context, occ uuid.UUID) (schedule.Date, error) {
 			if how == "complete" {
-				return f.svc.Complete(ctx, occ)
+				next, err := f.svc.Complete(ctx, occ)
+				return next.Date, err
 			}
-			return f.svc.Discard(ctx, occ)
+			next, err := f.svc.Discard(ctx, occ)
+			return next.Date, err
 		}
 		t.Run(how+" calendar", func(t *testing.T) {
 			f, ctx := newTasksFixture(t)
