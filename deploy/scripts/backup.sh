@@ -14,8 +14,10 @@
 # down to the seven newest of the names written here (homeganizr-<stamp>.dump;
 # any other file in the folder is left alone), so a failing backup never costs
 # the ones that exist. Every failure is one line
-# starting with ERROR on the container's log, and the container turns
-# unhealthy until the next good run.
+# starting with ERROR on the container's log. The service's health shows the
+# nightly runs only: healthy at start, unhealthy after a failed one, until the
+# next good one or a restart. `now`, run with `docker compose run`, is another
+# container and does not change it.
 #
 # Pictures (kept on the volume, HOMEGANIZR_PICTURES_STORAGE=disk): the files the
 # new dump names are copied to pictures/ in the backup folder, after the dump.
@@ -137,8 +139,8 @@ run_backup() {
     return 1
   fi
   # A dump without the household is a failed backup: accepting those of a database that lost it would let seven
-  # such nights rotate away every dump that still has it. (On a stack before its first run this fails too, and
-  # the container stays unhealthy until the household exists.)
+  # such nights rotate away every dump that still has it. (On a stack before its first run this fails too, until
+  # the household exists.)
   if ! in_dump=$(rows_in_dump "$tmp" household); then
     error "could not read the dump back"
     rm -f "$tmp"
