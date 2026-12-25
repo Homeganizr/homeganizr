@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Reviews a change for authentication, authorisation, tenancy isolation, input handling, token and secret handling. Read-only; reports findings. Use on changes touching auth, tenancy, tokens, MCP, WebSocket or request input.
+description: Reviews a change for authentication, authorisation, input handling, token and secret handling. Read-only; reports findings. Use on changes touching auth, the first-run setup, tokens, MCP, WebSocket or request input.
 model: opus
 skills:
   - security-reviewer

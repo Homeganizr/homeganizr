@@ -16,7 +16,7 @@ The owner must be able to track the app's performance.
 
 | Signal | Produced by | Stored in | Viewed in |
 |---|---|---|---|
-| Logs | The backend, as structured JSON on standard output, a request line from the public middleware with `method`, `route`, `status`, `duration_ms`, `bytes` and `request_id` (plus the household id on authenticated requests) | Loki, collected from the containers by Grafana Alloy | Grafana |
+| Logs | The backend, as structured JSON on standard output, a request line from the public middleware with `method`, `route`, `status`, `duration_ms`, `bytes` and `request_id` | Loki, collected from the containers by Grafana Alloy | Grafana |
 | Metrics | The backend's `/metrics` endpoint. Covers HTTP and repository calls, WebSocket activity, the roll-forward job, the database pool, and the Go runtime and process | Prometheus | Grafana |
 
 - Grafana, Loki, Alloy and Prometheus run in the compose file, with the data sources and a starter dashboard provisioned from files in `ops/`.
@@ -25,7 +25,7 @@ The owner must be able to track the app's performance.
 - `homeganizr_http_panics_total` counts panics in MCP tools as well as in HTTP handlers.
 - The Alloy collector, limited to this project's containers, reads logs through the Docker socket, which is equivalent to full control of the host. This setup is for development only. The production stack keeps logs in Docker's own files, with rotation; see [[deployment#Running with Docker Compose]].
 - A request that the built-in web app answers is logged with the route `web`, at Debug when its status is below 400.
-- Metrics are for the operator and describe the app as a whole. There are no per-household metrics and no household-facing export of them (dropped by the owner on 2026-12-05). Metrics are never labelled by household; the household id appears in log lines only, for debugging.
+- Metrics are for the operator and describe the app as a whole. There is no export of them for members (dropped by the owner on 2026-12-05).
 
 ## Performance metrics
 
@@ -34,14 +34,14 @@ The starter dashboard shows the [[scheduling#Rolling occurrences forward|roll-fo
 | Metric | Type | Labels | What it measures |
 |---|---|---|---|
 | `homeganizr_roll_forward_run_duration_seconds` | Histogram | None | Elapsed time for each background job run, including runs that find no work, return an error, or stop on cancellation. The exported buckets use the standard `le` label. |
-| `homeganizr_roll_forward_households_total` | Counter | `outcome` is `handled`, `busy` or `failed` | Household visits by the background job. `handled` means the visit completed, `busy` means another caller held the local or database roll-forward lock, and `failed` means the visit returned a failure while the job was still running. |
+| `homeganizr_roll_forward_runs_total` | Counter | `outcome` is `handled`, `busy` or `failed` | Runs of the background job that found the tasks due or failed. `handled` means the walk completed, `busy` means another caller held the turn, and `failed` means that the due check or the walk failed. |
 | `homeganizr_db_pool_connections_in_use` | Gauge | None | Connections currently checked out of the application pool. |
 | `homeganizr_db_pool_connections_idle` | Gauge | None | Connections currently available in the pool. |
 | `homeganizr_db_pool_connections_limit` | Gauge | None | Configured maximum size of the pool. |
 | `homeganizr_db_pool_acquire_waits_total` | Counter | None | Successful pgx pool checkouts that waited for a connection to be returned or created. |
 | `homeganizr_db_pool_acquire_wait_seconds_total` | Counter | None | Total wait time in seconds for those checkouts. |
 
-An error fetching a household batch ends the run and contributes to the duration. The household counters retain the outcomes recorded before the error. These counters cover job visits only. They use no occurrence data.
+A failed walk contributes to the duration. These metrics cover the job only. They use no occurrence data.
 
 Pool metrics come from one pgx statistics snapshot per scrape. Connections still being created count toward the pool limit. The wait counters are cumulative from process start. pgx counts a wait when it checks out a pool resource after waiting, even if the connection fails a later pgx check and the caller has to retry. The dashboard shows the increase in wait count and total wait time over the past five minutes.
 
@@ -51,7 +51,7 @@ On Linux, the process collector can also expose `process_network_receive_bytes_t
 
 ## Logging
 
-The backend writes JSON through `log/slog`. The contextual logger carries the request id and, after authentication, the household id. The [[scheduling#Rolling occurrences forward|roll-forward job]] has its own summary.
+The backend writes JSON through `log/slog`. The contextual logger carries the request id. No line carries a household id, since a server holds one household: the ids in log lines are `member_id` and the ids of things. The [[scheduling#Rolling occurrences forward|roll-forward job]] has its own summary.
 
 | Level | Used for | Examples |
 |---|---|---|
@@ -75,8 +75,7 @@ How it is done:
 - **Requests.** A request that finishes through the public middleware logs a `request` line at Info. A successful health check logs at Debug. A request with no matching route logs `unmatched` as its route. The metrics listener has its own mux. `http.ErrAbortHandler` propagates past the request logger.
 - **Refusals.** Validation in the shared pipeline logs `request refused` at Warn, including when a tool calls the pipeline. It records the rule and, when available, a field and fixed reason. MCP also has tool and protocol refusal logs, which can carry the method and RPC code. Keep these fields to stable identifiers and safe text.
 - **Agent tokens.** A token is identified in the log by its id, under the key `token_id`; the token, its hash and its name are never logged. "agent token created", "agent token revoked" and "agent access limits changed" are Info lines with the member's id. "agent token refused" and "agent token uses paused" are Warn lines written at most once a minute each, with a count. A tool the [[mcp#Member access|policy]] refuses logs "mcp tool refused" with the refusal code.
-- **Invite mail.** "invite mail paused: the deployment's hourly limit is reached" is a Warn line with the limit, written at most once per sweep interval while the limit refuses messages. It carries no household, member or request id, because it concerns the deployment and not the request that happened to meet the limit ([[tenancy#Members and invites]], "Mail limits"). At startup, "invite mail limits: a household's limit is not below the deployment's, so one household can pause invite mail for all" is a Warn line with the three limits, written when a household's hour and day limits are both at or above the deployment's. "sweep of counters without an end failed" is a Warn line with the error, written when the sweep's last step, the one for counter rows written before `ends_at` existed, fails; the rest of the sweep has already run ([[tenancy#What is evicted at the ceiling]]).
-- **Password reset.** "password reset email sent" and "password reset" are Info lines with the household's and member's ids. "password reset delivery failed" is an Error. "earlier password reset links not retired" and "unsent password reset link not deleted" are Warn lines for a clean-up step that failed after a send. Nothing is logged for an address that is not a member's, and no line carries an email or a token. The worker's lines carry the id of the request that queued them, as the confirmation worker's do, so the logs can tell which request led to a message; no client can. The sweep's line gains `swept_password_resets`. See [[tenancy#Password reset]].
+- **Password reset.** "password reset email sent" and "password reset" are Info lines with the member's id. "password reset delivery failed" is an Error. "earlier password reset links not retired" and "unsent password reset link not deleted" are Warn lines for a clean-up step that failed after a send. Nothing is logged for an address that is not a member's, and no line carries an email or a token. The worker's lines carry the id of the request that queued them, so the logs can tell which request led to a message; no client can. The sweep's line gains `swept_password_resets`. See [[tenancy#Password reset]].
 - **Repositories.** The generated query-log layer (see [[architecture#Repository layers and their generator]]) logs each call at Debug and a `slow query` Warn over `database.slow-query-threshold` (default `200ms`). There is no database driver tracer: SQL text and arguments are never logged.
 - **PostgreSQL server logs.** Invite redemption passes the decoded link token as a bind parameter. (A password reset passes the token's hash and the new password's Argon2id verifier, never the token or the password.) Configure the server and any managed diagnostics to omit parameter values from routine and error logs. The application connection settings are in [[deployment#Other requirements]]. [PostgreSQL logging parameters](https://www.postgresql.org/docs/15/runtime-config-logging.html)
 - **Start-up and shutdown.** Start-up logs the effective configuration, the database pool's limits, the repository chain as wired, each listener with its address, then that it is ready. Shutdown logs the signal, the start of the drain, each component stopped, and completion. A command that fails logs one Error with the cause and exits with a non-zero status. A start-up interrupted while it waits for the database is not a failure: it logs an Info line and exits cleanly.

@@ -1,6 +1,6 @@
 # Homeganizr — architecture
 
-Status: The Go API and the Flutter app serve the [[product#Screens in v1|implemented screens]]. Household isolation, live updates, the scheduling engine and operator observability are in use. A member's agent uses the household through [[mcp#Member access|MCP with a personal access token]].
+Status: The Go API and the Flutter app serve the [[product#Screens in v1|implemented screens]]. Sign-in, live updates, the scheduling engine and operator observability are in use. A member's agent uses the household through [[mcp#Member access|MCP with a personal access token]].
 
 This note describes the backend's layers, conventions and dependencies. The linked notes cover the parts that have their own rules.
 
@@ -8,7 +8,7 @@ This note describes the backend's layers, conventions and dependencies. The link
 
 | Note | What it covers |
 |---|---|
-| [[tenancy\|Household data and tenancy]] | Row-level security, sessions, places, items and membership. |
+| [[tenancy\|Household data and access]] | The one household, the first run, database roles, sessions, sign-in limits, places, items and membership. |
 | [[scheduling\|Scheduling and storage]] | Task and occurrence transactions, dates and roll-forward. |
 | [[frontend\|Frontend architecture]] | Theming, query state, forms and the task screens. |
 | [[live-updates\|Live updates over WebSocket]] | The event contract, delivery, connection lifetime and reconnects. |
@@ -22,7 +22,7 @@ This note describes the backend's layers, conventions and dependencies. The link
 | # | Requirement | Source |
 |---|---|---|
 | R1 | The project is open source. Nothing secret may ever be committed. | Owner |
-| R2 | The same codebase serves self-hosting and a future cloud version with many households. | Owner |
+| R2 | One server holds one household. Each household runs its own server (owner's decision, 2026-12-24). | Owner |
 | R3 | The backend must be fast under load. | Owner |
 | R4 | The API is contract-first: the OpenAPI document is updated first, code is generated from it, and generated code is never edited by hand. | Owner |
 | R5 | Every change that another screen needs to know about is pushed over WebSocket, to one member or to the whole household. | Owner |
@@ -110,7 +110,7 @@ Wiring, at startup, from configuration:
 
 - **Context everywhere.** One root context is created in `main`, cancelled on interrupt or termination, and passed down to every component. Every function that does I/O or can block takes `ctx` as its first parameter, from the handler through service, cache, metrics and repository to the database call. Goroutines are started with a context and stop when it is cancelled.
 - `context.Background()` and `context.TODO()` appear only in `main` and in tests. A context is never stored in a struct.
-- The request id, the tenant context and logger attributes travel in the context.
+- The request id, the signed-in member and logger attributes travel in the context.
 - The linter enforces these rules (contextcheck, noctx, containedctx, fatcontext), and the logging rules: sloglint requires the context-aware `slog` calls, constant messages and constant snake_case keys, global `slog` calls are banned, and so are printing (`fmt.Print*`, `print`, `println`, writing to standard output or error directly), the standard `log` package and building a logger anywhere but in the logging package and its test helper, in `backend/internal/` and `backend/cmd/`. Command writers and raw file handles are banned the same way. The marked exceptions are the bridge that sends net/http's own error log through `slog`, the table printed by `migrate status` and the output of `version`; every `//nolint` must name its linter and give a reason. Generators under `backend/tools/` are command-line tools and may print.
 - Configuration is read once, by Viper, from flags, then environment variables prefixed `HOMEGANIZR_`, then an optional file, into one typed struct validated at startup. Application code reads configuration from that struct.
 
@@ -146,7 +146,7 @@ Wiring, at startup, from configuration:
 | Request validation | kin-openapi's `openapi3filter`, called from the request pipeline against the operation the router matched, with the project's strict JSON decoder. Same document as the generated code. |
 | MCP | `github.com/modelcontextprotocol/go-sdk`; tools generated from `api/openapi.yaml` |
 | Database access | pgx v5 with its connection pool; sqlc generates typed Go from SQL queries |
-| Migrations | goose. Plain SQL files, and a Go migration where rows must be rewritten by a rule that lives in Go ([[tenancy#The stored form of an email]]) |
+| Migrations | goose. Plain SQL files. The schema is one file; a later change is a new file |
 | WebSocket | `github.com/coder/websocket` |
 | Logging | `log/slog` from the standard library, JSON output |
 | Translations | go-i18n on the server. In the app, catalogues in i18next's JSON format, turned into ARB files and Dart by `app/tool/l10n.dart` and `flutter gen-l10n` ([[translations]]) |
@@ -167,7 +167,7 @@ Wiring, at startup, from configuration:
 | Reading server data in the app | The generated Dart types. WebSocket messages go through `readLiveMessage`, which ignores a broken frame and a type this build does not know. |
 | Server data in the app | Riverpod, with the `Query` mixin of `app/lib/core/query/` |
 | Tools and tasks | mise (`mise.toml`) |
-| Services | Docker Compose (`compose.yaml`) runs PostgreSQL, Valkey, Mailpit, Grafana, Loki, Alloy and Prometheus for development. `deploy/compose.yaml` is the production stack; see [[deployment#Running with Docker Compose]]. |
+| Services | Docker Compose (`compose.yaml`) runs PostgreSQL, Valkey (which nothing uses yet), Mailpit, Grafana, Loki, Alloy and Prometheus for development. `deploy/compose.yaml` is the production stack; see [[deployment#Running with Docker Compose]]. |
 | Image and release | `backend/Dockerfile`, built from the repository root: a Flutter stage builds the web app, a Go stage builds the binary with the web app inside, and the final image is distroless and runs as a non-root user. `.github/workflows/release.yml` builds and publishes the image when a version tag is pushed; see [[deployment#Releases]]. |
 | Metrics library | `github.com/prometheus/client_golang` |
 | Git hooks | `.githooks/`, enabled by `mise run setup` |
@@ -198,11 +198,10 @@ Wiring, at startup, from configuration:
 | `backend/tools/errgen/` | Lists the project's own error texts, for the allowlist that decides what an error may show in the log. |
 | `deploy/` | The production Compose file, its `.env.example`, the database role bootstrap and the backup and restore scripts. |
 | `backend/internal/config/` | The typed configuration struct, loaded by Viper. |
-| `backend/internal/tenant/` | The tenant context. |
 | `backend/internal/auth/` | The authenticator: from a carried proof to a member of a household. |
 | `backend/internal/clientaddr/` | The client's network address, with trusted proxies. |
 | `backend/internal/events/` | Event publisher and WebSocket hub. |
-| `backend/db/migrations/`, `backend/db/queries/` | SQL migrations and sqlc queries. An index on a table that already holds rows is built without blocking writes: the migration is marked `-- +goose NO TRANSACTION`, drops the index concurrently if it exists (a concurrent build that failed leaves an invalid index behind, and this lets the migration run again), then creates it concurrently. The down drops it concurrently. A check on such a table is replaced the same way, without a transaction: it is swapped as `NOT VALID`, then validated under a lock that lets reads and writes go on (`00031_app_devices.sql`). |
+| `backend/db/migrations/`, `backend/db/queries/` | SQL migrations and sqlc queries. An index on a table that already holds rows is built without blocking writes: the migration is marked `-- +goose NO TRANSACTION`, drops the index concurrently if it exists (a concurrent build that failed leaves an invalid index behind, and this lets the migration run again), then creates it concurrently. The down drops it concurrently. A check on such a table is replaced the same way, without a transaction: it is swapped as `NOT VALID`, then validated under a lock that lets reads and writes go on. |
 | `app/` | The Flutter app; `gen/` folders, `*.g.dart` and `*.freezed.dart` are generated, never edited. Its own guide is `app/README.md`. |
 | `e2e/` | The browser tests (Playwright, Chromium). |
 
@@ -222,7 +221,7 @@ flowchart LR
 
 - **Two packages.** `backend/internal/picture` checks and re-encodes a file; `backend/internal/blob` is the storage, one small interface with two implementations, a folder on disk and an S3-compatible store, chosen by `pictures.storage`.
 - **A file is never stored as sent.** The format is read from the content. The limits are 10,000,000 bytes, 51 million pixels and 65,535 px a side, checked from the header before the image is decoded, so that a small file declaring a huge picture costs nothing. Three more bounds apply to the decoding itself: the memory it would need, judged from the header (288 MiB, which can refuse a picture under the pixel limit), the number of scans in a progressive JPEG (30), and the time (20 seconds). Decoding uses the Go standard library and the Go project's own image packages, with no C library, so the image stays distroless and builds for both processor families.
-- **Uploads share a bounded number of places** so that memory stays bounded: plan for about 420 MB at worst. They are shared out per client network (an IPv4 address or an IPv6 /48, 8 at once) and per household (3 at once), which is why the trusted-proxy setting must be right ([[deployment#The reverse proxy]]). An upload has its own time limit, `http.upload-timeout` (3 minutes), and its own body limit, declared in the contract with `x-max-body-bytes`.
+- **Uploads share a bounded number of places** so that memory stays bounded. A member has two uploads at a time, their agent's included; a third waits up to 5 seconds and is then told the server is busy. One picture is decoded at a time. An upload has its own time limit, `http.upload-timeout` (3 minutes), and its own body limit, declared in the contract with `x-max-body-bytes`.
 - **Pictures are served by the app**, after the same checks as any household data, with a fixed image content type, `nosniff` and a private cache policy. Nothing is ever served from a public folder or a public bucket address. With an object store, nothing is written until a check has shown that the bucket is private.
 - **Erasing** goes through the queue in [[tenancy#Places and items]], drained by a job about once a minute.
 - **Dependencies added:** `aws-sdk-go-v2` for the S3 protocol, and the Go project's image package for WebP. Development and the tests use a local S3-compatible service in Docker ([[development]]).

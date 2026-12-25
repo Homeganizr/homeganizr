@@ -11,7 +11,7 @@ Owner's decisions of 2026-12-22 unless marked otherwise. A point marked "orchest
 | Term | Meaning |
 |---|---|
 | Place | A named spot in the home that can hold things and other places: a room, a cupboard, a shelf, a box. |
-| Home | The top of the tree. Each household has exactly one. |
+| Home | The top of the tree. There is exactly one. |
 | Room | A place directly under Home. The word keeps its meaning from [[product#Vocabulary]]. |
 | Item | A thing the household owns, kept in one place. |
 | Path | The places from Home down to a place or an item: "Home › Garage › Left cupboard › Top shelf". |
@@ -31,8 +31,8 @@ flowchart TD
 
 Boxes are places, rounded boxes are items.
 
-- **One tree for the household.** Home exists from the start. A new household's Home is named in the language the household is created in ("Home", "Maison", "Casa"). It can be renamed from its own page, and it cannot be moved or deleted.
-- **Rooms joined the tree.** The rooms a household had became the places directly under Home, in the same order, with the same names, and their tasks kept them. A place moved deeper stops being a room; a place moved under Home becomes one.
+- **One tree for the household.** Home exists from the start. Home is named in the language the household is set up in ("Home", "Maison", "Casa"). It can be renamed from its own page, and it cannot be moved or deleted.
+- **Rooms are places.** The places directly under Home are the rooms. A place moved deeper stops being a room; a place moved under Home becomes one.
 - **Depth.** A path has at most 10 places, Home included. Adding or moving a place that would go deeper is refused with a plain note, and "Add inside" is not offered at the tenth level.
 - **Name.** 1 to 40 characters, with the same rule for characters as a task's title ([[product#The editor, for a one-off task]]): at least one visible character, nothing invisible or control, every kind of space stored as one ordinary space. Two places inside the same place cannot have the same name, ignoring case ("Écurie" and "Ecurie" are two names). Two places in different parts of the tree may share a name ("Top shelf").
 - **Order.** The places inside a place have the household's order, changed by dragging a handle or with the arrow keys from the same handle. A new place and a moved place go last.
@@ -96,7 +96,7 @@ The two lists share one page with two tabs, opened from the Things screen. Each 
 - Each place page, Home's included, has a "Print label" key. It opens a page with a QR code, the place's name and its path.
 - Printing gives one label, 62 mm wide, with nothing else on the paper (orchestrator's decision on the size).
 - In the phone app, a "Scan a label" key opens the camera; a label of another server, or a code that is no label, gets one plain line and opens nothing ([[product#The app on a phone or a tablet]]). The code is read on the device, without an outside service.
-- Scanning the code with the phone's own camera opens that place in the web app; "Scan a label" in the phone app opens it there. Someone signed out signs in first and then lands on the place. A place that is gone, or of another household, shows the plain "not here any more" state.
+- Scanning the code with the phone's own camera opens that place in the web app; "Scan a label" in the phone app opens it there. Someone signed out signs in first and then lands on the place. A place that is gone shows the plain "not here any more" state.
 - The code holds the app's address and the place's identifier, nothing readable. The app draws it on the device; no outside service sees it.
 - Sign-in only ever returns to an address of the app itself.
 
@@ -106,7 +106,7 @@ The two lists share one page with two tabs, opened from the Things screen. Each 
 - A member takes it with the phone's camera or chooses a file; on a touch screen these are two keys. A new item can hold its picture before it is first saved.
 - JPEG, PNG and WebP are accepted, judged by what the file contains and not by its name, up to 10 MB. Anything else is refused with a plain note that names the three formats; a phone's HEIC photo is among the refused, and phones usually convert when a web page asks for a picture. An animated WebP is refused; an animated PNG keeps its still frame.
 - **The server makes its own copies**: a picture of 1,600 px at most on its long side and a small one of 320 px, both JPEG. Everything the camera wrote into the file is gone, the location included. Transparent parts become white. Nothing of the original file is kept.
-- Only members of the household can see a picture. Its address does not work signed out, with another household's sign-in or token, or by guessing.
+- Only members of the household can see a picture. Its address does not work signed out or by guessing.
 - **Removing** asks for confirmation. Replacing or removing a picture erases its files, and so does deleting its place or item (orchestrator's decision: a picture of a home is private, so it is not kept after the member removes it). The files go within about a minute.
 - **How many.** One per place and per item, 5,000 per household as shipped, and about 10 uploads a minute per member. Each refusal is a plain note.
 - **Signing out while a picture is being sent** waits for it, for at most 3 seconds together with any counts. A picture not finished by then is stopped and nothing of it is stored; the sign-in screen says "A picture may not have been saved.", naming no place, no item and no person. Leaving or closing the page during a send asks for confirmation where the browser allows it; a send cannot outlive its page ([[product#Joining and signing in|Staying signed in]]).
@@ -175,14 +175,14 @@ Phone and computer layouts carry equal weight, as everywhere ([[design-brief]]).
 
 ## How it is built
 
-The tables, policies, functions and lock order are in [[tenancy#Places and items]]. The browser's side is in [[frontend#Places and items]].
+The tables, triggers and lock order are in [[tenancy#Places and items]]. The browser's side is in [[frontend#Places and items]].
 
 ### Refusals
 
 | Code | Meaning |
 |---|---|
 | `invalid_name` | The name is empty, too long, or has a character that is not allowed |
-| `parent_not_found`, `place_not_found`, `item_not_found` | Unknown, deleted or of another household. For a task, Home is refused as `place_not_found` too |
+| `parent_not_found`, `place_not_found`, `item_not_found` | Unknown or deleted. For a task, Home is refused as `place_not_found` too |
 | `place_name_taken` | A place with that name is already there |
 | `moved_up_name_taken` | Deleting would bring a place next to one of the same name |
 | `place_too_deep` | The path would be longer than 10 |
@@ -201,16 +201,16 @@ The tables, policies, functions and lock order are in [[tenancy#Places and items
 |---|---|---|
 | Changes to places and items, per member | 60 a minute, bursts of 20 | `HOMEGANIZR_PLACES_WRITE_RATE_PER_MINUTE`, `HOMEGANIZR_PLACES_WRITE_BURST` |
 | Searches, per member | 120 a minute, bursts of 30 | none |
-| Searches at once | 1 per household, 3 per process; a waiting search gives up after 2 seconds | none |
+| Searches at once | 1 for the server, with up to 10 waiting; a waiting search gives up after 2 seconds | none |
 | Search text | 120 characters; 8 words of 40 letters are used | none |
 
 ### Search
 
-Names are matched in the server process, over the household's current places and items read in one snapshot (orchestrator's decision, from the reviews). The reason given by the authors and accepted in review: under row-level security a trigram index is used poorly, and short words match badly with trigrams. With at most 22,000 names per household the cost is bounded, and the limits above bound how many searches run at once. The search folds names when it runs and stores nothing, so its rules can change without a migration. `name_key` serves two other things: the order of a list of items, and the uniqueness of a place's name among its neighbours.
+Names are matched in the server process, over the current places and items read in one snapshot (orchestrator's decision, from the reviews). The reason given by the authors and accepted in review: short words match badly with trigrams. With at most 22,000 names the cost is bounded, and the limits above bound how many searches run at once. The search folds names when it runs and stores nothing, so its rules can change without a migration. `name_key` serves two other things: the order of a list of items, and the uniqueness of a place's name among its neighbours.
 
 ### Going back
 
-The down step of the migration that made rooms into places refuses while any place, deleted ones included, is deeper than a room. The down step of the items migration drops every item. The down step of the pictures migration refuses while a picture or a queued erasure remains. See [[deployment]].
+The schema is one migration, and its down step drops every table. See [[deployment]].
 
 ## Ideas kept for later
 

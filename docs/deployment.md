@@ -8,20 +8,20 @@ Use PostgreSQL 15 or later and create the database with UTF-8 encoding. The comm
 
 | User | Used by | Must be |
 |---|---|---|
-| Migration user | `homeganizr migrate` only | The owner of the database, and so of its `public` schema and of every table and function the migrations create. **Recommended: not a superuser and without the right to bypass row-level security** (owner's decision, 2026-12-12). It needs no other privilege: no migration creates an extension or a role. |
-| Application user | `homeganizr serve` | An ordinary user: **not** a superuser, **not** the owner of the database, of a schema or of any table, without the right to bypass row-level security, to create roles or databases, to replicate, or to create objects in the database or its schemas, and not a member of PostgreSQL's built-in all-data, maintenance, monitoring or server-file roles. |
+| Migration user | `homeganizr migrate` only | The owner of the database, and so of its `public` schema and of every table the migrations create. **Recommended: not a superuser** (owner's decision, 2026-12-12). It needs no other privilege: no migration creates an extension or a role. |
+| Application user | `homeganizr serve` | An ordinary user: **not** a superuser, **not** the owner of the database, of a schema or of any table, without the right to create roles or to create objects in the database or its schemas, and not a member of PostgreSQL's built-in roles that write all data, write server files or run server programs. |
 
-Forced row-level security filters household data, including in queries run by a table owner. Superusers and roles with `BYPASSRLS` bypass that policy. An owner can change the policy itself. `serve` checks the application role and refuses privileges that would let it undermine isolation. See [[tenancy#Households and tenancy]].
+The application user can read and write the rows of the tables, and nothing else: it cannot change the schema, and it cannot delete rows of the household, members, credentials, agent tokens, places, items or tasks. `serve` checks its role and refuses to start with one that could do more. See [[tenancy#Database roles]].
 
 ### Why the migration user should not be a superuser
 
-The migrations create functions that run with their owner's rights. Some of them rely on policies written for the owner: the clean-up of expired sessions, confirmations and password reset links, the search for households whose tasks need rolling forward, and the functions that create, use and retire password reset links and remove a member ([[tenancy#The roles in tests and development]] has the list). When the owner is an ordinary role, PostgreSQL applies those policies, and the functions can do exactly what they allow. When the owner is a superuser, PostgreSQL skips every policy, and a mistake in one goes unnoticed.
+A server holds one household, so the database does not separate households: there is no row-level security to bypass. The reason is narrower. The migration user owns the schema, and an ordinary owner cannot touch anything else on the database server.
 
-**This is the setup the tests run against.** Every test database, on a developer's machine and in CI, belongs to a migration user that is not a superuser, and is migrated by it ([[tenancy#The roles in tests and development]]). A deployment that follows the recommendation runs what was tested. A deployment whose migration user is a superuser runs a combination no test covers: it works today, since the policies are in place, but nothing would show a policy that is missing there.
+**This is the setup the tests run against.** Every test database, on a developer's machine and in CI, belongs to a migration user that is not a superuser, and is migrated by it ([[tenancy#Database roles]]). A deployment that follows the recommendation runs what was tested.
 
 ### Who creates the users
 
-- **Development (Docker):** an init script creates both users and gives the database to the migration user the first time the database container starts. `mise run db:up` repeats both steps on every start, so an older database follows; see [[development#Database roles]]. Nothing to do.
+- **Development (Docker):** an init script creates both users and gives the database to the migration user the first time the database container starts. See [[development#Database roles]]. Nothing to do.
 - **Everywhere else:** the operator creates both by hand, once, before the first `homeganizr migrate`. Migrations create no role. They grant the application user its rights on each table, and stop with a clear message if it does not exist.
 
 ### Creating them by hand
@@ -62,48 +62,19 @@ Then give each command its own connection:
 
 ### Checking it
 
-After `homeganizr migrate up`, this query, run as the application user, must return `f` in every column:
+After `homeganizr migrate up`, this query, run as the application user, must return `f` in both columns:
 
 ```sql
-SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication FROM pg_roles WHERE rolname = current_user;
+SELECT rolsuper, rolcreaterole FROM pg_roles WHERE rolname = current_user;
 ```
 
 `homeganizr serve` checks more than this query and refuses to start if its user breaks any rule in the table above, or if the server is older than PostgreSQL 15.
 
-Run as the migration user, the same query should return `f` in every column too. `homeganizr migrate` does not check this: a superuser still works, it is only not what the tests cover.
+Run as the migration user, the same query should return `f` in both columns too. `homeganizr migrate` does not check this: a superuser still works, it is only not what the tests cover.
 
-### A database that already belongs to a superuser
+### One instance
 
-A deployment migrated by the admin user keeps working. To move it to an ordinary migration user, back the database up, stop `serve`, and as the admin:
-
-1. Create the migration user as above. Start the admin's session with `SET search_path = pg_catalog, pg_temp;`, so that nothing in `public` can stand in for a built-in function while the admin is connected, and write every name in steps 2 and 3 with its schema (`public.tasks`): with that search path a bare table name is not found.
-2. Give it the database, the `public` schema, and every table, sequence, function and type in that schema (`ALTER … OWNER TO`). Do not use `REASSIGN OWNED`: the admin also owns the server's own databases.
-3. Re-point the policies that name the admin. The policies for the owner's functions were created `TO CURRENT_USER`, and PostgreSQL stored the role that ran the migration, so each must be changed with `ALTER POLICY … TO` the new user. `SELECT policyname, tablename, roles FROM pg_policies` lists them.
-4. Point `HOMEGANIZR_MIGRATE_DATABASE_URL` at the new user and run `homeganizr migrate status`.
-
-From then on, do not change rows in that database as the admin. A trigger belongs to the table's owner but runs with the rights of whoever writes the row, so the admin's write would run the migration user's code as a superuser, whatever the search path. Make manual data changes as the migration user or with a role kept for that.
-
-`ops/postgres/handover.sql` does steps 2 and 3 in one transaction for the development database, reading the objects from the catalog. It is written for development and is run there on every start; read it before using it elsewhere. [[development#Database roles]] lists what it moves and what it leaves. Everything the migrations create is among what it moves.
-
-### Members the email migration could not move
-
-The migration that puts every stored email into one form ([[tenancy#The stored form of an email]]) never stops for a row. It stops, before changing anything, only when the database is not in UTF-8.
-
-Two kinds of member keep their old address and can no longer sign in: a member whose address becomes the same as another member's, and a member whose address the app no longer accepts. For each, the migration log has one warning with the member's id, the reason and, for the first kind, the id of the member who kept the address. It never shows an address. Read the log after the upgrade.
-
-To let such a member back in, agree on an address with them and set it as the migration user. Write the address the way the app stores it: small letters only, typed plainly, with no full-width letters, no `xn--` domain and no invisible characters, and not in use by another member. An ordinary address such as `kim@example.org` is always in that form. The database refuses some other spellings but not all of them, and a member whose address is not in that form still cannot sign in.
-
-```sql
-BEGIN;
-ALTER TABLE public.credentials NO FORCE ROW LEVEL SECURITY;
-UPDATE public.credentials SET email = '<new address>' WHERE member_id = '<member id>' AND retired_at IS NULL;
-ALTER TABLE public.credentials FORCE ROW LEVEL SECURITY;
-COMMIT;
-```
-
-The member then signs in with that address and their password, or asks for a new password. A household's owner can also remove such a member in the app and invite them again. When the member is the owner, the statement above is the only way back. A link to choose a new password that such a member received before the upgrade no longer works.
-
-Stop the old version of the app before the upgrade: once the migration has run, an old version that tries to store an address in an old form is refused by the database.
+Run one `homeganizr serve` process per database. The limits on wrong tries and on mail, the mail queues, the turn of the job that brings tasks up to date and the live updates are kept in the memory of that process. A restart forgets the counts and the queued mail ([[tenancy#Sign-in limits]]); a second process would count on its own and would not pass live updates to the first.
 
 ## Running with Docker Compose
 
@@ -157,7 +128,7 @@ A setting left empty in `.env.example` is required: `docker compose` stops and n
 | `HOMEGANIZR_HTTP_TRUSTED_PROXIES` | Required. Which addresses are your proxy; see [[#The reverse proxy]]. |
 | `HOMEGANIZR_PUBLIC_WEB_ORIGIN` | Required. The address people open, `https` and no path, such as `https://household.example`. It is the address in the emails. |
 | `HOMEGANIZR_SESSION_COOKIE_SECURE` | `true`. Leave it. |
-| `HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN` | `true` as shipped. Set it to `false` once your household exists if the app can be reached from the internet. Invites keep working. |
+| `HOMEGANIZR_SETUP_CODE` | Optional. The code the first person types to set the household up; see [[#The first start]]. Empty as shipped: the app then makes one and writes it in its log. |
 | `HOMEGANIZR_SMTP_ADDR`, `HOMEGANIZR_SMTP_MODE`, `HOMEGANIZR_SMTP_FROM` | Required. See [[#Mail server]]. The mode is `starttls` as shipped. |
 | `HOMEGANIZR_SMTP_USERNAME`, `HOMEGANIZR_SMTP_PASSWORD` | Both or neither. |
 | `HOMEGANIZR_PICTURES_STORAGE` and the other `HOMEGANIZR_PICTURES_*` values | `disk` as shipped. See [[#Pictures]]. |
@@ -171,11 +142,21 @@ The three passwords must differ from each other. Each has at least 32 characters
 
 Run every command from `deploy/`.
 
-- **Start.** `cp .env.example .env`, fill in every empty value, then `docker compose up -d`. If the very first start fails, the volume holds nothing yet: correct `.env`, run `docker compose down -v`, and start again. Never run `down -v` on a stack that holds data. After every `up -d`, run `docker compose ps`: the command reports success even when the app refuses a setting and keeps restarting. `docker compose logs homeganizr` then names the `HOMEGANIZR_` variable that is wrong and what it must be.
-- **Upgrade.** Set the new `HOMEGANIZR_IMAGE_TAG`. Then `docker compose stop homeganizr`, `docker compose pull`, `docker compose up -d`. The app is stopped first so that the old version does not run while the migrations change the tables; expect a short interruption. If the migration fails, nothing serves: set the earlier tag back and run `docker compose up -d`.
-- **Back up.** A dump is written every night at `HOMEGANIZR_BACKUP_TIME`, as `homeganizr-<time>.dump`, and the seven newest stay; other files in the folder are left alone. `docker compose run --rm backup now` writes one at once. Each dump is read back. A dump with no household in it counts as failed, and a failed run removes no older dump, so a stack with no household yet shows the backup as unhealthy until the first household exists. A dump holds password verifiers: treat the folder as a secret, and copy it off the host.
+- **Start.** `cp .env.example .env`, fill in every empty value, then `docker compose up -d`. If the very first start fails, the volume holds nothing yet: correct `.env`, run `docker compose down -v`, and start again. Never run `down -v` on a stack that holds data. After every `up -d`, run `docker compose ps`: the command reports success even when the app refuses a setting and keeps restarting. `docker compose logs homeganizr` then names the `HOMEGANIZR_` variable that is wrong and what it must be. Then do [[#The first start]].
+- **Upgrade.** Set the new `HOMEGANIZR_IMAGE_TAG`. Then `docker compose stop homeganizr`, `docker compose pull`, `docker compose up -d`. The app is stopped first so that the old version does not run while the migrations change the tables; expect a short interruption. `migrate` refuses a database migrated by a newer version, or by a development version from before the single schema file. If the migration fails, nothing serves: set the earlier tag back and run `docker compose up -d`.
+- **Back up.** A dump is written every night at `HOMEGANIZR_BACKUP_TIME`, as `homeganizr-<time>.dump`, and the seven newest stay; other files in the folder are left alone. `docker compose run --rm backup now` writes one at once. Each dump is read back. A dump with no household in it counts as failed, and a failed run removes no older dump, so a new stack shows the backup as unhealthy until the household is set up. A dump holds password verifiers: treat the folder as a secret, and copy it off the host.
 - **Restore**, into a new, empty stack: `docker compose up -d postgres`, then `docker compose --profile restore run --rm restore <file>.dump`, then `docker compose up -d`. The script refuses a database that is not empty.
-- **Look into the database.** Use the superuser: `docker compose exec postgres psql -U postgres -d homeganizr`. The migration role sees no household rows, because row-level security is forced ([[tenancy#Households and tenancy]]).
+- **Look into the database.** Use the superuser: `docker compose exec postgres psql -U postgres -d homeganizr`. The migration role works too.
+
+### The first start
+
+A new server has no household and no account. The first person to open the app sets the household up and becomes its owner ([[product#Joining and signing in]]). So that this person is you and not a stranger who found the address first, the setup screen asks for a **setup code**.
+
+- **Leave `HOMEGANIZR_SETUP_CODE` empty** and the app makes a code each time it starts without a household. Read it with `docker compose logs homeganizr`: the line says `this server has no household yet: open the app and enter this setup code`, with the code in `setup_code`. A restart makes a new code.
+- **Or choose one** in `HOMEGANIZR_SETUP_CODE`, 12 to 256 characters. The app does not write it in the log, and it must be typed exactly.
+- Open the address of `HOMEGANIZR_PUBLIC_WEB_ORIGIN`, type the code, your name, your email and a password. You are signed in at once, and the code stops working for good. You can remove the variable afterwards.
+- **Type your email with care.** It is not confirmed by mail, and password reset links are sent to it.
+- Wrong codes are slowed down like wrong passwords. Do the setup soon after the first start all the same: until then the setup screen is what everyone who reaches the address sees.
 
 ### The reverse proxy
 
@@ -226,9 +207,7 @@ The image trusts public certificate authorities only. If your mail server or obj
 - **Changing the setting does not move the pictures that exist.**
 - **Backup.** With `disk`, each backup run copies the files its dump names into `pictures/` in the backup folder, and a restore puts them back. With `s3`, the backup does not copy them and says so: use what the store offers. A picture removed or replaced while a backup runs can be missing after a restore of that dump; its place or item then shows no picture. A removed picture stays in the backup folder until the last dump that names it is rotated out.
 - **Memory.** Decoding pictures can take about 420 MB more at worst.
-- **The proxy's addresses must be right** ([[#The reverse proxy]]). Uploads share a small number of places per client address; if the app sees the proxy's address for everyone, all members share the same few.
-- **A known limit.** Someone who signs in from many separate networks at once can crowd out other people's uploads for a while, with little traffic. Sign-in is required, so on an instance where anyone can create a household, put rate limiting in front of the app, as [[#Other requirements]] says.
-- **Going back.** Stop the app before running the pictures migration down. It refuses while a picture or a queued erasure remains.
+- **Uploads at once.** A member has two uploads at a time, and one picture is decoded at a time ([[architecture]]).
 
 ### Releases
 
@@ -238,7 +217,7 @@ To build the image yourself, from the repository root: `docker build -f backend/
 
 ## Mail server
 
-`homeganizr serve` requires a mail server for [[product#Joining and signing in|email confirmation]], invites and [[product#Forgotten password|password reset links]]. It checks the settings at startup and names those that need attention. Database migrations can run before mail is configured.
+`homeganizr serve` requires a mail server for invites and [[product#Forgotten password|password reset links]]. It checks the settings at startup and names those that need attention. Database migrations can run before mail is configured.
 
 | Setting | Required value or default |
 |---|---|
@@ -260,19 +239,18 @@ For development, `mise run db:up` starts Mailpit alongside PostgreSQL and Valkey
 | PostgreSQL logs | Set both `log_parameter_max_length` and `log_parameter_max_length_on_error` to `0` for application connections. Invite redemption sends the decoded link token as a bound parameter. On managed PostgreSQL, verify the provider applies both settings and leaves bind values out of any additional SQL diagnostics. See [[observability#Logging]]. |
 | Secrets | Supply deployment credentials through your configuration. Flags, `HOMEGANIZR_*` variables and an optional `--config` file are described in [[architecture#Go conventions]]. Use credentials reserved for the deployment. |
 | Sign-in cookie | `HOMEGANIZR_SESSION_COOKIE_SECURE` is on by default. It can be turned off for a loopback HTTP public origin in development. |
-| Behind a proxy | Set `HOMEGANIZR_HTTP_TRUSTED_PROXIES` to your proxy's addresses; with the production stack, see [[#The reverse proxy]] for the choice between the proxy network's subnet and the proxy's own address. Without it every visitor appears to come from the proxy, and the limits on wrong sign-in tries, on household creation and on [[tenancy#Agent tokens|wrong agent tokens]] count them as one. A proxy must also pass `/mcp` and its `Authorization` header through to the app. |
-| Who may create a household | Anyone who reaches the app, by default. Set `HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN=false` once your household exists if the app is reachable from the internet. `HOMEGANIZR_HOUSEHOLDS_CREATION_LIMIT` (5) and `HOMEGANIZR_HOUSEHOLDS_CREATION_WINDOW` (1h) limit confirmation email requests per network address, `HOMEGANIZR_HOUSEHOLDS_CREATION_NETWORK_LIMIT` (50) per IPv6 /48. |
-| On the public internet | Put rate limiting in front of the app. Its own limits slow guessing, but a flood from many addresses can still crowd out real sign-ins by sheer volume. Filling the counters no longer keeps anyone out: a full counter table makes room, and the counts that protect a member are never the ones thrown away ([[tenancy#What is evicted at the ceiling]]). During such a flood the limits per address are forgotten early, so the confirmation mail the app sends to unconfirmed addresses is bounded by the request rate only: that volume is what the rate limiting in front is for. Invite mail keeps its bound during such a flood: the counters for a household and for the deployment are never thrown away while they count (see "Invites" below). |
-| Invites | An invite link lasts `HOMEGANIZR_INVITES_LIFETIME` (168h). One household can send `HOMEGANIZR_INVITES_HOUSEHOLD_MAIL_LIMIT` (20) invite messages an hour and `HOMEGANIZR_INVITES_HOUSEHOLD_DAILY_MAIL_LIMIT` (30) a day. All households together can send `HOMEGANIZR_INVITES_DEPLOYMENT_MAIL_LIMIT` (100) an hour, which is at most 2,500 in any 24 hours, however many households exist. All three settings are optional. The mail carries no text of the sender's, only their confirmed address. **What remains:** on a deployment where anyone can create a household, many households together can use up the deployment's hour, and nobody's invite is then sent until that hour is over, at most 60 minutes. About 80 households, created once, can do that again at the start of every hour, every day, because each household's day starts again. The app logs `invite mail paused: the deployment's hourly limit is reached` at Warn when it happens. Closing household creation stops new households only; to end the pause, remove the households that send (the `household_id` of the `member invited` and `invite sent again` log lines at that time), in the database. If your deployment has many real households, raise the deployment limit: the bound on mail rises with it. If you raise the household limits, keep the deployment limit well above them, or one household can pause everyone; the app warns at startup when a household's hour and day limits both reach the deployment limit. See [[tenancy#Members and invites]], "Mail limits" and "Fairness". |
+| Behind a proxy | Set `HOMEGANIZR_HTTP_TRUSTED_PROXIES` to your proxy's addresses; with the production stack, see [[#The reverse proxy]] for the choice between the proxy network's subnet and the proxy's own address. Without it every visitor appears to come from the proxy, and the limits on wrong sign-in tries, on wrong setup codes and on [[tenancy#Agent tokens|wrong agent tokens]] count them as one. A proxy must also pass `/mcp` and its `Authorization` header through to the app. |
+| Who may set the household up | Whoever has the setup code, once ([[#The first start]]). After that nobody can create a household or an account: members join by invite. |
+| On the public internet | Put rate limiting in front of the app. Its own limits slow guessing, but a flood from many addresses can still crowd out real sign-ins by sheer volume. The app's counts are kept in memory and a restart forgets them ([[tenancy#Sign-in limits]]). |
+| Invites | An invite link lasts `HOMEGANIZR_INVITES_LIFETIME` (168h). The household can send `HOMEGANIZR_INVITES_HOUSEHOLD_MAIL_LIMIT` (20) invite messages an hour and `HOMEGANIZR_INVITES_HOUSEHOLD_DAILY_MAIL_LIMIT` (30) a day. All three settings are optional. The mail carries no text of the sender's, only the owner's address, which was typed at setup and is not confirmed by mail. See [[tenancy#Members and invites]], "Mail limits". |
 | Password reset | A reset link lasts `HOMEGANIZR_PASSWORD_RESETS_LIFETIME` (1h, between 5m and 24h). One address receives at most one reset message a minute and `HOMEGANIZR_PASSWORD_RESETS_RECIPIENT_LIMIT` (5) an hour. One network address may ask `HOMEGANIZR_PASSWORD_RESETS_REQUEST_LIMIT` (5) times an hour and one IPv6 /48 `HOMEGANIZR_PASSWORD_RESETS_REQUEST_NETWORK_LIMIT` (50) times. See [[tenancy#Password reset]]. |
 | Sign-in limits | `HOMEGANIZR_SIGN_IN_EMAIL_LIMIT` (50) wrong tries for one email from all addresses within `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` (1h) pause that email. |
-| Counter size | `HOMEGANIZR_COUNTERS_MAX_ROWS` (1,000,000) applies to the sign-in counters as a whole and to each of the seven other flows on its own (household creation and confirmation, invite mail, joining, asking for and using a password reset, failed agent tokens). Once a flow's cached row count reaches it, a request of that flow that needs a new counter row first evicts old rows of the same flow: those that count nothing any more, then the oldest. The sign-in counter of a member's email, a household's invite mail counters and the counter of a live link are never evicted while they still count something. A request gets the wait response only if no room could be made; the other flows are untouched. Room cannot be made quickly while a long transaction or a `pg_dump` holds an old snapshot during a flood, so keep those short on a deployment under attack. Concurrent requests can exceed the threshold briefly. Worst case on disk, every flow full at once: about 200 MB for sign-in plus about 1.4 GB for the others. The Warn line names the flow (`namespace`) and says whether room is being made or requests are refused. Upgrading builds four indexes on the counter tables without locking them; that migration waits for transactions already open, gives up if one stays open for more than five seconds, and is safe to run again. See [[tenancy#The ceiling of each flow]] and [[tenancy#What is evicted at the ceiling]]. |
-| Password checking | The hashing queue covers sign-in, household signup and confirmation, accepting an invite and choosing a new password from a reset link. `HOMEGANIZR_PASSWORDS_MAX_WAITING` defaults to 64 waiting requests and `HOMEGANIZR_PASSWORDS_MAX_PER_ADDRESS` to 3 waiting or in flight per address. |
+| Password checking | The hashing queue covers the first-run setup, sign-in, accepting an invite and choosing a new password from a reset link. `HOMEGANIZR_PASSWORDS_MAX_WAITING` defaults to 64 waiting requests and `HOMEGANIZR_PASSWORDS_MAX_PER_ADDRESS` to 3 waiting or in flight per address. |
 | Proxy and `Host` | A proxy in front of the app must pass the `Host` header through unchanged; the check against requests from other sites compares it with the browser's `Origin`. |
-| Proxy and live updates | The app keeps one WebSocket open per window on `/api/v1/live`. A proxy in front of the app must forward the upgrade (the `Upgrade` and `Connection` headers, over HTTP/1.1), pass `Origin` through unchanged, and keep an idle connection open for longer than `HOMEGANIZR_LIVE_PING_INTERVAL` (default 30s). Without this the app still works, but changes made elsewhere appear only after a reload. One member may hold `HOMEGANIZR_LIVE_MAX_CONNECTIONS_PER_MEMBER` (10) connections and the instance `HOMEGANIZR_LIVE_MAX_CONNECTIONS` (10000); each open connection's session is checked again every `HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL` (1m). |
+| Proxy and live updates | The app keeps one WebSocket open per window on `/api/v1/live`. A proxy in front of the app must forward the upgrade (the `Upgrade` and `Connection` headers, over HTTP/1.1), pass `Origin` through unchanged, and keep an idle connection open for longer than `HOMEGANIZR_LIVE_PING_INTERVAL` (default 30s). Without this the app still works, but changes made elsewhere appear only after a reload. One member may hold `HOMEGANIZR_LIVE_MAX_CONNECTIONS_PER_MEMBER` (10) connections; each open connection's session is checked again every `HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL` (1m). |
 | Agent token limits | `HOMEGANIZR_AGENT_TOKENS_FAILURE_LIMIT` (20) wrong tokens an hour from one address and `HOMEGANIZR_AGENT_TOKENS_FAILURE_NETWORK_LIMIT` (200) from one IPv6 /48 before a wrong token is asked to wait; `HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT` (50) tokens a member may create in 30 days; `HOMEGANIZR_AGENT_TOKENS_WRITE_RATE_PER_MINUTE` (10) and `HOMEGANIZR_AGENT_TOKENS_WRITE_BURST` (5) for a member's changes to tokens and limits. See [[tenancy#Agent tokens]]. |
-| Clean-up | Expired sessions, expired household confirmations, expired password reset links and old counters are removed at startup and every `HOMEGANIZR_SWEEP_INTERVAL` (1h, at least 1m). `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` is at most 1h. |
-| Migrations | Use the same migration role for each run: the policies for the owner's functions name the role that ran the migration that created them. Run it before starting a new version of `serve`. An advisory lock serializes concurrent runs. A migration gives up after five seconds waiting for a table lock. |
+| Clean-up | Expired sessions, expired password reset links and devices unused for 90 days are removed at startup and every `HOMEGANIZR_SWEEP_INTERVAL` (1h, at least 1m). `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` is at most 1h. |
+| Migrations | Run `homeganizr migrate up` before starting a new version of `serve`. `migrate` refuses a database that another version migrated further than it knows. An advisory lock serializes concurrent runs. A migration gives up after five seconds waiting for a table lock. |
 
 The database operator sets `log_parameter_max_length` for the application role or database using an administrative role with permission to change it. Verify both logging settings from an application connection with `SHOW log_parameter_max_length` and `SHOW log_parameter_max_length_on_error`.
 
@@ -280,10 +258,6 @@ The database operator sets `log_parameter_max_length` for the application role o
 
 A removed member's name and email and a withdrawn invite's name and email stay in the database under the [[product#Principles|deletion rule]]. They disappear from the app and are unavailable to agents. Removing a member clears their password verifier from the live database. How to erase a person's retained data on request is an open question for a real deployment. See [[tenancy#Members and invites]].
 
-Drain application readers and writers before applying or rolling back the migration that adds soft deletion to rooms, members and invites. Adding the stored room-position key rewrites the rooms table (named `places` since the tree of places) under an exclusive lock. Allow time and disk space for the rewrite in the maintenance window. Rollback works while the affected tables contain only current rows. Once there is a retained deletion record, retired credential or token for a removed member, the migration refuses the downgrade and leaves the data and schema in place. The older schema cannot represent those records.
-
-The migration that lets a device be the phone app has a down step that forgets only the word for the app: such a device then reads "A browser on iOS" or "A browser on Android"; it stays signed in and remembered. Stop the new version before you run that down step.
-
-Stop the app before the migration that turns rooms into [[places|places]], too: it renames the table and the agent tools. Its down step refuses while any place, a deleted one included, is deeper than a room, with the message "places rollback would lose places deeper than a room". The down step of the items migration drops the `items` table, so every item is lost.
+The schema is one migration. Its down step drops every table, and with them all the data: there is no way back to an earlier schema that keeps the data. Restore a backup instead.
 
 A reverse proxy's access log holds the address of each request. One address of the places feature carries text a member typed: the search (`/api/v1/search?q=`), so the log records what members search for. The others, the paging cursor included, carry identifiers only. Treat the proxy's logs as household data, or leave the query string out of them.
