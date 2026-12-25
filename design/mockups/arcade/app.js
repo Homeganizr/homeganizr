@@ -22,6 +22,23 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function arr(list) { return Array.prototype.slice.call(list); }
 
+  /* ---- mockup states that any page of the app can show ------------------
+     ?newversion=1: the note that the built web app puts above the content. */
+  var main = document.querySelector('.app > .main');
+  if (main && /[?&]newversion=1/.test(location.search)) {
+    main.insertAdjacentHTML('afterbegin', '<div class="notice newversion" role="status"><span>A new version is ready.</span><button type="button" class="btn btn--secondary btn--sm" onclick="location.reload()">Refresh</button></div>');
+  }
+  if (/[?&]norooms=1/.test(location.search)) {
+    var rooms = document.querySelector('[data-filters] input[name="room"]');
+    if (rooms) rooms.closest('fieldset').hidden = true;
+  }
+  arr(document.querySelectorAll('.filters__scroll')).forEach(function (el) {
+    function fade() { el.classList.toggle('has-more', el.scrollLeft + el.clientWidth < el.scrollWidth - 1); }
+    el.addEventListener('scroll', fade);
+    window.addEventListener('resize', fade);
+    fade();
+  });
+
   /* ---- filters --------------------------------------------------------- */
   var form = document.querySelector('[data-filters]');
   function checked(name) {
@@ -50,13 +67,16 @@
     });
 
     var any = false;
+    var rows = arr(document.querySelectorAll('[data-item]'));
+    var nothingLeft = rows.length > 0 && rows.every(function (t) { return t.hidden; });
     arr(document.querySelectorAll('[data-group]')).forEach(function (g) {
       if (g.classList.contains('is-later') && !showLater) { g.hidden = true; return; }
       var n = arr(g.querySelectorAll('[data-item]')).filter(function (t) { return !t.hidden; }).length;
       if (n) any = true;
       if (g.getAttribute('data-group') === 'keep') {
         var empty = g.querySelector('.empty');
-        if (empty) { empty.hidden = n > 0; setEmptyCopy(empty, filtered); }
+        var emptied = filtered && (nothingLeft || g.querySelectorAll('[data-item]').length > 0);
+        if (empty) { empty.hidden = n > 0; setEmptyCopy(empty, emptied); }
         g.hidden = false;
       } else {
         g.hidden = n === 0;
@@ -91,17 +111,15 @@
   function pend(row, kind) {
     if (row.classList.contains('is-pending')) return;
     var title = titleOf(row);
-    var meta = row.querySelector('.task__meta');
-    row.setAttribute('data-meta-was', meta ? meta.textContent : '');
     row.classList.add('is-pending', kind === 'done' ? 'is-done' : 'is-discarded');
     row.setAttribute('data-kind', kind);
-    if (kind === 'done' && meta) meta.textContent = 'Done by Julien just now';
 
     var bar = document.createElement('div');
     bar.className = 'undobar';
     bar.innerHTML =
       '<p class="undobar__text">' + (kind === 'done' ? 'Done' : 'Discarded') +
-      '<span class="px">Leaves the list in a few seconds</span></p>' +
+      '<span class="px">Leaves the list in a few seconds</span>' +
+      (row.hasAttribute('data-next') ? '<span class="undobar__next">Next one on ' + esc(row.getAttribute('data-next')) + '.</span>' : '') + '</p>' +
       '<button type="button" class="btn btn--secondary btn--sm undobar__btn">Undo' +
       '<span class="sr-only"> ' + (kind === 'done' ? 'done' : 'discard') + ': ' + esc(title) + '</span></button>' +
       '<span class="undobar__timer" aria-hidden="true"></span>';
@@ -120,8 +138,6 @@
     var bar = row.querySelector('.undobar');
     var focusWasInBar = bar && bar.contains(document.activeElement);
     row.classList.remove('is-pending', 'is-done', 'is-discarded');
-    var meta = row.querySelector('.task__meta');
-    if (meta) meta.textContent = row.getAttribute('data-meta-was');
     if (bar) bar.remove();
     var box = row.querySelector('.check__input');
     if (box) box.checked = false;

@@ -49,6 +49,7 @@
     <a href="#preview">Date preview</a>
     <a href="#lrow">Places and members</a>
     <a href="#tags">Tags and notice</a>
+    <a href="#newversion">New version note</a>
     <a href="#nav">Navigation</a>
     <a href="#dialog">Dialog</a>
   </nav>
@@ -458,10 +459,10 @@
             <label class="check"><input class="check__input" type="checkbox" checked tabindex="-1"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Water the fiddle-leaf</span></label>
             <div class="task__body">
               <a class="task__title" href="editor.html">Water the fiddle-leaf</a>
-              <p class="task__meta">Done by Julien just now</p>
+              <p class="task__meta">Every week after it's done</p>
               <div class="task__foot"><div class="task__chips"><span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span></div></div>
             </div>
-            <div class="undobar"><p class="undobar__text">Done<span class="px">Leaves the list in a few seconds</span></p><button type="button" class="btn btn--secondary btn--sm undobar__btn" tabindex="-1">Undo</button><span class="undobar__timer" aria-hidden="true" style="animation:none;transform:scaleX(.6)"></span></div>
+            <div class="undobar"><p class="undobar__text">Done<span class="px">Leaves the list in a few seconds</span><span class="undobar__next">Next one on Wed 9 Dec.</span></p><button type="button" class="btn btn--secondary btn--sm undobar__btn" tabindex="-1">Undo</button><span class="undobar__timer" aria-hidden="true" style="animation:none;transform:scaleX(.6)"></span></div>
           </li>
           <li class="task is-pending is-discarded">
             <label class="check"><input class="check__input" type="checkbox" tabindex="-1"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Clean gutters</span></label>
@@ -557,13 +558,22 @@
         <p class="px plain__label">In plain words</p>
         <p class="plain__sentence">The first Wednesday of the month, every 3 months.</p>
         <div class="preview">
-          <p class="px">Next three dates</p>
+          <p class="px">Next dates</p>
           <ol class="preview__list">
-            <li class="preview__item is-today"><span class="preview__dow">Wed</span><span>2 Dec 2026 · today</span></li>
+            <li class="preview__item is-today"><span class="preview__dow">Wed</span><span>2 Dec 2026 · Today</span></li>
             <li class="preview__item"><span class="preview__dow">Wed</span><span>3 Mar 2027</span></li>
             <li class="preview__item"><span class="preview__dow">Wed</span><span>2 Jun 2027</span></li>
           </ol>
         </div>
+      </div>
+      <h3 class="px spec__sub">The schedule is not complete, or was refused</h3>
+      <div class="plain" style="max-width:380px">
+        <p class="px plain__label">In plain words</p>
+        <p class="dim">Fill in how often to see it in plain words.</p>
+      </div>
+      <div class="plain" style="max-width:380px;margin-top:18px">
+        <p class="px plain__label">In plain words</p>
+        <p style="font-weight:700">The schedule could not be read out just now. Try again in a moment.</p>
       </div>
     </section>
 
@@ -603,6 +613,17 @@
         <div class="row"><span class="tag">Paused</span><span class="tag">Invited</span><span class="tag tag--dim">You</span></div>
         <label class="field" style="margin-top:20px;max-width:420px"><span class="px">Find</span><span class="search"><svg class="search__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10h2v2h-2z"/></svg><input class="input" type="search" placeholder="Task name"></span></label>
         <div class="notice" style="margin-top:20px;max-width:460px"><span>That email and password don't go together. Check them and try again.</span></div>
+      </div>
+    </section>
+
+    <!-- New version note -->
+    <section class="spec" id="newversion">
+      <div class="spec__head">
+        <h2 class="h2">New version note</h2>
+        <p class="spec__note">Above the content of every screen of the web app when the server runs a newer release. Nothing closes it and nothing reloads by itself. See <a href="now.html?newversion=1">Now with the note</a>.</p>
+      </div>
+      <div class="specimen specimen--page">
+        <div class="notice newversion" style="max-width:560px"><span>A new version is ready.</span><button type="button" class="btn btn--secondary btn--sm" tabindex="-1">Refresh</button></div>
       </div>
     </section>
 

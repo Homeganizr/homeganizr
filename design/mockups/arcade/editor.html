@@ -24,7 +24,7 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z"/></svg>
         Upcoming
       </a>
-      <a class="nav__item" href="tasks.html" aria-current="page">
+      <a class="nav__item" href="tasks.html">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
         All tasks
       </a>
@@ -73,7 +73,7 @@
             <input class="input input--title" type="text" name="title" value="Bulk trash to the curb" autocomplete="off">
           </label>
           <label class="field">
-            <span class="field__label">Notes <span class="dim" style="font-weight:400">(optional)</span></span>
+            <span class="field__label">Notes (optional)</span>
             <textarea class="textarea" name="notes" rows="3">Old paint cans go to the depot, not the curb. Out by 7 in the morning.</textarea>
           </label>
         </div>
@@ -142,7 +142,19 @@
               </select>
               <span>after it's done</span>
             </div>
-            <label class="field">
+            <fieldset id="after-start-keys" data-new hidden>
+              <legend class="sr-only">Count from</legend>
+              <div class="seg seg--sm">
+                <label class="seg__opt"><input type="radio" name="count-from" value="first" checked><span class="seg__key">First due</span></label>
+                <label class="seg__opt"><input type="radio" name="count-from" value="last"><span class="seg__key">Last done</span></label>
+              </div>
+            </fieldset>
+            <label class="field" id="last-done-field" hidden>
+              <span class="field__label">Last done</span>
+              <input class="input input--date" type="date" name="last-done" max="2026-12-01">
+              <span class="field__hint">The day it was last done. The first one is due a full interval after it.</span>
+            </label>
+            <label class="field" id="first-due-field">
               <span class="field__label">First due</span>
               <input class="input input--date" type="date" name="after-start" value="2026-12-02">
               <span class="field__hint">The very first one. After that, each one is due a full interval after the day the last was done.</span>
@@ -154,10 +166,10 @@
             <label class="field">
               <span class="field__label">Pattern</span>
               <select class="select select--block" name="cal-pattern">
-                <option value="interval">Every so many days, weeks, months or years</option>
+                <option value="interval">Regular interval</option>
                 <option value="weekdays">Chosen weekdays</option>
                 <option value="monthday">A day of the month</option>
-                <option value="nth" selected>An Nth weekday of the month</option>
+                <option value="nth" selected>Weekday of the month</option>
               </select>
             </label>
 
@@ -190,9 +202,9 @@
                 </fieldset>
               </div>
               <div class="rule" style="margin-top:16px">
-                <span>every</span>
+                <span>Every</span>
                 <input class="input input--num" type="number" name="wd-n" min="1" value="1" aria-label="Every how many weeks">
-                <span>weeks</span>
+                <span data-unit="week" data-of="wd-n">week</span>
               </div>
             </div>
 
@@ -202,7 +214,7 @@
                 <input class="input input--num" type="number" name="md-day" min="1" max="31" value="15" aria-label="Day of the month">
                 <span>of the month, every</span>
                 <input class="input input--num" type="number" name="md-n" min="1" value="2" aria-label="Every how many months">
-                <span>months</span>
+                <span data-unit="month" data-of="md-n">months</span>
               </div>
             </div>
 
@@ -221,14 +233,14 @@
                 </select>
                 <span>of the month, every</span>
                 <input class="input input--num" type="number" name="nth-n" min="1" value="3" aria-label="Every how many months">
-                <span>months</span>
+                <span data-unit="month" data-of="nth-n">months</span>
               </div>
             </div>
 
             <label class="field">
               <span class="field__label">Counted from</span>
               <input class="input input--date" type="date" name="cal-from" value="2026-03-01">
-              <span class="field__hint" id="from-hint">Decides which months count. The first one is the first match on or after this date.</span>
+              <span class="field__hint" id="from-hint">Decides which months count. A new schedule starts on the first match on or after this date and today.</span>
             </label>
           </div>
 
@@ -259,31 +271,8 @@
         </div>
       </section>
 
-      <!-- In plain words + actions -->
-      <aside class="editor__side">
-        <div class="plain" aria-live="polite">
-          <p class="px plain__label">In plain words</p>
-          <p class="plain__sentence" id="sentence">The first Wednesday of the month, every 3 months.</p>
-          <p class="plain__note" id="sentence-note">Fixed to the calendar: doing it early or late never moves the next one.</p>
-          <div class="preview">
-            <p class="px" id="preview-label">Next three dates</p>
-            <ol class="preview__list" id="preview-list"></ol>
-            <p class="preview__more" id="preview-more" hidden></p>
-          </div>
-          <div class="plain__facts">
-            <div><span class="px">If the day passes</span><b id="fact-policy">Drops off</b></div>
-            <div><span class="px">Person</span><span id="fact-person"></span></div>
-            <div><span class="px">Room</span><span id="fact-room"></span></div>
-          </div>
-        </div>
-        <div class="actions">
-          <button class="btn btn--primary btn--lg" type="submit" id="save">Save task</button>
-          <a class="btn btn--quiet btn--lg" href="tasks.html" data-back>Cancel</a>
-        </div>
-      </aside>
-
       <!-- 03 If the day passes -->
-      <section class="panel" aria-labelledby="p-miss">
+      <section class="panel" aria-labelledby="p-miss" id="policy-panel">
         <div class="panel__head"><span class="panel__no" aria-hidden="true">03</span><h2 class="h3" id="p-miss">If the day passes</h2></div>
         <div class="panel__body">
           <fieldset>
@@ -313,7 +302,7 @@
 
       <!-- 04 Who and where -->
       <section class="panel" aria-labelledby="p-who">
-        <div class="panel__head"><span class="panel__no" aria-hidden="true">04</span><h2 class="h3" id="p-who">Who and where <span class="dim" style="font-family:var(--font-body);font-size:.875rem">(optional)</span></h2></div>
+        <div class="panel__head"><span class="panel__no" aria-hidden="true" id="who-no">04</span><h2 class="h3" id="p-who">Who and where</h2></div>
         <div class="panel__body cols cols--2">
           <fieldset class="field">
             <legend class="field__label" style="margin-bottom:8px">Person</legend>
@@ -323,16 +312,11 @@
               <label class="seg__opt"><input type="radio" name="person" value="Sam"><span class="seg__key">Sam</span></label>
             </div>
           </fieldset>
-          <label class="field">
-            <span class="field__label" style="margin-bottom:2px">Room</span>
-            <select class="select select--block" name="room">
-              <option value="">No room</option>
-              <option>Kitchen</option>
-              <option selected>Garage</option>
-              <option>Attic</option>
-              <option>Garden</option>
-            </select>
-          </label>
+          <div class="field">
+            <span class="field__label" aria-hidden="true">Place</span>
+            <button class="btn btn--quiet placekey" type="button" id="place-key"></button>
+            <input type="hidden" name="place" value="garage">
+          </div>
         </div>
       </section>
 
@@ -343,7 +327,9 @@
           <li><span class="history__date">Wed 2 Sep 2026</span><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span></li>
           <li><span class="history__date">Wed 3 Jun 2026</span><span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span></li>
           <li><span class="history__date">Wed 4 Mar 2026</span><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span></li>
+          <li><span class="history__date">Wed 3 Dec 2025</span><span class="dim">Former member</span></li>
         </ul>
+        <p class="dim" id="history-empty" hidden>Nobody has done this one yet.</p>
       </section>
 
       <!-- 06 Pause or delete -->
@@ -356,7 +342,7 @@
               <span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span>
               <span class="toggle__label">Paused</span>
             </label>
-            <p class="field__hint" id="pause-hint">While it is paused, nothing new turns up. Switch it off to pick up again.</p>
+            <p class="field__hint" id="pause-hint">While it is paused, it is off Now and Upcoming and nothing new turns up. Turn the switch off to pick it up again.</p>
           </div>
           <div class="lifecycle__row subrule" style="display:flex">
             <p class="field__hint">Deleting takes the task off every list for good.</p>
@@ -364,7 +350,37 @@
           </div>
         </div>
       </section>
+
+      <!-- In plain words + actions -->
+      <aside class="editor__side">
+        <div class="plain" aria-live="polite">
+          <p class="px plain__label">In plain words</p>
+          <p class="dim" id="waiting" hidden></p>
+          <p class="plain__sentence" id="sentence">The first Wednesday of the month, every 3 months.</p>
+          <p class="plain__note" id="sentence-note">Fixed to the calendar: doing it early or late never moves the next one.</p>
+          <div class="preview" id="preview">
+            <p class="px" id="preview-label">Next dates</p>
+            <ol class="preview__list" id="preview-list"></ol>
+            <p class="preview__more" id="preview-more" hidden></p>
+          </div>
+          <div class="plain__facts">
+            <div id="fact-policy-row"><span class="px">If the day passes</span><b id="fact-policy">Drops off</b></div>
+            <div><span class="px">Person</span><span id="fact-person"></span></div>
+            <div><span class="px">Place</span><span id="fact-place"></span></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn btn--primary btn--lg" type="submit" id="save">Save task</button>
+          <a class="btn btn--quiet btn--lg" href="tasks.html" data-back>Cancel</a>
+        </div>
+      </aside>
     </form>
+
+    <!-- ?gone=1: the task was deleted meanwhile -->
+    <div class="empty empty--page" id="gone" hidden>
+      <span class="empty__title">This task isn't here any more.</span>
+      <a class="btn btn--primary btn--sm" href="now.html">Back to Now</a>
+    </div>
   </main>
 </div>
 
@@ -372,7 +388,7 @@
   <div class="dialog__bar"><span>Delete task</span><span aria-hidden="true">■ ■</span></div>
   <div class="dialog__body">
     <h2 class="h2" id="del-title">Delete this task?</h2>
-    <p><b id="del-name" style="color:var(--text)">Bulk trash to the curb</b> leaves every list and nothing new turns up. This cannot be undone. If you only need a break from it, pause it instead.</p>
+    <p><b id="del-name" style="color:var(--text)">Bulk trash to the curb</b> leaves every list for good. This cannot be undone.<span id="del-pause"> If you only need a break from it, pause it instead.</span></p>
   </div>
   <form class="dialog__actions" method="dialog">
     <button class="btn btn--quiet" value="keep">Keep it</button>
@@ -386,6 +402,8 @@
   var form = document.getElementById('editor');
   var f = form.elements;
   var policyTouched = false;
+  var params = new URLSearchParams(location.search);
+  var isNew = params.get('new') === '1';
 
   function val(name) { return f[name].value; }
   function num(name) { return Math.max(1, parseInt(f[name].value, 10) || 1); }
@@ -422,7 +440,7 @@
       note = mode === 'none' ? 'No date. It waits on the list.' : '';
     } else if (type === 'after') {
       s = cap(every(num('after-n'), val('after-unit'))) + at + ', counted from the day it was last done.';
-      note = 'First due ' + day(val('after-start')) + '. Done early or late, the next one moves with it.';
+      note = (lastDone() ? 'Last done ' + day(val('last-done')) : 'First due ' + day(val('after-start'))) + '. Done early or late, the next one moves with it.';
     } else {
       var p = val('cal-pattern');
       if (p === 'interval') {
@@ -430,6 +448,7 @@
       } else if (p === 'weekdays') {
         var days = Array.prototype.filter.call(form.querySelectorAll('input[name=wd]'), function (i) { return i.checked; }).map(function (i) { return i.value; });
         s = days.length ? list(days) + ', ' + every(num('wd-n'), 'week') + at + '.' : 'Pick at least one weekday.';
+        if (!days.length) { show(s, ''); return; }
       } else if (p === 'monthday') {
         var d = Math.min(31, num('md-day'));
         s = 'The ' + ordinal(d) + ' of the month, ' + every(num('md-n'), 'month') + at + '.';
@@ -440,11 +459,19 @@
       note = (p === 'interval' ? '' : 'Counted from ' + day(val('cal-from')) + '. ') + 'Fixed to the calendar: doing it early or late never moves the next one.';
     }
     if (type !== 'once' && f['has-end'].checked) s += ' Until ' + day(val('end-date')) + '.';
+    show(s, note);
+  }
+  function show(s, note) {
+    var wait = missing();
+    document.getElementById('waiting').textContent = wait;
+    document.getElementById('waiting').hidden = !wait;
+    document.getElementById('sentence').hidden = !!wait;
     document.getElementById('sentence').textContent = s;
     var noteEl = document.getElementById('sentence-note');
     noteEl.textContent = note;
-    noteEl.hidden = !note;
+    noteEl.hidden = !note || !!wait;
     preview();
+    if (wait) document.getElementById('preview').hidden = true;
   }
 
   /* ---- next three dates, from today (Wed 2 Dec 2026 in this mockup) ---- */
@@ -475,9 +502,9 @@
       return { dates: out, once: true };
     }
     if (type === 'after') {
-      var s0 = U(val('after-start')); if (!s0) return { dates: out };
+      var s0 = U(val(lastDone() ? 'last-done' : 'after-start')); if (!s0) return { dates: out };
       var n = num('after-n'), u = val('after-unit');
-      for (k = 0; k < 4000; k++) {
+      for (k = lastDone() ? 1 : 0; k < 4000; k++) {
         d = u === 'day' ? addDays(s0, k * n) : u === 'week' ? addDays(s0, k * n * 7) : addMonths(s0, k * n * (u === 'year' ? 12 : 1));
         if (take(d, TODAY)) break;
       }
@@ -512,37 +539,61 @@
     return { dates: out };
   }
 
+  /* What the box asks for while the schedule is not complete. */
+  function missing() {
+    var type = val('stype'), p = val('cal-pattern');
+    function empty(name) { return !val(name); }
+    if (f['has-time'].checked && !val('time') && !document.getElementById('timeofday').hidden) return 'Enter a time of day.';
+    if (type === 'once') return val('once-mode') !== 'none' && empty('once-date') ? 'Pick a day to see it in plain words.' : '';
+    if (f['has-end'].checked && empty('end-date')) return 'Pick the day it ends, or switch the end off.';
+    if (type === 'after') {
+      if (lastDone()) return empty('last-done') ? 'Pick the day it was last done to see the dates.' : '';
+      return empty('after-n') || empty('after-start') ? 'Fill in how often to see it in plain words.' : '';
+    }
+    var numbers = { interval: ['int-n'], weekdays: ['wd-n'], monthday: ['md-day', 'md-n'], nth: ['nth-n'] }[p];
+    return numbers.some(empty) || empty('cal-from') ? 'Fill in how often to see it in plain words.' : '';
+  }
+  function lastDone() { return isNew && val('count-from') === 'last'; }
+  function noWeekday() { return val('stype') === 'calendar' && val('cal-pattern') === 'weekdays' && !form.querySelector('input[name=wd]:checked'); }
+
   function preview() {
     var listEl = document.getElementById('preview-list');
     var label = document.getElementById('preview-label');
     var more = document.getElementById('preview-more');
-    if (f['paused'] && f['paused'].checked && val('stype') !== 'once') {
-      label.textContent = 'Paused';
-      listEl.innerHTML = '';
-      more.hidden = false;
-      more.textContent = 'Nothing new turns up until it is switched back on.';
-      return;
-    }
     var r = upcoming();
-    label.textContent = r.once ? 'The date' : 'Next three dates';
+    label.textContent = 'Next dates';
     listEl.innerHTML = r.dates.map(function (d) {
       var today = d.getTime() === TODAY.getTime();
-      return '<li class="preview__item' + (today ? ' is-today' : '') + '"><span class="preview__dow">' + dow(d) + '</span><span>' + fmt(d) + (today ? ' · today' : '') + '</span></li>';
+      return '<li class="preview__item' + (today ? ' is-today' : '') + '"><span class="preview__dow">' + dow(d) + '</span><span>' + fmt(d) + (today ? ' · Today' : '') + '</span></li>';
     }).join('');
     var msg = '';
-    if (r.once && !r.dates.length) msg = 'No date. It waits on Now under "Any time".';
-    else if (!r.once && !r.dates.length) msg = val('cal-pattern') === 'weekdays' && val('stype') === 'calendar' ? 'Pick a weekday to see the dates.' : 'No dates left before it ends.';
+    if (!r.once && !r.dates.length) msg = noWeekday() ? 'Pick a weekday to see the dates.' : 'No dates left before it ends.';
     else if (!r.once && r.dates.length < 3) msg = 'Then it ends.';
     else if (r.after) msg = 'If each one is done on its day. Done early or late, the rest move with it.';
+    document.getElementById('preview').hidden = r.once && !r.dates.length;
     more.textContent = msg;
     more.hidden = !msg;
   }
 
   function chip(kind, text, mark) {
-    if (!text) return '<span class="chip chip--none">None</span>';
-    if (kind === 'room') return '<span class="chip chip--room">' + text + '</span>';
+    if (!text) return '<span class="chip chip--none">' + (kind === 'place' ? 'No place' : 'Nobody') + '</span>';
+    if (kind === 'place') return '<span class="chip chip--room">' + HG.esc(text) + '</span>';
     return '<span class="chip chip--' + text.toLowerCase() + '"><span class="chip__mark" aria-hidden="true">' + mark + '</span>' + text + '</span>';
   }
+
+  var placeKey = document.getElementById('place-key');
+  function place() {
+    var id = val('place');
+    var words = id ? HG.chain(id).map(function (p) { return p.name; }).join(' › ') : 'No place';
+    placeKey.textContent = words;
+    placeKey.setAttribute('aria-label', 'Place ' + words);
+  }
+  placeKey.addEventListener('click', function () {
+    HG.pick({ title: 'Choose a place', verb: 'Choose this place', start: val('place') || 'home', done: function (to) {
+      f['place'].value = to === 'home' ? '' : to;
+      sync();
+    } });
+  });
 
   function sync(e) {
     var type = val('stype');
@@ -561,8 +612,20 @@
     f['time'].hidden = !f['has-time'].checked;
     document.getElementById('pause-row').hidden = type === 'once';
     var unit = val('cal-pattern') === 'interval' ? val('int-unit') : val('cal-pattern') === 'weekdays' ? 'week' : 'month';
-    document.getElementById('from-hint').textContent = 'Decides which ' + unit + 's count. The first one is the first match on or after this date.';
+    document.getElementById('from-hint').textContent = 'Decides which ' + unit + 's count. A new schedule starts on the first match on or after this date and today.';
     f['end-date'].hidden = !f['has-end'].checked;
+    document.getElementById('last-done-field').hidden = !lastDone();
+    document.getElementById('first-due-field').hidden = lastDone();
+    form.querySelectorAll('[data-unit]').forEach(function (el) { el.textContent = el.dataset.unit + (val(el.dataset.of) === '1' ? '' : 's'); });
+    ['after-unit', 'int-unit'].forEach(function (name) {
+      var one = val(name === 'after-unit' ? 'after-n' : 'int-n') === '1';
+      Array.prototype.forEach.call(f[name].options, function (o) { o.textContent = o.value + (one ? '' : 's'); });
+    });
+    var hasDay = !noDate;
+    document.getElementById('policy-panel').hidden = !hasDay;
+    document.getElementById('fact-policy-row').hidden = !hasDay;
+    // An existing task keeps the number of the hidden policy panel free.
+    document.getElementById('who-no').textContent = hasDay || !isNew ? '04' : '03';
     document.getElementById('once-date-field').hidden = val('once-mode') === 'none';
     document.getElementById('once-date-label').textContent = val('once-mode') === 'by' ? 'Deadline' : 'Scheduled day';
     document.getElementById('policy-hint').textContent =
@@ -570,7 +633,8 @@
 
     document.getElementById('fact-policy').textContent = val('policy') === 'auto' ? 'Drops off' : 'Stays';
     document.getElementById('fact-person').innerHTML = chip('person', val('person'), val('person').charAt(0));
-    document.getElementById('fact-room').innerHTML = chip('room', val('room'));
+    place();
+    document.getElementById('fact-place').innerHTML = chip('place', val('place') && HG.P[val('place')].name);
     sentence();
   }
 
@@ -579,7 +643,7 @@
   form.addEventListener('submit', function (e) { e.preventDefault(); location.href = document.querySelector('[data-back]').getAttribute('href'); });
 
   /* new task: same editor, empty, without history, pause or delete */
-  if (/[?&]new=1/.test(location.search)) {
+  if (isNew) {
     document.title = 'New task — Homeganizr (arcade)';
     document.getElementById('eyebrow').textContent = 'New task';
     document.getElementById('page-title').textContent = 'New task';
@@ -591,7 +655,8 @@
     f['once-date'].value = '2026-12-02';
     f['policy'].value = 'stay';
     f['person'].value = '';
-    f['room'].value = '';
+    f['place'].value = '';
+    form.querySelectorAll('[data-new]').forEach(function (el) { el.hidden = false; });
     form.querySelectorAll('[data-existing]').forEach(function (el) { el.hidden = true; });
   }
 
@@ -599,6 +664,7 @@
   var dialog = document.getElementById('delete-dialog');
   document.getElementById('delete').addEventListener('click', function () {
     document.getElementById('del-name').textContent = f['title'].value || 'This task';
+    document.getElementById('del-pause').hidden = val('stype') === 'once' || f['paused'].checked;
     dialog.showModal();
   });
   dialog.addEventListener('close', function () {
@@ -609,6 +675,15 @@
   if (/[?&]time=on/.test(location.search)) {
     f['has-time'].checked = true;
     f['time'].value = /[?&]new=1/.test(location.search) ? '08:00' : '18:00';
+  }
+  if (params.get('history') === 'empty') {
+    document.querySelector('.history').hidden = true;
+    document.getElementById('history-empty').hidden = false;
+  }
+  if (params.get('gone') === '1') {
+    form.hidden = true;
+    document.getElementById('page-title').textContent = 'Edit task';
+    document.getElementById('gone').hidden = false;
   }
   sync();
 })();

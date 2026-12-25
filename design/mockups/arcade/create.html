@@ -33,16 +33,16 @@
     <section aria-labelledby="signup-title" id="signup">
     <p class="px signin__kicker" style="color:var(--yellow)">New game</p>
     <h1 class="h1 signin__heading" id="signup-title" tabindex="-1" style="margin-top:10px">Set up your household</h1>
-    <p class="dim signin__intro" style="margin-top:12px">This starts a brand-new household, with you as its first player.</p>
-
-    <aside class="signin__join" aria-labelledby="join-title">
-      <p class="signin__join-title" id="join-title">Joining an existing household?</p>
-      <p>Wrong screen: ask someone there to add you.</p>
-    </aside>
+    <p class="dim signin__intro" style="margin-top:12px">A new server, with you as its first player.</p>
 
     <form class="signin__form" id="create" method="post" novalidate>
       <div class="notice" id="create-note" role="status" hidden>
         <span id="create-note-text"></span>
+      </div>
+      <div class="field">
+        <label class="field__label" for="code">Setup code</label>
+        <p class="field__hint" id="code-hint">The server writes it in its log when it starts, unless you chose one in its settings.</p>
+        <input class="input" type="text" id="code" name="code" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="code-hint">
       </div>
       <label class="field">
         <span class="field__label">Your name</span>
@@ -58,7 +58,7 @@
           <input class="input" type="password" id="pw" name="password" autocomplete="new-password" aria-describedby="pw-hint">
           <button class="btn btn--quiet btn--sm" type="button" data-password-toggle aria-label="Show password" aria-controls="pw">Show</button>
         </div>
-        <span class="field__hint" id="pw-hint">At least 10 characters. Anything goes: spaces, words, whatever you'll remember.</span>
+        <span class="field__hint" id="pw-hint">Use 10 to 256 characters. Spaces and words are fine.</span>
       </div>
 
       <div class="tz">
@@ -112,40 +112,6 @@
       </div>
     </form>
 
-    <p class="signin__help">Already have an account? <a class="signin__link" href="signin.html">Sign in</a></p>
-    </section>
-
-    <section aria-labelledby="inbox-title" id="inbox" hidden>
-      <h1 class="h2 signin__heading" id="inbox-title" tabindex="-1">Check your inbox</h1>
-      <p class="signin__intro">Open the email for the next step.</p>
-      <div class="signin__start">
-        <a class="btn btn--primary btn--lg btn--block" href="create.html">Send a new link</a>
-      </div>
-    </section>
-
-    <section aria-labelledby="confirm-title" id="confirm" hidden>
-      <h1 class="h2 signin__heading" id="confirm-title" tabindex="-1">Confirm your email</h1>
-      <form class="signin__form" id="confirm-form" method="post">
-        <div class="field">
-          <label class="field__label" for="confirm-password">Password</label>
-          <p class="field__hint" id="confirm-hint">Enter the password you chose when you filled out the household form.</p>
-          <div class="pw">
-            <input class="input" id="confirm-password" name="password" type="password" autocomplete="current-password" aria-describedby="confirm-hint" required>
-            <button class="btn btn--quiet btn--sm" type="button" data-password-toggle aria-label="Show password" aria-controls="confirm-password">Show</button>
-          </div>
-        </div>
-        <div class="signin__start">
-          <button class="btn btn--primary btn--lg btn--block" type="submit">Confirm email</button>
-        </div>
-      </form>
-    </section>
-
-    <section aria-labelledby="unusable-title" id="unusable" hidden>
-      <h1 class="h2 signin__heading" id="unusable-title" tabindex="-1">This link can’t be used</h1>
-      <p class="signin__intro">Fill out the household form again to get a new link.</p>
-      <div class="signin__start">
-        <a class="btn btn--primary btn--lg btn--block" href="create.html">Send a new link</a>
-      </div>
     </section>
   </main>
 </div>
@@ -153,17 +119,7 @@
 <script src="app.js"></script>
 <script>
 (function () {
-  var requestedState = new URLSearchParams(location.search).get('state');
-  var state = ['inbox', 'confirm', 'unusable'].includes(requestedState) ? requestedState : 'signup';
-  var panel = document.querySelector('.signin__panel');
-  panel.querySelectorAll(':scope > section').forEach(function (section) {
-    section.hidden = section.id !== state;
-  });
-  var heading = document.getElementById(state + '-title');
-  var skip = document.querySelector('.signin__skip');
-  skip.href = '#' + heading.id;
-  document.title = heading.textContent + ' — Homeganizr (arcade)';
-  heading.focus({ preventScroll: true });
+  document.getElementById('signup-title').focus({ preventScroll: true });
 
   document.querySelectorAll('[data-password-toggle]').forEach(function (toggle) {
     var password = document.getElementById(toggle.getAttribute('aria-controls'));
@@ -173,12 +129,6 @@
       toggle.textContent = show ? 'Hide' : 'Show';
       toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
     });
-  });
-
-  document.getElementById('confirm-form').addEventListener('submit', function (e) {
-    e.preventDefault();
-    // Show the mock success destination without keeping a signup password.
-    location.href = 'now.html';
   });
 
   var form = document.getElementById('create');
@@ -237,12 +187,14 @@
     e.preventDefault();
     var f = form.elements;
     note.hidden = true;
+    if (!f.code.value.trim()) { say('Type the setup code first. The server’s log or its settings have it.', f.code); return; }
     if (!f.name.value.trim()) { say('What should we call you? Add your name to start.', f.name); return; }
     if (!/\S+@\S+/.test(f.email.value)) { say('That email doesn\'t look quite right. Check it and try again.', f.email); return; }
     // Mockup: busy@example.com pretends to be refused for too many tries.
     if (f.email.value.trim().toLowerCase() === 'busy@example.com') { say('Too many tries. Wait a few minutes and try again.', f.email); return; }
-    if (f.password.value.length < 10) { say('That password is a bit short. Use at least 10 characters.', f.password); return; }
-    location.href = 'create.html?state=inbox';
+    if (Array.from(f.password.value).length < 10) { say('That password is a bit short. Use at least 10 characters.', f.password); return; }
+    if (Array.from(f.password.value).length > 256) { say('That password is too long. Use at most 256 characters.', f.password); return; }
+    location.href = 'now.html';
   });
 })();
 </script>

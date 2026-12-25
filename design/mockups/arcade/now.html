@@ -63,14 +63,19 @@
       <a class="btn btn--primary btn--lg addtask" href="editor.html?new=1"><span class="btn__plus" aria-hidden="true">+</span> Add task</a>
     </div>
 
+    <!-- ?saved=1: after a task was saved for a later day. ?late=1: Undo came after its time. -->
+    <div class="notice now-note" id="now-note" role="status" hidden></div>
+
     <form class="filters" aria-label="Filter tasks" data-filters>
       <fieldset class="filters__group">
         <legend class="px">Who</legend>
-        <div class="seg seg--sm">
-          <label class="seg__opt"><input type="radio" name="who" value="all" checked><span class="seg__key">Everyone</span></label>
-          <label class="seg__opt"><input type="radio" name="who" value="julien"><span class="seg__key">Mine</span></label>
-          <label class="seg__opt"><input type="radio" name="who" value="sam"><span class="seg__key">Sam</span></label>
-          <label class="seg__opt"><input type="radio" name="who" value="none"><span class="seg__key">Nobody's</span></label>
+        <div class="filters__scroll">
+          <div class="seg seg--sm">
+            <label class="seg__opt"><input type="radio" name="who" value="all" checked><span class="seg__key">Everyone</span></label>
+            <label class="seg__opt"><input type="radio" name="who" value="julien"><span class="seg__key">Mine</span></label>
+            <label class="seg__opt"><input type="radio" name="who" value="sam"><span class="seg__key">Sam</span></label>
+            <label class="seg__opt"><input type="radio" name="who" value="none"><span class="seg__key">Nobody's</span></label>
+          </div>
         </div>
       </fieldset>
       <fieldset class="filters__group">
@@ -94,7 +99,7 @@
           <span class="px">Wednesday</span>
         </div>
         <ul class="tasklist" id="list-today">
-          <li class="task" data-item data-person="sam" data-room="">
+          <li class="task" data-item data-next="Wed 9 Dec" data-person="sam" data-room="">
             <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Water the fiddle-leaf</span></label>
             <div class="task__body">
               <p class="task__time"><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="08:00">8:00 AM</time></span></p>
@@ -108,7 +113,7 @@
               </div>
             </div>
           </li>
-          <li class="task" data-item data-person="" data-room="kitchen">
+          <li class="task" data-item data-next="Wed 16 Dec" data-person="" data-room="kitchen">
             <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Wipe the fridge shelves</span></label>
             <div class="task__body">
               <p class="task__time"><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="18:00">6:00 PM</time></span></p>
@@ -122,7 +127,7 @@
               </div>
             </div>
           </li>
-          <li class="task" data-item data-person="julien" data-room="garage">
+          <li class="task" data-item data-next="Wed 3 Mar 2027" data-person="julien" data-room="garage">
             <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Bulk trash to the curb</span></label>
             <div class="task__body">
               <a class="task__title" href="editor.html">Bulk trash to the curb</a>
@@ -136,7 +141,7 @@
               </div>
             </div>
           </li>
-          <li class="task" data-item data-person="" data-room="">
+          <li class="task" data-item data-next="Wed 2 Jun 2027" data-person="" data-room="">
             <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Test smoke detectors</span></label>
             <div class="task__body">
               <a class="task__title" href="editor.html">Test smoke detectors</a>
@@ -164,7 +169,7 @@
             <span class="px">From earlier days</span>
           </div>
           <ul class="tasklist" id="list-open">
-            <li class="task" data-item data-person="julien" data-room="attic">
+            <li class="task" data-item data-next="Sat 2 Jan 2027" data-person="julien" data-room="attic">
               <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Change AC filter</span></label>
               <div class="task__body">
                 <a class="task__title" href="editor.html">Change AC filter</a>
@@ -242,5 +247,15 @@
 </div>
 
 <script src="app.js"></script>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var text = params.has('saved') ? 'Saved. It will show on Now on Sat 12 Dec.' : params.has('late') ? 'It is too late to undo that now.' : '';
+  if (!text) return;
+  var note = document.getElementById('now-note');
+  note.textContent = text;
+  note.hidden = false;
+})();
+</script>
 </body>
 </html>
