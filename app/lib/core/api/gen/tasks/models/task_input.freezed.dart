@@ -27,14 +27,14 @@ $TaskInputCopyWith<TaskInput> get copyWith => _$TaskInputCopyWithImpl<TaskInput>
 @override
 bool operator ==(Object other) {
   final _this = this as TaskInput;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TaskInput&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.notes, _this.notes) || other.notes == _this.notes)&&(identical(other.schedule, _this.schedule) || other.schedule == _this.schedule)&&(identical(other.timeOfDay, _this.timeOfDay) || other.timeOfDay == _this.timeOfDay)&&(identical(other.missPolicy, _this.missPolicy) || other.missPolicy == _this.missPolicy)&&(identical(other.assigneeId, _this.assigneeId) || other.assigneeId == _this.assigneeId)&&(identical(other.placeId, _this.placeId) || other.placeId == _this.placeId)&&(identical(other.noPlace, _this.noPlace) || other.noPlace == _this.noPlace));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TaskInput&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.notes, _this.notes) || other.notes == _this.notes)&&(identical(other.schedule, _this.schedule) || other.schedule == _this.schedule)&&(identical(other.timeOfDay, _this.timeOfDay) || other.timeOfDay == _this.timeOfDay)&&(identical(other.missPolicy, _this.missPolicy) || other.missPolicy == _this.missPolicy)&&(identical(other.assigneeId, _this.assigneeId) || other.assigneeId == _this.assigneeId)&&(identical(other.placeId, _this.placeId) || other.placeId == _this.placeId)&&(identical(other.noPlace, _this.noPlace) || other.noPlace == _this.noPlace)&&const DeepCollectionEquality().equals(other.itemIds, _this.itemIds));
 }
 
 
 @override
 int get hashCode {
   final _this = this as TaskInput;
-  return Object.hash(runtimeType,_this.title,_this.notes,_this.schedule,_this.timeOfDay,_this.missPolicy,_this.assigneeId,_this.placeId,_this.noPlace);
+  return Object.hash(runtimeType,_this.title,_this.notes,_this.schedule,_this.timeOfDay,_this.missPolicy,_this.assigneeId,_this.placeId,_this.noPlace,const DeepCollectionEquality().hash(_this.itemIds));
 }
 
 
@@ -46,7 +46,7 @@ abstract mixin class $TaskInputCopyWith<$Res>  {
   factory $TaskInputCopyWith(TaskInput value, $Res Function(TaskInput) _then) = _$TaskInputCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, fromJson: TaskInput._read_title, toJson: TaskInput._write_title) TaskTitle title,@JsonKey(explicitJsonNullWhenNonNullField: true, fromJson: TaskInput._read_notes, toJson: TaskInput._write_notes) TaskNotes? notes,@JsonKey(required: true, disallowNullValue: true) Schedule schedule,@JsonKey(name: "time_of_day", explicitJsonNullWhenNonNullField: true, fromJson: TaskInput._read_timeOfDay, toJson: TaskInput._write_timeOfDay) TimeOfDay? timeOfDay,@JsonKey(name: "miss_policy", disallowNullValue: true, includeIfNull: false, fromJson: TaskInput._read_missPolicy, toJson: TaskInput._write_missPolicy) MissPolicy? missPolicy,@JsonKey(name: "assignee_id", disallowNullValue: true, includeIfNull: false) String? assigneeId,@JsonKey(name: "place_id", disallowNullValue: true, includeIfNull: false) String? placeId,@JsonKey(name: "no_place", disallowNullValue: true, includeIfNull: false) bool? noPlace
+@JsonKey(required: true, fromJson: TaskInput._read_title, toJson: TaskInput._write_title) TaskTitle title,@JsonKey(explicitJsonNullWhenNonNullField: true, fromJson: TaskInput._read_notes, toJson: TaskInput._write_notes) TaskNotes? notes,@JsonKey(required: true, disallowNullValue: true) Schedule schedule,@JsonKey(name: "time_of_day", explicitJsonNullWhenNonNullField: true, fromJson: TaskInput._read_timeOfDay, toJson: TaskInput._write_timeOfDay) TimeOfDay? timeOfDay,@JsonKey(name: "miss_policy", disallowNullValue: true, includeIfNull: false, fromJson: TaskInput._read_missPolicy, toJson: TaskInput._write_missPolicy) MissPolicy? missPolicy,@JsonKey(name: "assignee_id", disallowNullValue: true, includeIfNull: false) String? assigneeId,@JsonKey(name: "place_id", disallowNullValue: true, includeIfNull: false) String? placeId,@JsonKey(name: "no_place", disallowNullValue: true, includeIfNull: false) bool? noPlace,@JsonKey(name: "item_ids", disallowNullValue: true, includeIfNull: false) List<String>? itemIds
 });
 
 
@@ -63,7 +63,7 @@ class _$TaskInputCopyWithImpl<$Res>
 
 /// Create a copy of TaskInput
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? title = null,Object? notes = freezed,Object? schedule = null,Object? timeOfDay = freezed,Object? missPolicy = freezed,Object? assigneeId = freezed,Object? placeId = freezed,Object? noPlace = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? title = null,Object? notes = freezed,Object? schedule = null,Object? timeOfDay = freezed,Object? missPolicy = freezed,Object? assigneeId = freezed,Object? placeId = freezed,Object? noPlace = freezed,Object? itemIds = freezed,}) {
   return _then(TaskInput(
 title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as TaskTitle,notes: freezed == notes ? _self.notes : notes // ignore: cast_nullable_to_non_nullable
@@ -73,7 +73,8 @@ as TimeOfDay?,missPolicy: freezed == missPolicy ? _self.missPolicy : missPolicy 
 as MissPolicy?,assigneeId: freezed == assigneeId ? _self.assigneeId : assigneeId // ignore: cast_nullable_to_non_nullable
 as String?,placeId: freezed == placeId ? _self.placeId : placeId // ignore: cast_nullable_to_non_nullable
 as String?,noPlace: freezed == noPlace ? _self.noPlace : noPlace // ignore: cast_nullable_to_non_nullable
-as bool?,
+as bool?,itemIds: freezed == itemIds ? _self.itemIds : itemIds // ignore: cast_nullable_to_non_nullable
+as List<String>?,
   ));
 }
 /// Create a copy of TaskInput

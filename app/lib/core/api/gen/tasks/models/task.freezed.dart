@@ -27,14 +27,14 @@ $TaskCopyWith<Task> get copyWith => _$TaskCopyWithImpl<Task>(this as Task, _$ide
 @override
 bool operator ==(Object other) {
   final _this = this as Task;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Task&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.notes, _this.notes) || other.notes == _this.notes)&&(identical(other.schedule, _this.schedule) || other.schedule == _this.schedule)&&(identical(other.timeOfDay, _this.timeOfDay) || other.timeOfDay == _this.timeOfDay)&&(identical(other.missPolicy, _this.missPolicy) || other.missPolicy == _this.missPolicy)&&(identical(other.paused, _this.paused) || other.paused == _this.paused)&&(identical(other.assigneeId, _this.assigneeId) || other.assigneeId == _this.assigneeId)&&(identical(other.placeId, _this.placeId) || other.placeId == _this.placeId)&&(identical(other.roomId, _this.roomId) || other.roomId == _this.roomId)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Task&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.notes, _this.notes) || other.notes == _this.notes)&&(identical(other.schedule, _this.schedule) || other.schedule == _this.schedule)&&(identical(other.timeOfDay, _this.timeOfDay) || other.timeOfDay == _this.timeOfDay)&&(identical(other.missPolicy, _this.missPolicy) || other.missPolicy == _this.missPolicy)&&(identical(other.paused, _this.paused) || other.paused == _this.paused)&&(identical(other.assigneeId, _this.assigneeId) || other.assigneeId == _this.assigneeId)&&(identical(other.placeId, _this.placeId) || other.placeId == _this.placeId)&&(identical(other.roomId, _this.roomId) || other.roomId == _this.roomId)&&const DeepCollectionEquality().equals(other.items, _this.items)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as Task;
-  return Object.hash(runtimeType,_this.id,_this.title,_this.notes,_this.schedule,_this.timeOfDay,_this.missPolicy,_this.paused,_this.assigneeId,_this.placeId,_this.roomId,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.id,_this.title,_this.notes,_this.schedule,_this.timeOfDay,_this.missPolicy,_this.paused,_this.assigneeId,_this.placeId,_this.roomId,const DeepCollectionEquality().hash(_this.items),const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 
@@ -46,7 +46,7 @@ abstract mixin class $TaskCopyWith<$Res>  {
   factory $TaskCopyWith(Task value, $Res Function(Task) _then) = _$TaskCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(disallowNullValue: true, includeIfNull: false) String? notes,@JsonKey(required: true, disallowNullValue: true) TaskSchedule schedule,@JsonKey(name: "time_of_day", explicitJsonNullWhenNonNullField: true, fromJson: Task._read_timeOfDay, toJson: Task._write_timeOfDay) TimeOfDay? timeOfDay,@JsonKey(name: "miss_policy", required: true, disallowNullValue: true, fromJson: Task._read_missPolicy, toJson: Task._write_missPolicy) MissPolicy missPolicy,@JsonKey(required: true, disallowNullValue: true) bool paused,@JsonKey(name: "assignee_id", disallowNullValue: true, includeIfNull: false) String? assigneeId,@JsonKey(name: "place_id", disallowNullValue: true, includeIfNull: false) String? placeId,@JsonKey(name: "room_id", disallowNullValue: true, includeIfNull: false) String? roomId,@JsonKey(readValue: Task._extras, fromJson: Task._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(disallowNullValue: true, includeIfNull: false) String? notes,@JsonKey(required: true, disallowNullValue: true) TaskSchedule schedule,@JsonKey(name: "time_of_day", explicitJsonNullWhenNonNullField: true, fromJson: Task._read_timeOfDay, toJson: Task._write_timeOfDay) TimeOfDay? timeOfDay,@JsonKey(name: "miss_policy", required: true, disallowNullValue: true, fromJson: Task._read_missPolicy, toJson: Task._write_missPolicy) MissPolicy missPolicy,@JsonKey(required: true, disallowNullValue: true) bool paused,@JsonKey(name: "assignee_id", disallowNullValue: true, includeIfNull: false) String? assigneeId,@JsonKey(name: "place_id", disallowNullValue: true, includeIfNull: false) String? placeId,@JsonKey(name: "room_id", disallowNullValue: true, includeIfNull: false) String? roomId,@JsonKey(required: true, disallowNullValue: true) List<LocatedItem> items,@JsonKey(readValue: Task._extras, fromJson: Task._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -63,7 +63,7 @@ class _$TaskCopyWithImpl<$Res>
 
 /// Create a copy of Task
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? title = null,Object? notes = freezed,Object? schedule = null,Object? timeOfDay = freezed,Object? missPolicy = null,Object? paused = null,Object? assigneeId = freezed,Object? placeId = freezed,Object? roomId = freezed,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? title = null,Object? notes = freezed,Object? schedule = null,Object? timeOfDay = freezed,Object? missPolicy = null,Object? paused = null,Object? assigneeId = freezed,Object? placeId = freezed,Object? roomId = freezed,Object? items = null,Object? additionalProperties = null,}) {
   return _then(Task(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
@@ -75,7 +75,8 @@ as MissPolicy,paused: null == paused ? _self.paused : paused // ignore: cast_nul
 as bool,assigneeId: freezed == assigneeId ? _self.assigneeId : assigneeId // ignore: cast_nullable_to_non_nullable
 as String?,placeId: freezed == placeId ? _self.placeId : placeId // ignore: cast_nullable_to_non_nullable
 as String?,roomId: freezed == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
-as String?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as String?,items: null == items ? _self.items : items // ignore: cast_nullable_to_non_nullable
+as List<LocatedItem>,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }

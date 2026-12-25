@@ -9,7 +9,14 @@ part of 'saved_task.dart';
 SavedTask _$SavedTaskFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['id', 'title', 'schedule', 'miss_policy', 'paused'],
+    requiredKeys: const [
+      'id',
+      'title',
+      'schedule',
+      'miss_policy',
+      'paused',
+      'items',
+    ],
     disallowNullValues: const [
       'id',
       'title',
@@ -20,6 +27,7 @@ SavedTask _$SavedTaskFromJson(Map<String, dynamic> json) {
       'assignee_id',
       'place_id',
       'room_id',
+      'items',
       'shows_on_now_from',
     ],
   );
@@ -36,6 +44,9 @@ SavedTask _$SavedTaskFromJson(Map<String, dynamic> json) {
     assigneeId: json['assignee_id'] as String?,
     placeId: json['place_id'] as String?,
     roomId: json['room_id'] as String?,
+    items: (json['items'] as List<dynamic>)
+        .map((e) => LocatedItem.fromJson(e as Map<String, dynamic>))
+        .toList(),
     showsOnNowFrom: json['shows_on_now_from'] as String?,
     additionalProperties:
         SavedTask._extras(json, 'additionalProperties') == null
@@ -58,5 +69,6 @@ Map<String, dynamic> _$SavedTaskToJson(SavedTask instance) => <String, dynamic>{
   'assignee_id': ?instance.assigneeId,
   'place_id': ?instance.placeId,
   'room_id': ?instance.roomId,
+  'items': instance.items.map((e) => e.toJson()).toList(),
   'shows_on_now_from': ?instance.showsOnNowFrom,
 };

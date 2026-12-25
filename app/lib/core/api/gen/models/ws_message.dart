@@ -94,10 +94,10 @@ sealed class WSMessage {
   /// Sent to every connection of the household when its places changed (one was added, renamed, moved, put in another order or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads the places again with listPlaces, so the tree it shows always follows the last change. A task's room can change with it, so Now, Upcoming, the list of tasks and an open task are read again too. An item's path can change, and the items of a deleted place move up, so the items and search results on screen are read again as well.
   const factory WSMessage.asWSPlacesChanged() = WSPlacesChanged;
 
-  /// Sent to every connection of the household when its items changed (one was added, edited, counted, moved or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads again the items, the open item and the search results it shows. Deleting a place moves items too, and sends only places.changed.
+  /// Sent to every connection of the household when its items changed (one was added, edited, counted, moved or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads again the items, the open item, the search results and the open task, whose items it shows. Deleting an item takes it off the tasks that name it and sends only this message. Deleting a place moves items too, and sends only places.changed.
   const factory WSMessage.asWSItemsChanged() = WSItemsChanged;
 
-  /// Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, the list of tasks, and an open task again. Pausing, resuming and deleting a task send it too.
+  /// Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, the list of tasks, an open task, and an open item, which lists the tasks that name it. Pausing, resuming and deleting a task send it too.
   const factory WSMessage.asWSTasksChanged() = WSTasksChanged;
 
   /// Sent to every connection of the household when its members changed (a person joined with an invite, or a member was removed), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers.
@@ -214,7 +214,7 @@ class const WSPlacesChanged() with _$WSPlacesChanged implements WSMessage {
   Map<String, Object?> toJson() => {..._$WSPlacesChangedToJson(this), "type": "places.changed"};
 }
 
-/// Sent to every connection of the household when its items changed (one was added, edited, counted, moved or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads again the items, the open item and the search results it shows. Deleting a place moves items too, and sends only places.changed.
+/// Sent to every connection of the household when its items changed (one was added, edited, counted, moved or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads again the items, the open item, the search results and the open task, whose items it shows. Deleting an item takes it off the tasks that name it and sends only this message. Deleting a place moves items too, and sends only places.changed.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const WSItemsChanged() with _$WSItemsChanged implements WSMessage {
@@ -233,7 +233,7 @@ class const WSItemsChanged() with _$WSItemsChanged implements WSMessage {
   Map<String, Object?> toJson() => {..._$WSItemsChangedToJson(this), "type": "items.changed"};
 }
 
-/// Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, the list of tasks, and an open task again. Pausing, resuming and deleting a task send it too.
+/// Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, the list of tasks, an open task, and an open item, which lists the tasks that name it. Pausing, resuming and deleting a task send it too.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const WSTasksChanged() with _$WSTasksChanged implements WSMessage {

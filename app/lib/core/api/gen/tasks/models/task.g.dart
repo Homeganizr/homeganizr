@@ -9,7 +9,14 @@ part of 'task.dart';
 Task _$TaskFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['id', 'title', 'schedule', 'miss_policy', 'paused'],
+    requiredKeys: const [
+      'id',
+      'title',
+      'schedule',
+      'miss_policy',
+      'paused',
+      'items',
+    ],
     disallowNullValues: const [
       'id',
       'title',
@@ -20,6 +27,7 @@ Task _$TaskFromJson(Map<String, dynamic> json) {
       'assignee_id',
       'place_id',
       'room_id',
+      'items',
     ],
   );
   return Task(
@@ -35,6 +43,9 @@ Task _$TaskFromJson(Map<String, dynamic> json) {
     assigneeId: json['assignee_id'] as String?,
     placeId: json['place_id'] as String?,
     roomId: json['room_id'] as String?,
+    items: (json['items'] as List<dynamic>)
+        .map((e) => LocatedItem.fromJson(e as Map<String, dynamic>))
+        .toList(),
     additionalProperties: Task._extras(json, 'additionalProperties') == null
         ? const {}
         : Task._readExtras(Task._extras(json, 'additionalProperties')),
@@ -53,4 +64,5 @@ Map<String, dynamic> _$TaskToJson(Task instance) => <String, dynamic>{
   'assignee_id': ?instance.assigneeId,
   'place_id': ?instance.placeId,
   'room_id': ?instance.roomId,
+  'items': instance.items.map((e) => e.toJson()).toList(),
 };

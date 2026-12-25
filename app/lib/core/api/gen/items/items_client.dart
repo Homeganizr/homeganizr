@@ -9,6 +9,7 @@ import 'models/change_item_quantity_request.dart' as models show ChangeItemQuant
 import 'models/create_item_request.dart' as models show CreateItemRequest;
 import 'models/expiring_items.dart' as models show ExpiringItems;
 import 'models/item.dart' as models show Item;
+import 'models/item_detail.dart' as models show ItemDetail;
 import 'models/items.dart' as models show Items;
 import 'models/low_items.dart' as models show LowItems;
 import 'models/move_item_request.dart' as models show MoveItemRequest;
@@ -118,8 +119,8 @@ class ItemsClient {
 
   /// Read an item
   ///
-  /// Returns an item with everything it has, its notes included. A deleted item is not found. Needs a signed-in member; any member may use it.
-  Future<models.Item> getItem({
+  /// Returns an item with everything it has, its notes included, and the current tasks that name it, in tasks: those with something to do, each with when it is next, then the paused ones. A task that has nothing left to do or was deleted is not there, and nothing says so. At most 100 tasks: more_tasks is true when there are others. To change which items a task names, edit the task (updateTask, item_ids). A deleted item is not found. Needs a signed-in member; any member may use it. Before answering, the household's tasks are brought up to date on today exactly as for listTasks: while another request is doing that for the household, this one waits for it, and answers 503 unavailable if it could not take its turn within a few seconds.
+  Future<models.ItemDetail> getItem({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -157,12 +158,12 @@ class ItemsClient {
       options: _options,
       cancelToken: cancelToken,
     );
-    return models.Item.fromJson(response.data as Map<String, Object?>);
+    return models.ItemDetail.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Delete an item
   ///
-  /// Deletes an item, with its picture. It leaves its place and the search at once, cannot be undone and is not found by any operation from then on. Ask the person before deleting. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).
+  /// Deletes an item, with its picture. It leaves its place and the search at once, cannot be undone and is not found by any operation from then on. The tasks that name it stay, and no longer name it. Ask the person before deleting. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).
   Future<void> deleteItem({
     Map<String, Object?> extra = const {
       "openapi.servers": [
