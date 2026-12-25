@@ -281,15 +281,18 @@ jobs:
           key: ${{ steps.tools.outputs.go-cache-key }}
 
   scripts:
-    # What needs Node only: the tests of the CI scripts, and the format and types of the browser tests (the e2e workflow runs those).
+    # What needs Node or git only: the tests of the CI scripts, the check of the released migrations, and the format and types of the browser tests (the e2e workflow runs those).
     name: scripts
     needs: changes
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # lint:migrations reads the release tags and what they hold
       - uses: ./.github/actions/setup-tools
       - run: mise run test:scripts
+      - run: mise run lint:migrations
       - run: mise run setup:e2e
       - run: mise run lint:e2e
 

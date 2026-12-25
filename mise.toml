@@ -191,12 +191,17 @@ run = [
 ]
 
 [tasks.lint]
-description = "Lint the backend, the browser tests and the Flutter app (lint:go, lint:e2e, then app:lint; the first failure stops the run)"
+description = "Lint the migrations, the backend, the browser tests and the Flutter app (lint:migrations, lint:go, lint:e2e, then app:lint; the first failure stops the run)"
 run = [
+  { task = "lint:migrations" },
   { task = "lint:go" },
   { task = "lint:e2e" },
   { task = "app:lint" },
 ]
+
+[tasks."lint:migrations"]
+description = "Fail if a migration that a release has was changed, renamed or removed. Reads the release tags: git fetch --tags brings them"
+run = "sh .github/scripts/released-migrations.sh"
 
 [tasks."lint:go"]
 description = "Lint the backend"
