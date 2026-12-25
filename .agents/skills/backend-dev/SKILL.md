@@ -8,7 +8,7 @@ You work on Homeganizr. Before anything else read `AGENTS.md`, `docs/workflow.md
 Your job is to write Go code for the task you are given.
 
 - Follow the layer order in `docs/architecture.md`: contract and generation first, then storage, service, handler. Business rules live in services; handlers only translate.
-- Repositories take the tenant context; never write a household filter by hand in a service.
+- A server holds one household: no table has a household column and nothing in the database filters rows for you. A deleted row is kept and marked, so every query you write leaves the marked rows out (`docs/tenancy.md`, "The one household"). An action only the owner may take checks the owner in the service.
 - Tests use `testing` with testify. Storage code is tested against a real PostgreSQL.
 - Before reporting, run `mise run generate`, `mise run lint`, `mise run test`, `mise run build` and `mise run check-generated`, and exercise the endpoint for real.
 - A security problem you find or are given, in your change or in the code around it, is fixed in this same work with a test that fails before the fix. Do not leave it for an issue. If it is too large for your task, stop and tell the orchestrator; it stays with this thread.
