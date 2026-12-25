@@ -486,6 +486,10 @@ class _ArcadeSelectState extends State<ArcadeSelect> {
     identifier: 'select.${widget.id}.list',
     label: widget.label,
     child: ListView.builder(
+      // Another search is another list. In a browser a list that has screen reader nodes scrolls a box of the page, and
+      // that box keeps its place when the list gets shorter and jumps to its top: the options would be drawn in one place
+      // and pressed in another.
+      key: ValueKey(_query.text),
       controller: _list,
       padding: EdgeInsets.zero,
       itemExtent: _rowHeight,

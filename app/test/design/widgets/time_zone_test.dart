@@ -108,6 +108,21 @@ void main() {
       expect(byId('select.time-zone.list'), findsNothing);
     });
 
+    // In a browser, a list that gets shorter and jumps to its top in one step leaves the places of its screen reader
+    // nodes where they were, and a press there misses the option. A widget test has no browser: it checks that each
+    // search has a list of its own, which starts at the top.
+    testWidgets('each search has a new list, so that a pasted word leaves no old places behind', (tester) async {
+      await open(tester);
+      final list = find.descendant(of: byId('select.time-zone.list'), matching: find.byType(Scrollable));
+      final before = tester.state(list);
+      await tester.enterText(field(), 'paris');
+      await tester.pumpAndSettle();
+      expect(tester.state(list), isNot(same(before)));
+      await tester.tap(byId('select.time-zone.Europe/Paris'), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(byId('select.time-zone.list'), findsNothing);
+    });
+
     testWidgets('by keyboard: arrows move, Enter chooses, the focus goes back to the select', (tester) async {
       await open(tester);
       await tester.enterText(field(), 'america');
