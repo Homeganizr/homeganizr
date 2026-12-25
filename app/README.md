@@ -334,7 +334,7 @@ ShellPage(
 | Widget | What it does |
 |---|---|
 | `ShellPage` | The `Scaffold`, the `PageScroll`, the menu, the margins of the page, the skip link, the app-wide notes and the safe areas of a phone. Add none of these yourself. `menuOnPhone: false` is for a form (a task, an item), which has no bottom bar on a phone. |
-| `ShellHead` | The title, its small label and its line. On the computer it draws "Add task" too. `showAdd: false` leaves the key out, `action: ShellAction(...)` puts another in its place, `look: HeadingLook.h1` is for the inner screens. |
+| `ShellHead` | The title, its small label and its line. On the computer it draws "Add task" too; on a phone only with `addOnPhone: true`, which the screens of tasks set. `showAdd: false` leaves the key out, `action: ShellAction(...)` puts another in its place, `look: HeadingLook.h1` is for the inner screens. |
 | `ScreenHeading` | Goes around the first heading of a page that has no `ShellHead`, such as sign-in. |
 | `ReadFailedNote`, `NotRead` | Above the content, that a later read failed. In its place, that it is being read or that the read failed, with "Try again". See [How a screen is built](#how-a-screen-is-built). |
 | `keyboardStillIn`, `moveKeyboard`, `neighboursOf`, `FocusPlace` (`keep_focus.dart`) | Where the focus goes when its control goes away or an answer comes late. |

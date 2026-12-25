@@ -27,8 +27,6 @@ class NavKey extends StatelessWidget {
     required this.onPressed,
     this.look = NavKeyLook.bar,
     this.current = false,
-    this.add = false,
-    this.semanticLabel,
     this.labelStyle,
   });
 
@@ -40,10 +38,6 @@ class NavKey extends StatelessWidget {
   final VoidCallback onPressed;
   final NavKeyLook look;
   final bool current;
-
-  /// The magenta key at the thumb's end of the bar.
-  final bool add;
-  final String? semanticLabel;
 
   /// Another size for the label of the bar.
   final TextStyle? labelStyle;
@@ -59,7 +53,7 @@ class NavKey extends StatelessWidget {
       keys: PressKeys.link,
       semantics: (onTap) => SemanticsProperties(
         identifier: 'link.nav.$id',
-        label: semanticLabel ?? label,
+        label: label,
         link: true,
         linkUrl: Uri.parse(url),
         selected: current ? true : null,
@@ -68,12 +62,8 @@ class NavKey extends StatelessWidget {
       builder: (context, state) {
         const down = Offset(ArcadeDepth.md, ArcadeDepth.md);
         final edgeWidth = isBar && narrow ? 1.0 : 2.0;
-        final slab = add ? colors.actionSlab : colors.keySlab;
-        final ink = current
-            ? colors.stateLit
-            : add
-            ? colors.actionLabel
-            : colors.textStrong;
+        final slab = colors.keySlab;
+        final ink = current ? colors.stateLit : colors.textStrong;
         final faceLook = current
             ? FaceLook(
                 face: colors.surfaceWell,
@@ -83,8 +73,8 @@ class NavKey extends StatelessWidget {
                 shadows: [CssShadow.glow(colors.stateGlow)],
               )
             : FaceLook(
-                face: add ? colors.actionFace : colors.surfaceKey,
-                edge: add ? colors.actionFace : colors.borderKey,
+                face: colors.surfaceKey,
+                edge: colors.borderKey,
                 edgeWidth: edgeWidth,
                 shift: state.pressed
                     ? down
@@ -94,11 +84,11 @@ class NavKey extends StatelessWidget {
                 shadows: state.pressed
                     ? [CssShadow.slab(0, slab)]
                     : [
-                        CssShadow.bevel(add ? colors.keyBevelAction : colors.keyBevel),
+                        CssShadow.bevel(colors.keyBevel),
                         CssShadow.slab(state.hovered ? ArcadeDepth.md + 1 : ArcadeDepth.md, slab),
                       ],
               );
-        final drawn = ArcadeIcon(icon, size: add ? 20 : 18, color: ink);
+        final drawn = ArcadeIcon(icon, size: 18, color: ink);
         if (!isBar) {
           return Face(
             look: faceLook,
@@ -116,7 +106,7 @@ class NavKey extends StatelessWidget {
             ),
           );
         }
-        final style = labelStyle ?? type.pixel(narrow ? 9 : 10, height: 1.5, spacing: 0, bold: add);
+        final style = labelStyle ?? type.pixel(narrow ? 9 : 10, height: 1.5, spacing: 0);
         return Face(
           look: faceLook,
           ringed: state.focused,

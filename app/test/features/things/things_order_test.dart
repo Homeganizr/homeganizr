@@ -83,6 +83,33 @@ void main() {
     ]);
   });
 
+  for (final by in ['the keyboard', 'a pointer']) {
+    orderTest('a room with a folded branch moves with $by, and stays folded', (core) async {
+      await open(core, places: [home, ...four, place('Box', 'kitchen')]);
+      expect(names(core), ['Kitchen', 'Garage', 'Attic', 'Garden']);
+      if (by == 'the keyboard') {
+        await press(core, down);
+      } else {
+        final drag = await core.tester.startGesture(
+          core.tester.getCenter(byId('handle.kitchen')),
+          kind: PointerDeviceKind.mouse,
+        );
+        await drag.moveBy(const Offset(0, 20));
+        await drag.moveBy(const Offset(0, 50));
+        await drag.up();
+        await core.wait();
+      }
+      expect(names(core), ['Garage', 'Kitchen', 'Attic', 'Garden']);
+      await core.wait(quiet);
+      expect(bodiesOf(core, put), [
+        {
+          'place_ids': ['garage', 'kitchen', 'attic', 'garden'],
+        },
+      ]);
+      expect(core.tester.getSemantics(byId('button.fold.kitchen')), isSemantics(isExpanded: false));
+    });
+  }
+
   orderTest('a held arrow key is one request with the last order', (core) async {
     await open(core);
     for (var i = 0; i < 30; i++) {
@@ -125,6 +152,8 @@ void main() {
     final held = Held();
     core.server.handlers[inKitchen] = held.call;
     await open(core, places: [home, four[0], place('Shed', 'kitchen'), place('Box', 'kitchen'), four[1]]);
+    await core.tester.tap(byId('button.fold.kitchen'));
+    await core.wait();
     await tabTo(core.tester, 'handle.shed');
     await press(core, down);
     await tabTo(core.tester, 'handle.garage');

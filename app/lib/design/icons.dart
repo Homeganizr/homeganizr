@@ -11,7 +11,6 @@ enum ArcadeIcons {
   time('M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z', evenOdd: true),
   previous('M10 2h2v12h-2v-2H8v-2H6V6h2V4h2z'),
   next('M4 2h2v2h2v2h2v4H8v2H6v2H4z'),
-  add('M6 1h4v5h5v4h-5v5H6v-5H1V6h5z'),
 
   /// The arrow of a key that leads back.
   back('M12.6 3v10L2 8z'),

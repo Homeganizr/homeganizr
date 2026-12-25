@@ -11,7 +11,7 @@ import 'places.dart';
 import 'shell_part.dart';
 import 'sign_out.dart';
 
-/// The menu of a phone: four keys and the magenta one that adds a task. House is in [MenuTop].
+/// The menu of a phone: the screens of tasks and Things. House is in [MenuTop].
 class MenuBar extends StatelessWidget {
   const MenuBar({super.key, required this.here});
 
@@ -21,7 +21,6 @@ class MenuBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final texts = context.l10n;
     final safe = MediaQuery.paddingOf(context);
     final narrow = context.windowWidth < ArcadeBreakpoints.narrow;
     return DecoratedBox(
@@ -36,18 +35,6 @@ class MenuBar extends StatelessWidget {
           children: [
             for (final place in ShellPlace.values)
               if (place != ShellPlace.house) Expanded(child: _PlaceKey(place, here: here)),
-            SizedBox(
-              width: narrow ? 48 : 56,
-              child: NavKey(
-                id: 'add',
-                icon: ArcadeIcons.add,
-                label: texts.shellNavAdd,
-                semanticLabel: texts.shellAddTask,
-                url: newTaskPath,
-                add: true,
-                onPressed: () => goToNewTask(context),
-              ),
-            ),
           ],
         ),
       ),

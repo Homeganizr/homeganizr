@@ -142,7 +142,7 @@ void main() {
     });
   }
 
-  screenTest('from a place in Things: "Add task", a place from the choice, and back to that place', size: tall, (
+  screenTest('from a place in Things: to Now, "Add task", a place from the choice, and back to Now', size: tall, (
     core,
   ) async {
     final router = await _open(core, '/things');
@@ -150,10 +150,11 @@ void main() {
     router.go('/things/garage');
     await core.settle();
     expect(core.heading, 'Garage');
-    // The key of this screen adds an item. The menu of a phone has "Add task" on every screen.
+    // The page of a place has no "Add task": it is in the head of the screens of tasks, on a phone too.
     core.tester.view.physicalSize = tallPhone;
     await core.settle();
-    await core.press('link.nav.add');
+    await core.press('link.nav.now');
+    await core.press('link.add-task');
     expect(addressOf(router), '/tasks/new');
     await core.type('title', 'Sweep');
     await core.press('button.place');
@@ -164,8 +165,7 @@ void main() {
     expect(core.words('button.place', 'Home › Garage'), findsOneWidget);
     await core.press('button.save');
     expect(core.body(postTask)['place_id'], 'garage');
-    expect(addressOf(router), '/things/garage');
-    expect(core.heading, 'Garage');
+    expect(addressOf(router), '/now');
   });
 
   screenTest('from an item: every way out of the editor leads back to it', size: tall, (core) async {

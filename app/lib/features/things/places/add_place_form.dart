@@ -5,11 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/form/form_problem.dart';
-import '../../../core/household/place_tree.dart';
+import '../../../core/household/places.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/write.dart';
 import '../../../design/design.dart';
 import '../../../shell/shell.dart';
+import 'open_branches.dart';
 import 'place_rules.dart';
 import 'place_words.dart';
 import 'place_writes.dart';
@@ -48,7 +49,12 @@ class _AddPlaceFormState extends ConsumerState<AddPlaceForm> {
       final parent = widget.parent;
       _problem.clear();
       if (!fitsPlaceName(_name.text)) return _problem.show(texts.placesNoteInvalid, _Field.name);
+      // Taken now: the member may have left this page when the answer comes.
+      final branches = ref.read(openBranchesProvider.notifier);
+      final way = ref.read(householdPlacesProvider).data?.pathTo(parent.id) ?? const <Place>[];
       final outcome = await ref.read(placeWritesProvider).add(cleanPlaceName(_name.text), parentId: parent.id);
+      // The member sees the new place in the tree: the way to it opens. Home is never folded.
+      if (outcome is Done) branches.open([for (final place in way.skip(1)) place.id]);
       if (!mounted) return;
       final isStillHere = keyboardStillIn(_place);
       switch (outcome) {

@@ -5,7 +5,7 @@ import '../theme.dart';
 import '../tokens.dart';
 import 'type.dart';
 
-/// The title of a screen with its small label, its line of explanation and, on the computer, its main key.
+/// The title of a screen with its small label, its line of explanation and its main key.
 class PageHead extends StatelessWidget {
   const PageHead(
     this.title, {
@@ -14,6 +14,7 @@ class PageHead extends StatelessWidget {
     this.sub,
     this.subLine,
     this.action,
+    this.actionOnPhone = false,
     this.look = HeadingLook.mega,
     this.aroundTitle,
   });
@@ -25,8 +26,9 @@ class PageHead extends StatelessWidget {
   /// In the place of [sub]: a line with a link in it.
   final Widget? subLine;
 
-  /// Shown from 1000px only; on the phone the key is in the bottom bar.
+  /// Beside the title from 1000px. Below that it is shown only with [actionOnPhone], under the titles.
   final Widget? action;
+  final bool actionOnPhone;
 
   /// Mega for the main screens, h1 for the editor and the other inner screens.
   final HeadingLook look;
@@ -54,7 +56,20 @@ class PageHead extends StatelessWidget {
     if (!context.isComputer) {
       return Padding(
         padding: const EdgeInsets.only(bottom: ArcadeSpace.s5),
-        child: titles,
+        child: switch (action) {
+          final action? when actionOnPhone => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: ArcadeSpace.s4,
+            children: [
+              titles,
+              Padding(
+                padding: const EdgeInsets.only(right: ArcadeDepth.md, bottom: ArcadeDepth.md),
+                child: action,
+              ),
+            ],
+          ),
+          _ => titles,
+        },
       );
     }
     return Padding(

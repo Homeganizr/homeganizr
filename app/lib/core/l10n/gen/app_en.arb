@@ -57,10 +57,6 @@
   "@shellNavHouse": {
     "description": "shell.nav.house"
   },
-  "shellNavAdd": "Add",
-  "@shellNavAdd": {
-    "description": "shell.nav.add"
-  },
   "shellNavThings": "Things",
   "@shellNavThings": {
     "description": "shell.nav.things"

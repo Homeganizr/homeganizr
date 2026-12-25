@@ -121,7 +121,7 @@ class _NowScreenState extends ConsumerState<NowScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ShellHead(texts.screensNowTitle, eyebrow: eyebrow, sub: texts.screensNowSub),
+          ShellHead(texts.screensNowTitle, eyebrow: eyebrow, sub: texts.screensNowSub, addOnPhone: true),
           NoteRegion(
             id: 'actions',
             child: note == null

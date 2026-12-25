@@ -173,12 +173,6 @@ abstract class AppLocalizations {
   /// **'House'**
   String get shellNavHouse;
 
-  /// shell.nav.add
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
-  String get shellNavAdd;
-
   /// shell.nav.things
   ///
   /// In en, this message translates to:

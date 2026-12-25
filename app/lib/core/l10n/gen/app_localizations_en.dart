@@ -52,9 +52,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shellNavHouse => 'House';
 
   @override
-  String get shellNavAdd => 'Add';
-
-  @override
   String get shellNavThings => 'Things';
 
   @override

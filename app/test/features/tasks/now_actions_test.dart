@@ -491,6 +491,8 @@ void main() {
   screenTest('long French words stay apart in a row that waits', size: phone, (core) async {
     _House(core, schedule: sent.afterCompletion(1, 'weeks')).next = '2027-01-04';
     await home.openList(core, '/now', me: member(language: 'fr'));
+    await core.tester.ensureVisible(discard('A'));
+    await core.wait();
     await press(core, discard('A'));
     await core.tester.ensureVisible(check('B'));
     await core.wait();

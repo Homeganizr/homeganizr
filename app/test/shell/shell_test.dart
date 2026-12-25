@@ -54,15 +54,41 @@ void main() {
       core,
     ) async {
       await openApp(core, '/upcoming', me: member());
-      final keys = ['now', 'upcoming', 'tasks', 'things', 'add'];
+      final keys = ['now', 'upcoming', 'tasks', 'things'];
       final tops = {for (final key in keys) core.tester.getRect(byId('link.nav.$key')).top};
       expect(tops, hasLength(1));
       expect(tops.single, greaterThan(700));
       expect(core.tester.getRect(byId('link.nav.house')).top, lessThan(60));
-      expect([for (final key in keys.take(4)) isCurrent(core.tester, key)], [false, true, false, false]);
+      expect([for (final key in keys) isCurrent(core.tester, key)], [false, true, false, false]);
       expect(byId('button.sign-out'), findsNothing);
-      expect(byId('link.add-task'), findsNothing);
+      // Four keys of one width, from one side of the bar to the other.
+      final rects = [for (final key in keys) core.tester.getRect(byId('link.nav.$key'))];
+      for (final rect in rects) {
+        expect(rect.width, closeTo(rects.first.width, 0.5));
+      }
+      expect(rects.first.left, closeTo(8, 0.5));
+      expect(rects.last.right, closeTo(phone.width - 12, 0.5));
+      expect(byId('link.nav.add'), findsNothing);
     });
+
+    for (final path in ['/now', '/upcoming', '/tasks']) {
+      screenTest('a phone has "Add task" in the head of $path, under the title', size: phone, (core) async {
+        final router = await openApp(core, path, me: member());
+        final key = core.tester.getRect(byId('link.add-task'));
+        expect(key.top, greaterThan(core.tester.getRect(byId('heading.page')).bottom));
+        expect(core.tester.getSemantics(byId('link.add-task')).getSemanticsData().label, 'Add task');
+        await core.tester.tap(byId('link.add-task'));
+        await core.wait();
+        expect(addressOf(router), '/tasks/new');
+      });
+    }
+
+    for (final path in ['/things', '/house']) {
+      screenTest('a phone has no "Add task" on $path', size: phone, (core) async {
+        await openApp(core, path, me: member());
+        expect(byId('link.add-task'), findsNothing);
+      });
+    }
 
     screenTest('a computer has them in a rail, with the member and "Sign out", and Add in the head of the page', (
       core,
@@ -116,7 +142,7 @@ void main() {
       expect(addressOf(router), '/things');
       await press('link.nav.now');
       expect(addressOf(router), '/now');
-      await press('link.nav.add');
+      await press('link.add-task');
       expect(addressOf(router), '/tasks/new');
     });
 
@@ -182,12 +208,12 @@ void main() {
 
     screenTest('its order on a phone', size: phone, (core) async {
       await openApp(core, _plainPage, me: member());
-      expect(await stops(core.tester, 9), [
+      expect(await stops(core.tester, 8), [
         'link.skip',
         'link.logo',
         'link.nav.house',
         'link.not-found.now',
-        for (final key in ['now', 'upcoming', 'tasks', 'things', 'add']) 'link.nav.$key',
+        for (final key in ['now', 'upcoming', 'tasks', 'things']) 'link.nav.$key',
       ]);
     });
 

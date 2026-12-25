@@ -13,7 +13,7 @@ import 'find/find.dart';
 import 'items/items_section.dart';
 import 'items/list_keys.dart';
 import 'pictures/place_picture.dart';
-import 'places/closed_branches.dart';
+import 'places/open_branches.dart';
 import 'places/place_board.dart';
 import 'places/place_list.dart';
 import 'places/place_row.dart';
@@ -98,7 +98,7 @@ class _Tree extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = context.l10n;
     final answer = ref.watch(householdPlacesProvider).withChanges(ref.watch(placeChangesProvider));
-    final closed = ref.watch(closedBranchesProvider);
+    final open = ref.watch(openBranchesProvider);
     final places = answer.data;
     final home = places?.home;
     return PageSection(
@@ -115,7 +115,7 @@ class _Tree extends ConsumerWidget {
             PlaceList(
               places: places,
               parent: home,
-              rows: _shown(places, home, closed).toList(),
+              rows: _shown(places, home, open).toList(),
               list: (onMove, onDrop) => Semantics(
                 container: true,
                 explicitChildNodes: true,
@@ -144,10 +144,10 @@ class _Tree extends ConsumerWidget {
   }
 
   /// The places that are drawn below Home, from top to bottom.
-  Iterable<String> _shown(PlaceTree places, Place parent, Set<String> closed) sync* {
+  Iterable<String> _shown(PlaceTree places, Place parent, Set<String> open) sync* {
     for (final place in places.childrenOf(parent.id)) {
       yield place.id;
-      if (!closed.contains(place.id)) yield* _shown(places, place, closed);
+      if (open.contains(place.id)) yield* _shown(places, place, open);
     }
   }
 }
@@ -166,7 +166,7 @@ class _Branch extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final closed = ref.watch(closedBranchesProvider);
+    final open = ref.watch(openBranchesProvider);
     bool folds(Place place) => places.childrenOf(place.id).isNotEmpty;
     return Padding(
       padding: EdgeInsets.only(top: ArcadeSpace.s2, left: level <= _indented ? 14 : 0),
@@ -182,16 +182,16 @@ class _Branch extends ConsumerWidget {
           fold: folds(place)
               ? ArcadeButton(
                   id: 'fold.${place.id}',
-                  label: closed.contains(place.id) ? '+' : '−',
+                  label: open.contains(place.id) ? '−' : '+',
                   semanticLabel: context.l10n.placesFoldName(name: place.name),
-                  expanded: !closed.contains(place.id),
+                  expanded: open.contains(place.id),
                   size: ButtonSize.sm,
                   square: true,
-                  onPressed: () => ref.read(closedBranchesProvider.notifier).toggle(place.id),
+                  onPressed: () => ref.read(openBranchesProvider.notifier).toggle(place.id),
                 )
               : null,
         ),
-        below: (place) => folds(place) && !closed.contains(place.id)
+        below: (place) => folds(place) && open.contains(place.id)
             ? _Branch(places, place, level: level + 1, onMove: onMove, onDrop: onDrop)
             : null,
       ),

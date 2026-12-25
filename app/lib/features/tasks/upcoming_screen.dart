@@ -117,6 +117,7 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
                 texts.screensUpcomingTitle,
                 eyebrow: upcoming == null ? null : texts.screensUpcomingEyebrow(date: format.longDay(upcoming.from)),
                 sub: texts.screensUpcomingSub,
+                addOnPhone: true,
               ),
               NoteRegion(
                 id: 'actions',

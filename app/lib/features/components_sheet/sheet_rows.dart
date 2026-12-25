@@ -145,9 +145,9 @@ List<Spec> rowSpecs(BuildContext context) => [
     id: 'nav',
     title: 'Navigation',
     note:
-        'On the phone the bottom bar holds Now, Upcoming, All tasks and the magenta Add key at the thumb end; House is '
-        'a key in the top bar. On the computer all four stack in the left rail and Add task sits in each page header. '
-        'The current screen is the key held down.',
+        'On the phone the bottom bar holds Now, Upcoming, All tasks and Things; House is a key in the top bar, and Add '
+        'task sits in the header of the task screens. On the computer all five stack in the left rail and Add task '
+        'sits in each page header. The current screen is the key held down.',
     children: [
       Specimen(
         onPage: true,
@@ -305,6 +305,7 @@ Widget _bar(BuildContext context) {
     ('now', ArcadeIcons.now, 'Now'),
     ('upcoming', ArcadeIcons.upcoming, 'Upcoming'),
     ('tasks', ArcadeIcons.tasks, 'All tasks'),
+    ('things', ArcadeIcons.things, 'Things'),
   ];
   return ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 420),
@@ -326,18 +327,6 @@ Widget _bar(BuildContext context) {
                 onPressed: _nothing,
               ),
             ),
-          SizedBox(
-            width: 76,
-            child: NavKey(
-              id: 'add',
-              icon: ArcadeIcons.add,
-              label: 'Add',
-              url: '/tasks/new',
-              add: true,
-              labelStyle: wideLabel?.copyWith(fontWeight: FontWeight.w700),
-              onPressed: _nothing,
-            ),
-          ),
         ],
       ),
     ),
