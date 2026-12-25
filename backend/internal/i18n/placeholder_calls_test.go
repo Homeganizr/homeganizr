@@ -267,8 +267,13 @@ func (c *messageChecker) unreached(p *packages.Package) {
 	info := p.TypesInfo
 	called := map[*ast.Ident]bool{}
 	for _, f := range p.Syntax {
+		c.jumps(info, f)
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
+			case *ast.AssignStmt:
+				for _, l := range n.Lhs {
+					c.tableWrite(info, l)
+				}
 			case *ast.CallExpr:
 				if id := calleeIdent(n); id != nil {
 					called[id] = true
@@ -291,7 +296,15 @@ func (c *messageChecker) unreached(p *packages.Package) {
 }
 
 func calleeIdent(call *ast.CallExpr) *ast.Ident {
-	switch f := ast.Unparen(call.Fun).(type) {
+	fun := ast.Unparen(call.Fun)
+	// An explicit instantiation of a generic function: f[T](...).
+	switch f := fun.(type) {
+	case *ast.IndexExpr:
+		fun = f.X
+	case *ast.IndexListExpr:
+		fun = f.X
+	}
+	switch f := fun.(type) {
 	case *ast.Ident:
 		return f
 	case *ast.SelectorExpr:
@@ -300,7 +313,20 @@ func calleeIdent(call *ast.CallExpr) *ast.Ident {
 	return nil
 }
 
+// specs returns how a call of obj renders, if it does. A method of a generic
+// type is the one declared, and a call through an interface may reach any of
+// its implementations, so it is checked as each of those that renders.
 func (c *messageChecker) specs(obj types.Object) []sinkSpec {
+	if fn, ok := obj.(*types.Func); ok {
+		if recv := fn.Signature().Recv(); recv != nil && types.IsInterface(recv.Type()) {
+			var out []sinkSpec
+			for _, m := range c.implementations(fn) {
+				out = append(out, c.specs(m)...)
+			}
+			return out
+		}
+		obj = fn.Origin()
+	}
 	if fn, ok := obj.(*types.Func); ok && fn.Pkg() != nil && fn.Pkg().Path() == c.i18n {
 		name := strings.ReplaceAll(fn.FullName(), c.i18n+".", "")
 		if s, ok := primitives[name]; ok {
@@ -308,6 +334,159 @@ func (c *messageChecker) specs(obj types.Object) []sinkSpec {
 		}
 	}
 	return c.derived[obj]
+}
+
+// implementations lists the methods of the module's types that a call of the
+// interface method may reach. A generic type cannot be matched against the
+// interface, so each of its methods of that name counts.
+func (c *messageChecker) implementations(fn *types.Func) []*types.Func {
+	iface, ok := fn.Signature().Recv().Type().Underlying().(*types.Interface)
+	if !ok {
+		return nil
+	}
+	var out []*types.Func
+	for _, t := range c.named {
+		ptr := types.NewPointer(t)
+		named, _ := t.(*types.Named)
+		generic := named != nil && named.TypeParams().Len() > 0
+		if !generic && !types.Implements(ptr, iface) {
+			continue
+		}
+		obj, _, _ := types.LookupFieldOrMethod(ptr, true, fn.Pkg(), fn.Name())
+		// A method promoted from an embedded interface is that interface's,
+		// not an implementation.
+		if m, ok := obj.(*types.Func); ok && !types.IsInterface(m.Signature().Recv().Type()) {
+			out = append(out, m.Origin())
+		}
+	}
+	return out
+}
+
+// holdsMessages reports whether a value of t is a message id or a table of
+// them. A struct holding one message with its data is not a table.
+func (c *messageChecker) holdsMessages(t types.Type, seen map[types.Type]bool) bool {
+	if t == nil || seen[t] {
+		return false
+	}
+	seen[t] = true
+	if c.isNamed(t, "MessageID") {
+		return true
+	}
+	switch u := t.Underlying().(type) {
+	case *types.Pointer:
+		return c.holdsMessages(u.Elem(), seen)
+	case *types.Slice:
+		return c.holdsMessages(u.Elem(), seen)
+	case *types.Array:
+		return c.holdsMessages(u.Elem(), seen)
+	case *types.Map:
+		return c.holdsMessages(u.Key(), seen) || c.holdsMessages(u.Elem(), seen)
+	case *types.Struct:
+		if id, _ := carrierFields(t); id != nil {
+			return false
+		}
+		for f := range u.Fields() {
+			if c.holdsMessages(f.Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (c *messageChecker) isTable(t types.Type) bool {
+	return !c.isNamed(t, "MessageID") && c.holdsMessages(t, map[types.Type]bool{})
+}
+
+// tableWrite reports a change of a table of messages: what it holds is read
+// from its declaration, so a later write would go unseen.
+func (c *messageChecker) tableWrite(info *types.Info, l ast.Expr) {
+	switch e := ast.Unparen(l).(type) {
+	case *ast.IndexExpr:
+		if c.isTable(info.TypeOf(e.X)) {
+			c.fail(e, "cannot follow a write to a table of messages")
+		}
+	case *ast.SelectorExpr:
+		if sel, ok := info.Selections[e]; ok {
+			if id, _ := carrierFields(sel.Recv()); id == nil && c.holdsMessages(sel.Type(), map[types.Type]bool{}) {
+				c.fail(e, "cannot follow a write to a table of messages")
+			}
+			return
+		}
+		c.tableWrite(info, e.Sel)
+	case *ast.StarExpr:
+		if c.isTable(info.TypeOf(e)) {
+			c.fail(e, "cannot follow a write to a table of messages")
+		}
+	case *ast.Ident:
+		v, ok := info.Uses[e].(*types.Var)
+		if ok && v.Pkg() != nil && v.Parent() == v.Pkg().Scope() && c.holdsMessages(v.Type(), map[types.Type]bool{}) {
+			c.fail(e, "cannot follow a write to a table of messages")
+		}
+	}
+}
+
+// changesTracked reports whether n writes a message id or message data, so
+// that jumping over a part of it, which is not followed, could matter.
+func (c *messageChecker) changesTracked(info *types.Info, n ast.Node) bool {
+	found := false
+	ast.Inspect(n, func(n ast.Node) bool {
+		assign, ok := n.(*ast.AssignStmt)
+		if !ok {
+			return true
+		}
+		for _, l := range assign.Lhs {
+			if index, ok := ast.Unparen(l).(*ast.IndexExpr); ok {
+				l = index.X
+			}
+			t := info.TypeOf(l)
+			if t != nil && (c.isNamed(t, "Data") || c.holdsMessages(t, map[types.Type]bool{})) {
+				found = true
+			}
+		}
+		return true
+	})
+	return found
+}
+
+// jumps reports the branch statements that would make the check follow paths
+// the program does not take: every fallthrough and goto, and a break or
+// continue out of something that changes a message or its data.
+func (c *messageChecker) jumps(info *types.Info, f *ast.File) {
+	var stack []ast.Node
+	ast.Inspect(f, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		stack = append(stack, n)
+		b, ok := n.(*ast.BranchStmt)
+		if !ok {
+			return true
+		}
+		if b.Tok == token.FALLTHROUGH || b.Tok == token.GOTO {
+			c.fail(b, "cannot follow %s", b.Tok)
+			return true
+		}
+		for _, outer := range slices.Backward(stack) {
+			target := false
+			switch o := outer.(type) {
+			case *ast.LabeledStmt:
+				target = b.Label != nil && o.Label.Name == b.Label.Name
+			case *ast.ForStmt, *ast.RangeStmt:
+				target = b.Label == nil
+			case *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
+				target = b.Label == nil && b.Tok == token.BREAK
+			}
+			if target {
+				if c.changesTracked(info, outer) {
+					c.fail(b, "cannot follow %s past a change of a message or its data", b.Tok)
+				}
+				break
+			}
+		}
+		return true
+	})
 }
 
 func (c *messageChecker) isNamed(t types.Type, name string) bool {
@@ -342,6 +521,13 @@ func carrierFields(t types.Type) (id, data *types.Var) {
 		return nil, nil
 	}
 	return id, data
+}
+
+// sameField compares fields as declared, whatever a generic type was
+// instantiated with.
+func sameField(obj types.Object, field *types.Var) bool {
+	v, ok := obj.(*types.Var)
+	return ok && field != nil && v.Origin() == field.Origin()
 }
 
 // use checks one rendering of id with data.
@@ -535,8 +721,8 @@ func (c *messageChecker) stmt(fr *frame, s ast.Stmt, paths []env) []env {
 		}
 		return out
 	case *ast.IncDecStmt, *ast.BranchStmt, *ast.EmptyStmt:
-		// break and continue are not followed: the path goes on, which only
-		// adds paths.
+		// Jumps are not followed: the path goes on. jumps reports those for
+		// which that could hide a problem.
 	default:
 		c.fail(s, "cannot follow this statement")
 	}
@@ -640,7 +826,11 @@ func (c *messageChecker) assign(fr *frame, lhs, rhs []ast.Expr, paths []env) {
 			case *ast.IndexExpr:
 				c.eval(fr, l.Index, p)
 				base, ok := l.X.(*ast.Ident)
-				if !ok || !c.isNamed(fr.info.TypeOf(l.X), "Data") {
+				if !c.isNamed(fr.info.TypeOf(l.X), "Data") {
+					continue
+				}
+				if !ok {
+					c.fail(l, "cannot follow a write to data that is not a variable")
 					continue
 				}
 				obj := fr.info.Uses[base]
@@ -662,11 +852,10 @@ func (c *messageChecker) assign(fr *frame, lhs, rhs []ast.Expr, paths []env) {
 					continue
 				}
 				idField, dataField := carrierFields(sel.Recv())
-				switch sel.Obj() {
-				case nil:
-				case idField:
+				switch {
+				case sameField(sel.Obj(), idField):
 					c.use(l, vals[i], value{kind: vData}, false)
-				case dataField:
+				case sameField(sel.Obj(), dataField):
 					c.fail(l, "data is set apart from its message")
 				}
 			}
@@ -712,7 +901,7 @@ func (c *messageChecker) eval(fr *frame, e ast.Expr, p env) value {
 			return value{kind: vIDs, set: set}
 		}
 		idField, dataField := carrierFields(sel.Recv())
-		if x, ok := e.X.(*ast.Ident); ok && sel.Obj() != nil && (sel.Obj() == idField || sel.Obj() == dataField) {
+		if x, ok := e.X.(*ast.Ident); ok && (sameField(sel.Obj(), idField) || sameField(sel.Obj(), dataField)) {
 			return value{kind: vCarried, obj: info.Uses[x]}
 		}
 	case *ast.IndexExpr:
@@ -849,6 +1038,7 @@ func (c *messageChecker) call(fr *frame, call *ast.CallExpr, p env) value {
 		return c.eval(fr, call.Args[0], p)
 	}
 	c.eval(fr, call.Fun, p)
+	c.removal(fr.info, call)
 	args := make([]value, len(call.Args))
 	for i, a := range call.Args {
 		args[i] = c.eval(fr, a, p)
@@ -877,6 +1067,30 @@ func (c *messageChecker) call(fr *frame, call *ast.CallExpr, p env) value {
 	return c.result(fr, call, 0)
 }
 
+// removal reports taking entries out of message data or out of a table of
+// messages, which the check does not follow.
+func (c *messageChecker) removal(info *types.Info, call *ast.CallExpr) {
+	id := calleeIdent(call)
+	if id == nil || len(call.Args) == 0 {
+		return
+	}
+	switch obj := info.Uses[id].(type) {
+	case *types.Builtin:
+		if obj.Name() != "delete" && obj.Name() != "clear" {
+			return
+		}
+	case *types.Func:
+		if obj.Pkg() == nil || obj.Pkg().Path() != "maps" || obj.Name() != "DeleteFunc" {
+			return
+		}
+	default:
+		return
+	}
+	if t := info.TypeOf(call.Args[0]); c.isNamed(t, "Data") || c.isTable(t) {
+		c.fail(call, "cannot follow %s on message data or a table of messages", id.Name)
+	}
+}
+
 // result is what the i-th result of a call may hold, for a call that returns
 // a message id: the ids of every return of the function, or of every
 // implementation of the interface method.
@@ -893,21 +1107,9 @@ func (c *messageChecker) result(fr *frame, call *ast.CallExpr, i int) value {
 	if i >= results.Len() || !c.isNamed(results.At(i).Type(), "MessageID") {
 		return value{}
 	}
-	var fns []*types.Func
-	if recv := fn.Type().(*types.Signature).Recv(); recv != nil && types.IsInterface(recv.Type()) {
-		iface := recv.Type().Underlying().(*types.Interface)
-		for _, t := range c.named {
-			ptr := types.NewPointer(t)
-			if !types.Implements(ptr, iface) {
-				continue
-			}
-			obj, _, _ := types.LookupFieldOrMethod(ptr, true, fn.Pkg(), fn.Name())
-			if m, ok := obj.(*types.Func); ok {
-				fns = append(fns, m)
-			}
-		}
-	} else {
-		fns = []*types.Func{fn}
+	fns := []*types.Func{fn.Origin()}
+	if recv := fn.Signature().Recv(); recv != nil && types.IsInterface(recv.Type()) {
+		fns = c.implementations(fn)
 	}
 	out := value{kind: vIDs, set: map[string]bool{}}
 	for _, f := range fns {
@@ -980,6 +1182,14 @@ func TestPlaceholderCallsCatchBrokenCalls(t *testing.T) {
 		"through a helper":        `"schedule.at" uses {{.Time}}`,
 		"held in a struct":        `"schedule.once.on" uses {{.Date}}`,
 		"one branch without data": `"schedule.once.by" uses {{.Date}}`,
+		"through an interface":    `"error.too_many_pictures.limit" uses {{.Max}}`,
+		"method of a generic":     `"schedule.once.on_at" uses {{.Time}}`,
+		"generic function":        `"schedule.once.by_at" uses {{.Time}}`,
+		"delete on data":          "cannot follow delete on message data",
+		"break past a change":     "cannot follow break past a change",
+		"continue past a change":  "cannot follow continue past a change",
+		"fallthrough":             "cannot follow fallthrough",
+		"write to a table":        "cannot follow a write to a table of messages",
 	} {
 		assert.Contains(t, all, want, name)
 	}
