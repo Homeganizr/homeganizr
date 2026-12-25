@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
-import 'package:dio/dio.dart' show RequestOptions;
+import 'package:dio/dio.dart' show RequestOptions, ResponseBody;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -218,6 +219,67 @@ void main() {
       expectForgotten(core);
     });
 
+    phoneTest('a server that stalls after the headers is given up after 3 seconds too', origin: old, (core) async {
+      var closed = false;
+      final body = StreamController<Uint8List>(onCancel: () => closed = true);
+      core.server.handlers[signOut] = (_) => ResponseBody(body.stream, 200);
+      addTearDown(body.close);
+      await askForNew(core);
+      await press(core, 'button.server');
+      body.add(Uint8List.fromList([32]));
+      await core.wait(const Duration(milliseconds: 2900));
+      expect(record.origin, old);
+      await core.wait(const Duration(milliseconds: 200));
+      await core.wait();
+      expectForgotten(core);
+      expect(closed, isTrue);
+    });
+
+    /// From the screen of the address back to the sign-in of the old server, which now says that nobody is signed in.
+    Future<void> goBack(Core core) async {
+      core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+      await press(core, 'link.back');
+      await core.tester.tap(find.text('Try again'));
+      await core.wait();
+    }
+
+    phoneTest('leaving during the wait stays at the old server, with what is typed for it', origin: old, (core) async {
+      const signIn = 'POST /api/v1/session';
+      core.server.handlers[signOut] = Held().call;
+      core.server.handlers[signIn] = (_) => refusal(401, 'wrong_credentials');
+      await askForNew(core);
+      await press(core, 'button.server');
+      await goBack(core);
+      final fields = find.byType(EditableText, skipOffstage: false);
+      await core.tester.enterText(fields.at(0), 'sam@example.test');
+      await core.tester.enterText(fields.at(1), 'password of the old one');
+      await core.wait(const Duration(seconds: 4));
+      expect(record.origin, old);
+      await press(core, 'button.signin');
+      final sent = [
+        for (final request in core.server.sent)
+          if (request.method == 'POST') request.uri.host,
+      ];
+      expect(sent, ['old.example']);
+    });
+
+    phoneTest('a second server chosen during the wait is the one', origin: old, (core) async {
+      final first = Held();
+      var asked = 0;
+      core.server.handlers[signOut] = (request) => asked++ == 0 ? first.call(request) : noContent();
+      await askForNew(core);
+      await press(core, 'button.server');
+      core.server.handlers['GET /api/v1/me'] = (_) => json(503, null);
+      await press(core, 'link.back');
+      await core.tester.tap(find.text('Change the server'));
+      await core.wait();
+      await type(core, 'right.example');
+      core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+      await press(core, 'button.server');
+      await core.wait(const Duration(seconds: 4));
+      expect(record.origin, 'https://right.example');
+    });
+
     phoneTest('a server that cannot be reached changes nothing else', origin: old, (core) async {
       await askForNew(core);
       await press(core, 'button.server');
@@ -225,6 +287,20 @@ void main() {
       expect(signOuts(core), hasLength(1));
       expectForgotten(core);
     });
+  });
+
+  phoneTest('what was typed to sign in goes with its server, also when no frame came between', origin: homeOrigin, (
+    core,
+  ) async {
+    await openApp(core, '/signin');
+    final fields = find.byType(EditableText, skipOffstage: false);
+    await core.tester.enterText(fields.at(0), 'sam@example.test');
+    await core.tester.enterText(fields.at(1), 'password of the old one');
+    record.moveTo('https://new.example');
+    // Time passes and the new server answers, but nothing is drawn.
+    await core.tester.binding.delayed(const Duration(seconds: 1));
+    await core.wait();
+    expect([for (final field in core.tester.widgetList<EditableText>(fields)) field.controller.text], ['', '']);
   });
 
   phoneTest('without a session there is nothing to sign out of', origin: 'https://old.example', (core) async {

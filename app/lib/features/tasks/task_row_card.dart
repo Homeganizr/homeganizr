@@ -52,14 +52,7 @@ class TaskRowCard extends ConsumerWidget {
     final TaskRow(:title, :address, occurrenceId: id) = row;
     final busy = ref.watch(taskActionsProvider.select((asked) => asked.isBusy(id)));
     UndoWindow window() => ref.read(undoWindowProvider(surface).notifier);
-    // No region: the window announces it. See `UndoWindow`.
-    final said = note == null
-        ? null
-        : Semantics(
-            container: true,
-            identifier: 'note.row.$name',
-            child: Note(note.words(texts, format), look: NoteLook.field),
-          );
+    final said = note == null ? null : _RowNote(id: name, words: note.words(texts, format));
     if (gone) return said!;
     final card = TaskCard(
       id: name,
@@ -127,4 +120,32 @@ class TaskRowCard extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Why what was pressed on the row did not happen. It is brought into view when it comes: a row at the foot of the
+/// window would get it behind the bar of a phone, or below the fold. At once, so there is no motion to reduce.
+class _RowNote extends StatefulWidget {
+  const _RowNote({required this.id, required this.words});
+
+  final String id;
+  final String words;
+
+  @override
+  State<_RowNote> createState() => _RowNoteState();
+}
+
+class _RowNoteState extends State<_RowNote> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? context.findRenderObject()?.showOnScreen() : null);
+  }
+
+  // No region: the window announces it. See `UndoWindow`.
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    identifier: 'note.row.${widget.id}',
+    child: Note(widget.words, look: NoteLook.field),
+  );
 }

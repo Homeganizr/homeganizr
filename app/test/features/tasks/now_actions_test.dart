@@ -267,6 +267,20 @@ void main() {
       });
     }
 
+    screenTest('of a press just above the bar of a phone brings its note into view', size: phone, (core) async {
+      final house = _House(core);
+      house.answer('B', 'complete', (_) => refusal(429, 'too_many_requests'));
+      await home.openList(core, '/now', me: member());
+      final bar = core.tester.getTopLeft(byId('link.nav.now')).dy;
+      final page = core.tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      page.jumpTo(page.pixels + core.tester.getBottomLeft(byId('row.o-B')).dy - bar + ArcadeSpace.s2);
+      await core.wait();
+      await core.tester.tap(check('B'));
+      await core.wait();
+      expect(core.tester.getBottomLeft(rowNote('B')).dy, lessThanOrEqualTo(bar));
+      expect(core.tester.getTopLeft(rowNote('B')).dy, greaterThanOrEqualTo(0));
+    });
+
     screenTest('of an undo that is too late says so where the row was, once, and the row goes', size: phone, (
       core,
     ) async {

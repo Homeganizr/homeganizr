@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,10 +31,14 @@ class _ServerAddressScreenState extends ConsumerState<ServerAddressScreen> {
   late final _address = TextEditingController(text: ref.read(serverOriginProvider)?.replaceFirst('https://', ''));
   final _node = FocusNode();
   final _checking = OnceGuard();
+
+  /// Cancelled when the member leaves: a change of server that still waits is then given up.
+  final _left = CancelToken();
   FormNote<_Field>? _note;
 
   @override
   void dispose() {
+    _left.cancel();
     _address.dispose();
     _node.dispose();
     _checking.dispose();
@@ -84,7 +89,7 @@ class _ServerAddressScreenState extends ConsumerState<ServerAddressScreen> {
       // The same server answers again: the member is perhaps still signed in there.
       unawaited(session.refresh());
     } else {
-      await session.moveTo(origin);
+      await session.moveTo(origin, abandoned: _left);
       if (!mounted) return;
     }
     context.go('/now');

@@ -290,5 +290,58 @@ void main() {
       expect((merged.pattern, merged.day, merged.calEvery), (Pattern.dayOfMonth, '12', base.calEvery));
       expect((merged.title, merged.calFrom, merged.endDate), ('Rake', '2027-01-01', '2027-02-01'));
     });
+
+    group('does not go back to an old value that was not touched here', () {
+      final once = blank.copyWith(date: '2026-12-05', hasTime: true, timeOfDay: '08:00', policyTouched: true);
+
+      test('when a time was typed and the date mode changed', () {
+        final mine = once.copyWith(timeOfDay: '09:00');
+        final theirs = once.copyWith(mode: DateMode.deadline);
+        expect(merge(mine, theirs, from: once), theirs.copyWith(timeOfDay: '09:00'));
+      });
+
+      test('when a date was typed and the date mode changed', () {
+        final mine = once.copyWith(date: '2026-12-09');
+        final theirs = once.copyWith(mode: DateMode.deadline);
+        expect(merge(mine, theirs, from: once), theirs.copyWith(date: '2026-12-09'));
+      });
+
+      test('when a date mode was chosen and the date changed', () {
+        final mine = once.copyWith(mode: DateMode.deadline);
+        final theirs = once.copyWith(date: '2026-12-20');
+        expect(merge(mine, theirs, from: once), theirs.copyWith(mode: DateMode.deadline));
+      });
+
+      test('when a time was typed and the task became another kind', () {
+        final daily = once.copyWith(kind: Kind.calendar);
+        final mine = daily.copyWith(timeOfDay: '09:00');
+        final theirs = once.copyWith(date: '2026-12-20');
+        expect(merge(mine, theirs, from: daily), theirs.copyWith(timeOfDay: '09:00'));
+      });
+
+      test('when both chose the same kind or pattern', () {
+        final daily = once.copyWith(kind: Kind.calendar);
+        final dated = once.copyWith(date: '2026-12-20');
+        expect(merge(daily.copyWith(kind: Kind.oneOff), dated, from: daily), dated);
+        final weekdays = daily.copyWith(pattern: Pattern.weekdays, chosenDays: {Weekday.monday}, calEvery: '3');
+        expect(merge(daily.copyWith(pattern: Pattern.weekdays), weekdays, from: daily), weekdays);
+      });
+
+      test('when a number was typed and what it counts did not change', () {
+        final monthly = once.copyWith(kind: Kind.calendar, pattern: Pattern.dayOfMonth, day: '5');
+        final nth = monthly.copyWith(pattern: Pattern.nthWeekday, day: '1', weekday: Weekday.friday);
+        expect(merge(monthly.copyWith(calEvery: '2'), nth, from: monthly), nth.copyWith(calEvery: '2'));
+      });
+    });
+
+    test('keeps the choices that a typed date or time needs to be seen', () {
+      final once = blank.copyWith(date: '2026-12-05', hasTime: true, timeOfDay: '08:00', policyTouched: true);
+      // A task with no date has no date and no time of its own.
+      final undated = blank.copyWith(mode: DateMode.noDate, policyTouched: true);
+      final timed = once.copyWith(timeOfDay: '09:00');
+      expect(merge(timed, undated, from: once), timed);
+      final dated = once.copyWith(date: '2026-12-09');
+      expect(merge(dated, undated, from: once), dated.copyWith(hasTime: false, timeOfDay: ''));
+    });
   });
 }
