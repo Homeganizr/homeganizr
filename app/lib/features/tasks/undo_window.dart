@@ -95,7 +95,7 @@ class UndoWindow extends _$UndoWindow {
   }
 
   /// The date of the next one joins the row, and what a screen reader says, while the row still waits.
-  void _answered(String id, String? next) {
+  void _answered(String id, NextOccurrence? next) {
     if (next == null || !ref.mounted) return;
     final waiting = state.waiting[id];
     if (waiting == null || waiting.leaving) return;
@@ -107,7 +107,7 @@ class UndoWindow extends _$UndoWindow {
     );
     // Something newer, about another row, stays.
     if (_saidAbout != id) return;
-    _say(id, nextOneWords(_texts, ref.read(formatProvider), next, today: _today));
+    _say(id, nextOneWords(_texts, ref.read(formatProvider), next.date, today: _today));
   }
 
   void _leave(String id) {
@@ -232,10 +232,10 @@ final class WaitingRow {
   /// The time is over and the row folds away. No answer joins it, and Undo does nothing.
   final bool leaving;
 
-  /// The date of the next occurrence, when the server has answered and one follows.
-  final String? next;
+  /// The next occurrence, when the server has answered and one follows.
+  final NextOccurrence? next;
 
-  WaitingRow _with({bool? leaving, String? next}) => WaitingRow(
+  WaitingRow _with({bool? leaving, NextOccurrence? next}) => WaitingRow(
     row: row,
     group: group,
     order: order,

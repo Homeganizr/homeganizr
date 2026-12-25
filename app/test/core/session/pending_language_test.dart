@@ -100,6 +100,52 @@ void main() {
     expect(language(core), 'es');
   });
 
+  coreTest('a save that was lost is sent again when the live connection returns, and only then', (core) async {
+    await core.open(me: member());
+    core.socket.hello();
+    await core.done(core.session.chooseLanguage('fr'));
+    await core.wait(const Duration(minutes: 1));
+    expect(core.server.count(_save), 1);
+    final save = Held();
+    core.server.handlers[_save] = save.call;
+    core.socket.drop();
+    await core.wait(const Duration(seconds: 2));
+    core.socket.hello();
+    await core.wait();
+    expect(
+      (core.server.count(_save), core.server.sent.where((r) => r.method == 'PATCH').last.data),
+      (2, '{"language":"fr"}'),
+    );
+    save.answer(json(200, member(version: 2, language: 'fr')));
+    await core.wait();
+    expect(pending(core), isNull);
+    core.socket.drop();
+    await core.wait(const Duration(minutes: 1));
+    core.socket.hello();
+    await core.wait();
+    expect(core.server.count(_save), 2);
+  });
+
+  coreTest('a connection that returns while the save is on its way sends it again only when that save is lost', (
+    core,
+  ) async {
+    final save = await open(core);
+    final choosing = core.session.chooseLanguage('fr');
+    core.socket.hello();
+    core.socket.drop();
+    await core.wait(const Duration(seconds: 2));
+    core.socket.hello();
+    await core.wait();
+    expect(core.server.count(_save), 1);
+    // No answer at all: the save is given up.
+    await core.wait(Session.patience);
+    await core.done(choosing);
+    expect((core.server.count(_save), save.waiting), (2, 2));
+    await core.wait(Session.patience);
+    await core.wait(const Duration(minutes: 1));
+    expect(core.server.count(_save), 2);
+  });
+
   coreTest('a late older copy confirms the choice only when it is from after it', (core) async {
     await core.open(me: member(version: 5));
     await core.done(core.session.chooseLanguage('fr'));

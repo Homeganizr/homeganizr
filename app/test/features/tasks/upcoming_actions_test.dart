@@ -22,15 +22,15 @@ class _House {
     core.server.handlers
       ..[_now] = ((_) => json(200, now()))
       ..[_upcoming] = (_) => json(200, upcoming());
-    for (final (id, next) in [
-      ('o-Lights', null),
-      ('o-Boiler', null),
-      ('o-Oven', '2026-12-04'),
-      ('b0', '2026-12-14'),
-      ('b1', '2026-12-21'),
+    for (final (id, next, nextId) in [
+      ('o-Lights', null, null),
+      ('o-Boiler', null, null),
+      ('o-Oven', '2026-12-04', 'o-Oven-2'),
+      ('b0', '2026-12-14', 'b1'),
+      ('b1', '2026-12-21', 'b2'),
     ]) {
       for (final what in ['complete', 'discard']) {
-        core.server.handlers[_post(id, what)] = (_) => act(id, next);
+        core.server.handlers[_post(id, what)] = (_) => act(id, next, nextId);
       }
       core.server.handlers[_post(id, 'undo')] = (_) => takeBack(id);
     }
@@ -39,9 +39,9 @@ class _House {
   final Core core;
   final gone = <String>{};
 
-  ResponseBody act(String id, [String? next]) {
+  ResponseBody act(String id, [String? next, String? nextId]) {
     gone.add(id);
-    return json(200, {'next_date': ?next});
+    return json(200, {'next_date': ?next, 'next_occurrence_id': ?nextId});
   }
 
   ResponseBody takeBack(String id) {

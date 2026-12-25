@@ -56,7 +56,7 @@ class _World {
   }
 
   void answerDone() => heldDone.answer(switch (done) {
-    Done.ok => json(200, {'next_date': ?next}),
+    Done.ok => json(200, {'next_date': ?next, if (next != null) 'next_occurrence_id': 'o-A2'}),
     Done.taken => refusal(409, 'occurrence_not_open'),
     Done.limited => refusal(429, 'too_many_requests'),
   });
@@ -300,6 +300,56 @@ void main() {
       world.answerUndo();
       await core.wait();
       expect(shown(), ['03 A', '10 Y', '10 A plain']);
+    });
+
+    coreTest('a read that lands before the answer to the undone action shows one row that can be acted on', (
+      core,
+    ) async {
+      final world = _World(core, next: '2026-12-10');
+      await world.start();
+      final row = world.a;
+      final order = ['o-X', 'o-A', 'o-B'];
+      world.actions.act(TaskAction.complete, row, surface: TaskSurface.now, group: _any, order: order).ignore();
+      await core.wait();
+      world.actions.undo(row, surface: TaskSurface.now, group: _any, order: order).ignore();
+      // The server has carried the action out, and its answer has not come.
+      core.server.handlers['GET /api/v1/now'] = (_) => json(
+        200,
+        sent.now(
+          anyTime: [
+            sent.entry('X'),
+            {...sent.entry('A'), 'occurrence_id': 'o-A2'},
+          ],
+        ),
+      );
+      core.socket.say('tasks.changed');
+      await core.wait();
+      expect(world.rows, 'X A');
+      expect(world.lists.groups[_any]!.last.occurrenceId, 'o-A');
+    });
+
+    coreTest('a replacement made elsewhere on the date of the next occurrence shows after an undo', (core) async {
+      final world = _World(core, next: '2026-12-10');
+      await world.start();
+      final row = world.a;
+      final order = ['o-X', 'o-A', 'o-B'];
+      world.actions.act(TaskAction.complete, row, surface: TaskSurface.now, group: _any, order: order).ignore();
+      await core.wait();
+      core.server.handlers['GET /api/v1/now'] = (_) => json(
+        200,
+        sent.now(
+          anyTime: [
+            sent.entry('X'),
+            {...sent.entry('A', date: '2026-12-10'), 'occurrence_id': 'o-new'},
+          ],
+        ),
+      );
+      world.answerDone();
+      await core.wait();
+      world.actions.undo(row, surface: TaskSurface.now, group: _any, order: order).ignore();
+      await core.wait();
+      expect(world.rows, 'X A');
+      expect(world.lists.groups[_any]!.last.occurrenceId, 'o-new');
     });
 
     coreTest('an undone task that was replaced elsewhere shows once', (core) async {

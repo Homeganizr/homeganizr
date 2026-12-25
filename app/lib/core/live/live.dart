@@ -85,6 +85,7 @@ void liveUpdates(Ref ref) {
       onMessage: hear,
       onReady: ({required first}) {
         unawaited(session.refresh());
+        session.connected();
         queries.connected(first: first);
       },
       onFailedTry: () => unawaited(session.refresh()),
