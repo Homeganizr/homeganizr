@@ -18,6 +18,7 @@ TaskInput _$TaskInputFromJson(Map<String, dynamic> json) {
       'assignee_id',
       'place_id',
       'no_place',
+      'item_ids',
     ],
     requiredKeys: const ['title', 'schedule'],
     disallowNullValues: const [
@@ -26,6 +27,7 @@ TaskInput _$TaskInputFromJson(Map<String, dynamic> json) {
       'assignee_id',
       'place_id',
       'no_place',
+      'item_ids',
     ],
   );
   return TaskInput(
@@ -41,6 +43,9 @@ TaskInput _$TaskInputFromJson(Map<String, dynamic> json) {
     assigneeId: json['assignee_id'] as String?,
     placeId: json['place_id'] as String?,
     noPlace: json['no_place'] as bool?,
+    itemIds: (json['item_ids'] as List<dynamic>?)
+        ?.map((e) => e as String)
+        .toList(),
   );
 }
 
@@ -55,4 +60,5 @@ Map<String, dynamic> _$TaskInputToJson(TaskInput instance) => <String, dynamic>{
   'assignee_id': ?instance.assigneeId,
   'place_id': ?instance.placeId,
   'no_place': ?instance.noPlace,
+  'item_ids': ?instance.itemIds,
 };

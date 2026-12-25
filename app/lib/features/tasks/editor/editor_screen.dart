@@ -62,14 +62,18 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       final task = taskId == null ? null : ref.read(openTaskProvider(taskId)).data;
       if (today == null || members == null || places == null || (taskId != null && task == null)) return;
       // A read that has landed since the last frame counts: what the member did not change is not put back.
-      if (task != null) form.follow(Draft.of(task, today));
+      if (task != null) form.follow(Draft.of(task, today), task.items);
       final draft = form.draft(members: members, places: places);
       final texts = context.l10n;
       form.problem.clear();
       if (_whatIsMissing(texts, draft, today) case (final field, final words)?) {
         return form.problem.show(words, field);
       }
-      final input = draft.input(today, placeChosen: taskId == null ? null : form.placeChosen);
+      final input = draft.input(
+        today,
+        placeChosen: taskId == null ? null : form.placeChosen,
+        itemsChosen: form.itemsChosen,
+      );
       final outcome = await ref.read(taskWritesProvider).save(taskId, input!);
       // Somebody who has left the editor is taken nowhere.
       if (!mounted) return;
@@ -112,6 +116,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     'invalid_time_of_day' => EditorField.time,
     'member_not_found' => EditorField.person,
     'place_not_found' => EditorField.place,
+    'item_not_found' || 'too_many_task_items' => EditorField.items,
     'invalid_schedule' => switch (draft.refusedPart(today, refusal.field)) {
       RefusedPart.date => EditorField.date,
       RefusedPart.firstDue => EditorField.firstDue,
@@ -148,7 +153,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     final ready = !gone && today != null && everyone != null && tree != null && (taskId == null || task != null);
     if (ready) {
       _form ??= TaskForm(task == null ? Draft.blank(today) : Draft.of(task, today));
-      if (task != null) _form!.follow(Draft.of(task, today));
+      if (task != null) _form!.follow(Draft.of(task, today), task.items);
     }
     final form = ready ? _form : null;
 

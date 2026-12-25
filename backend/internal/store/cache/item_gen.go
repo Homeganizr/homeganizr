@@ -61,6 +61,12 @@ func (r *ItemRepository) ListLow(ctx context.Context, limit int) ([]store.Item, 
 	return r.next.ListLow(ctx, limit)
 }
 
+// ListOfTask passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *ItemRepository) ListOfTask(ctx context.Context, task uuid.UUID) ([]store.Item, error) {
+	return r.next.ListOfTask(ctx, task)
+}
+
 // Move passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *ItemRepository) Move(ctx context.Context, id uuid.UUID, place uuid.UUID, at time.Time) (store.Item, error) {

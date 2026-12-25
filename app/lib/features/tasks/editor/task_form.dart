@@ -8,7 +8,23 @@ import '../../../design/design.dart';
 import 'task_draft.dart';
 
 /// The parts of the form that a note can stand at.
-enum EditorField { title, notes, date, time, every, firstDue, lastDone, end, weekdays, day, from, rule, person, place }
+enum EditorField {
+  title,
+  notes,
+  date,
+  time,
+  every,
+  firstDue,
+  lastDone,
+  end,
+  weekdays,
+  day,
+  from,
+  rule,
+  person,
+  place,
+  items,
+}
 
 /// The form of the editor while it is open: what is typed, the one thing that is wrong in it, and the save on its way.
 ///
@@ -33,13 +49,23 @@ class TaskForm extends ChangeNotifier {
   bool get placeChosen => _placeChosen;
   bool _placeChosen = false;
 
+  /// The member changed which items the task needs. Until then, the save says nothing about them.
+  bool get itemsChosen => !_typed.hasItemsOf(_base);
+
+  /// What was last read of each item that the form has named, for its row until the item is read itself.
+  Map<String, LocatedItem> get knownItems => _knownItems;
+  final _knownItems = <String, LocatedItem>{};
+
   /// The form is read-only while a save is on its way. A letter typed before the fields show that is on screen, so it is
   /// kept here too: after a refusal, the next save sends what the fields hold.
   bool get busy => saving.busy;
 
-  /// Takes the task as it was last read. It may be called while the screen is built, because only the fields of the
+  /// Takes the task as it was last read, with its [items]. It may be called while the screen is built, because only the fields of the
   /// form, which are built after it, listen to the text controllers.
-  void follow(Draft theirs) {
+  void follow(Draft theirs, List<LocatedItem> items) {
+    for (final item in items) {
+      _knownItems[item.id] = item;
+    }
     if (theirs == _base) return;
     final before = _typed;
     _typed = before.merged(base: _base, theirs: theirs, placeChosen: _placeChosen);
@@ -72,6 +98,33 @@ class TaskForm extends ChangeNotifier {
     _placeChosen = true;
     _typed = _typed.copyWith(placeId: placeId);
     problem.changed(EditorField.place);
+    notifyListeners();
+  }
+
+  /// Nothing changes when the item is there already, or when the task holds as many as it can.
+  void addItem(LocatedItem item, {required int limit}) {
+    final ids = _typed.itemIds;
+    if (ids.contains(item.id) || ids.length >= limit) return;
+    _knownItems[item.id] = item;
+    _setItems([...ids, item.id]);
+  }
+
+  void removeItem(String id) => _setItems(_without(id));
+
+  /// Somebody deleted it. A note at the items stays: it can be the answer to a save that named this one.
+  void itemGone(String id) {
+    _typed = _typed.copyWith(itemIds: _without(id));
+    notifyListeners();
+  }
+
+  List<String> _without(String id) => [
+    for (final one in _typed.itemIds)
+      if (one != id) one,
+  ];
+
+  void _setItems(List<String> ids) {
+    _typed = _typed.copyWith(itemIds: ids);
+    problem.changed(EditorField.items);
     notifyListeners();
   }
 
@@ -122,5 +175,6 @@ Set<EditorField> _answers(Draft before, Draft now) {
       EditorField.rule,
     },
     if (before.assigneeId != now.assigneeId) EditorField.person,
+    if (!before.hasItemsOf(now)) EditorField.items,
   };
 }

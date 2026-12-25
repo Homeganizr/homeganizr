@@ -939,19 +939,28 @@ paths:
       operationId: getItem
       summary: Read an item
       description: >-
-        Returns an item with everything it has, its notes included. A deleted
+        Returns an item with everything it has, its notes included, and the
+        current tasks that name it, in tasks: those with something to do, each
+        with when it is next, then the paused ones. A task that has nothing
+        left to do or was deleted is not there, and nothing says so. At most
+        100 tasks: more_tasks is true when there are others. To change which
+        items a task names, edit the task (updateTask, item_ids). A deleted
         item is not found. Needs a signed-in member; any member may use it.
+        Before answering, the household's tasks are brought up to date on
+        today exactly as for listTasks: while another request is doing that
+        for the household, this one waits for it, and answers 503 unavailable
+        if it could not take its turn within a few seconds.
       tags: [items]
       x-mcp-group: things
       security:
         - sessionCookie: []
       responses:
         "200":
-          description: The item.
+          description: The item, and the current tasks that name it.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Item"
+                $ref: "#/components/schemas/ItemDetail"
         "400":
           description: The request does not match the contract.
           content:
@@ -962,6 +971,8 @@ paths:
           $ref: "#/components/responses/NotSignedIn"
         "404":
           $ref: "#/components/responses/ItemNotFound"
+        "503":
+          $ref: "#/components/responses/NowBusy"
     patch:
       operationId: updateItem
       summary: Edit an item
@@ -1011,7 +1022,8 @@ paths:
       summary: Delete an item
       description: >-
         Deletes an item, with its picture. It leaves its place and the search at once, cannot be
-        undone and is not found by any operation from then on. Ask the person
+        undone and is not found by any operation from then on. The tasks that
+        name it stay, and no longer name it. Ask the person
         before deleting. Any signed-in member may do it. Every connection of
         the household receives an items.changed message. Limited per member
         (changes to places and items count together).
@@ -2452,7 +2464,12 @@ paths:
         members) and the place it is at (place_id: any place of the household
         except Home, at any depth, a room or a shelf inside one). The
         list_places tool (the list of places) gives every place with its id and
-        the place that holds it, so its path from Home. A task is
+        the place that holds it, so its path from Home. It can also name the
+        items it needs (item_ids, at most 20): the search_things tool finds an
+        item's id by its name, and list_items gives the items of a place.
+        Naming an item never changes it, and neither does doing, discarding
+        or undoing the task: to count an item down, use changeItemQuantity. A
+        task is
         one-off (on a day, by a deadline, or with no date), repeats after
         completion (every N days, weeks, months or years after the day it was
         last done or discarded, first due on firstDue, until an optional end
@@ -2519,7 +2536,9 @@ paths:
       description: >-
         Returns a task's definition, as the task editor shows it: its title,
         notes, schedule, time of day, miss policy, the member it is given to,
-        its place (place_id) and the room containing it (room_id), whether it is paused, and the three most recent completions
+        its place (place_id) and the room containing it (room_id), the items
+        it names (items, each with its path from Home, how many there are, the
+        minimum to keep and its expiry date), whether it is paused, and the three most recent completions
         (if any). A deleted task is not found. Needs a signed-in member; any
         member may use it.
       tags: [tasks]
@@ -2550,14 +2569,19 @@ paths:
         Replaces a task's definition with the one sent. The fields listed in
         TaskInput describe what to send. An after-completion schedule uses
         firstDue when editing (lastDone is refused). Leaving out notes, time_of_day
-        or assignee_id removes that value. miss_policy and the task's place
-        keep their stored value when left out: send place_id only to move the
+        or assignee_id removes that value. miss_policy, the task's place and
+        the items it names keep their stored value when left out: send place_id only to move the
         task to another place, and no_place only to take it away from its
         place. place_id is any place of the household except Home, at any
         depth; the list_places tool (the list of places) gives every place
         with its id and the place that holds it, so its path from Home.
+        Send item_ids only to change the items: the list sent replaces the
+        whole set, so to add one, send the ids of the task's items (getTask)
+        and the new one; an empty list removes them all. The search_things
+        tool finds an item's id by its name, and list_items gives the items of
+        a place.
         The last save wins. Changing only the
-        title, notes, time of day, member or place leaves the task where it is
+        title, notes, time of day, member, place or items leaves the task where it is
         on Now. A new time only moves it within its day's order. Any time of
         day is accepted, regardless of the current hour. Changing the miss
         policy applies at once to the occurrence on Now: it keeps its date,
@@ -3228,9 +3252,11 @@ components:
         or a calendar rule with no date between today and its end date),
         invalid_time_of_day (time_of_day is not a time written HH:MM from
         00:00 to 23:59, or is given to a one-off task with no date),
-        member_not_found (assignee_id is not a member of the household) or
+        member_not_found (assignee_id is not a member of the household),
         place_not_found (place_id is Home, or is not a current place of the
-        household). The
+        household), too_many_task_items (item_ids names more than 20 different
+        items) or item_not_found (an id in item_ids is not a current item of
+        the household; a deleted item gets the same answer). The
         message says why, in the request's language. The field is named in the
         log, never its value.
       content:
@@ -3465,7 +3491,9 @@ components:
         Sent to every connection of the household when its items changed (one
         was added, edited, counted, moved or deleted), the one that caused it
         included. A signal only, carrying nothing: the browser reads again the
-        items, the open item and the search results it shows. Deleting a place
+        items, the open item, the search results and the open task, whose
+        items it shows. Deleting an item takes it off the tasks that name it
+        and sends only this message. Deleting a place
         moves items too, and sends only places.changed.
       additionalProperties: false
       required: [type]
@@ -3480,8 +3508,8 @@ components:
         Now or Upcoming changed (a task was created or edited, an occurrence was
         marked done, discarded or brought back, tasks were brought up to date),
         the one that caused it included. A signal only, carrying nothing: the
-        browser reads Now and Upcoming again, the list of tasks, and an open
-        task again. Pausing, resuming and deleting a task send it too.
+        browser reads Now and Upcoming again, the list of tasks, an open
+        task, and an open item, which lists the tasks that name it. Pausing, resuming and deleting a task send it too.
       additionalProperties: false
       required: [type]
       properties:
@@ -4201,6 +4229,51 @@ components:
           example: "2027-03-02"
         picture:
           $ref: "#/components/schemas/Picture"
+    ItemDetail:
+      description: An item, with the current tasks that name it.
+      allOf:
+        - $ref: "#/components/schemas/Item"
+        - type: object
+          required: [tasks, more_tasks]
+          properties:
+            tasks:
+              type: array
+              description: >-
+                The current tasks that name the item: those with something to
+                do, in the order of listTasks (their next date), then the
+                paused ones, by title. Empty when there are none.
+              maxItems: 100
+              items:
+                $ref: "#/components/schemas/ItemTask"
+            more_tasks:
+              type: boolean
+              description: True when more current tasks name the item than the 100 returned.
+    ItemTask:
+      type: object
+      description: >-
+        A current task that names an item: one with something to do, with when
+        it is next, or a paused one, with nothing about when.
+      required: [id, title, paused]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Use it to read or edit the task.
+        title:
+          type: string
+          example: Change the AC filters
+        paused:
+          type: boolean
+          description: True while the task is paused; next and next_date are then absent.
+        next:
+          $ref: "#/components/schemas/TaskNext"
+        next_date:
+          type: string
+          format: date
+          description: >-
+            The date that goes with next: the next date for date, the
+            deadline for deadline. Absent for today, on_list_now and
+            any_time, and when the task is paused.
     ItemRow:
       type: object
       description: An item as a list shows it, without its notes.
@@ -4965,7 +5038,7 @@ components:
     Task:
       type: object
       description: A task's definition, as the task editor shows it.
-      required: [id, title, schedule, miss_policy, paused]
+      required: [id, title, schedule, miss_policy, paused, items]
       properties:
         id:
           type: string
@@ -5007,6 +5080,17 @@ components:
           description: >-
             The room that is, or that contains, the task's place: a place
             directly under Home. Absent when the task is at no place.
+        items:
+          type: array
+          description: >-
+            The items the task names, by name, ignoring case and accents, each
+            as it is now. An item runs low when its quantity is below its
+            minimum, and expires soon when its expires_on is at most 7 days
+            after today in the household's time zone, or has passed. Empty
+            when the task names none; a deleted item is never here.
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/LocatedItem"
     TaskDetail:
       allOf:
         - $ref: "#/components/schemas/Task"
@@ -5056,10 +5140,11 @@ components:
       description: >-
         A task's definition, to create a task or to replace one. Of the fields
         below, notes, time_of_day and assignee_id left out are empty: no
-        notes, no time, nobody. miss_policy and place_id left out are, when
-        creating, the default of the schedule's kind and no place; an edit that
-        leaves them out keeps the stored policy and the task's place. no_place
-        takes the task away from its place.
+        notes, no time, nobody. miss_policy, place_id and item_ids left out
+        are, when creating, the default of the schedule's kind, no place and
+        no items; an edit that leaves them out keeps the stored policy, the
+        task's place and its items. no_place takes the task away from its
+        place, and an empty item_ids removes its items.
       additionalProperties: false
       required: [title, schedule]
       properties:
@@ -5121,6 +5206,23 @@ components:
             True to take the task away from its place when editing; place_id is
             then ignored. Left out or false, it changes nothing. When
             creating, true is the same as leaving out place_id.
+        item_ids:
+          type: array
+          description: >-
+            The items the task needs, at most 20: the id of each, from the
+            search_things tool (by name) or the list_items tool (the items of
+            a place). The list replaces the whole set; an empty one removes
+            every item. Left out when creating, the task names no item. Left
+            out when editing, the task keeps the items it has at that moment:
+            leave it out unless the items are to change. The order does not
+            matter and an id sent twice counts once. More than 20 different
+            items are refused with 422 and code too_many_task_items; a deleted
+            or an unknown item with 422 and code item_not_found. Naming an
+            item changes nothing about the item.
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
     TaskTitle:
       type: string
       description: >-

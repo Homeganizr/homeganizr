@@ -11,7 +11,7 @@ import 'task_title.dart';
 part 'task_input.freezed.dart';
 part 'task_input.g.dart';
 
-/// A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy and place_id left out are, when creating, the default of the schedule's kind and no place; an edit that leaves them out keeps the stored policy and the task's place. no_place takes the task away from its place.
+/// A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy, place_id and item_ids left out are, when creating, the default of the schedule's kind, no place and no items; an edit that leaves them out keeps the stored policy, the task's place and its items. no_place takes the task away from its place, and an empty item_ids removes its items.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const TaskInput({
@@ -53,6 +53,9 @@ class const TaskInput({
 
   /// True to take the task away from its place when editing; place_id is then ignored. Left out or false, it changes nothing. When creating, true is the same as leaving out place_id.
   @JsonKey(name: "no_place", disallowNullValue: true, includeIfNull: false) final bool? noPlace,
+
+  /// The items the task needs, at most 20: the id of each, from the search_things tool (by name) or the list_items tool (the items of a place). The list replaces the whole set; an empty one removes every item. Left out when creating, the task names no item. Left out when editing, the task keeps the items it has at that moment: leave it out unless the items are to change. The order does not matter and an id sent twice counts once. More than 20 different items are refused with 422 and code too_many_task_items; a deleted or an unknown item with 422 and code item_not_found. Naming an item changes nothing about the item.
+  @JsonKey(name: "item_ids", disallowNullValue: true, includeIfNull: false) final List<String>? itemIds,
 }) with _$TaskInput {
   factory TaskInput.fromJson(Map<String, Object?> json) => _$TaskInputFromJson(json);
 

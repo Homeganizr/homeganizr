@@ -97,9 +97,9 @@ func TestItemsFromAddingToDeleting(t *testing.T) {
 	drill := api.addItem(t, garage.Id, "  Drill   18V ", `,"notes":" In the box.\r\nCharger too. ","quantity":0,"minimum":1,"expires_on":"2020-02-29"`)
 	raw := api.do(t, http.MethodGet, itemPath(drill.Id), "").Body.String()
 	assert.JSONEq(t, `{"id":"`+drill.Id.String()+`","place_id":"`+garage.Id.String()+`","name":"Drill 18V","notes":"In the box.\nCharger too.",
-		"quantity":0,"minimum":1,"expires_on":"2020-02-29"}`, raw, "cleaned; a day that has passed is accepted")
+		"quantity":0,"minimum":1,"expires_on":"2020-02-29","tasks":[],"more_tasks":false}`, raw, "cleaned; a day that has passed is accepted")
 	bare := api.addItem(t, home, "Tent", `,"notes":"  "`)
-	assert.JSONEq(t, `{"id":"`+bare.Id.String()+`","place_id":"`+home.String()+`","name":"Tent"}`, api.do(t, http.MethodGet, itemPath(bare.Id), "").Body.String())
+	assert.JSONEq(t, `{"id":"`+bare.Id.String()+`","place_id":"`+home.String()+`","name":"Tent","tasks":[],"more_tasks":false}`, api.do(t, http.MethodGet, itemPath(bare.Id), "").Body.String())
 
 	// By name, ignoring case and accents; the same name twice; no notes.
 	api.addItem(t, garage.Id, "Écrous", "")

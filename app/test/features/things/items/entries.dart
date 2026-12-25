@@ -18,6 +18,13 @@ Map<String, Object?> located(String name, {int? quantity, int? minimum, String? 
   'path': [home, garage],
 };
 
+/// The answer to a read of one item: with the tasks that name it.
+Map<String, Object?> detail(Map<String, Object?> item, {List<Object?> tasks = const [], bool more = false}) => {
+  ...item,
+  'tasks': tasks,
+  'more_tasks': more,
+};
+
 Map<String, Object?> page(List<Object?> items, {String? next}) => {'items': items, 'next_cursor': ?next};
 Map<String, Object?> low(List<Object?> items, {bool more = false}) => {'items': items, 'more': more};
 Map<String, Object?> expiring(List<Object?> items, {String today = '2027-03-01', bool more = false}) => {

@@ -2,12 +2,12 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../../items/models/task_next.dart';
 import '../../now/models/household_member.dart';
 import '../../now/models/room.dart';
 import '../../now/models/task_place.dart';
 import '../../schedule/models/task_schedule.dart';
 import '../../schedule/models/time_of_day.dart';
-import 'task_next.dart';
 
 part 'running_task.freezed.dart';
 part 'running_task.g.dart';

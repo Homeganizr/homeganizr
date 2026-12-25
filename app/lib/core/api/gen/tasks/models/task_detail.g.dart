@@ -15,6 +15,7 @@ TaskDetail _$TaskDetailFromJson(Map<String, dynamic> json) {
       'schedule',
       'miss_policy',
       'paused',
+      'items',
       'done_before',
     ],
     disallowNullValues: const [
@@ -27,6 +28,7 @@ TaskDetail _$TaskDetailFromJson(Map<String, dynamic> json) {
       'assignee_id',
       'place_id',
       'room_id',
+      'items',
       'done_before',
     ],
   );
@@ -43,6 +45,9 @@ TaskDetail _$TaskDetailFromJson(Map<String, dynamic> json) {
     assigneeId: json['assignee_id'] as String?,
     placeId: json['place_id'] as String?,
     roomId: json['room_id'] as String?,
+    items: (json['items'] as List<dynamic>)
+        .map((e) => LocatedItem.fromJson(e as Map<String, dynamic>))
+        .toList(),
     doneBefore: (json['done_before'] as List<dynamic>)
         .map((e) => TaskCompletion.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -68,5 +73,6 @@ Map<String, dynamic> _$TaskDetailToJson(TaskDetail instance) =>
       'assignee_id': ?instance.assigneeId,
       'place_id': ?instance.placeId,
       'room_id': ?instance.roomId,
+      'items': instance.items.map((e) => e.toJson()).toList(),
       'done_before': instance.doneBefore.map((e) => e.toJson()).toList(),
     };

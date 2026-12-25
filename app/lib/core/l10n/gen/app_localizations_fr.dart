@@ -986,6 +986,33 @@ class AppLocalizationsFr extends AppLocalizations {
   String get screensEditorFactPlace => 'Endroit';
 
   @override
+  String get screensEditorItems => 'Objets';
+
+  @override
+  String get screensEditorItemsKey => 'Choisir un objet';
+
+  @override
+  String get screensEditorItemsRemoveKey => 'Retirer';
+
+  @override
+  String screensEditorItemsRemoveName({required String name}) {
+    return 'Retirer $name de la tâche';
+  }
+
+  @override
+  String screensEditorItemsAdded({required String name}) {
+    return 'Objet ajouté à la tâche : $name.';
+  }
+
+  @override
+  String screensEditorItemsRemoved({required String name}) {
+    return 'Objet retiré de la tâche : $name.';
+  }
+
+  @override
+  String get screensEditorItemsFull => 'Une tâche peut avoir 20 objets au maximum. Retires-en un pour en choisir un autre.';
+
+  @override
   String get screensSignInTitle => 'Connexion';
 
   @override
@@ -1627,6 +1654,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pickerSet => 'Valider';
+
+  @override
+  String get pickerItemTitle => 'Choisir un objet';
+
+  @override
+  String get pickerItemChosen => 'Choisi';
+
+  @override
+  String pickerNoItems({required String name}) {
+    return 'Aucun objet dans $name.';
+  }
 
   @override
   String get membersTitle => 'Membres';
@@ -2561,6 +2599,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get itemNotesPlaceholder => 'Facultatif';
+
+  @override
+  String get itemTasksPanel => 'Tâches';
+
+  @override
+  String get itemTasksNone => 'Aucune tâche n’a besoin de cet objet.';
+
+  @override
+  String get itemTasksMore => 'Seules les 100 premières tâches sont affichées.';
 
   @override
   String get findLabel => 'Chercher un objet ou un endroit';

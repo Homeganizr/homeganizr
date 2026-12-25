@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/gen/homeganizr_api.dart';
+import '../../core/device/device.dart';
 import '../../core/form/form_problem.dart';
 import '../../core/format/format.dart';
 import '../../core/household/places.dart';
@@ -16,6 +17,7 @@ import '../../core/query/write.dart';
 import '../../core/session/session_epoch.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
+import '../tasks/item_tasks.dart';
 import 'items/counting.dart';
 import 'items/item_writes.dart';
 import 'pictures/item_picture.dart';
@@ -35,6 +37,8 @@ class ItemForm extends ConsumerStatefulWidget {
   const ItemForm({
     super.key,
     required this.stored,
+    this.tasks = const [],
+    this.moreTasks = false,
     required this.places,
     required this.home,
     this.placeId,
@@ -45,6 +49,10 @@ class ItemForm extends ConsumerStatefulWidget {
 
   /// The saved item as it was last read, or null for a new one.
   final Item? stored;
+
+  /// The current tasks that name it, and whether there are more.
+  final List<ItemTask> tasks;
+  final bool moreTasks;
   final PlaceTree places;
   final Place home;
 
@@ -92,6 +100,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final state = GoRouterState.of(context);
+    _editor = LeftEditor.of(state);
     if (state.extra case final String note) {
       _pictureNote = note;
       // Read once, then taken out of the browser's history: Back or a reload must not say it again.
@@ -157,10 +166,23 @@ class _ItemFormState extends ConsumerState<ItemForm> {
 
   String get _placeId => widget.stored?.placeId ?? _chosen;
   List<Place> get _path => widget.places.pathTo(_placeId);
-  String get _back => '/things/${_path.isEmpty ? widget.home.id : _placeId}';
+  String get _inPlace => '/things/${_path.isEmpty ? widget.home.id : _placeId}';
+
+  /// The editor of a task that the item was opened from.
+  LeftEditor? _editor;
+
+  /// Where Back, Cancel and a delete lead: to that editor, else to the place of the item.
+  String get _back => _editor?.address ?? _inPlace;
+  void _goBack() => context.go(_back, extra: _editor?.toExtra());
 
   /// The form leaves the browser's history: Back does not come to it again.
   void _replace(String address, {Object? extra}) => Router.neglect(context, () => context.go(address, extra: extra));
+
+  /// To the editor that the item was opened from, else to its place, with the item marked there.
+  void _leaveSaved(Item item) => switch (_editor) {
+    final editor? => _replace(editor.address, extra: editor.toExtra()),
+    null => _replace('/things/${item.placeId}?mark=${item.id}'),
+  };
 
   (String, _Field)? _check(AppLocalizations texts) {
     final name = cleanPlaceName(_value(_Field.name));
@@ -242,7 +264,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
       final stored = widget.stored;
       if (stored == null && _path.isEmpty) return _say(texts.pickerParentGone);
       final changes = stored == null ? null : _changes();
-      if (stored != null && changes == null) return _replace('$_back?mark=${stored.id}');
+      if (stored != null && changes == null) return _leaveSaved(stored);
 
       // All of this is read now: the member may have left when it is used.
       final sameSession = ref.read(sessionEpochProvider).mark();
@@ -280,7 +302,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
               return _replace('/things/items/${saved.id}', extra: sendNote(texts, sent));
             }
           }
-          if (mounted) _replace('/things/${saved.placeId}?mark=${saved.id}');
+          if (mounted) _leaveSaved(saved);
         case Refused():
           if (!mounted) return;
           if (stored != null && _isItemGone(outcome)) return widget.onGone();
@@ -327,7 +349,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
 
   Future<void> _delete(Item stored) async {
     final texts = context.l10n;
-    final back = _back;
+    final (back, extra) = (_back, _editor?.toExtra());
     final deleted = await confirmWrite(
       context,
       id: 'item.delete',
@@ -344,7 +366,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
         return outcome;
       },
     );
-    if (deleted && mounted) _replace(back);
+    if (deleted && mounted) _replace(back, extra: extra);
   }
 
   @override
@@ -369,12 +391,12 @@ class _ItemFormState extends ConsumerState<ItemForm> {
       label: texts.placesCancelKey,
       url: back,
       block: !context.isComputer,
-      onPressed: () => context.go(back),
+      onPressed: _goBack,
     );
     final said = _problem.general;
     return ShellPage(
       menuOnPhone: false,
-      onBack: () => context.go(back),
+      onBack: _goBack,
       formKeys: FormKeys(main: save, others: [cancel], equal: true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -389,7 +411,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
                 icon: ArcadeIcons.back,
                 size: ButtonSize.sm,
                 url: back,
-                onPressed: () => context.go(back),
+                onPressed: _goBack,
               ),
             ),
           ),
@@ -449,7 +471,12 @@ class _ItemFormState extends ConsumerState<ItemForm> {
                       padding: const EdgeInsets.only(top: 18, right: ArcadeDepth.md, bottom: ArcadeDepth.md),
                       child: Wrap(spacing: ArcadeSpace.s4, runSpacing: ArcadeSpace.s4, children: [save, cancel]),
                     ),
-                  if (stored != null) ...[const SizedBox(height: 18), _deletePanel(texts, stored, busy: busy)],
+                  if (stored != null) ...[
+                    const SizedBox(height: 18),
+                    _tasksPanel(texts),
+                    const SizedBox(height: 18),
+                    _deletePanel(texts, stored, busy: busy),
+                  ],
                 ],
               ),
             ),
@@ -552,9 +579,24 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     );
   }
 
+  Widget _tasksPanel(AppLocalizations texts) => PageSection(
+    id: 'item.tasks',
+    label: texts.itemTasksPanel,
+    child: Panel(
+      id: 'item.tasks',
+      number: 4,
+      title: texts.itemTasksPanel,
+      child: ItemTasks(
+        tasks: widget.tasks,
+        more: widget.moreTasks,
+        today: ref.watch(householdDayProvider) ?? dayOnDevice(ref.watch(deviceTimeProvider).now()),
+      ),
+    ),
+  );
+
   Widget _deletePanel(AppLocalizations texts, Item stored, {required bool busy}) => Panel(
     id: 'item.delete',
-    number: 4,
+    number: 5,
     title: texts.itemDeletePanel,
     child: FlexWrap(
       columnGap: 20,

@@ -851,6 +851,12 @@ other = "Esa persona ya no está en tu hogar. Elige a otra, o a nadie."
 [error.place_not_found.task_place]
 other = "Ese lugar ya no existe. Elige otro, o ningún lugar."
 
+[error.item_not_found.task_item]
+other = "Una de estas cosas ya no existe. Quítala y vuelve a guardar."
+
+[error.too_many_task_items.limit]
+other = "Una tarea puede tener 20 cosas como máximo. Quita algunas y vuelve a guardar."
+
 [error.too_many_tasks.limit]
 other = "Ya tienes 1000 tareas por hacer, el máximo para un hogar. No se ha guardado nada."
 

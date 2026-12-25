@@ -986,6 +986,33 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screensEditorFactPlace => 'Lugar';
 
   @override
+  String get screensEditorItems => 'Cosas';
+
+  @override
+  String get screensEditorItemsKey => 'Elegir una cosa';
+
+  @override
+  String get screensEditorItemsRemoveKey => 'Quitar';
+
+  @override
+  String screensEditorItemsRemoveName({required String name}) {
+    return 'Quitar $name de la tarea';
+  }
+
+  @override
+  String screensEditorItemsAdded({required String name}) {
+    return 'Cosa añadida a la tarea: $name.';
+  }
+
+  @override
+  String screensEditorItemsRemoved({required String name}) {
+    return 'Cosa quitada de la tarea: $name.';
+  }
+
+  @override
+  String get screensEditorItemsFull => 'Una tarea puede tener 20 cosas como máximo. Quita una para elegir otra.';
+
+  @override
   String get screensSignInTitle => 'Iniciar sesión';
 
   @override
@@ -1627,6 +1654,17 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get pickerSet => 'Aceptar';
+
+  @override
+  String get pickerItemTitle => 'Elegir una cosa';
+
+  @override
+  String get pickerItemChosen => 'Elegida';
+
+  @override
+  String pickerNoItems({required String name}) {
+    return 'No hay cosas en $name.';
+  }
 
   @override
   String get membersTitle => 'Miembros';
@@ -2561,6 +2599,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get itemNotesPlaceholder => 'Opcional';
+
+  @override
+  String get itemTasksPanel => 'Tareas';
+
+  @override
+  String get itemTasksNone => 'Ninguna tarea necesita esta cosa.';
+
+  @override
+  String get itemTasksMore => 'Solo se muestran las primeras 100 tareas.';
 
   @override
   String get findLabel => 'Buscar una cosa o un lugar';

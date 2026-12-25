@@ -2,6 +2,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../../items/models/located_item.dart';
 import '../../schedule/models/miss_policy.dart';
 import '../../schedule/models/task_schedule.dart';
 import '../../schedule/models/time_of_day.dart';
@@ -54,6 +55,9 @@ class const Task({
   /// The room that is, or that contains, the task's place: a place directly under Home. Absent when the task is at no place.
   @JsonKey(name: "room_id", disallowNullValue: true, includeIfNull: false) final String? roomId,
 
+  /// The items the task names, by name, ignoring case and accents, each as it is now. An item runs low when its quantity is below its minimum, and expires soon when its expires_on is at most 7 days after today in the household's time zone, or has passed. Empty when the task names none; a deleted item is never here.
+  @JsonKey(required: true, disallowNullValue: true) required final List<LocatedItem> items,
+
   @JsonKey(readValue: Task._extras, fromJson: Task._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$Task {
@@ -68,6 +72,7 @@ class const Task({
     "assignee_id",
     "place_id",
     "room_id",
+    "items",
   };
 
   factory Task.fromJson(Map<String, Object?> json) => _$TaskFromJson(json);

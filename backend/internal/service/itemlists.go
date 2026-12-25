@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
@@ -78,18 +80,40 @@ func (s *ItemService) located(ctx context.Context, list func(ctx context.Context
 	if err != nil {
 		return nil, false, err
 	}
+	more := len(items) > MaxListedItems
+	out, err := locate(items[:min(len(items), MaxListedItems)], places)
+	return out, more, err
+}
+
+// OfTask returns the items the task names, by name. It reads in the caller's
+// transaction (TaskItems).
+func (s *ItemService) OfTask(ctx context.Context, task uuid.UUID) ([]LocatedItem, error) {
+	items, err := s.Items.ListOfTask(ctx, task)
+	if err != nil || len(items) == 0 {
+		return nil, err
+	}
+	if err := s.addPictures(ctx, items); err != nil {
+		return nil, err
+	}
+	places, err := s.Places.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return locate(items, places)
+}
+
+// locate gives each item its path among the places.
+func locate(items []store.Item, places []store.Place) ([]LocatedItem, error) {
 	tree, err := newPlaceTree(places)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	more := len(items) > MaxListedItems
-	items = items[:min(len(items), MaxListedItems)]
 	out := make([]LocatedItem, len(items))
 	for i, item := range items {
 		out[i] = LocatedItem{Item: item, Path: tree.path(item.PlaceID)}
 		if out[i].Path == nil {
-			return nil, false, errListedPathIsNotATree
+			return nil, errListedPathIsNotATree
 		}
 	}
-	return out, more, nil
+	return out, nil
 }

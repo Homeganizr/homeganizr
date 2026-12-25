@@ -1553,6 +1553,48 @@ abstract class AppLocalizations {
   /// **'Place'**
   String get screensEditorFactPlace;
 
+  /// screens.editor.items
+  ///
+  /// In en, this message translates to:
+  /// **'Items'**
+  String get screensEditorItems;
+
+  /// screens.editor.itemsKey
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an item'**
+  String get screensEditorItemsKey;
+
+  /// screens.editor.itemsRemoveKey
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get screensEditorItemsRemoveKey;
+
+  /// screens.editor.itemsRemoveName
+  ///
+  /// In en, this message translates to:
+  /// **'Take {name} off the task'**
+  String screensEditorItemsRemoveName({required String name});
+
+  /// screens.editor.itemsAdded
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is on the task.'**
+  String screensEditorItemsAdded({required String name});
+
+  /// screens.editor.itemsRemoved
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is off the task.'**
+  String screensEditorItemsRemoved({required String name});
+
+  /// screens.editor.itemsFull
+  ///
+  /// In en, this message translates to:
+  /// **'A task holds 20 items at most. Remove one to choose another.'**
+  String get screensEditorItemsFull;
+
   /// screens.signIn.title
   ///
   /// In en, this message translates to:
@@ -2722,6 +2764,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set'**
   String get pickerSet;
+
+  /// picker.itemTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an item'**
+  String get pickerItemTitle;
+
+  /// picker.itemChosen
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen'**
+  String get pickerItemChosen;
+
+  /// picker.noItems
+  ///
+  /// In en, this message translates to:
+  /// **'No items in {name}.'**
+  String pickerNoItems({required String name});
 
   /// members.title
   ///
@@ -4342,6 +4402,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Optional'**
   String get itemNotesPlaceholder;
+
+  /// item.tasksPanel
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get itemTasksPanel;
+
+  /// item.tasksNone
+  ///
+  /// In en, this message translates to:
+  /// **'No task needs this item.'**
+  String get itemTasksNone;
+
+  /// item.tasksMore
+  ///
+  /// In en, this message translates to:
+  /// **'Only the first 100 tasks are shown.'**
+  String get itemTasksMore;
 
   /// find.label
   ///

@@ -65,6 +65,8 @@ type ItemService struct {
 	// Pictures says which items have a picture. Nil shows none.
 	Pictures store.PictureRepository
 	Members  MemberHold
+	// Tasks finds the tasks that name an item (TaskService).
+	Tasks ItemTasks
 	// Households says the household's time zone, which decides "today".
 	Households store.HouseholdRepository
 	Tx         Transactor
@@ -217,19 +219,37 @@ func itemNameKey(name string) string {
 	return string(key[:min(len(key), maxItemNameKey)])
 }
 
-// Get returns an item, ErrItemNotFound when it is not the household's or is
-// deleted.
-func (s *ItemService) Get(ctx context.Context, id uuid.UUID) (store.Item, error) {
+// ItemTasks finds the tasks that name an item (TaskService's NamingItem).
+type ItemTasks interface {
+	NamingItem(ctx context.Context, item uuid.UUID, read func(ctx context.Context) error) (tasks []ItemTask, more bool, err error)
+}
+
+// ItemDetail is an item and the current tasks that name it, at most
+// MaxItemTasks of them.
+type ItemDetail struct {
+	store.Item
+	Tasks     []ItemTask
+	MoreTasks bool
+}
+
+// Get returns an item and the tasks that name it, read at one moment (see
+// TaskService.NamingItem, whose ErrTasksBusy it returns), ErrItemNotFound when
+// the item is not the household's or is deleted.
+func (s *ItemService) Get(ctx context.Context, id uuid.UUID) (ItemDetail, error) {
 	if _, ok := auth.From(ctx); !ok {
-		return store.Item{}, errNotSignedIn
+		return ItemDetail{}, errNotSignedIn
 	}
-	var item store.Item
-	err := s.Tx.Do(ctx, func(ctx context.Context) error {
+	var detail ItemDetail
+	var err error
+	detail.Tasks, detail.MoreTasks, err = s.Tasks.NamingItem(ctx, id, func(ctx context.Context) error {
 		var err error
-		item, err = s.withPicture(ctx)(s.Items.Get(ctx, id))
+		detail.Item, err = s.withPicture(ctx)(s.Items.Get(ctx, id))
 		return itemRefusal(err)
 	})
-	return item, err
+	if err != nil {
+		return ItemDetail{}, err
+	}
+	return detail, nil
 }
 
 // addPictures gives each item the picture it has.
@@ -467,8 +487,8 @@ func (s *ItemService) Move(ctx context.Context, id, place uuid.UUID) (store.Item
 	return item, nil
 }
 
-// Delete deletes the item. Its row is kept, marked; nothing in the app shows
-// it again.
+// Delete deletes the item, and takes it off the tasks that name it. Its row is
+// kept, marked; nothing in the app shows it again.
 func (s *ItemService) Delete(ctx context.Context, id uuid.UUID) error {
 	_, err := s.change(ctx, nil, func(ctx context.Context, member uuid.UUID, now time.Time) (bool, error) {
 		return true, s.Items.Delete(ctx, id, member, now)

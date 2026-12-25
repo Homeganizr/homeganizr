@@ -305,7 +305,14 @@
       "keepKey": "Conservarla",
       "deleteConfirmKey": "Eliminar tarea",
       "place": "Lugar",
-      "factPlace": "Lugar"
+      "factPlace": "Lugar",
+      "items": "Cosas",
+      "itemsKey": "Elegir una cosa",
+      "itemsRemoveKey": "Quitar",
+      "itemsRemoveName": "Quitar {{name}} de la tarea",
+      "itemsAdded": "Cosa añadida a la tarea: {{name}}.",
+      "itemsRemoved": "Cosa quitada de la tarea: {{name}}.",
+      "itemsFull": "Una tarea puede tener 20 cosas como máximo. Quita una para elegir otra."
     },
     "signIn": {
       "title": "Iniciar sesión",
@@ -537,7 +544,10 @@
     "clear": "Borrar",
     "hour": "Hora",
     "minute": "Minuto",
-    "set": "Aceptar"
+    "set": "Aceptar",
+    "itemTitle": "Elegir una cosa",
+    "itemChosen": "Elegida",
+    "noItems": "No hay cosas en {{name}}."
   },
   "members": {
     "title": "Miembros",
@@ -843,7 +853,10 @@
     "deleteKey": "Eliminar cosa",
     "deleteTitle": "¿Eliminar {{name}}?",
     "deleteText": "Desaparecerá de {{place}} y de la búsqueda. No se puede deshacer.",
-    "notesPlaceholder": "Opcional"
+    "notesPlaceholder": "Opcional",
+    "tasksPanel": "Tareas",
+    "tasksNone": "Ninguna tarea necesita esta cosa.",
+    "tasksMore": "Solo se muestran las primeras 100 tareas."
   },
   "find": {
     "label": "Buscar una cosa o un lugar",

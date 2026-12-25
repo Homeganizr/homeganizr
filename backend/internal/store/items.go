@@ -75,6 +75,9 @@ type ItemRepository interface {
 	// ListLow returns at most limit of the items with a quantity below their
 	// minimum, by name key and then id, without their notes and name keys.
 	ListLow(ctx context.Context, limit int) ([]Item, error)
+	// ListOfTask returns the items the task names, by name key and then id,
+	// without their notes and name keys. None for a deleted task.
+	ListOfTask(ctx context.Context, task uuid.UUID) ([]Item, error)
 	// Get returns ErrNotFound for a deleted item; so does every method below.
 	Get(ctx context.Context, id uuid.UUID) (Item, error)
 	// Create adds the item, with the id it has. It returns
@@ -87,6 +90,6 @@ type ItemRepository interface {
 	// ChangeQuantity adds delta to the stored quantity, in one statement. An
 	// item with no quantity keeps none. It returns ErrQuantityOutOfRange.
 	ChangeQuantity(ctx context.Context, id uuid.UUID, delta int, at time.Time) (Item, error)
-	// Delete marks the item deleted.
+	// Delete marks the item deleted, and takes it off the tasks that name it.
 	Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error
 }

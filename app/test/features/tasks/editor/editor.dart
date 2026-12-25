@@ -39,6 +39,7 @@ Map<String, Object?> saved({bool paused = false, String? showsFrom}) => {
   'schedule': sent.oneOff,
   'miss_policy': 'staysUntilHandled',
   'paused': paused,
+  'items': const <Object?>[],
   'shows_on_now_from': ?showsFrom,
 };
 

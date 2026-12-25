@@ -211,8 +211,41 @@ FROM tasks t
 LEFT JOIN members m ON m.id = t.assignee_id AND m.deleted_at IS NULL
 WHERE t.paused_at IS NOT NULL AND t.deleted_at IS NULL;
 
+-- name: HoldItemsToName :many
+-- Those of the items that are current, held until the transaction ends in the
+-- order of their ids. FOR SHARE and not KEY SHARE: a deletion only updates
+-- the item's row, and must wait. One that was deleted while this waited is
+-- left out (the WHERE is checked again).
+SELECT id FROM items WHERE id = ANY (@ids::uuid[]) AND deleted_at IS NULL ORDER BY id FOR SHARE;
+
+-- name: UnlinkTaskItems :exec
+-- Takes the task's items away, but for those kept (an empty array, not NULL,
+-- keeps none).
+UPDATE task_items SET deleted_at = @at::timestamptz, deleted_by = @actor::uuid
+WHERE task_id = @task_id AND deleted_at IS NULL AND item_id <> ALL (@kept::uuid[]);
+
+-- name: LinkTaskItems :exec
+-- Names the items the task does not name yet. The two arrays are read side by
+-- side, as in RecordClosedOccurrences.
+INSERT INTO task_items (id, task_id, item_id, created_at)
+SELECT l.id, @task_id::uuid, l.item_id, @at::timestamptz
+FROM ROWS FROM (unnest(@ids::uuid[]), unnest(@item_ids::uuid[])) AS l (id, item_id)
+ON CONFLICT (task_id, item_id) WHERE deleted_at IS NULL DO NOTHING;
+
+-- name: ListTasksNamingItem :many
+-- The tasks naming a current item that are paused or have something to do. A
+-- task that has ended is neither.
+SELECT t.id
+FROM task_items l
+JOIN items i ON i.id = l.item_id
+JOIN tasks t ON t.id = l.task_id
+WHERE l.item_id = $1 AND l.deleted_at IS NULL AND i.deleted_at IS NULL AND t.deleted_at IS NULL
+    AND (t.paused_at IS NOT NULL
+        OR EXISTS (SELECT 1 FROM occurrences o WHERE o.task_id = t.id AND o.state = 'open'));
+
 -- What follows takes a member who is removed off the tasks and occurrences
--- that name them, deleted ones included (MemberRepository.Delete).
+-- that name them, and off the links to items they took away, deleted ones
+-- included (MemberRepository.Delete).
 
 -- name: LockTasksOfMember :many
 SELECT id FROM tasks WHERE assignee_id = @member_id::uuid OR deleted_by = @member_id::uuid ORDER BY id FOR UPDATE;
@@ -222,6 +255,9 @@ UPDATE tasks SET assignee_id = NULL WHERE assignee_id = @member_id::uuid;
 
 -- name: ClearTasksDeleter :exec
 UPDATE tasks SET deleted_by = NULL WHERE deleted_by = @member_id::uuid;
+
+-- name: ClearTaskItemsDeleter :exec
+UPDATE task_items SET deleted_by = NULL WHERE deleted_by = @member_id::uuid;
 
 -- name: ClearOccurrencesActor :exec
 UPDATE occurrences SET acted_by = NULL WHERE acted_by = @member_id::uuid;

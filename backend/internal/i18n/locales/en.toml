@@ -829,6 +829,14 @@ other = "A task with no date can't have a time. Choose a day or a deadline, or r
 description = "Task editor: the place chosen for the task no longer exists, for example another member removed it a moment ago."
 other = "That place doesn't exist anymore. Choose another one, or no place."
 
+[error.item_not_found.task_item]
+description = "Task editor: an item chosen for the task no longer exists, for example another member deleted it a moment ago. The task was not saved."
+other = "One of these items doesn't exist anymore. Remove it and save again."
+
+[error.too_many_task_items.limit]
+description = "Task editor: more than 20 items were chosen for the task, the most it can have. The task was not saved."
+other = "A task can have 20 items at most. Remove some and save again."
+
 [error.too_many_tasks.limit]
 description = "Task editor: the household already has 1000 tasks with something still to do, the most it can have, so the task was not saved."
 other = "You already have 1000 tasks to do, the most a household can have. Nothing was saved."

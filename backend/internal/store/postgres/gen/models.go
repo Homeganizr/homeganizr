@@ -193,3 +193,12 @@ type Task struct {
 	DeletedAt               *time.Time
 	DeletedBy               *uuid.UUID
 }
+
+type TaskItem struct {
+	ID        uuid.UUID
+	TaskID    uuid.UUID
+	ItemID    uuid.UUID
+	CreatedAt time.Time
+	DeletedAt *time.Time
+	DeletedBy *uuid.UUID
+}

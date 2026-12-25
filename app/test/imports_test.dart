@@ -26,6 +26,9 @@ const _allowed = {
   'lib/shell/notes/picture_slot.dart -> lib/features/things/pictures/unsent.dart',
   // The place choice serves every feature.
   'lib/features/tasks/editor/place_field.dart -> lib/features/things/place_picker/place_picker.dart',
+  // The items that a task needs, in its editor, and the tasks that need an item, on its page.
+  'lib/features/tasks/editor/editor_form.dart -> lib/features/things/item_picker/items_field.dart',
+  'lib/features/things/item_form.dart -> lib/features/tasks/item_tasks.dart',
   // The rules for a password are the same at sign-in and in House.
   'lib/features/house/password_again.dart -> lib/features/auth/password.dart',
 };

@@ -2,7 +2,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:homeganizr/features/tasks/editor/place_field.dart';
+import 'package:homeganizr/features/things/item_picker/items_field.dart';
 
 import '../../support.dart';
 import '../entries.dart' as sent;
@@ -400,10 +400,11 @@ void main() {
       'section.when',
       'section.policy',
       'section.who',
+      'section.task-items',
       'button.save',
     ]);
 
-    core.tester.widget<PlaceField>(find.byType(PlaceField)).focusNode!.requestFocus();
+    core.tester.widget<ItemsField>(find.byType(ItemsField)).focusNode.requestFocus();
     await core.wait();
     await core.tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await core.wait();

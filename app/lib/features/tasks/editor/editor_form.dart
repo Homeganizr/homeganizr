@@ -6,6 +6,7 @@ import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/household/place_tree.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../design/design.dart';
+import '../../things/item_picker/items_field.dart';
 import 'done_before.dart';
 import 'editor_parts.dart';
 import 'form_scope.dart';
@@ -83,7 +84,12 @@ class EditorForm extends ConsumerWidget {
                   // A schedule that this build cannot show is not to be edited. The box in plain words says it all the same.
                   if (draft.kept == null) _Section('when', 2, texts.screensEditorWhenPanel, const ScheduleFields()),
                   if (draft.hasDay) _Section('policy', 3, texts.screensEditorPolicyPanel, const _Policy()),
-                  _Section('who', who, texts.screensEditorWhoPanel, _Who(members: members, places: places)),
+                  _Section(
+                    'who',
+                    who,
+                    texts.screensEditorWhoPanel,
+                    _Who(members: members, places: places, items: task?.items ?? const []),
+                  ),
                 ],
               ),
             ),
@@ -219,10 +225,13 @@ class _Policy extends StatelessWidget {
 }
 
 class _Who extends StatelessWidget {
-  const _Who({required this.members, required this.places});
+  const _Who({required this.members, required this.places, required this.items});
 
   final List<ListedMember> members;
   final PlaceTree places;
+
+  /// The items of the task as it was last read.
+  final List<LocatedItem> items;
 
   @override
   Widget build(BuildContext context) {
@@ -265,8 +274,29 @@ class _Who extends StatelessWidget {
         FieldNote('place', scope.problem(context, EditorField.place)),
       ],
     );
-    return context.isWide
-        ? Row(
+    final items = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ItemsField(
+          ids: draft.itemIds,
+          saved: this.items,
+          known: form.knownItems,
+          places: places,
+          start: draft.placeId.isEmpty ? null : draft.placeId,
+          today: scope.today,
+          busy: form.busy,
+          focusNode: scope.node(EditorField.items),
+          onAdd: (item) => form.addItem(item, limit: taskItemsLimit),
+          onRemove: form.removeItem,
+          onGone: form.itemGone,
+        ),
+        FieldNote('items', scope.problem(context, EditorField.items)),
+      ],
+    );
+    return FormStack(
+      children: [
+        if (context.isWide)
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 18,
             children: [
@@ -274,6 +304,12 @@ class _Who extends StatelessWidget {
               Expanded(child: place),
             ],
           )
-        : FormStack(children: [person, place]);
+        else ...[
+          person,
+          place,
+        ],
+        items,
+      ],
+    );
   }
 }

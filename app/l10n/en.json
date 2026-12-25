@@ -283,7 +283,14 @@
       "keepKey": "Keep it",
       "deleteConfirmKey": "Delete task",
       "place": "Place",
-      "factPlace": "Place"
+      "factPlace": "Place",
+      "items": "Items",
+      "itemsKey": "Choose an item",
+      "itemsRemoveKey": "Remove",
+      "itemsRemoveName": "Take {{name}} off the task",
+      "itemsAdded": "{{name}} is on the task.",
+      "itemsRemoved": "{{name}} is off the task.",
+      "itemsFull": "A task holds 20 items at most. Remove one to choose another."
     },
     "signIn": {
       "title": "Sign in",
@@ -515,7 +522,10 @@
     "clear": "Clear",
     "hour": "Hour",
     "minute": "Minute",
-    "set": "Set"
+    "set": "Set",
+    "itemTitle": "Choose an item",
+    "itemChosen": "Chosen",
+    "noItems": "No items in {{name}}."
   },
   "members": {
     "title": "Members",
@@ -819,7 +829,10 @@
     "deleteKey": "Delete item",
     "deleteTitle": "Delete {{name}}?",
     "deleteText": "It is taken out of {{place}} and of the search. This cannot be undone.",
-    "notesPlaceholder": "Optional"
+    "notesPlaceholder": "Optional",
+    "tasksPanel": "Tasks",
+    "tasksNone": "No task needs this item.",
+    "tasksMore": "Only the first 100 tasks are shown."
   },
   "find": {
     "label": "Find a thing or a place",

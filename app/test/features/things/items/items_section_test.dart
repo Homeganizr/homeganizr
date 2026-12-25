@@ -107,7 +107,7 @@ void main() {
 
   itemsTest('a marked item on a later page is read, shown, marked and focused', (core) async {
     final cursors = serveFive(core);
-    core.server.handlers['GET /api/v1/items/box5'] = (_) => json(200, sent.item('Box5'));
+    core.server.handlers['GET /api/v1/items/box5'] = (_) => json(200, sent.detail(sent.item('Box5')));
     await openApp(core, '/things/garage?mark=box5', me: member());
     await core.wait();
     expect(cursors.skip(cursors.length - 3), [null, '2', '4']);
@@ -118,7 +118,7 @@ void main() {
 
   itemsTest('a mark that arrives when the list is on screen reads further', (core) async {
     serveFive(core);
-    core.server.handlers['GET /api/v1/items/box4'] = (_) => json(200, sent.item('Box4'));
+    core.server.handlers['GET /api/v1/items/box4'] = (_) => json(200, sent.detail(sent.item('Box4')));
     final router = await openApp(core, '/things/garage', me: member());
     expect(find.text('Box4'), findsNothing);
     router.go('/things/garage?mark=box4');

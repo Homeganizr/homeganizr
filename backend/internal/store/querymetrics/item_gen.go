@@ -83,6 +83,13 @@ func (r *ItemRepository) ListLow(ctx context.Context, limit int) ([]store.Item, 
 	return r0, err
 }
 
+func (r *ItemRepository) ListOfTask(ctx context.Context, task uuid.UUID) ([]store.Item, error) {
+	start := time.Now()
+	r0, err := r.next.ListOfTask(ctx, task)
+	r.c.observe("item", "ListOfTask", start, err)
+	return r0, err
+}
+
 func (r *ItemRepository) Move(ctx context.Context, id uuid.UUID, place uuid.UUID, at time.Time) (store.Item, error) {
 	start := time.Now()
 	r0, err := r.next.Move(ctx, id, place, at)

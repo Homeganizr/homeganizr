@@ -96,7 +96,7 @@ func TestPauseResumeAndDeleteAnswers(t *testing.T) {
 		assert.IsType(t, gen.PauseTask200JSONResponse{}, resp)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":true}`, string(raw))
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":true,"items":[]}`, string(raw))
 	})
 	t.Run("resume", func(t *testing.T) {
 		running := task
@@ -107,7 +107,7 @@ func TestPauseResumeAndDeleteAnswers(t *testing.T) {
 		assert.IsType(t, gen.ResumeTask200JSONResponse{}, resp)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":false,
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":false,"items":[],
 			"shows_on_now_from":"2026-12-10"}`, string(raw))
 	})
 	t.Run("delete", func(t *testing.T) {

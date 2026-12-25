@@ -327,6 +327,22 @@ CREATE INDEX occurrences_task_idx ON occurrences (task_id, created_at DESC, id D
 CREATE INDEX occurrences_task_completions_idx ON occurrences (task_id, acted_at DESC, id DESC) WHERE state = 'done';
 CREATE INDEX occurrences_acted_by_idx ON occurrences (acted_by) WHERE acted_by IS NOT NULL;
 
+-- The items a task names. A link taken away is kept, marked: by an edit of
+-- the task, or because the task or the item was deleted.
+CREATE TABLE task_items (
+    id         uuid PRIMARY KEY,
+    task_id    uuid NOT NULL REFERENCES tasks (id),
+    item_id    uuid NOT NULL REFERENCES items (id),
+    created_at timestamptz NOT NULL,
+    deleted_at timestamptz CHECK (isfinite(deleted_at)),
+    -- Empty again when that member is removed, as for a task.
+    deleted_by uuid REFERENCES members (id),
+    CONSTRAINT task_items_deleted_by_shape CHECK (deleted_at IS NOT NULL OR deleted_by IS NULL)
+);
+CREATE UNIQUE INDEX task_items_current_key ON task_items (task_id, item_id) WHERE deleted_at IS NULL;
+CREATE INDEX task_items_item_idx ON task_items (item_id) WHERE deleted_at IS NULL;
+CREATE INDEX task_items_deleted_by_idx ON task_items (deleted_by) WHERE deleted_by IS NOT NULL;
+
 -- Rules a constraint cannot say ----------------------------------------------
 
 -- Every change to a member, and every change to the household's time zone,
@@ -388,6 +404,8 @@ CREATE TRIGGER tasks_live_assignee AFTER INSERT OR UPDATE OF assignee_id ON task
     FOR EACH ROW WHEN (NEW.assignee_id IS NOT NULL) EXECUTE FUNCTION require_live_member('assignee_id');
 CREATE TRIGGER tasks_live_deleter AFTER INSERT OR UPDATE OF deleted_by ON tasks
     FOR EACH ROW WHEN (NEW.deleted_by IS NOT NULL) EXECUTE FUNCTION require_live_member('deleted_by');
+CREATE TRIGGER task_items_live_deleter AFTER INSERT OR UPDATE OF deleted_by ON task_items
+    FOR EACH ROW WHEN (NEW.deleted_by IS NOT NULL) EXECUTE FUNCTION require_live_member('deleted_by');
 CREATE TRIGGER occurrences_live_actor AFTER INSERT OR UPDATE OF acted_by ON occurrences
     FOR EACH ROW WHEN (NEW.acted_by IS NOT NULL) EXECUTE FUNCTION require_live_member('acted_by');
 
@@ -420,6 +438,29 @@ $$;
 -- +goose StatementEnd
 CREATE TRIGGER items_current_place BEFORE INSERT OR UPDATE OF place_id ON items
     FOR EACH ROW EXECUTE FUNCTION items_in_a_current_place();
+
+-- A current link is between a current task and a current item. Both rows are
+-- held FOR SHARE: a deletion only updates its row, which KEY SHARE would let
+-- through.
+-- +goose StatementBegin
+CREATE FUNCTION task_items_between_current_rows() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM tasks WHERE id = NEW.task_id AND deleted_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'only a current task names items'
+            USING ERRCODE = 'foreign_key_violation', TABLE = 'task_items', CONSTRAINT = 'task_items_task_id_fkey';
+    END IF;
+    PERFORM 1 FROM items WHERE id = NEW.item_id AND deleted_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a task names current items'
+            USING ERRCODE = 'foreign_key_violation', TABLE = 'task_items', CONSTRAINT = 'task_items_item_id_fkey';
+    END IF;
+    RETURN NEW;
+END
+$$;
+-- +goose StatementEnd
+CREATE TRIGGER task_items_current_rows AFTER INSERT OR UPDATE OF task_id, item_id, deleted_at ON task_items
+    FOR EACH ROW WHEN (NEW.deleted_at IS NULL) EXECUTE FUNCTION task_items_between_current_rows();
 
 -- +goose StatementBegin
 CREATE FUNCTION agent_tokens_revocation_is_final() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -595,7 +636,7 @@ BEGIN
             USING ERRCODE = 'invalid_grant_operation';
     END IF;
     EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', app);
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE ON household, members, credentials, agent_tokens, places, items, tasks TO %I', app);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE ON household, members, credentials, agent_tokens, places, items, tasks, task_items TO %I', app);
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON devices, sessions, password_resets, invites, occurrences, picture_erasures TO %I', app);
     EXECUTE format('GRANT SELECT, INSERT, DELETE ON pictures TO %I', app);
 END
@@ -610,8 +651,8 @@ BEGIN
 END
 $$;
 -- +goose StatementEnd
-DROP TABLE occurrences, tasks, picture_erasures, pictures, items, places, agent_tokens, invites,
+DROP TABLE task_items, occurrences, tasks, picture_erasures, pictures, items, places, agent_tokens, invites,
     password_resets, sessions, devices, credentials, members, household;
 DROP FUNCTION members_add_version, household_zone_moves_members, require_live_member, tasks_at_a_current_place,
-    items_in_a_current_place, agent_tokens_revocation_is_final, places_hold_the_tree, picture_of_a_current_thing,
+    items_in_a_current_place, task_items_between_current_rows, agent_tokens_revocation_is_final, places_hold_the_tree, picture_of_a_current_thing,
     picture_goes_with_its_thing, picture_takes_its_files, picture_leaves_its_files;

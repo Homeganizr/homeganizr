@@ -116,14 +116,18 @@ abstract class _$PlaceItems extends $Notifier<Answer<Pages<ItemRow>>> {
   }
 }
 
-/// One item with its notes: what the item form shows.
+/// One item with its notes and the current tasks that name it: what the item form shows. The task editor reads the items
+/// that are chosen there and not saved yet.
 
 @ProviderFor(OneItem)
 final oneItemProvider = OneItemFamily._();
 
-/// One item with its notes: what the item form shows.
-final class OneItemProvider extends $NotifierProvider<OneItem, Answer<Item>> {
-  /// One item with its notes: what the item form shows.
+/// One item with its notes and the current tasks that name it: what the item form shows. The task editor reads the items
+/// that are chosen there and not saved yet.
+final class OneItemProvider
+    extends $NotifierProvider<OneItem, Answer<ItemDetail>> {
+  /// One item with its notes and the current tasks that name it: what the item form shows. The task editor reads the items
+  /// that are chosen there and not saved yet.
   OneItemProvider._({
     required OneItemFamily super.from,
     required String super.argument,
@@ -150,10 +154,10 @@ final class OneItemProvider extends $NotifierProvider<OneItem, Answer<Item>> {
   OneItem create() => OneItem();
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(Answer<Item> value) {
+  Override overrideWithValue(Answer<ItemDetail> value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<Answer<Item>>(value),
+      providerOverride: $SyncValueProvider<Answer<ItemDetail>>(value),
     );
   }
 
@@ -168,17 +172,18 @@ final class OneItemProvider extends $NotifierProvider<OneItem, Answer<Item>> {
   }
 }
 
-String _$oneItemHash() => r'7b77cb27f68f9e87c3ad41dcf41a2f9927b0cc3a';
+String _$oneItemHash() => r'22ecf54c34f3f678c0bc723198c04cc7a56bcf5e';
 
-/// One item with its notes: what the item form shows.
+/// One item with its notes and the current tasks that name it: what the item form shows. The task editor reads the items
+/// that are chosen there and not saved yet.
 
 final class OneItemFamily extends $Family
     with
         $ClassFamilyOverride<
           OneItem,
-          Answer<Item>,
-          Answer<Item>,
-          Answer<Item>,
+          Answer<ItemDetail>,
+          Answer<ItemDetail>,
+          Answer<ItemDetail>,
           String
         > {
   OneItemFamily._()
@@ -190,7 +195,8 @@ final class OneItemFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// One item with its notes: what the item form shows.
+  /// One item with its notes and the current tasks that name it: what the item form shows. The task editor reads the items
+  /// that are chosen there and not saved yet.
 
   OneItemProvider call(String itemId) =>
       OneItemProvider._(argument: itemId, from: this);
@@ -199,22 +205,23 @@ final class OneItemFamily extends $Family
   String toString() => r'oneItemProvider';
 }
 
-/// One item with its notes: what the item form shows.
+/// One item with its notes and the current tasks that name it: what the item form shows. The task editor reads the items
+/// that are chosen there and not saved yet.
 
-abstract class _$OneItem extends $Notifier<Answer<Item>> {
+abstract class _$OneItem extends $Notifier<Answer<ItemDetail>> {
   late final _$args = ref.$arg as String;
   String get itemId => _$args;
 
-  Answer<Item> build(String itemId);
+  Answer<ItemDetail> build(String itemId);
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
-    final ref = this.ref as $Ref<Answer<Item>, Answer<Item>>;
+    final ref = this.ref as $Ref<Answer<ItemDetail>, Answer<ItemDetail>>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<Answer<Item>, Answer<Item>>,
-              Answer<Item>,
+              AnyNotifier<Answer<ItemDetail>, Answer<ItemDetail>>,
+              Answer<ItemDetail>,
               Object?,
               Object?
             >;

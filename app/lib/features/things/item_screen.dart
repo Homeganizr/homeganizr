@@ -45,11 +45,12 @@ class _ItemScreenState extends ConsumerState<ItemScreen> {
       ServerMessage(status: 404) => true,
       _ => false,
     };
-    void toThings() => context.go('/things');
+    final left = LeftEditor.of(GoRouterState.of(context));
+    void back() => left == null ? context.go('/things') : context.go(left.address, extra: left.toExtra());
     if (!_deleting && (_gone || notFound)) {
       return ShellPage(
         menuOnPhone: false,
-        onBack: toThings,
+        onBack: back,
         child: Gone(id: 'item.gone', title: texts.itemGone, action: texts.itemGoneAction),
       );
     }
@@ -73,12 +74,14 @@ class _ItemScreenState extends ConsumerState<ItemScreen> {
     final read = item?.data;
     // A count that is still on its way shows in the field as it does on the row.
     final counts = ref.watch(itemCountsProvider);
-    final stored = read?.copyWith(
+    final stored = read?.item.copyWith(
       quantity: shownQuantity(counts, read.id, read.quantity, readNumber: item!.readNumber),
     );
     if (tree != null && home != null && (itemId == null || stored != null)) {
       return ItemForm(
         stored: stored,
+        tasks: read?.tasks ?? const [],
+        moreTasks: read?.moreTasks ?? false,
         places: tree,
         home: home,
         placeId: widget.placeId,
@@ -91,7 +94,7 @@ class _ItemScreenState extends ConsumerState<ItemScreen> {
     // No heading yet: the focus goes to the one of the form when it comes.
     return ShellPage(
       menuOnPhone: false,
-      onBack: toThings,
+      onBack: back,
       child: problem == null ? LoadingLine(texts.itemLoading, id: 'item') : EmptyState(problem, action: tryAgain),
     );
   }

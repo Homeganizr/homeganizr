@@ -19,7 +19,7 @@ import (
 // Items is what the handler needs from the item service.
 type Items interface {
 	List(ctx context.Context, place uuid.UUID, cursor string, limit int) (items []store.Item, next string, err error)
-	Get(ctx context.Context, id uuid.UUID) (store.Item, error)
+	Get(ctx context.Context, id uuid.UUID) (service.ItemDetail, error)
 	Create(ctx context.Context, item service.NewItem) (store.Item, error)
 	Update(ctx context.Context, id uuid.UUID, edit service.ItemEdit) (store.Item, error)
 	ChangeQuantity(ctx context.Context, id uuid.UUID, delta int) (store.Item, error)
@@ -114,7 +114,11 @@ func (h *Handler) ListItems(ctx context.Context, req gen.ListItemsRequestObject)
 func (h *Handler) GetItem(ctx context.Context, req gen.GetItemRequestObject) (gen.GetItemResponseObject, error) {
 	item, err := h.items.Get(ctx, req.ItemId)
 	if err == nil {
-		return gen.GetItem200JSONResponse(itemToAPI(item)), nil
+		return gen.GetItem200JSONResponse(itemDetailToAPI(item)), nil
+	}
+	if errors.Is(err, service.ErrTasksBusy) {
+		r := refusal{status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorNowBusy}
+		return gen.GetItem503JSONResponse{NowBusyJSONResponse: gen.NowBusyJSONResponse(refuse(ctx, r))}, nil
 	}
 	if status, refused := refuseItem(ctx, err); status == http.StatusNotFound {
 		return gen.GetItem404JSONResponse{ItemNotFoundJSONResponse: gen.ItemNotFoundJSONResponse(refused)}, nil
@@ -317,6 +321,25 @@ func itemToAPI(item store.Item) gen.Item {
 	}
 	if item.Notes != "" {
 		out.Notes = &item.Notes
+	}
+	return out
+}
+
+// itemDetailToAPI is an item and the tasks that name it, [] when none does. A
+// paused task carries nothing about when.
+func itemDetailToAPI(d service.ItemDetail) gen.ItemDetail {
+	item := itemToAPI(d.Item)
+	out := gen.ItemDetail{
+		Id: item.Id, PlaceId: item.PlaceId, Name: item.Name, Notes: item.Notes,
+		Quantity: item.Quantity, Minimum: item.Minimum, ExpiresOn: item.ExpiresOn, Picture: item.Picture,
+		Tasks: make([]gen.ItemTask, len(d.Tasks)), MoreTasks: d.MoreTasks,
+	}
+	for i, t := range d.Tasks {
+		out.Tasks[i] = gen.ItemTask{Id: t.ID, Title: t.Title, Paused: t.Paused}
+		if !t.Paused {
+			next := nextToAPI(t.Next)
+			out.Tasks[i].Next, out.Tasks[i].NextDate = &next, optionalDateToAPI(t.Date)
+		}
 	}
 	return out
 }
