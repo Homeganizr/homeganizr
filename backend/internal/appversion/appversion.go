@@ -16,7 +16,9 @@ import (
 // changes its meaning. Set it to the first version that works with the new
 // API. The version in app/pubspec.yaml must not be lower (a test checks it),
 // nor the next release tag: that server would refuse the web app built into
-// it (the image build checks it).
+// it (the image build checks it). An operation that was removed answers 404 to
+// an old app and not 426, so the minimum is raised in the same change that
+// removes it.
 const Minimum = "0.0.1"
 
 // plain is three decimal numbers with dots, and nothing else: no "v", build
