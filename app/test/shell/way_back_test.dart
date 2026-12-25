@@ -67,8 +67,8 @@ void main() {
     expect((origin.upcoming, origin.tasks), (false, false));
   });
 
-  for (final (size, key) in [(phone, 'link.nav.add'), (computer, 'link.add-task')]) {
-    screenTest('"Add task" tells it, also when pressed twice: $key', size: size, (core) async {
+  for (final (size, key) in [(phone, 'link.add-task'), (computer, 'link.add-task')]) {
+    screenTest('"Add task" tells it, also when pressed twice: ${size.width.toInt()}px', size: size, (core) async {
       final browser = FakeBrowser(core);
       final router = await openApp(core, '/upcoming?who=me', me: member());
       final at = core.tester.getCenter(byId(key));

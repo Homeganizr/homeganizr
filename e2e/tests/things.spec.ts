@@ -6,6 +6,18 @@ for (const viewport of sizes) {
   test.describe(`at ${viewport.width}px`, () => {
     test.use({ viewport });
 
+    test("the tree opens folded, and a room opens", async ({ page }) => {
+      const garage = await addPlace(page.request, "Garage");
+      const shelf = await addPlace(page.request, "Shelf", garage);
+      await open(page, "/things");
+      await expect(byId(page, `row.place.${garage}`)).toBeVisible();
+      await expect(byId(page, `button.fold.${garage}`)).toHaveAttribute("aria-expanded", "false");
+      await expect(byId(page, `row.place.${shelf}`)).toHaveCount(0);
+      await press(page, `button.fold.${garage}`);
+      await expect(byId(page, `button.fold.${garage}`)).toHaveAttribute("aria-expanded", "true");
+      await expect(byId(page, `row.place.${shelf}`)).toBeVisible();
+    });
+
     test("a place is added, renamed, moved and deleted", async ({ page }) => {
       const garage = await addPlace(page.request, "Garage");
       await open(page, "/things");

@@ -109,7 +109,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ShellHead(texts.screensTasksTitle, sub: texts.screensTasksSub),
+            ShellHead(texts.screensTasksTitle, sub: texts.screensTasksSub, addOnPhone: true),
             ReadFailedNote(
               id: 'tasks',
               answer: answer,

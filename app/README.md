@@ -294,7 +294,7 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `choice.kind`, `choice.kind.one` | A segmented control or option cards, and an option |
 | `row.<id>`, `checkbox.done.<id>`, `link.task.<id>`, `button.discard.<id>`, `button.undo.<id>` | A task row and its controls |
 | `link.<row id>`, `handle.<id>` | The name of another row, and the handle that moves it |
-| `link.nav.now`, `link.nav.add` | A key of the menu |
+| `link.nav.now`, `link.nav.things` | A key of the menu |
 | `link.skip`, `link.logo`, `link.add-task`, `button.sign-out` | The other controls of the frame |
 | `dialog.picker`, `field.picker.find`, `button.picker.path.<id>`, `button.picker.place.<id>`, `button.picker.cancel`, `button.picker.confirm`, `note.picker` | The place choice: its search, the keys of its path and of its places, its two keys and its note |
 | `button.items.choose`, `link.item.<id>`, `button.item.remove.<id>`, `note.items.full` | The items of a task in the editor: the key that opens the choice, the link and the "Remove" key of each one, and the note at the limit |
@@ -334,7 +334,7 @@ ShellPage(
 | Widget | What it does |
 |---|---|
 | `ShellPage` | The `Scaffold`, the `PageScroll`, the menu, the margins of the page, the skip link, the app-wide notes and the safe areas of a phone. Add none of these yourself. `menuOnPhone: false` is for a form (a task, an item), which has no bottom bar on a phone. |
-| `ShellHead` | The title, its small label and its line. On the computer it draws "Add task" too. `showAdd: false` leaves the key out, `action: ShellAction(...)` puts another in its place, `look: HeadingLook.h1` is for the inner screens. |
+| `ShellHead` | The title, its small label and its line. On the computer it draws "Add task" too; on a phone only with `addOnPhone: true`, which the screens of tasks set. `showAdd: false` leaves the key out, `action: ShellAction(...)` puts another in its place, `look: HeadingLook.h1` is for the inner screens. |
 | `ScreenHeading` | Goes around the first heading of a page that has no `ShellHead`, such as sign-in. |
 | `ReadFailedNote`, `NotRead` | Above the content, that a later read failed. In its place, that it is being read or that the read failed, with "Try again". See [How a screen is built](#how-a-screen-is-built). |
 | `keyboardStillIn`, `moveKeyboard`, `neighboursOf`, `FocusPlace` (`keep_focus.dart`) | Where the focus goes when its control goes away or an answer comes late. |

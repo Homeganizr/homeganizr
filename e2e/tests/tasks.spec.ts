@@ -26,6 +26,15 @@ for (const viewport of sizes) {
       await expect(page.locator('[flt-semantics-identifier^="link.task."]')).toHaveText("Clean the filter");
     });
 
+    test('"Add task" in the head of the page opens the editor, which returns there', async ({ page }) => {
+      await open(page, "/upcoming");
+      await press(page, "link.add-task");
+      await expect(page).toHaveURL("/tasks/new");
+      await fill(page, "title", "Sweep the porch");
+      await press(page, "button.save");
+      await expect(page).toHaveURL("/upcoming");
+    });
+
     test("a task is done, and undone", async ({ page }) => {
       await addTask(page.request, "Water the plants");
       const row = await occurrenceOf(page.request, "Water the plants");

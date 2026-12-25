@@ -18,7 +18,7 @@ class ShellAction {
 }
 
 /// The top of a screen: its title, and on the computer its main key, which is "Add task" unless the screen says
-/// otherwise. On the phone that key is in the bottom bar.
+/// otherwise. The phone shows "Add task" only on the screens that ask for it with [addOnPhone].
 class ShellHead extends StatelessWidget {
   const ShellHead(
     this.title, {
@@ -28,6 +28,7 @@ class ShellHead extends StatelessWidget {
     this.subLine,
     this.look = HeadingLook.mega,
     this.showAdd = true,
+    this.addOnPhone = false,
     this.action,
   });
 
@@ -43,6 +44,9 @@ class ShellHead extends StatelessWidget {
 
   /// Whether the key is there at all.
   final bool showAdd;
+
+  /// The screens of tasks have "Add task" on the phone too.
+  final bool addOnPhone;
   final ShellAction? action;
 
   @override
@@ -52,6 +56,7 @@ class ShellHead extends StatelessWidget {
     sub: sub,
     subLine: subLine,
     look: look,
+    actionOnPhone: addOnPhone && showAdd && action == null,
     aroundTitle: (heading) => ScreenHeading(title: title, child: heading),
     action: switch (action) {
       final action? => ArcadeButton.link(

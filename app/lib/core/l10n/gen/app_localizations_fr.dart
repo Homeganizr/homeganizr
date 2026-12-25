@@ -52,9 +52,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get shellNavHouse => 'Maison';
 
   @override
-  String get shellNavAdd => 'Créer';
-
-  @override
   String get shellNavThings => 'Objets';
 
   @override

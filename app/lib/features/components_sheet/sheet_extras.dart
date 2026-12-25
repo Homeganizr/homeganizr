@@ -333,7 +333,7 @@ List<Spec> extraSpecs(BuildContext context) => [
   Spec(
     id: 'page-head',
     title: 'Page head and panel',
-    note: 'The top of a screen, and a numbered part of one. The main key of the page shows on a computer only.',
+    note: 'The top of a screen, and a numbered part of one. On a phone only the task screens show the main key.',
     children: [
       Specimen(
         onPage: true,
@@ -344,6 +344,7 @@ List<Spec> extraSpecs(BuildContext context) => [
               'Now',
               eyebrow: 'Wednesday 2 December',
               sub: 'What today asks for, and what is still open.',
+              actionOnPhone: true,
               action: ArcadeButton(
                 id: 'add-task',
                 label: 'Add task',
