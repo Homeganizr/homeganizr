@@ -819,6 +819,7 @@ The same app runs on an iPhone, an iPad, and an Android phone or tablet, with th
 - **Pictures** can be taken with the camera or chosen from the device.
 - **Back.** Android's back key and gesture, and a swipe from the left edge on iOS, lead where the screen's own Back or Cancel key leads. On a main screen, Android leaves the app.
 - **Links in an email** open the web app, not the phone app.
+- **Adding a task.** The bottom bar has no Add key. Now, Upcoming and All tasks have an "Add task" key under their header, as on a computer ([[design-brief#Chosen direction: arcade]]).
 - **No "new version" note** shows on a phone: the app is updated by installing it again.
 - **Away and back.** When the app returns to the front it brings everything up to date on its own, as after a dropped connection ([[#Live updates]]).
 

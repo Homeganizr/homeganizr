@@ -61,7 +61,7 @@ The `docs/` folder is an Obsidian vault and plain Markdown; start at [docs/index
 | `ops/` | Configuration for the observability services. |
 | `docs/` | Product and design documentation. |
 | `design/mockups/` | Static HTML mockups, one folder per design direction. |
-| `assets/` | Project icon. |
+| `assets/` | The SVG sources of the app's icons. `mise run app:icons` makes every size from them. |
 
 ## Licence
 
