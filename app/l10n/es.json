@@ -310,9 +310,9 @@
       "itemsKey": "Elegir una cosa",
       "itemsRemoveKey": "Quitar",
       "itemsRemoveName": "Quitar {{name}} de la tarea",
-      "itemsAdded": "{{name}} está en la tarea.",
-      "itemsRemoved": "{{name}} ya no está en la tarea.",
-      "itemsFull": "Una tarea tiene 20 cosas como máximo. Quita una para elegir otra."
+      "itemsAdded": "Cosa añadida a la tarea: {{name}}.",
+      "itemsRemoved": "Cosa quitada de la tarea: {{name}}.",
+      "itemsFull": "Una tarea puede tener 20 cosas como máximo. Quita una para elegir otra."
     },
     "signIn": {
       "title": "Iniciar sesión",

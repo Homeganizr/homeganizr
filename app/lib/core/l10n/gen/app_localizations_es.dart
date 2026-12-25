@@ -1001,16 +1001,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String screensEditorItemsAdded({required String name}) {
-    return '$name está en la tarea.';
+    return 'Cosa añadida a la tarea: $name.';
   }
 
   @override
   String screensEditorItemsRemoved({required String name}) {
-    return '$name ya no está en la tarea.';
+    return 'Cosa quitada de la tarea: $name.';
   }
 
   @override
-  String get screensEditorItemsFull => 'Una tarea tiene 20 cosas como máximo. Quita una para elegir otra.';
+  String get screensEditorItemsFull => 'Una tarea puede tener 20 cosas como máximo. Quita una para elegir otra.';
 
   @override
   String get screensSignInTitle => 'Iniciar sesión';

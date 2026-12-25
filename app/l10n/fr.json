@@ -310,9 +310,9 @@
       "itemsKey": "Choisir un objet",
       "itemsRemoveKey": "Retirer",
       "itemsRemoveName": "Retirer {{name}} de la tâche",
-      "itemsAdded": "{{name}} est dans la tâche.",
-      "itemsRemoved": "{{name}} n’est plus dans la tâche.",
-      "itemsFull": "Une tâche contient 20 objets au maximum. Retires-en un pour en choisir un autre."
+      "itemsAdded": "Objet ajouté à la tâche : {{name}}.",
+      "itemsRemoved": "Objet retiré de la tâche : {{name}}.",
+      "itemsFull": "Une tâche peut avoir 20 objets au maximum. Retires-en un pour en choisir un autre."
     },
     "signIn": {
       "title": "Connexion",

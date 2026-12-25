@@ -1001,16 +1001,16 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String screensEditorItemsAdded({required String name}) {
-    return '$name est dans la tâche.';
+    return 'Objet ajouté à la tâche : $name.';
   }
 
   @override
   String screensEditorItemsRemoved({required String name}) {
-    return '$name n’est plus dans la tâche.';
+    return 'Objet retiré de la tâche : $name.';
   }
 
   @override
-  String get screensEditorItemsFull => 'Une tâche contient 20 objets au maximum. Retires-en un pour en choisir un autre.';
+  String get screensEditorItemsFull => 'Une tâche peut avoir 20 objets au maximum. Retires-en un pour en choisir un autre.';
 
   @override
   String get screensSignInTitle => 'Connexion';
