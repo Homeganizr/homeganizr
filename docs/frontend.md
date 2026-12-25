@@ -28,6 +28,10 @@ flowchart LR
 
 `dart format` formats the app at 120 characters a line (`mise run app:fmt`; `mise run app:lint` checks it and runs the analyser, which is strict). Prettier formats only the browser tests in `e2e/`. Generated files (`gen/` folders, `*.g.dart`, `*.freezed.dart`) are committed and never edited. In CI these are the `app` and `scripts` jobs ([[workflow#The ci gate]]).
 
+## Icons
+
+The SVG files in `assets/` are the source of every icon ([[design-brief#The app icon]]): the icon, its foreground alone, its grey form, the favicon and the unused alternative. `mise run app:icons` makes every size for iOS, Android and the web from them, and a test fails when the images and the sources differ. Never edit the images by hand. The script accepts only the SVG forms it knows, and a colour must be written with six digits. A change in `assets/` runs the app's CI jobs.
+
 ## Theming
 
 - Two levels, in `app/lib/design/tokens.dart`: `ArcadePalette` holds the raw colours, `ArcadeColors` holds the roles (action, state, focus, surface, text) that point at them.

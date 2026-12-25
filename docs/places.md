@@ -146,8 +146,8 @@ The task editor's "Items" field adds an item through a picker that reuses the se
 
 Owner's decisions of 2026-12-22, from the mockups in `design/mockups/arcade/` ([[design-brief#Mockups of places and items]]):
 
-- **The screen is called "Things"** ("Objets", "Cosas"). It is a fifth entry in the menu, after All tasks: before House in the computer's rail, before the Add key in the phone's bar ([[design-brief#Chosen direction: arcade]]).
-- **Home's screen is the Things screen itself**: the tree, Find, the keys to the two lists, and Home's own items (orchestrator's decision). Branches of the tree fold, and stay folded until sign-out or a reload of the page.
+- **The screen is called "Things"** ("Objets", "Cosas"). It is a fifth entry in the menu, after All tasks: before House in the computer's rail, last in the phone's bar ([[design-brief#Chosen direction: arcade]]).
+- **Home's screen is the Things screen itself**: the tree, Find, the keys to the two lists, and Home's own items (orchestrator's decision). The tree opens folded (owner's decision, 2026-12-25): only Home and the rooms show. A branch the member opens stays open until sign-out or a reload of the page. Adding a place inside a folded branch opens the way to it for the member who added it, and for nobody else; moving a place into a folded branch does not open it. The mockup (`things.html`) still opens two branches; the build is the reference.
 - **The "Rooms" panel left House.** Rooms are managed on Things only.
 - A place has its own page: its items, the places inside it, and the keys to rename, move, delete and print a label.
 

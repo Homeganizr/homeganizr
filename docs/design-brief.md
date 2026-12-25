@@ -21,7 +21,7 @@ Retro neon.
 | Cyan `#22e5ff` | State: selected, done, current. |
 | Yellow `#ffe345` | Focus ring and small labels; used sparingly. |
 | Member markers | Magenta, yellow, lime `#b6ff3b`, violet `#b99bff`, sky `#8fb4ff`. Cyan is never a person's colour, since it means state. |
-| Navigation | Computer: a left rail with Now, Upcoming, All tasks, House, and "Add task" in the page header. Phone: a bottom bar with Now, Upcoming, All tasks and a magenta Add key; House sits in the top bar. "Things" ([[places]]) is the fifth entry, after All tasks (rail: Now, Upcoming, All tasks, Things, House; phone bar: Now, Upcoming, All tasks, Things, Add). Below 375px wide the bar's labels are 9px instead of 10px so that five fit, in French and Spanish too. |
+| Navigation | Computer: a left rail with Now, Upcoming, All tasks, House, and "Add task" in the page header. Phone, and every window narrower than 1000px: a bottom bar with Now, Upcoming, All tasks and Things, sharing the width; House sits in the top bar. The bar has no Add key (owner's decision, 2026-12-25): a bare "Add" no longer says what it adds, since places and items can be added too. Now, Upcoming and All tasks show the computer's "Add task" key under the header text, with its full label, which fits at 320px in French and Spanish; Things keeps its own keys for adding a place or an item. "Things" ([[places]]) comes after All tasks (rail: Now, Upcoming, All tasks, Things, House). Below 375px wide the bar's labels are 9px instead of 10px. The mockups still show the bar with its Add key and no "Add task" key in the phone header; the build is the reference. |
 | Undo | A completed or discarded row stays in place with an Undo key and a bar that runs down over 6 seconds, then folds away. |
 | Time of day | A small flat plate in the pixel font, yellow on a sunk well, on its own line above the title of a task that has a [[product#Time of day\|time]]; on All tasks it follows the next date. One look for every time, whether it has passed or not. A task without a time has no plate and no empty place for one. |
 | Red | Not in the palette. |
@@ -48,6 +48,18 @@ Rules for both:
 ## Colour variants (later)
 
 The owner wants to offer a few colour variants eventually: same shapes, depth and type, different colours. The implementation must therefore use semantic colour roles in every widget, so a variant is only a new set of palette values. (The mockups keep their CSS variables; the app's roles carry the same names.) See [[frontend#Theming]]. The mockups do not need to change for this.
+
+## The app icon
+
+The icon (owner's choice, 2026-12-25) is the striped sunset sun of the sign-in screen, yellow `#ffe345` to magenta `#ff2e9a`, with a dark house in front that has a chimney and a door, on a sky from `#140f3d` to `#4a1670`. It has no text.
+
+- **iPhone and iPad:** the icon, a dark look (the sun and house on the system's dark background) and a tinted look (grey, coloured by the system). The three were looked at on a simulator's home screen.
+- **Android:** an adaptive icon, with the sun inside the safe zone on the sky's colours, and a one-colour layer for themed icons. It was checked as images under a circle and a rounded square, not on a device.
+- **Browser:** the favicon is a simpler drawing on a 16-pixel grid, with two stripes, because the full icon blurs at that size. The web manifest has the full icon, plain and maskable.
+- **Launch screens** show the sun alone on the page colour.
+- **An alternative** is kept in `assets/` and used nowhere: a magenta arcade key with the same kind of house. The owner wanted it kept; there is no way to choose it in the app.
+
+How the files are made is in [[frontend#Icons]].
 
 ## Constraints
 
