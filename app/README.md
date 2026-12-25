@@ -179,7 +179,7 @@ Give `ASC_KEY_PATH` as an absolute path, or one that starts with `~`: a relative
 - The address of a server is `https`, and the phone must trust its certificate. A public certificate authority is the simple way. An iPhone also takes your own authority, when you install it and turn on full trust for it in Settings. An Android phone does not: Dart reads only the authorities that come with the system, not the ones that a person adds.
 - There are no universal links or app links. Each household has its own domain, and these links need the domain in the app at build time. A link in an email opens the web app.
 
-- The first screen of a phone asks for the address (`features/auth/server/`, `/server`). Until there is one, the router leads every address there. "Change the server" on the sign-in screen opens it again. Another address forgets the session of the server before.
+- The first screen of a phone asks for the address (`features/auth/server/`, `/server`). Until there is one, the router leads every address there. "Change the server" on the sign-in screen opens it again. Before the app moves to another address, it tries to sign out of the server before, for 3 seconds at most. Then it forgets that server's cookies, whatever came of the sign-out. Leaving the screen during that wait gives the change up.
 - Nothing typed for one server goes to another. A change of server ends the session, also for a request that waits: see "A write that starts after an `await`". `Session.enter` checks it for the requests that start a session. A provider that keeps something typed watches `serverOriginProvider`, as `typedEmailProvider` does.
 
 ### Back
@@ -235,7 +235,7 @@ Every address stands alone: the router keeps no history. So each inner screen sa
 
 | File in `design/widgets/` | Widgets |
 |---|---|
-| `button.dart` | `ArcadeButton`, and `ArcadeButton.link` for a link that looks like a key. `square: true` is for one sign, as the keys beside a quantity |
+| `button.dart` | `ArcadeButton`, and `ArcadeButton.link` for a link that looks like a key. `square: true` is for one sign, as the keys beside a quantity. `snug: true`, on a link, leaves less room beside the words, for keys that share a narrow line |
 | `text_input.dart`, `select.dart`, `time_zone.dart` | `ArcadeTextInput`, `ArcadeSelect`, `TimeZoneRow`, `TimeZonePicker` |
 | `password_field.dart`, `language_keys.dart` | `PasswordField`: a password with its Show key. A phone's keyboard learns nothing of it, also while it shows. `LanguageKeys`: the three languages, each named in itself |
 | `text_link.dart` | `TextLink`: a link in the words of the page. `TextLink.span` is one inside a sentence, for `ArcadeText.rich` and `Note.rich` |
@@ -260,6 +260,8 @@ Every address stands alone: the router keeps no history. So each inner screen sa
 - `PageScroll` holds the focus while no control has it. So Page Down, Space, Home and End scroll from the start, a tap beside a field closes a phone's keyboard, and the page takes the focus of a control that goes away.
 - A note that comes and goes stands in a `NoteRegion` that is always there, so that a screen reader hears it. Empty, it takes no height and no width. Its `gap` is the room above the note (6px under a field): do not put the region in a column with a `spacing`, which counts while it is empty too.
 - `ArcadeTextInput.error` draws its note under the field. When one note above the form says it for all the fields, use `invalidBecause`: a screen reader still hears the reason with the field. `PasswordField`, `ArcadeSelect` and `TimeZonePicker` have it too.
+- `ArcadeSelect` takes an optional `search` (`SelectSearch`): a field at the top of its list that filters the options as the member types. `TimeZonePicker` has it.
+- A row of keys that scrolls sideways stands in a `MouseScroll` (`base/mouse_scroll.dart`), so that the wheel and the drag of a mouse move it too. `SegmentedControl` does this on its one-line rows.
 - **Text fields.** A screen reader hears a field that is `busy` or `readOnly` as read-only, and the text of a field is always in the page.
   - `readOnly: true` is for a value to copy. The first click selects all of it.
   - A field that the app focuses keeps its caret. The Tab key selects its text, as in a browser.
@@ -399,7 +401,7 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 **A signed-out screen** is built from blocks of `features/auth/`:
 
 - `AuthLayout` is the page: the stage, the panel, the heading and the skip link. Put the rooms of `AuthGaps` between its children. When the screen changes at the same address (the form, then "Check your inbox"), give it a new `id`: the heading takes the focus again. The heading also takes it when the app opens on the screen. Only sign-in says `focusOnOpen: false`.
-- `FormNote`, in a `FormNoteRegion`, takes the place of `FormProblem`: one note above the fields, also for a problem of one field. A signed-out screen changes language in place: our words must follow, and the server's words must go. `FormProblem` keeps plain words, so it cannot do this. Move the focus with the same two functions as a form: `focusAtEnter` and `focusWhenAnswered` (`core/form/form_problem.dart`).
+- `FormNote`, in a `FormNoteRegion`, takes the place of `FormProblem`: one note above the fields, also for a problem of one field. The setup screen is different: each note stands at its field, all that apply show together, and only a failure that belongs to no field shows above the form. A signed-out screen changes language in place: our words must follow, and the server's words must go. `FormProblem` keeps plain words, so it cannot do this. Move the focus with the same two functions as a form: `focusAtEnter` and `focusWhenAnswered` (`core/form/form_problem.dart`).
 - A request that starts a session goes through `Session.enter`, not through `write`: its answer changes the session, and `write` would drop it. It throws a `RequestFailure`. Show the server's words only when `isExpectedRefusal`.
 - `typedEmailProvider` carries the email typed at sign-in to `/forgot-password`, in memory only.
 
@@ -440,7 +442,7 @@ class PlaceWrites {
 - **A write that can be given up** (a picture) hands its own `CancelToken` to the request. Cancelled, it is `Refused` without words, and it is not reported as a fault.
 - **A write that starts after an `await`** checks the session marked at the press: `final sameSession = ref.read(sessionEpochProvider).mark();`, then `if (!sameSession()) return;` before the write.
 - **Busy** is an `OnceGuard` in the state of the widget that has the key. Only when a write must stay busy after its screen is left, keep the busy ids in a `keepAlive` provider that watches the session's epoch, as `shell/sign_out.dart` does.
-- **A refusal** shows in the `NoteRegion` nearest to the control: the section, the row when only the row is concerned, the dialog when it is open. It goes at the next action. A dialog that must close when it is refused, because the reason belongs beside a control of the page, is a `showConfirmation` instead of a `confirmWrite`.
+- **A refusal** shows in the `NoteRegion` nearest to the control: the section, the row when only the row is concerned, the dialog when it is open. It goes at the next action. The exception is a refused action of a task row: its note stands at the row, or where the row was, and is not a `NoteRegion`. `UndoWindow` gives it to be announced, and the row scrolls it into view. A dialog that must close when it is refused, because the reason belongs beside a control of the page, is a `showConfirmation` instead of a `confirmWrite`.
 - **A server that is busy for a moment** (503) has words of its own. `write(…, busyWords: true)` gives them as `Refused.words`, as the writes of tasks, members, invites, tokens, agent limits and devices do. Without it, as for the delete of a task, the screen shows its general line.
 - **Several rows or switches that save at the same time** each have their own `OnceGuard`, in the state of the row. They share one `SharedNote` (`core/form/shared_note.dart`) in the state of the panel: `start()` at each press gives back what sets the words, and only the latest request can set them.
 
@@ -487,7 +489,7 @@ Now and Upcoming share this. A screen does four things, as `now_screen.dart` sho
 3. It draws each row with `TaskRowCard` (`task_row_card.dart`), which does the part of the row: its keys call `done(row, group)`, `discard(row, group)` and `undo(occurrenceId)` on `undoWindowProvider(...).notifier`. One press, one request is theirs to keep. `TaskCard.onGone` calls `gone(occurrenceId)`. A row is busy when it does not wait and `taskActionsProvider` says `isBusy(occurrenceId)`.
 4. It owns a `TaskRowFocus`, tells it in each build what it draws, gives it to each `TaskRowCard`, and gives its nodes to the heading of each group. A row's name there is the screen's own: `<date>/<name>` on Upcoming.
 
-`window.note` is the line above the list. The screen listens to `window.said`, and gives each new one to `announce`.
+`window.topNote` is the line above the list: a note about a row that the list does not hold. The note of a row comes with its `TaskItem`. The screen listens to `window.said`, and gives each new one to `announce`.
 
 ### A create or edit form
 
