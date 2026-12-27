@@ -24,6 +24,8 @@ linters:
           deny:
             - pkg: github.com/homeganizr/homeganizr/backend/internal/store/postgres
               desc: only cmd/, internal/store and tests import the PostgreSQL implementation; depend on the store interfaces (internal/store) instead
+            - pkg: github.com/homeganizr/homeganizr/backend/internal/store/valkey
+              desc: only cmd/, internal/store and tests import the Valkey implementation; depend on store.LimitStore instead
     forbidigo:
       # Patterns match the package path, not the local name: a variable named
       # log (log := observability.FromContext(ctx)) is not the log package.

@@ -166,7 +166,9 @@ type triesKey struct{ by, value string }
 const emailPlaces = 1 << 16
 
 // tryCounter counts the wrong tries at a password or at the setup code, but
-// for those of remembered devices, which are counted on their row.
+// for those of remembered devices, which are counted on their row. It counts
+// in the memory of this process: what the server does without a
+// store.LimitStore, and while that one cannot be reached.
 //
 // The count of an email never makes room for another: a flood would then give
 // fresh guesses at a member's password. Nor does the server treat a member's
@@ -223,7 +225,9 @@ func (c *tryCounter) restore(key triesKey, t store.Tries) {
 
 // countedTry is a try that was counted, with each count before and after it.
 type countedTry struct {
-	counter       *tryCounter
+	counter *tryCounter
+	// shared is the store the try was counted in; nil: in counter.
+	shared        store.LimitStore
 	limits        []tryLimit
 	before, after []store.Tries
 }
@@ -251,8 +255,12 @@ func (c *tryCounter) count(limits []tryLimit, now time.Time) (countedTry, time.D
 // right settles a try that was right: the pair starts again from zero, and the
 // try is given back to the others, where other people's wrong tries still
 // count.
-func (t countedTry) right() {
-	t.giveBack(triesNetwork, triesAddress, triesEmail)
+func (t countedTry) right(ctx context.Context) {
+	if t.shared != nil {
+		t.settleShared(ctx, []string{triesNetwork, triesAddress, triesEmail}, triesPair)
+		return
+	}
+	t.giveBack(ctx, triesNetwork, triesAddress, triesEmail)
 	t.counter.mu.Lock()
 	defer t.counter.mu.Unlock()
 	for _, l := range t.limits {
@@ -263,7 +271,11 @@ func (t countedTry) right() {
 }
 
 // giveBack takes the try back from the counts kept by what is named.
-func (t countedTry) giveBack(by ...string) {
+func (t countedTry) giveBack(ctx context.Context, by ...string) {
+	if t.shared != nil {
+		t.settleShared(ctx, by, "")
+		return
+	}
 	t.counter.mu.Lock()
 	defer t.counter.mu.Unlock()
 	for i, l := range t.limits {
@@ -273,10 +285,63 @@ func (t countedTry) giveBack(by ...string) {
 	}
 }
 
+// settleShared settles a try that was counted in the shared store: given back
+// to the counts kept by back, and the one kept by clear cleared. When the
+// store has gone meanwhile the try stays counted there, until its count is
+// forgotten; the store logs that it went.
+func (t countedTry) settleShared(ctx context.Context, back []string, clearBy string) {
+	var settled []store.SettledTry
+	for i, l := range t.limits {
+		if l.key.by == clearBy || slices.Contains(back, l.key.by) {
+			settled = append(settled, store.SettledTry{
+				Limit: l.shared(), CountedTry: store.CountedTry{Before: t.before[i], After: t.after[i]}, Clear: l.key.by == clearBy,
+			})
+		}
+	}
+	if len(settled) > 0 {
+		_ = t.shared.SettleTry(ctx, settled)
+	}
+}
+
+// tryLadder is how long the pauses are, for the shared store.
+var tryLadder = store.TryLadder{First: FirstPause, Max: MaxPause, ForgetAfter: ForgetAfter, MaxLevel: maxLevel}
+
+func (l tryLimit) shared() store.TryLimit {
+	t := store.TryLimit{By: l.key.by, Value: l.key.value, Threshold: l.rule.threshold, Window: l.rule.window}
+	if l.key.by == triesEmail {
+		t.Places = emailPlaces
+	}
+	return t
+}
+
+// countAnywhere counts one try in the shared store, or in memory without one
+// or while it cannot be reached.
+func (s *AccountService) countAnywhere(ctx context.Context, limits []tryLimit, now time.Time) (countedTry, time.Duration) {
+	if s.Limits == nil {
+		return s.tries.count(limits, now)
+	}
+	shared := make([]store.TryLimit, len(limits))
+	for i, l := range limits {
+		shared[i] = l.shared()
+	}
+	counted, wait, err := s.Limits.CountTry(ctx, now, tryLadder, shared)
+	if err != nil {
+		return s.tries.count(limits, now)
+	}
+	if wait > 0 {
+		return countedTry{}, wait
+	}
+	try := countedTry{shared: s.Limits, limits: limits}
+	for _, c := range counted {
+		try.before, try.after = append(try.before, c.Before), append(try.after, c.After)
+	}
+	return try, 0
+}
+
 // countTry counts one try under limits. While one of them is paused it counts
 // nothing and returns a *TooManyError of refusal.
 func (s *AccountService) countTry(ctx context.Context, refusal string, limits []tryLimit, now time.Time) (countedTry, error) {
-	try, wait := s.tries.count(limits, now)
+	try, wait := s.countAnywhere(ctx, limits, now)
 	if wait > 0 {
 		return countedTry{}, &TooManyError{Limit: refusal, RetryAfter: wait}
 	}

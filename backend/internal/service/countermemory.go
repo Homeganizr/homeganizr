@@ -13,12 +13,11 @@ const maxCounters = 100_000
 // whole for the counters that are over.
 const clearCountersEvery = time.Minute
 
-// counterMemory keeps counters in the memory of this process, the only one
-// the server runs: the wrong tries (tryCounter) and the requests (requestCounter),
-// which lock around it. A restart forgets them, and that is accepted: they
-// count for an hour or so, a day at most. What must outlast a restart is
-// counted in the database: a device's wrong tries (devices.go) and the agent
-// tokens a member creates (agents.go).
+// counterMemory keeps counters in the memory of this process: the wrong tries
+// (tryCounter) and the requests (requestCounter), which lock around it. They
+// count here only without a store.LimitStore or while it cannot be reached,
+// and a restart forgets them. A device's wrong tries (devices.go) and the agent
+// tokens a member creates (agents.go) are counted in the database.
 //
 // It holds max counters. Full, it makes room for a new one: the counters
 // that are over go first, then the one touched longest ago, whoever it counts.

@@ -37,7 +37,8 @@ type Config struct {
 	DatabaseURL DSN `mapstructure:"database-url"`
 	// Migrate is what `migrate` uses.
 	Migrate MigrateConfig `mapstructure:"migrate"`
-	// ValkeyURL is read but not used yet; the cache is a pass-through.
+	// ValkeyURL is where the counts of the sign-in and mail limits are kept.
+	// Empty: in the server's memory, which a restart forgets.
 	ValkeyURL       DSN                  `mapstructure:"valkey-url"`
 	Log             LogConfig            `mapstructure:"log"`
 	Metrics         MetricsConfig        `mapstructure:"metrics"`
@@ -507,7 +508,7 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.String("database-url", "", "PostgreSQL connection URL of the application role, used by serve")
 	fs.String("migrate.database-url", "", "PostgreSQL connection URL of the migration role (the tables' owner), used by migrate")
 	fs.String("migrate.app-role", "homeganizr_app", "name of the application role that migrations grant their rights to")
-	fs.String("valkey-url", "", "Valkey connection URL (unused for now)")
+	fs.String("valkey-url", "", "Valkey connection URL: keeps the counts of the sign-in and mail limits over a restart (empty: they are counted in memory)")
 	fs.String("public-web-origin", "", "public origin of the web app, used in the links of emails")
 	fs.String("smtp.addr", "", "SMTP server address (host:port)")
 	fs.String("smtp.mode", "starttls", "SMTP security mode: starttls, tls or local mailpit")

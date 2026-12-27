@@ -133,7 +133,7 @@ type AgentService struct {
 	limiter *MemberLimiter
 	cfg     AgentConfig
 	// failures counts the failed token uses.
-	failures *requestCounter
+	failures *requestLimiter
 	// warn keeps the Warns about failed token uses to a few lines.
 	warn *warnLimiter
 }
@@ -144,7 +144,7 @@ func NewAgentService(accounts *AccountService, tokens store.AgentTokenRepository
 	if cfg.CreationLimit <= 0 {
 		cfg.CreationLimit = DefaultAgentTokenCreationLimit
 	}
-	return &AgentService{accounts: accounts, tokens: tokens, limiter: limiter, cfg: cfg, failures: newRequestCounter(maxCounters), warn: newWarnLimiter(agentWarnEvery)}
+	return &AgentService{accounts: accounts, tokens: tokens, limiter: limiter, cfg: cfg, failures: newRequestLimiter(accounts.Limits, "agent_tokens"), warn: newWarnLimiter(agentWarnEvery)}
 }
 
 // allow takes one change from the member's bucket.
@@ -557,7 +557,7 @@ func (s *AgentService) AuthenticateToken(ctx context.Context, token, address, ne
 		}
 	}
 	now := s.accounts.now()
-	_, err := s.failures.count(now, clientLimits(LimitAgentTokens, Client{Address: address, Network: network},
+	_, err := s.failures.count(ctx, now, clientLimits(LimitAgentTokens, Client{Address: address, Network: network},
 		s.cfg.FailureLimit, s.cfg.FailureNetworkLimit, agentTokenFailureWindow)...)
 	// A failed use, logged a few times a minute at most. The line never
 	// carries the token, nor which case it was.
