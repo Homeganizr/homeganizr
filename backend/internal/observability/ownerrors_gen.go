@@ -134,6 +134,7 @@ var ownFormats = []string{
 	"invite id: %w",
 	"item id: %w",
 	"joining with an invite requires signing out",
+	"limits secret: %w",
 	"list the objects left: %w",
 	"listen on %s: %w",
 	"live connection: the hub or the upgrade request is missing",

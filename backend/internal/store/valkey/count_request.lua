@@ -34,7 +34,8 @@ for i = 1, n do
   redis.call('SET', KEYS[i], reply[i + 1] .. ':' .. requests[i], 'PX', ttl)
   redis.call('ZADD', index, ARGV[1], KEYS[i])
 end
--- Full, the windows touched longest ago make room.
+-- Full, the windows touched longest ago make room. A short window that has
+-- expired keeps its place in the index until then.
 local over = redis.call('ZCARD', index) - room
 if over > 0 then
   local oldest = redis.call('ZPOPMIN', index, over)

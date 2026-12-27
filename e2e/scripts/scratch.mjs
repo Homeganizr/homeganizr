@@ -1,4 +1,4 @@
-// Databases and a cache of their own for the browser tests, so that they never touch the development data.
+// Databases of their own for the browser tests, so that they never touch the development data.
 //
 // scripts/e2e.mjs makes one migrated database at the start. Each test runs on a copy of it (support/server.ts), because
 // a server has one household only. A copy takes a moment, the migrations take much longer. All are made inside the
@@ -18,8 +18,6 @@ const ownerPassword = env.POSTGRES_OWNER_PASSWORD ?? "homeganizr_owner";
 const appUser = env.POSTGRES_APP_USER ?? "homeganizr_app";
 const appPassword = env.POSTGRES_APP_PASSWORD ?? "homeganizr_app";
 const port = env.POSTGRES_PORT ?? "5432";
-// Valkey database 0 is the development one; the runs use this one and empty it at both ends.
-const cacheIndex = "1";
 
 /** `homeganizr_e2e` in the main checkout, `homeganizr_e2e_<hash of the Compose project>` in a linked worktree. */
 function databaseName(base) {
@@ -61,10 +59,6 @@ function migrate(name) {
   });
 }
 
-function flushCache() {
-  compose(["exec", "-T", "valkey", "valkey-cli", "-n", cacheIndex, "flushdb"]);
-}
-
 const url = (user, password, name) => `postgres://${user}:${password}@localhost:${port}/${name}?sslmode=disable`;
 
 /** Drops the migrated database and every copy of it that a stopped test left. */
@@ -74,8 +68,8 @@ const dropAll = (name) =>
   );
 
 /**
- * Creates the migrated database (dropping what a crashed run left first) and empties the scratch cache. Returns its name,
- * for `copyDatabase`, and `drop()` to remove it with its copies.
+ * Creates the migrated database (dropping what a crashed run left first). Returns its name, for `copyDatabase`, and
+ * `drop()` to remove it with its copies.
  */
 export async function createScratch(base) {
   const name = databaseName(base);
@@ -83,7 +77,6 @@ export async function createScratch(base) {
   const drop = () => {
     try {
       dropAll(name);
-      flushCache();
     } catch (error) {
       console.error(`could not clean up ${name}: ${error.message}`);
     }
@@ -91,7 +84,6 @@ export async function createScratch(base) {
   try {
     psql(`CREATE DATABASE "${name}" OWNER "${owner}";\n`);
     await migrate(name);
-    flushCache();
   } catch (error) {
     drop();
     throw error;
@@ -110,13 +102,13 @@ export function copyDatabase(name) {
   psql(
     `CREATE DATABASE "${copy}" TEMPLATE "${name}" OWNER "${owner}";\nGRANT CONNECT ON DATABASE "${copy}" TO "${appUser}";\n`,
   );
-  const valkey = new URL(env.HOMEGANIZR_VALKEY_URL ?? `redis://localhost:${env.VALKEY_PORT ?? "6379"}/0`);
-  valkey.pathname = `/${cacheIndex}`;
   return {
     drop: () => psql(`DROP DATABASE "${copy}" WITH (FORCE);\n`),
     env: {
       HOMEGANIZR_DATABASE_URL: url(appUser, appPassword, copy),
-      HOMEGANIZR_VALKEY_URL: valkey.toString(),
+      // Each server counts its sign-in and mail limits in its own memory: in one Valkey, the servers of tests that run
+      // side by side would share the counts of the one address they all see.
+      HOMEGANIZR_VALKEY_URL: "",
     },
   };
 }

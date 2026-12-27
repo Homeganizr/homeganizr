@@ -48,8 +48,11 @@ func TestKeysHoldNoPersonalDataAndExpire(t *testing.T) {
 	require.NoError(t, l.SettleTry(t.Context(), []store.SettledTry{{Limit: limits[0], CountedTry: first[0]}}), "given back after another was counted")
 
 	keys := space.Keys(t)
-	assert.Len(t, keys, 3+1+2+1, "the counts, and an index for each group")
+	assert.Len(t, keys, 3+1+2+1+1, "the counts, an index for each group, and the key of the hashes")
 	for _, key := range keys {
+		if strings.HasSuffix(key, ":secret") {
+			continue // it outlasts the counts
+		}
 		ttl, err := space.Client.Do(t.Context(), space.Client.B().Pttl().Key(key).Build()).AsInt64()
 		require.NoError(t, err)
 		assert.Positive(t, ttl, key)
@@ -59,7 +62,7 @@ func TestKeysHoldNoPersonalDataAndExpire(t *testing.T) {
 			value, err = space.Client.Do(t.Context(), space.Client.B().Get().Key(key).Build()).ToString()
 			require.NoError(t, err)
 		}
-		for _, personal := range []string{"ada", "bob", "example", "192.0.2"} {
+		for _, personal := range []string{"@", "example", "192.0.2"} {
 			assert.NotContains(t, key+" "+value, personal)
 		}
 	}
@@ -80,12 +83,38 @@ func TestAFloodTakesNoMoreRoomThanThereIs(t *testing.T) {
 		_, _, _, err = l.CountRequest(t.Context(), at, "mail", []store.RequestLimit{perHour(strconv.Itoa(i), 5)})
 		require.NoError(t, err)
 	}
-	assert.Len(t, space.Keys(t), 10+1+1+10+1, "ten addresses, the email, ten windows, two indexes")
+	assert.Len(t, space.Keys(t), 10+1+1+10+1+1, "ten addresses, the email, ten windows, two indexes, the key of the hashes")
 	counted, _, err := l.CountTry(t.Context(), t0.Add(time.Minute), ladder, []store.TryLimit{address("first"), address("39"), email("ada@example.com")})
 	require.NoError(t, err)
 	assert.Equal(t, 1, counted[0].After.Failures, "forgotten")
 	assert.Equal(t, 2, counted[1].After.Failures)
 	assert.Equal(t, 2, counted[2].After.Failures, "the email's count stays")
+}
+
+// Where an email is counted depends on a secret that is Valkey's own: every
+// server that uses it agrees, and nobody can tell from outside which emails
+// share a place.
+func TestAnEmailsPlaceCannotBeWorkedOut(t *testing.T) {
+	t.Parallel()
+	place := func(space valkeytest.Space) string {
+		_, _, err := space.Open(t.Context(), t).CountTry(t.Context(), t0, ladder, []store.TryLimit{email("ada@example.com")})
+		require.NoError(t, err)
+		var places []string
+		for _, key := range space.Keys(t) {
+			if _, at, ok := strings.Cut(key, "tries:email:"); ok {
+				places = append(places, at)
+			}
+		}
+		require.Len(t, places, 1, "every server counts at the same place")
+		return places[0]
+	}
+	seen := map[string]bool{}
+	for range 3 {
+		space := valkeytest.New(t)
+		seen[place(space)] = true
+		seen[place(space)] = true
+	}
+	assert.Greater(t, len(seen), 1, "another Valkey, another place")
 }
 
 // While Valkey is away the calls fail at once, and the log says so once, and

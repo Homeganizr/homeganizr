@@ -4,6 +4,8 @@ package valkey
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/binary"
@@ -72,8 +74,8 @@ type Options struct {
 // every call returns an error at once, and one call each RetryEvery tries it
 // again; it logs when Valkey goes and when it is back, not each failure.
 //
-// A key holds no email, address or token, only a SHA-256 of it. The keys and
-// their counts expire by themselves.
+// A key holds no email, address or token, only a keyed hash of it (see
+// secretIn). The counts expire by themselves.
 type Limits struct {
 	client driver.Client
 	opt    Options
@@ -81,6 +83,9 @@ type Limits struct {
 	mu      sync.Mutex
 	away    bool
 	retryAt time.Time
+	// secret is the key of the hashes; nil until it is read, and again once
+	// Valkey has failed, since the one that comes back may hold another.
+	secret []byte
 }
 
 var _ store.LimitStore = (*Limits)(nil)
@@ -162,7 +167,7 @@ func (l *Limits) leave(ctx context.Context, probe bool, err error) {
 	went, back := err != nil && !l.away, err == nil && l.away && probe
 	switch {
 	case err != nil:
-		l.away, l.retryAt = true, time.Now().Add(l.opt.RetryEvery)
+		l.away, l.retryAt, l.secret = true, time.Now().Add(l.opt.RetryEvery), nil
 	case back:
 		l.away = false
 	}
@@ -176,11 +181,57 @@ func (l *Limits) leave(ctx context.Context, probe bool, err error) {
 	}
 }
 
-// run runs a script and returns its reply.
-func (l *Limits) run(ctx context.Context, script *driver.Lua, keys, args []string) (reply []string, err error) {
+// secretBytes is the length of the key of the hashes.
+const secretBytes = 32
+
+// secretIn returns the key of the hashes: random bytes that the first server
+// leaves in Valkey, so that the hashes outlast the process and every server
+// makes the same ones. Without it a stranger could work out which emails share
+// a place (tryKey), and wear out a member's count with emails made up for that
+// place, from fewer addresses than the member's own email takes.
+func (l *Limits) secretIn(ctx context.Context) ([]byte, error) {
+	l.mu.Lock()
+	secret := l.secret
+	l.mu.Unlock()
+	if secret != nil {
+		return secret, nil
+	}
+	secret = make([]byte, secretBytes)
+	if _, err := rand.Read(secret); err != nil {
+		return nil, fmt.Errorf("limits secret: %w", err)
+	}
+	// One step: of two servers that start together, the second takes the
+	// first's.
+	kept, err := l.client.Do(ctx, l.client.B().Set().Key(l.opt.Prefix+"secret").Value(hex.EncodeToString(secret)).Nx().Get().Build()).ToString()
+	switch {
+	case driver.IsValkeyNil(err): // there was none: it is ours
+	case err != nil:
+		return nil, err
+	default:
+		if secret, err = hex.DecodeString(kept); err != nil || len(secret) != secretBytes {
+			return nil, errReply
+		}
+	}
+	l.mu.Lock()
+	l.secret = secret
+	l.mu.Unlock()
+	return secret, nil
+}
+
+func hash(secret []byte, value string) []byte {
+	h := hmac.New(sha256.New, secret)
+	h.Write([]byte(value))
+	return h.Sum(nil)
+}
+
+// run runs a script on the keys that keysOf makes, and returns its reply.
+func (l *Limits) run(ctx context.Context, script *driver.Lua, keysOf func(secret []byte) []string, args []string) (reply []string, err error) {
 	err = l.do(ctx, func(ctx context.Context) error {
-		var err error
-		reply, err = script.Exec(ctx, l.client, keys, args).AsStrSlice()
+		secret, err := l.secretIn(ctx)
+		if err != nil {
+			return err
+		}
+		reply, err = script.Exec(ctx, l.client, keysOf(secret), args).AsStrSlice()
 		if err == nil && len(reply) == 0 {
 			err = errReply
 		}
@@ -190,9 +241,13 @@ func (l *Limits) run(ctx context.Context, script *driver.Lua, keys, args []strin
 }
 
 // exec runs a script whose reply says nothing.
-func (l *Limits) exec(ctx context.Context, script *driver.Lua, keys, args []string) error {
+func (l *Limits) exec(ctx context.Context, script *driver.Lua, keysOf func(secret []byte) []string, args []string) error {
 	return l.do(ctx, func(ctx context.Context) error {
-		return script.Exec(ctx, l.client, keys, args).Error()
+		secret, err := l.secretIn(ctx)
+		if err != nil {
+			return err
+		}
+		return script.Exec(ctx, l.client, keysOf(secret), args).Error()
 	})
 }
 
@@ -201,21 +256,26 @@ const triesGroup = "tries"
 func (l *Limits) index(group string) string { return l.opt.Prefix + "index:" + group }
 
 // tryKey is where a count of tries is. An email's is one of a fixed number of
-// places, as in the server's memory (service, tryCounter). The hash has no key
-// here, since it must outlast the process: working out which emails share a
-// place gains nothing over trying the email itself.
-func (l *Limits) tryKey(t store.TryLimit) string {
-	sum := sha256.Sum256([]byte(t.Value))
-	value := hex.EncodeToString(sum[:])
+// places, as in the server's memory (service, tryCounter).
+func (l *Limits) tryKey(secret []byte, t store.TryLimit) string {
+	sum := hash(secret, t.Value)
+	value := hex.EncodeToString(sum)
 	if t.Places > 0 {
-		value = strconv.FormatUint(binary.BigEndian.Uint64(sum[:])%uint64(t.Places), 10)
+		value = strconv.FormatUint(binary.BigEndian.Uint64(sum)%uint64(t.Places), 10)
 	}
 	return l.opt.Prefix + "tries:" + t.By + ":" + value
 }
 
+func (l *Limits) tryKeys(secret []byte, limits []store.TryLimit) []string {
+	keys := make([]string, 0, len(limits)+1)
+	for _, t := range limits {
+		keys = append(keys, l.tryKey(secret, t))
+	}
+	return append(keys, l.index(triesGroup))
+}
+
 // CountTry implements store.LimitStore.
 func (l *Limits) CountTry(ctx context.Context, now time.Time, ladder store.TryLadder, limits []store.TryLimit) ([]store.CountedTry, time.Duration, error) {
-	keys := make([]string, 0, len(limits)+1)
 	args := []string{
 		micros(now), microseconds(ladder.First), microseconds(ladder.Max), microseconds(ladder.ForgetAfter),
 		strconv.Itoa(ladder.MaxLevel), strconv.Itoa(l.opt.Room),
@@ -225,10 +285,9 @@ func (l *Limits) CountTry(ctx context.Context, now time.Time, ladder store.TryLa
 		if t.Places > 0 {
 			inIndex = "0"
 		}
-		keys = append(keys, l.tryKey(t))
 		args = append(args, strconv.Itoa(t.Threshold), microseconds(t.Window), inIndex)
 	}
-	reply, err := l.run(ctx, countTry, append(keys, l.index(triesGroup)), args)
+	reply, err := l.run(ctx, countTry, func(secret []byte) []string { return l.tryKeys(secret, limits) }, args)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -256,25 +315,24 @@ func (l *Limits) CountTry(ctx context.Context, now time.Time, ladder store.TryLa
 
 // SettleTry implements store.LimitStore.
 func (l *Limits) SettleTry(ctx context.Context, settled []store.SettledTry) error {
-	keys := make([]string, 0, len(settled)+1)
+	limits := make([]store.TryLimit, 0, len(settled))
 	args := make([]string, 0, 3*len(settled))
 	for _, s := range settled {
 		what := "back"
 		if s.Clear {
 			what = "clear"
 		}
-		keys = append(keys, l.tryKey(s.Limit))
+		limits = append(limits, s.Limit)
 		args = append(args, what, writeTries(s.Before), writeTries(s.After))
 	}
-	return l.exec(ctx, settleTry, append(keys, l.index(triesGroup)), args)
+	return l.exec(ctx, settleTry, func(secret []byte) []string { return l.tryKeys(secret, limits) }, args)
 }
 
-func (l *Limits) requestKeys(group string, limits []store.RequestLimit) []string {
+func (l *Limits) requestKeys(secret []byte, group string, limits []store.RequestLimit) []string {
 	keys := make([]string, 0, len(limits)+1)
 	for _, r := range limits {
-		sum := sha256.Sum256([]byte(r.Value))
 		keys = append(keys, l.opt.Prefix+strings.Join([]string{
-			"requests", group, r.Name, r.By, strconv.FormatInt(int64(r.Window/time.Second), 10), hex.EncodeToString(sum[:]),
+			"requests", group, r.Name, r.By, strconv.FormatInt(int64(r.Window/time.Second), 10), hex.EncodeToString(hash(secret, r.Value)),
 		}, ":"))
 	}
 	return append(keys, l.index("requests:"+group))
@@ -286,7 +344,7 @@ func (l *Limits) CountRequest(ctx context.Context, now time.Time, group string, 
 	for _, r := range limits {
 		args = append(args, strconv.Itoa(r.Max), microseconds(r.Window))
 	}
-	reply, err := l.run(ctx, countRequest, l.requestKeys(group, limits), args)
+	reply, err := l.run(ctx, countRequest, func(secret []byte) []string { return l.requestKeys(secret, group, limits) }, args)
 	if err != nil {
 		return nil, -1, 0, err
 	}
@@ -318,7 +376,7 @@ func (l *Limits) GiveBackRequest(ctx context.Context, group string, limits []sto
 	for i, start := range windows {
 		args[i] = micros(start)
 	}
-	return l.exec(ctx, giveBackRequest, l.requestKeys(group, limits), args)
+	return l.exec(ctx, giveBackRequest, func(secret []byte) []string { return l.requestKeys(secret, group, limits) }, args)
 }
 
 func micros(t time.Time) string { return strconv.FormatInt(t.UnixMicro(), 10) }
