@@ -155,7 +155,7 @@ Wiring, at startup, from configuration:
 | Passwords and sessions | Passwords use Argon2id from `golang.org/x/crypto`. PostgreSQL holds hashes of opaque session tokens. |
 | Scheduling engine | Written in the project on the standard `time` package. No recurrence library: the rule set is small and "repeats after completion" is not something those libraries model. |
 | Process lifecycle | `golang.org/x/sync/errgroup` |
-| Valkey client (when needed) | `github.com/valkey-io/valkey-go` |
+| Valkey client | `github.com/valkey-io/valkey-go` |
 | Go tests | Standard `testing` with `github.com/stretchr/testify`. Database tests create scratch databases on the configured PostgreSQL server. |
 | Go test runner | gotestsum, a wrapper around `go test`, pinned in `mise.toml`. It prints one line per package and groups failures at the end, and writes the JUnit report CI publishes. |
 | Go lint | golangci-lint |
@@ -168,7 +168,7 @@ Wiring, at startup, from configuration:
 | Reading server data in the app | The generated Dart types. WebSocket messages go through `readLiveMessage`, which ignores a broken frame and a type this build does not know. |
 | Server data in the app | Riverpod, with the `Query` mixin of `app/lib/core/query/` |
 | Tools and tasks | mise (`mise.toml`) |
-| Services | Docker Compose (`compose.yaml`) runs PostgreSQL, Valkey (which nothing uses yet), Mailpit, Grafana, Loki, Alloy and Prometheus for development. `deploy/compose.yaml` is the production stack; see [[deployment#Running with Docker Compose]]. |
+| Services | Docker Compose (`compose.yaml`) runs PostgreSQL, Valkey (the counts of the limits, [[tenancy#Where the counts live]]), Mailpit, Grafana, Loki, Alloy and Prometheus for development. `deploy/compose.yaml` is the production stack; see [[deployment#Running with Docker Compose]]. |
 | Image and release | `backend/Dockerfile`, built from the repository root: a Flutter stage builds the web app, a Go stage builds the binary with the web app inside, and the final image is distroless and runs as a non-root user. `.github/workflows/release.yml` builds and publishes the image when a version tag is pushed; see [[deployment#Releases]]. |
 | Metrics library | `github.com/prometheus/client_golang` |
 | Git hooks | `.githooks/`, enabled by `mise run setup` |
@@ -186,6 +186,7 @@ Wiring, at startup, from configuration:
 | `backend/internal/appversion/` | The oldest app version the server works with, and the comparison of versions. |
 | `backend/internal/store/` | Everything about storage (owner's layout, 2026-12-05). The package itself holds the repository interfaces and domain types; services and handlers import only this. |
 | `backend/internal/store/postgres/` | Repository implementations; `gen/` holds sqlc output, never edited. Imported only by the wiring and by tests. |
+| `backend/internal/store/valkey/` | The counts of the limits on sign-in tries, links and mail, kept in Valkey, with the fall-back to memory. Imported only by the wiring and by tests. |
 | `backend/internal/store/cache/` | Cache wrappers around repositories (pass-through). |
 | `backend/internal/store/querymetrics/` | Query-metrics wrappers around repositories, generated; the shared collectors are hand-written. The metric and its label keep the word `repository`. |
 | `backend/internal/store/querylog/` | Query-log wrappers around repositories, generated; the shared `QueryLog` they call is hand-written. The log field and message keep the word `repository`. |
