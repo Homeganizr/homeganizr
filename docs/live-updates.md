@@ -142,4 +142,4 @@ A window that receives `session.ended` does not leave at once, unless it is the 
 
 ## Shared cache and channel
 
-Valkey (the open-source fork of Redis) runs in the compose file. It is the intended backing for the cache layer and for delivering events between several backend instances. Nothing depends on it yet: the cache stays a pass-through and events are delivered in-process until there is a need.
+Valkey (the open-source fork of Redis) runs in the compose file. It is the intended backing for the cache layer and for delivering events between several backend instances. The limits on sign-in tries, links and mail already count in it ([[tenancy#Where the counts live]]). The cache and the events do not use it yet: the cache stays a pass-through and events are delivered in-process until there is a need.
