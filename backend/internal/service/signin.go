@@ -49,7 +49,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 	cred, known, err := s.findCredential(ctx, email)
 	if err != nil {
 		// The database failed: that says nothing against anybody.
-		try.giveBack(triesNetwork, triesAddress, triesPair, triesEmail)
+		try.giveBack(ctx, triesNetwork, triesAddress, triesPair, triesEmail)
 		return SignedIn{}, err
 	}
 	right, err := s.checkPassword(ctx, password, cred, known, client)
@@ -58,7 +58,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 		// member's own counts, so that a member retrying during a flood is not
 		// paused by it. It stays counted on the address and the network, so
 		// that a flood pauses its own networks.
-		try.giveBack(triesPair, triesEmail)
+		try.giveBack(ctx, triesPair, triesEmail)
 		return SignedIn{}, err
 	}
 	if !right {
@@ -69,7 +69,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 	// password changed, since it was checked), the try stays counted. Any
 	// other failure says nothing against the password.
 	if !errors.Is(err, ErrInvalidCredentials) {
-		try.right()
+		try.right(ctx)
 	}
 	return out, err
 }

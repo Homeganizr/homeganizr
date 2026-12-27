@@ -234,7 +234,7 @@ func TestARightTryClearsThePairOnly(t *testing.T) {
 	c.count(limits, t0)
 	try, wait := c.count(limits, t0.Add(time.Second))
 	require.Zero(t, wait)
-	try.right()
+	try.right(t.Context())
 	address, _ := c.counts.get(triesKey{triesAddress, "a"})
 	assert.Equal(t, 2, address.Failures)
 	assert.Equal(t, t0, *address.LastFailureAt)
@@ -243,6 +243,6 @@ func TestARightTryClearsThePairOnly(t *testing.T) {
 	// Dropped to make room meanwhile, there is nothing to give back.
 	try, _ = c.count(limits, t0)
 	c.counts.drop(triesKey{triesAddress, "a"})
-	try.right()
+	try.right(t.Context())
 	assert.Empty(t, c.counts.counters)
 }

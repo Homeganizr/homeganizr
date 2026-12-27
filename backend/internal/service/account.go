@@ -143,6 +143,9 @@ type AccountDeps struct {
 	// Events delivers what changed to the open screens. Nil publishes
 	// nothing.
 	Events events.Publisher
+	// Limits keeps the counts of the sign-in and mail limits, so that they
+	// outlast the process. Nil counts them in memory.
+	Limits store.LimitStore
 }
 
 // AccountService signs members in and out, and tells who a session belongs
@@ -150,7 +153,8 @@ type AccountDeps struct {
 type AccountService struct {
 	AccountDeps
 	cfg AccountConfig
-	// tries counts the wrong tries at a password, and at the setup code.
+	// tries counts the wrong tries at a password, and at the setup code,
+	// while Limits does not.
 	tries *tryCounter
 	// hashingWarn keeps the hashing queue's refusals to a few Warns, however
 	// many there are.

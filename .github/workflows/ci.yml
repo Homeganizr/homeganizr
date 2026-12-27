@@ -172,6 +172,16 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      # Keeps the counts of the limits in the tests of internal/store/valkey, discarded with the job.
+      valkey:
+        image: valkey/valkey:9.2.2-alpine3.25 # same version as compose.yaml
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
       # The object store of the picture tests, discarded with the job.
       s3:
         image: versity/versitygw:v1.12.0 # same version as compose.yaml

@@ -91,7 +91,7 @@ type MembershipService struct {
 	// mails counts the invite emails, and joins the tries at joining with a
 	// link. They are apart, so that no flood of strangers makes room at the
 	// expense of the emails counted.
-	mails, joins *requestCounter
+	mails, joins *requestLimiter
 }
 
 // NewMembershipService returns the service. mail is the invite
@@ -99,7 +99,7 @@ type MembershipService struct {
 // open.
 func NewMembershipService(accounts *AccountService, mail *MailQueue, origin string, invites store.InviteRepository, tasks TasksLock, delivery MemberDelivery, cfg MembershipConfig) *MembershipService {
 	return &MembershipService{accounts: accounts, mail: mail, origin: origin, invites: invites, tasks: tasks, delivery: delivery, cfg: cfg,
-		mails: newRequestCounter(maxCounters), joins: newRequestCounter(maxCounters)}
+		mails: newRequestLimiter(accounts.Limits, "invite_mail"), joins: newRequestLimiter(accounts.Limits, "joins")}
 }
 
 // owner returns the signed-in member, inside a transaction, when
@@ -206,7 +206,7 @@ func (s *MembershipService) Invite(ctx context.Context, name, email, password st
 	defer slot.release()
 	// Counted only once the refusals that need nothing but the request are
 	// past; a refusal after this point gives the count back.
-	giveBack, err := s.countMail(email)
+	giveBack, err := s.countMail(ctx, email)
 	if err != nil {
 		return store.Invite{}, err
 	}
@@ -312,7 +312,7 @@ func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (sto
 		return store.Invite{}, ErrInviteUnavailable
 	}
 	defer slot.release()
-	giveBack, err := s.countMail(invite.Email)
+	giveBack, err := s.countMail(ctx, invite.Email)
 	if err != nil {
 		return store.Invite{}, err
 	}
@@ -399,8 +399,8 @@ func mailboxKey(email string) string {
 // Beyond one of them it returns a *TooManyError and counts nothing. It runs
 // before anything looks the address up. A request refused after it calls
 // giveBack: the counts are then as if it had not come.
-func (s *MembershipService) countMail(email string) (giveBack func(), err error) {
-	return s.mails.count(s.accounts.now(),
+func (s *MembershipService) countMail(ctx context.Context, email string) (giveBack func(), err error) {
+	return s.mails.count(ctx, s.accounts.now(),
 		requestLimit{name: LimitInvites, per: perMailbox, value: mailboxKey(email), max: 1, window: inviteRecipientCooldown},
 		requestLimit{name: LimitInvites, per: perHousehold, max: s.cfg.HouseholdMailLimit, window: inviteMailWindow},
 		requestLimit{name: LimitInviteDaily, per: perHousehold, max: s.cfg.HouseholdDailyMailLimit, window: inviteMailDay},
@@ -655,7 +655,7 @@ func (s *MembershipService) Accept(ctx context.Context, token, password, languag
 		return SignedIn{}, ErrInviteSignedIn
 	}
 	a := s.accounts
-	if _, err := s.joins.count(a.now(), clientLimits(LimitAcceptInvite, client, linkAddressTries, linkNetworkTries, linkAttemptWindow)...); err != nil {
+	if _, err := s.joins.count(ctx, a.now(), clientLimits(LimitAcceptInvite, client, linkAddressTries, linkNetworkTries, linkAttemptWindow)...); err != nil {
 		return SignedIn{}, err
 	}
 	hash, ok := sessionTokenHash(token)
@@ -678,7 +678,7 @@ func (s *MembershipService) Accept(ctx context.Context, token, password, languag
 		return SignedIn{}, ErrInviteLink
 	}
 	// Only a known, live link is counted.
-	if _, err := s.joins.count(a.now(), linkLimit(LimitAcceptInvite, hash)); err != nil {
+	if _, err := s.joins.count(ctx, a.now(), linkLimit(LimitAcceptInvite, hash)); err != nil {
 		return SignedIn{}, err
 	}
 	if err := checkNewPassword(password); err != nil {

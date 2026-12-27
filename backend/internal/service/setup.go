@@ -158,7 +158,7 @@ func (s *Setup) checkCode(ctx context.Context, code string, client Client) error
 	if !s.isCode(code) {
 		return ErrWrongSetupCode
 	}
-	try.right()
+	try.right(ctx)
 	return nil
 }
 

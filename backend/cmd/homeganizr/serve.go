@@ -28,6 +28,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 	"github.com/homeganizr/homeganizr/backend/internal/store/querylog"
 	"github.com/homeganizr/homeganizr/backend/internal/store/querymetrics"
+	"github.com/homeganizr/homeganizr/backend/internal/store/valkey"
 	"github.com/homeganizr/homeganizr/backend/internal/webui"
 )
 
@@ -96,6 +97,8 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	if err != nil {
 		return err
 	}
+	limits, closeLimits := openLimits(ctx, string(cfg.ValkeyURL))
+	defer closeLimits()
 
 	metrics := observability.NewMetrics()
 	observability.RegisterDBPoolMetrics(metrics.Registerer(), pool)
@@ -104,7 +107,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	app, err := wireApp(mailCtx, wiring{
 		pool: pool, health: postgres.NewHealthRepository(pool), pictures: pictures, cfg: cfg,
 		reg: metrics.Registerer(), version: version, now: time.Now,
-		hashing: service.DefaultPasswordConfig, mailSender: sender, publicOrigin: origin,
+		hashing: service.DefaultPasswordConfig, mailSender: sender, publicOrigin: origin, limits: limits,
 	})
 	if err != nil {
 		return err
@@ -236,6 +239,24 @@ func openPictures(ctx context.Context, cfg config.PicturesConfig) (blob.Store, e
 	return pictures, nil
 }
 
+// openLimits opens where the counts of the sign-in and mail limits are kept:
+// the Valkey at url, or nil for the server's memory. Nothing about Valkey stops
+// the start: the server limits the same without it, and only forgets its
+// counts at a restart.
+func openLimits(ctx context.Context, url string) (limits store.LimitStore, closeIt func()) {
+	log := observability.FromContext(ctx)
+	if url == "" {
+		log.LogAttrs(ctx, slog.LevelInfo, "the sign-in and mail limits are counted in memory, and a restart forgets them: set valkey-url (HOMEGANIZR_VALKEY_URL) to keep them in Valkey")
+		return nil, func() {}
+	}
+	kept, err := valkey.Open(ctx, url, valkey.Options{})
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelWarn, "valkey-url (HOMEGANIZR_VALKEY_URL) cannot be used: the sign-in and mail limits are counted in memory, and a restart forgets them", observability.Err(err))
+		return nil, func() {}
+	}
+	return kept, kept.Close
+}
+
 // keyStorage is where pictures are kept: disk or s3.
 const keyStorage = "storage"
 
@@ -302,6 +323,8 @@ type wiring struct {
 	livePings    events.TickerFunc
 	mailSender   service.MailSender
 	publicOrigin string
+	// limits keeps the counts of the sign-in and mail limits; nil: in memory.
+	limits store.LimitStore
 	// wrapDevices wraps the devices' storage: nil in serve; a test puts a
 	// fault or a pause between two of the service's statements.
 	wrapDevices func(store.DeviceRepository) store.DeviceRepository
@@ -490,7 +513,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Sessions:  sessions,
 		Tx:        tx,
 		Passwords: passwords, Now: now, Events: hub,
-		PasswordResets: passwordResets, Devices: devices, Places: places,
+		PasswordResets: passwordResets, Devices: devices, Places: places, Limits: w.limits,
 	}, service.AccountConfig{
 		EmailLimit:   cfg.SignIn.EmailLimit,
 		EmailWindow:  cfg.SignIn.EmailWindow,

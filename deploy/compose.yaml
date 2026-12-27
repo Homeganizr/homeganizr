@@ -41,12 +41,13 @@
 #           docker compose up -d
 # Logs:     docker compose logs -f homeganizr
 #
-# Valkey runs here but the app does not use it yet (this file gives the app no setting for it).
+# Valkey keeps the counts of the limits on sign-in tries, links and mail, so that a restart of the
+# app does not forget them. The app runs without it too: it then counts in its own memory.
 #
 # Names that other containers on the proxy network can see: the app, as `homeganizr`, port 8080.
 # PostgreSQL and Valkey are on a network with no way out and no way in (`internal: true`). The app
-# is on both networks and looks up `homeganizr-postgres` in both: keep any other container on the
-# proxy network from taking that name.
+# is on both networks and looks up `homeganizr-postgres` and `homeganizr-valkey` in both: keep any other
+# container on the proxy network from taking those names.
 
 # A project name of its own, so that this stack never takes the containers and volumes of the
 # development stack (../compose.yaml). COMPOSE_PROJECT_NAME, if set in your shell or in .env,
@@ -207,6 +208,8 @@ services:
     environment:
       # The application role: not a superuser, not the owner of anything. `serve` checks this at start.
       HOMEGANIZR_DATABASE_URL: postgres://homeganizr_app:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}@homeganizr-postgres:5432/homeganizr?sslmode=disable
+      # Where the counts of the limits are kept over a restart. Set but empty: in the app's memory.
+      HOMEGANIZR_VALKEY_URL: ${HOMEGANIZR_VALKEY_URL-redis://homeganizr-valkey:6379/0}
       # Who counts as a proxy whose X-Forwarded-For is believed. No default: see .env.example.
       HOMEGANIZR_HTTP_TRUSTED_PROXIES: ${HOMEGANIZR_HTTP_TRUSTED_PROXIES:?set HOMEGANIZR_HTTP_TRUSTED_PROXIES in deploy/.env to the subnet of the proxy network (see .env.example)}
       HOMEGANIZR_PUBLIC_WEB_ORIGIN: ${HOMEGANIZR_PUBLIC_WEB_ORIGIN:?set HOMEGANIZR_PUBLIC_WEB_ORIGIN in deploy/.env to the public https address, such as https://household.example}
