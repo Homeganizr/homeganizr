@@ -220,8 +220,8 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 				`UPDATE task_places SET position = 1 WHERE task_id = '`+atRoom+`'`,
 				`INSERT INTO task_places (id, task_id, place_id, position, created_at) VALUES (gen_random_uuid(), '`+atRoom+`', '`+shelf+`', 0, now())`)
 			run(t, url, migrate.Down)
-			// A deleted task has no current link, so it comes back with no place.
-			placed = slices.Replace(placed, 1, 3, "Gone -", "In the room Shelf")
+			// The deleted task comes back with the place that it was at.
+			placed = slices.Replace(placed, 2, 3, "In the room Shelf")
 			assert.Equal(t, placed, rows(t, db, taskPlaces))
 			if c.linked {
 				assert.Equal(t, unnumbered(before), unnumbered(schemaOf(t, db)))

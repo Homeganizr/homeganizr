@@ -73,12 +73,14 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
--- A task goes back to one place: the first of those it is at.
+-- A task goes back to one place: the first of those it is at, and a deleted task to the first that it was at when it was
+-- deleted, whose link has the time of that deletion.
 ALTER TABLE tasks ADD COLUMN place_id uuid REFERENCES places (id);
-UPDATE tasks SET place_id = l.place_id
-FROM (SELECT DISTINCT ON (task_id) task_id, place_id FROM task_places
-    WHERE deleted_at IS NULL ORDER BY task_id, position, id) l
-WHERE l.task_id = tasks.id;
+UPDATE tasks SET place_id = one.place_id
+FROM (SELECT DISTINCT ON (l.task_id) l.task_id, l.place_id FROM task_places l
+    JOIN tasks t ON t.id = l.task_id AND t.deleted_at IS NOT DISTINCT FROM l.deleted_at
+    ORDER BY l.task_id, l.position, l.id) one
+WHERE one.task_id = tasks.id;
 CREATE INDEX tasks_place_idx ON tasks (place_id) WHERE place_id IS NOT NULL;
 -- +goose StatementBegin
 CREATE FUNCTION tasks_at_a_current_place() RETURNS trigger LANGUAGE plpgsql AS $$

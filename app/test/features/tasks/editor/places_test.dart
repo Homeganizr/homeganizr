@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support.dart';
@@ -88,6 +89,21 @@ void main() {
       expect(saidIn(core.tester), contains('Garage is off the task.'));
       expect((await core.save())['place_ids'], isEmpty);
     });
+  });
+
+  screenTest('the focus goes to the next Remove key, and from the last one to the key that chooses', size: tall, (
+    core,
+  ) async {
+    await core.openEditor(task: _task(['kitchen', 'garage']));
+    await tabTo(core.tester, 'button.task-place.remove.kitchen');
+    await core.tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await core.settle();
+    expect(core.shown, ['garage']);
+    expect(isFocused(core.tester, 'button.task-place.remove.garage'), isTrue);
+    expect(core.tester.getSemantics(byId('button.task-place.remove.garage')).label, 'Take Garage off the task');
+    await core.tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await core.settle();
+    expect(isFocused(core.tester, 'button.places.choose'), isTrue);
   });
 
   screenTest('Home and a place that is on the task cannot be chosen, and Cancel changes nothing', size: tall, (
