@@ -1,6 +1,6 @@
 # Places and items
 
-Status: Built. Members describe their home as a tree of places on the Things screen, keep items in places, find them, read the "Expiring soon" and "Running low" lists, give a task any place, print a label with a code for a place, and add a picture to Home, a place or an item. Agents have a tool for every operation except fetching a picture.
+Status: Built. Members describe their home as a tree of places on the Things screen, keep items in places, find them, read the "Expiring soon" and "Running low" lists, give a task one or several places, print a label with a code for a place, and add a picture to Home, a place or an item. Agents have a tool for every operation except fetching a picture.
 
 The household describes its home as a tree of places and says where each thing is. A member can then answer "where is the drill?" from a phone.
 
@@ -44,11 +44,12 @@ Boxes are places, rounded boxes are items.
 
 ### Tasks and places
 
-- A task may be given to any place except Home. This stays optional ([[product#Principles]]); "No place" is ordinary.
-- In the task editor the field is "Place". It opens the [[#Choosing a place|place choice]]; choosing at the level of Home means "No place".
-- A task row shows the place by its own name, without the path, so that it fits a phone (orchestrator's decision). Two places with the same name look alike on a row; the editor shows the path.
-- The room filter ([[product#Filters]]) keeps one key for each room. A room's key shows the tasks of that room and of every place inside it.
-- Deleting a place moves its tasks up one level, like its items. Deleting a room leaves its tasks with no place.
+- A task may be given up to 10 places, each any place except Home (owner's decision, 2026-12-27). This stays optional ([[product#Principles]]); a task with no place is ordinary. A place and a place inside it can both be on one task. The task stays one task: it is done once, for all its places.
+- In the task editor the field is "Places". A key opens the [[#Choosing a place|place choice]] and adds one place; each chosen place has a key that takes it off. Home cannot be chosen, and a place already on the task carries a "Chosen" tag.
+- A task row shows its places by their own names, without the path, so that it fits a phone (orchestrator's decision). Up to three places are named; with more, the row names two and "+N", and a screen reader hears the others. Two places with the same name look alike on a row; the editor shows the path.
+- The page of a place has a "Tasks" list with the tasks that are exactly at that place, the running ones, then the paused ones. Home has none. A task opened from there returns there.
+- The room filter ([[product#Filters]]) keeps one key for each room. A room's key shows a task when at least one of its places is that room or inside it, so a task at places of two rooms shows under both keys.
+- Deleting a place moves its tasks up one level, like its items. Deleting a room takes that room off its tasks, which keep their other places. A place deleted while someone edits a task leaves the list in their editor.
 - A place deleted by someone else while the editor is open falls back, visibly, to "No place".
 - An edit that says nothing about the place keeps it. This matters to agents: see [[scheduling#Tasks and occurrences]].
 
@@ -134,13 +135,13 @@ Known limits, left as they are: opening an item from the editor drops unsaved te
 One component serves moving an item, moving a place and the task editor (owner's decision: one level at a time).
 
 - The path is on top, as keys that go back up. Below are the places of the current level. A search looks in all places and shows each result with its path. One key confirms; Escape empties the search first, then closes.
-- It opens where the thing is: the item's place, the parent of the place being moved, or the task's place.
+- It opens where the thing is: the item's place, the parent of the place being moved, or, for a task, beside the place chosen last.
 - A move that cannot be made says why in the same sheet: into itself, too deep, or a name already there.
 - If the level shown is deleted by someone else, it falls back to the nearest place that is left.
 
 ## Choosing an item
 
-The task editor's "Items" field adds an item through a picker that reuses the search and the place browsing of the Things screen. It opens at the task's place, or at Home when the task has none. It adds one item at a time. An item already on the task carries a "Chosen" tag. Each result shows the item's name and path, since two items may have the same name.
+The task editor's "Items" field adds an item through a picker that reuses the search and the place browsing of the Things screen. It opens at the task's first place, or at Home when the task has none. It adds one item at a time. An item already on the task carries a "Chosen" tag. Each result shows the item's name and path, since two items may have the same name.
 
 ## Screens
 
@@ -167,7 +168,7 @@ Phone and computer layouts carry equal weight, as everywhere ([[design-brief]]).
 - Every change to places and items shows on the open screens of the household without a reload ([[live-updates#Real-time events]]): `places.changed` and `items.changed`.
 - **Agent tools are never optional** (owner's rule, 2026-12-22). Every operation shipped its MCP tool in the same pull request, and the same holds for what comes next. The one exception is fetching a picture's file: no tool returns a file ([[mcp#Files from an agent]]).
 - **The room tools were replaced.** One group, "Things", holds the twenty tools below in the household's switches and in a token's tools ([[product#On House]]). A household that had switched room tools off keeps the matching place tools off.
-- An agent gives a task a place through the task tools. It builds a label's address from `list_places`: the app's address, then `/things/` and the place's identifier.
+- An agent gives a task its places through the task tools, with `place_ids`, and reads them as `places` ([[scheduling#The places of a task]]). It builds a label's address from `list_places`: the app's address, then `/things/` and the place's identifier.
 - An agent sets the items of a task through the task tools, with `item_ids`, and reads them as `items`. `get_item` returns the tasks that name the item, as `tasks` (at most 100) and `more_tasks`. It brings tasks up to date first, so it can answer 503 `unavailable`. See [[scheduling#The items of a task]].
 - A change to a task's items sends `tasks.changed`, which makes an open item read again. A change to an item or a place makes an open task read again ([[live-updates#Real-time events]]).
 

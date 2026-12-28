@@ -7,7 +7,7 @@ Homeganizr is a web app for running a house. Version 1 covers household tasks an
 ## Principles
 
 1. **No blame.** Misses and discards are stored in the database and shown nowhere. No statistics, streaks, miss counts or guilt copy. A task that is past its date is shown plainly, without alarm styling.
-2. **Assignment is optional.** A task may be given to a person, a place, both or neither.
+2. **Assignment is optional.** A task may be given to a person, to one or several places, to both or to neither.
 3. **Scheduling flexibility comes first.** The schedule rules below are the heart of v1 and must be exact.
 4. **Deletion is final in the app** (owner's decision, 2026-12-08). When a member deletes a task, a place or an item, removes a member, or withdraws an invite, the database keeps the row with the time and who did it. The app and agents treat the row as absent, including in lists, counts and filters. There is no restore action. [[#Tokens|Agent token revocation]] also keeps the row and ends access. The member's own token list has the status described there. Housekeeping records such as sessions, forgotten devices and expired password links can be cleared from the database. See [[tenancy#Places and items]] and [[tenancy#Members and invites]].
 
@@ -15,7 +15,7 @@ Homeganizr is a web app for running a house. Version 1 covers household tasks an
 
 | Term | Meaning |
 |---|---|
-| Task | The definition: a title, notes, a schedule, an optional [[#Time of day\|time of day]], a miss policy, an optional person and place. |
+| Task | The definition: a title, notes, a schedule, an optional [[#Time of day\|time of day]], a miss policy, an optional person, optional places and optional [[#Steps of a task|steps]]. |
 | Occurrence | One instance of a task that is to be done on or by a given date. A one-off task has one occurrence; a repeating task has a series. |
 | Household | The group of people sharing the app. One server holds one household (owner's decision, 2026-12-24). |
 | Member | A person with their own login in the household. |
@@ -186,14 +186,15 @@ flowchart LR
 
 ### The editor, for a one-off task
 
-- It asks for a title, optional notes, the date (on a day, by a deadline, no date), and optionally a person and a place. A new task starts as "on a day", today, with nobody and no place.
+- It asks for a title, optional notes, the date (on a day, by a deadline, no date), and optionally a person and places. A new task starts as "on a day", today, with nobody and no place.
 - **Title** (orchestrator's decision): 1 to 120 characters once the spaces around it are removed, with at least one visible character, and no invisible or control characters, by the same rule as a place's name ([[places#The tree]]), every kind of space stored as one ordinary space included. Two tasks may have the same title.
 - **Notes** (orchestrator's decision): optional, up to 2000 characters, line breaks kept. Invisible and control characters other than line breaks are refused, and notes that hold only invisible characters are refused, not taken as empty.
 - **The kinds offered.** The choice of kind shows only the kinds that are built. All three are: one-off, [[#Tasks that repeat after completion]] and [[#Tasks that repeat on the calendar, and auto-discard]]. The miss policy is chosen under "If the day passes", described in that last section; a one-off task starts on stays until handled, its default ([[#Miss policy]]).
 - **In plain words.** The editor restates the schedule ("Once, on Saturday 12 December 2026.") with the sentence the server writes, as the mockup does.
 - **Person** offers "Nobody" and each member of the household; **Place** opens the place choice, one level at a time, and takes any place of the tree except Home; choosing at the level of Home means "No place" ([[places#Tasks and places]]). Both start empty and both can be emptied again.
-- **Items** (owner's decision, 2026-12-25) is a field under "Place", in the editor of every kind of task. A task can name up to 20 items of the household, the things it needs: "AC filters" on "Change AC filters". It is optional, like the person and the place. Each chosen item shows its name, its path, how many are left when it has a quantity, and the "Running low" or "Expiring soon" mark it has on Things. A key adds an item through the item choice ([[places#Choosing an item]]); each item has a key that takes it off. Tapping an item opens it on Things, and Back returns to the task. See [[places#Tasks that need an item]].
-- **Editing.** The title of a task on Now opens the editor on it. Changing its title, notes, person or place leaves it where it is on Now. Changing its date is a schedule change and follows [[#Scheduling details (decided)]]: the new date must be today or later, the entry on the list is replaced silently, and a date left unchanged is never checked again, so a task from an earlier day can still be renamed.
+- **Places** (owner's decision, 2026-12-27) is a field under "Who", with the full width. A task can be at up to 10 places, in the order the member chose them: "Clean offices" names both offices. It is still one task, and doing it once does it for all its places. A key adds one place at a time through the place choice, which opens beside the last chosen place; Home cannot be chosen, and a place already on the task carries a "Chosen" tag. Each chosen place has a key that takes it off. The sentence that restates the task names every place. See [[places#Tasks and places]].
+- **Items** (owner's decision, 2026-12-25) is a field under "Places", in the editor of every kind of task. A task can name up to 20 items of the household, the things it needs: "AC filters" on "Change AC filters". It is optional, like the person and the places. Each chosen item shows its name, its path, how many are left when it has a quantity, and the "Running low" or "Expiring soon" mark it has on Things. A key adds an item through the item choice ([[places#Choosing an item]]); each item has a key that takes it off. Tapping an item opens it on Things, and Back returns to the task. See [[places#Tasks that need an item]].
+- **Editing.** The title of a task on Now opens the editor on it. Changing its title, notes, person, places or steps leaves it where it is on Now. Changing its date is a schedule change and follows [[#Scheduling details (decided)]]: the new date must be today or later, the entry on the list is replaced silently, and a date left unchanged is never checked again, so a task from an earlier day can still be renamed.
 - **Two people editing the same task** (orchestrator's decision): the last save wins. What is being typed in an open editor is never replaced by a change made elsewhere.
 - The editor shows the task's [[#Done before|completion history]]. Deleting is in the editor's last panel ([[#Deleting]]). A one-off task cannot be paused ([[#Pausing]]).
 - After saving or cancelling, the editor returns to the screen it was opened from (with the one exception of a task saved for a later day, above). While a save is on its way the form cannot be changed.
@@ -544,19 +545,33 @@ stateDiagram-v2
 ## People and rooms
 
 - Each member signs in with their own account. All members see all tasks in the household.
-- A task may be assigned to one member and to one place. Both are optional.
+- A task may be assigned to one member and to up to 10 places. Both are optional.
 - Members can filter tasks by "mine", by member, by "nobody's" (unassigned) and by room: see [[#Filters]].
 - Any member can create, edit, complete and discard any task, and manage places and items ([[places]]).
 - The member who created the household is its **owner**. Only the owner can change household settings (the time zone and agent access: [[#The household]]) and add or remove members. There is one owner in v1 and ownership cannot be transferred.
 - Each member has a colour marker, unique within the household.
-- Deleting a room leaves its tasks with no place; deleting a deeper place moves its tasks up one level. Removing a member leaves their tasks unassigned. Both ask for confirmation.
+- Deleting a room takes that room off its tasks; deleting a deeper place moves its tasks up one level. Removing a member leaves their tasks unassigned. Both ask for confirmation.
+
+### Steps of a task
+
+A task can carry a list of steps, the things it includes: "Vacuum", "Empty the bins" and "Wipe the desks" on "Clean offices" (owner's decision, 2026-12-27).
+
+- **The list.** Up to 20 steps, each one line of 1 to 120 characters, in the order the member sets. The field "Steps" stands under "Items" in the editor of every kind of task. Each line has a handle to move it, which also takes the arrow keys, its text shown whole, and a key that removes it. Enter goes on to the next line; in "Add a step" it adds the step and stays there. A step written but not yet added is saved with the task. An empty or too long step gets a note at its own line.
+- **Ticks belong to the open occurrence.** Each step has a tick box in the editor. A tick is saved at once, without Save, and shows in the other open windows of the household. A step just added gets its box once the task is saved. A paused task, or one with nothing open, has no boxes.
+- **Fresh each time.** When the task is done or discarded and comes back, every step is unticked again. An Undo brings the occurrence back with its ticks as they were.
+- **Done is free.** A member marks the task done at any time, whatever is ticked. Ticking the last step does not mark the task done.
+- **No trace afterwards** ([[#Principles]], principle 1). The ticks of an occurrence that is over are never shown, nor any count made from them. Who ticked a step is not stored.
+- **On a row.** A task with steps shows a small quiet "2/5" for its open occurrence on Now, Upcoming and All tasks. A task without steps shows nothing. The count is hidden on later dates, on a paused task and during the 6 seconds of Undo.
+- **Changing the steps while an occurrence is open.** A removed step loses its tick, a new step is unticked, and a renamed or moved step keeps its tick. An edit that replaces the open occurrence with one on another day takes the ticks along; an occurrence that the day itself ended does not pass its ticks on.
+- **Two members at once.** If someone else changes the steps while a member edits them, the list of the member who saves last stays.
+- Details for developers: [[scheduling#The steps of a task]].
 
 ### Filters
 
 A member narrows what they see to their own tasks, another member's, nobody's, or a room. The filters are on Now, Upcoming and All tasks, and behave the same on each. They only choose what is shown: nothing about a task changes, and every member still sees every task by choosing **Everyone**.
 
 - **Who.** Everyone (the start), Mine, one key for each other member in the order House lists them, then Nobody's: the tasks given to no one. Always shown, also when there is no task yet.
-- **Room.** Any room (the start), then one key for each room in the household's order ([[#Rooms]]). A room's key shows the tasks of that room and of every place inside it. Not shown while the household has no room. There is no key for "no room" (owner's decision, 2026-12-08).
+- **Room.** Any room (the start), then one key for each room in the household's order ([[#Rooms]]). A room's key shows the tasks of that room and of every place inside it; a task at places of two rooms shows under both keys. Not shown while the household has no room. There is no key for "no room" (owner's decision, 2026-12-08).
 - **Together.** A choice of who and a choice of room combine: a task is shown when it matches both. On All tasks they also combine with Find and with the sort, and narrow the Paused section like the running one; a section left with nothing is not shown.
 - **No scoreboard.** No key carries a count, and nothing near the filters says how much a member has to do, has done or has left ([[#Principles]]).
 - **Nobody's is ordinary.** A task given to no one, or to no place, is not something to fix, and no wording says otherwise.
@@ -585,7 +600,7 @@ flowchart TD
 A room is a place directly under Home. Rooms are part of the household's tree of places and are managed on the Things screen, by any member: see [[places#The tree]] for names, order, moving, deleting, limits and agents. What stays particular to rooms:
 
 - **The room filter** has one key per room, in the household's order ([[#Filters]]).
-- **Deleting a room** leaves its tasks with no place; nothing else about them changes.
+- **Deleting a room** takes that room off its tasks, which keep their other places; nothing else about them changes.
 - **A place moved** under Home becomes a room, and a room moved deeper stops being one; the filter's keys follow.
 
 ### Members and invites
@@ -834,7 +849,7 @@ How it is built is in [[tenancy#Sessions on a phone or a tablet]] and [[frontend
 | Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for all three kinds of task ([[#One-off tasks on Now]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]). |
 | Upcoming | What is coming in the five weeks from tomorrow, grouped by date, each date in [[#The order of a day\|the order of a day]]. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. The nearest occurrence of a task can be completed or discarded early. Built, with its [[#Filters\|filters]] ([[#Upcoming]]). |
 | All tasks | Lists the tasks that have something to do, with the schedule in words and the next date, or "On the list now" for one still open from an earlier day. It searches by name, sorts by next date or name, and groups paused tasks in their own section. Built, with its [[#Filters\|filters]] ([[#All tasks]]). |
-| Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, place. Restates the schedule in a plain sentence and [[#Next dates in the editor\|previews the next three dates]]. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with [[#Done before\|completion history]], pause and delete ([[#All tasks]]). |
+| Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, places, items, [[#Steps of a task|steps]]. Restates the schedule in a plain sentence and [[#Next dates in the editor\|previews the next three dates]]. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with [[#Done before\|completion history]], pause and delete ([[#All tasks]]). |
 | Things | The home as a tree of places, with Find and the items kept at Home; a page for each place, a form for each item, the "Expiring soon" and "Running low" lists, and a label to print for a place. See [[places#Screens]]. |
 | House | Manage the household's members, with the owner marked. Rooms are managed on Things. "Household" holds the household's time zone and its limits for agents, changed by the owner and read by everyone ([[#The household]]). Each member also chooses their own language and [[#Time format\|time format]] here. "Agents" holds the member's own tokens ([[#Agent access]]). The last section, "Devices", lists where the member is signed in and the devices remembered for them ([[#Devices]]). The sections come in that order: members, household, language, time format, agents, devices. All six are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |

@@ -18,7 +18,7 @@ Part of [[architecture]]. See [[deployment#Database users]] for operator setup a
 - **No household column.** No table names a household. A request is identified as a member, and a member is a member of the one household.
 - **No row-level security.** The database does not filter rows per request. What protects the data is the sign-in, the owner checks in the services, and the rights of the database role the app uses ([[#Database roles]]).
 - **Deleted rows are kept and marked** ([[product#Principles|deletion rule]]): `deleted_at` and `deleted_by`, `removed_at`, `revoked_at`, `retired_at`. Each query leaves the marked rows out itself, except where it needs the mark: the agent token list and counts, and the removals that clear references. Nothing in the database does it for the query, so a new query that forgets it shows deleted things: reviewers look for this.
-- **Migrations.** The first file, `backend/db/migrations/00001_schema.sql`, holds the schema of the first release; what came before that release was folded into it. Released versions are in use, so a migration file that a release contains is never edited, renamed or removed: every later change is a new file ([[architecture#Stack]]). The second file, `00002_task_items.sql`, adds the items of a task ([[scheduling#The items of a task]]), with the grant on `task_items`.
+- **Migrations.** The first file, `backend/db/migrations/00001_schema.sql`, holds the schema of the first release; what came before that release was folded into it. Released versions are in use, so a migration file that a release contains is never edited, renamed or removed: every later change is a new file ([[architecture#Stack]]). The second file, `00002_task_items.sql`, adds the items of a task ([[scheduling#The items of a task]]), with the grant on `task_items`. The third, `00003_task_places.sql`, moves a task's place into the table `task_places` ([[scheduling#The places of a task]]). The fourth, `00004_task_steps.sql`, adds `task_steps` and `step_ticks` ([[scheduling#The steps of a task]]); in `step_ticks` the application role may read, insert and delete, since an untick removes the row.
 - **One instance.** The sign-in limits, the mail queues, the turn of the roll-forward and the live hub are kept in the memory of the process. Run one `serve` process per database.
 - **The transactor.** Repositories reach the database only through one helper. A service calls `tx.Do(ctx, func(ctx) error { ... })`; the helper opens a transaction at READ COMMITTED, whatever the server's default, because the advisory locks taken inside it rely on each statement seeing what was committed before it. It puts the transaction in the context, and commits or rolls back. `DoSnapshot` is a read-only transaction at REPEATABLE READ, for reads that need one view. Repository methods take their queries from the transaction in the context and return an error if there is none. Services never import the database driver, and neither services nor handlers may import `internal/store/postgres` (a lint rule refuses it). A transaction opened for a session ends with a check of that session ([[#Signing out everywhere else]]).
 - PostgreSQL 15 or later is required; `migrate` and `serve` refuse an older server. The pool's search path is `public, pg_temp`, so a temporary table cannot hide a real one.
@@ -48,7 +48,7 @@ flowchart LR
 
   | Rights | Tables |
   |---|---|
-  | Read, insert, update | `household`, `members`, `credentials`, `agent_tokens`, `places`, `items`, `tasks`, `task_items` |
+  | Read, insert, update | `household`, `members`, `credentials`, `agent_tokens`, `places`, `items`, `tasks`, `task_items`, `task_places`, `task_steps` |
   | Read, insert, update, delete | `devices`, `sessions`, `password_resets`, `invites`, `occurrences`, `picture_erasures` |
   | Read, insert, delete | `pictures` |
 
@@ -66,7 +66,7 @@ What members see is in [[places]]. This section is the database side.
 
 **The tree's rules are in the database too.** The trigger `places_tree` runs before a place is inserted or its parent changes. It refuses a cycle, a path longer than 10, a deleted parent and any move of Home. It takes the places lock itself, so two moves that would make a cycle together cannot both pass, whatever the caller did. Two more triggers refuse a deleted place: `items_current_place` for an item and `tasks_current_place` for a task.
 
-**Deleting a place** (Go code, `PlaceRepository.Delete`, in one transaction) moves the places inside it into its spot one level up, in order, moves its current items to its parent, and moves its tasks to its parent, or to no place when the parent is Home. Deleted items stay with their deleted place.
+**Deleting a place** (Go code, `PlaceRepository.Delete`, in one transaction) moves the places inside it into its spot one level up, in order, moves its current items to its parent, and moves its tasks to its parent; when the parent is Home, the place is only taken off its tasks, which keep their other places ([[scheduling#The places of a task]]). Deleted items stay with their deleted place.
 
 **Lock order.**
 
