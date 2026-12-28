@@ -5,7 +5,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'task_place.freezed.dart';
 part 'task_place.g.dart';
 
-/// The place a task is at, which may be a room or any place inside one.
+/// A place a task is done at: a room or any place inside one.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const TaskPlace({
@@ -13,10 +13,13 @@ class const TaskPlace({
 
   @JsonKey(required: true, disallowNullValue: true) required final String name,
 
+  /// The room that is, or that contains, the place: a place directly under Home.
+  @JsonKey(name: "room_id", required: true, disallowNullValue: true) required final String roomId,
+
   @JsonKey(readValue: TaskPlace._extras, fromJson: TaskPlace._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$TaskPlace {
-  static const _knownKeys = <String>{"id", "name"};
+  static const _knownKeys = <String>{"id", "name", "room_id"};
 
   factory TaskPlace.fromJson(Map<String, Object?> json) => _$TaskPlaceFromJson(json);
 

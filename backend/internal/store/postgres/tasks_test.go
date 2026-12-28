@@ -25,8 +25,8 @@ var (
 )
 
 // addTask creates a task with its open occurrence, as the service
-// does, and returns both.
-func (d testDB) addTask(t *testing.T, f store.TaskFields) (store.Task, store.Occurrence) {
+// does, at the places in their order, and returns both.
+func (d testDB) addTask(t *testing.T, f store.TaskFields, places ...uuid.UUID) (store.Task, store.Occurrence) {
 	t.Helper()
 	var task store.Task
 	var occ store.Occurrence
@@ -37,6 +37,12 @@ func (d testDB) addTask(t *testing.T, f store.TaskFields) (store.Task, store.Occ
 		}
 		var err error
 		if task, err = tasks.Create(ctx, newID(), f, at); err != nil {
+			return err
+		}
+		if err = tasks.SetPlaces(ctx, task.ID, places, uuid.Nil, at); err != nil {
+			return err
+		}
+		if task.Places, err = tasks.PlacesOf(ctx, task.ID); err != nil {
 			return err
 		}
 		occ, err = NewOccurrenceRepository().Open(ctx, newID(), task.ID, f.Schedule.OneOff.Date, at)
@@ -63,7 +69,7 @@ func TestTaskAndOccurrenceRepositories(t *testing.T) {
 	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
 
 	for _, s := range []schedule.Schedule{noDate, onDay, deadline} {
-		task, occ := d.addTask(t, store.TaskFields{Title: "Bins", Notes: "Blue\nGreen", Schedule: s, AssigneeID: &member, PlaceID: &room.ID})
+		task, occ := d.addTask(t, store.TaskFields{Title: "Bins", Notes: "Blue\nGreen", Schedule: s, AssigneeID: &member}, room.ID)
 		require.NoError(t, d.in(t, func(ctx context.Context) error {
 			got, err := tasks.Get(ctx, task.ID)
 			require.NoError(t, err)
@@ -71,7 +77,7 @@ func TestTaskAndOccurrenceRepositories(t *testing.T) {
 			assert.Equal(t, s, got.Schedule, "the schedule reads back as written")
 			assert.Equal(t, "Blue\nGreen", got.Notes)
 			assert.Equal(t, &member, got.AssigneeID)
-			assert.Equal(t, &room.ID, got.RoomID)
+			assert.Equal(t, []store.TaskPlace{{ID: room.ID, Name: "Kitchen", RoomID: room.ID}}, got.Places)
 
 			o, err := occurrences.Get(ctx, occ.ID)
 			require.NoError(t, err)
@@ -93,14 +99,15 @@ func TestTaskAndOccurrenceRepositories(t *testing.T) {
 	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		locked, err := tasks.GetForUpdate(ctx, task.ID)
 		require.NoError(t, err)
-		assert.Equal(t, task, locked)
-		updated, err := tasks.Update(ctx, task.ID, store.TaskFields{Title: "Renamed", Notes: "n", Schedule: deadline, PlaceID: &room.ID}, at.Add(time.Hour))
+		unplaced := task
+		unplaced.Places = nil
+		assert.Equal(t, unplaced, locked, "the lock does not read the places")
+		updated, err := tasks.Update(ctx, task.ID, store.TaskFields{Title: "Renamed", Notes: "n", Schedule: deadline}, at.Add(time.Hour))
 		require.NoError(t, err)
-		assert.Equal(t, &room.ID, updated.RoomID)
+		assert.Empty(t, updated.Places, "an update leaves the places alone")
 		locked, err = tasks.GetForUpdate(ctx, task.ID)
 		require.NoError(t, err)
-		assert.Equal(t, &room.ID, locked.PlaceID)
-		assert.Nil(t, locked.RoomID, "holding a task does not look its room up")
+		assert.Empty(t, locked.Places, "a task with places is held without reading them")
 		assert.Equal(t, "Renamed", updated.Title)
 		assert.Equal(t, deadline, updated.Schedule)
 		assert.True(t, at.Add(time.Hour).Equal(updated.UpdatedAt))
@@ -108,7 +115,9 @@ func TestTaskAndOccurrenceRepositories(t *testing.T) {
 		updated, err = tasks.Update(ctx, task.ID, store.TaskFields{Title: "Renamed", Schedule: noDate}, at.Add(2*time.Hour))
 		require.NoError(t, err)
 		assert.Empty(t, updated.Notes)
-		assert.Nil(t, updated.RoomID)
+		got, err := tasks.Get(ctx, task.ID)
+		require.NoError(t, err)
+		assert.Equal(t, task.Places, got.Places)
 
 		n, err := tasks.CountOpen(ctx)
 		require.NoError(t, err)
@@ -171,8 +180,7 @@ func TestTaskAndOccurrenceRepositories(t *testing.T) {
 			assert.Empty(t, o.Task.Notes, "Now does not read the notes")
 			require.NotNil(t, o.Assignee)
 			assert.Equal(t, store.Member{ID: member, Name: "Sam", Colour: "magenta"}, *o.Assignee)
-			require.NotNil(t, o.Room)
-			assert.Equal(t, store.Room{ID: room.ID, Name: "Kitchen"}, *o.Room)
+			assert.Equal(t, []store.TaskPlace{{ID: room.ID, Name: "Kitchen", RoomID: room.ID}}, o.Task.Places)
 		}
 		return nil
 	}))
@@ -209,7 +217,7 @@ func TestATaskHasAtMostOneOpenOccurrence(t *testing.T) {
 	assert.NotEqual(t, occ.ID, second.ID)
 }
 
-// A task names only a member and a place that exist, and an occurrence only a
+// A task names only a member that exists, and an occurrence only a
 // task and a member that do: the database refuses any other id.
 func TestATaskNamesOnlyWhatExists(t *testing.T) {
 	d := newTestDB(t)
@@ -217,19 +225,12 @@ func TestATaskNamesOnlyWhatExists(t *testing.T) {
 	task, occ := d.addTask(t, store.TaskFields{Title: "t", Schedule: noDate})
 	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
 	unknown := newID()
-	for _, c := range []struct {
-		fields store.TaskFields
-		want   error
-	}{
-		{store.TaskFields{Title: "t", Schedule: noDate, AssigneeID: &unknown}, store.ErrMemberNotFound},
-		{store.TaskFields{Title: "t", Schedule: noDate, PlaceID: &unknown}, store.ErrTaskPlaceNotFound},
-	} {
-		err := d.in(t, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), c.fields, at); return err })
-		assert.ErrorIs(t, err, c.want)
-		err = d.in(t, func(ctx context.Context) error { _, err := tasks.Update(ctx, task.ID, c.fields, at); return err })
-		assert.ErrorIs(t, err, c.want)
-	}
-	err := d.in(t, func(ctx context.Context) error {
+	fields := store.TaskFields{Title: "t", Schedule: noDate, AssigneeID: &unknown}
+	err := d.in(t, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), fields, at); return err })
+	assert.ErrorIs(t, err, store.ErrMemberNotFound)
+	err = d.in(t, func(ctx context.Context) error { _, err := tasks.Update(ctx, task.ID, fields, at); return err })
+	assert.ErrorIs(t, err, store.ErrMemberNotFound)
+	err = d.in(t, func(ctx context.Context) error {
 		_, err := occurrences.Open(ctx, newID(), unknown, schedule.Date{}, at)
 		return err
 	})
@@ -292,25 +293,23 @@ func TestRemovingARoomLeavesItsTasksWithoutARoom(t *testing.T) {
 	member := d.household(t, "a@example.com")
 	kitchen := d.addRoom(t, "Kitchen")
 	hall := d.addRoom(t, "Hall")
-	inKitchen, _ := d.addTask(t, store.TaskFields{Title: "k", Schedule: noDate, AssigneeID: &member, PlaceID: &kitchen.ID})
-	inHall, _ := d.addTask(t, store.TaskFields{Title: "h", Schedule: noDate, PlaceID: &hall.ID})
+	inKitchen, _ := d.addTask(t, store.TaskFields{Title: "k", Schedule: noDate, AssigneeID: &member}, kitchen.ID)
+	inHall, _ := d.addTask(t, store.TaskFields{Title: "h", Schedule: noDate}, hall.ID)
 
 	require.NoError(t, d.in(t, func(ctx context.Context) error { return NewPlaceRepository().Delete(ctx, kitchen.ID, member, at) }))
 	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		got, err := NewTaskRepository().Get(ctx, inKitchen.ID)
 		require.NoError(t, err)
-		assert.Nil(t, got.RoomID, "the room is emptied")
+		assert.Empty(t, got.Places, "the room is taken off")
 		assert.Equal(t, &member, got.AssigneeID)
 		assert.Equal(t, "k", got.Title)
 		got, err = NewTaskRepository().Get(ctx, inHall.ID)
 		require.NoError(t, err)
-		assert.Equal(t, &hall.ID, got.RoomID, "another room's tasks keep it")
+		assert.Equal(t, inHall.Places, got.Places, "another room's tasks keep it")
 		return nil
 	}))
 	err := d.in(t, func(ctx context.Context) error {
-		_, err := NewTaskRepository().Update(ctx, inHall.ID,
-			store.TaskFields{Title: "h", Schedule: noDate, PlaceID: &kitchen.ID}, at)
-		return err
+		return NewTaskRepository().SetPlaces(ctx, inHall.ID, []uuid.UUID{kitchen.ID}, member, at)
 	})
 	assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound, "a retained room cannot be reassigned")
 }

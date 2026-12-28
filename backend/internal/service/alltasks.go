@@ -108,7 +108,7 @@ func runningTasks(open []store.NowOccurrence, today schedule.Date, loc *time.Loc
 	}
 	running := make([]ranked, 0, len(open))
 	for _, o := range open {
-		r := RunningTask{ListedTask: store.ListedTask{Task: o.Task, Assignee: o.Assignee, Room: o.Room, Place: o.Place}}
+		r := RunningTask{ListedTask: store.ListedTask{Task: o.Task, Assignee: o.Assignee}}
 		switch schedule.NowSection(engineTask(o.Task), &schedule.Occurrence{Due: o.Due}, today) {
 		case schedule.Today:
 			r.Next = NextToday

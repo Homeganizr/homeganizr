@@ -11,6 +11,7 @@ import '../../core/query/confirm_write.dart';
 import '../../core/query/write.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
+import '../tasks/place_tasks.dart';
 import 'gone.dart';
 import 'items/items_section.dart';
 import 'pictures/place_picture.dart';
@@ -108,6 +109,8 @@ class _Page extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Inside(places, place),
+              // No task is at Home.
+              if (place.parentId != null) PlaceTasks(place.id),
               PlacePicture(place: place),
             ],
           ),

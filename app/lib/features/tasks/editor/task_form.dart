@@ -22,7 +22,7 @@ enum EditorField {
   from,
   rule,
   person,
-  place,
+  places,
   items,
 }
 
@@ -45,9 +45,9 @@ class TaskForm extends ChangeNotifier {
   late final title = TextEditingController(text: _typed.title);
   late final notes = TextEditingController(text: _typed.notes);
 
-  /// The member chose the place here. Until then the form shows the one that the server has.
-  bool get placeChosen => _placeChosen;
-  bool _placeChosen = false;
+  /// The member changed the places here. Until then the form shows those that the server has, and the save says nothing
+  /// about them.
+  bool get placesChosen => !_typed.hasPlacesOf(_base);
 
   /// The member changed which items the task needs. Until then, the save says nothing about them.
   bool get itemsChosen => !_typed.hasItemsOf(_base);
@@ -68,20 +68,22 @@ class TaskForm extends ChangeNotifier {
     }
     if (theirs == _base) return;
     final before = _typed;
-    _typed = before.merged(base: _base, theirs: theirs, placeChosen: _placeChosen);
+    _typed = before.merged(base: _base, theirs: theirs);
     _base = theirs;
     if (title.text != _typed.title) title.text = _typed.title;
     if (notes.text != _typed.notes) notes.text = _typed.notes;
     _answers(before, _typed).forEach(problem.changed);
   }
 
-  /// What was typed, as it is to be shown and saved now. A person or a place that is gone meanwhile is Nobody or No
-  /// place.
+  /// What was typed, as it is to be shown and saved now. A person who is gone meanwhile is Nobody,
+  /// and a place that is gone is left out.
   Draft draft({required List<ListedMember> members, required PlaceTree places}) {
-    final place = places.find(_typed.placeId);
     return _typed.copyWith(
       assigneeId: members.any((member) => member.id == _typed.assigneeId) ? _typed.assigneeId : '',
-      placeId: place == null || place.parentId == null ? '' : place.id,
+      placeIds: [
+        for (final id in _typed.placeIds)
+          if (places.find(id)?.parentId != null) id,
+      ],
     );
   }
 
@@ -94,10 +96,19 @@ class TaskForm extends ChangeNotifier {
     notifyListeners();
   }
 
-  void choosePlace(String placeId) {
-    _placeChosen = true;
-    _typed = _typed.copyWith(placeId: placeId);
-    problem.changed(EditorField.place);
+  /// Nothing changes when the place is there already. [shown] is what the form shows: a place that is gone goes for good.
+  void addPlace(String id, {required List<String> shown}) {
+    if (!shown.contains(id)) _setPlaces([...shown, id]);
+  }
+
+  void removePlace(String id) => _setPlaces([
+    for (final one in _typed.placeIds)
+      if (one != id) one,
+  ]);
+
+  void _setPlaces(List<String> ids) {
+    _typed = _typed.copyWith(placeIds: ids);
+    problem.changed(EditorField.places);
     notifyListeners();
   }
 
@@ -175,6 +186,7 @@ Set<EditorField> _answers(Draft before, Draft now) {
       EditorField.rule,
     },
     if (before.assigneeId != now.assigneeId) EditorField.person,
+    if (!before.hasPlacesOf(now)) EditorField.places,
     if (!before.hasItemsOf(now)) EditorField.items,
   };
 }

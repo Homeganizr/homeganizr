@@ -21,7 +21,7 @@ import 'filter.dart';
 ///   builder: (context, filters) => Column(children: [
 ///     FilterPanel(filters, label: texts.filtersLabelNow),
 ///     for (final task in tasks)
-///       if (filters.matches(assignee: task.assignee?.id, room: task.room?.id)) ...
+///       if (filters.matches(assignee: task.assignee?.id, places: task.places)) ...
 ///   ]),
 /// )
 /// ```
@@ -53,9 +53,12 @@ class TaskFiltersState extends ConsumerState<TaskFilters> {
   List<Place>? get rooms => _rooms;
   List<Place>? _rooms;
 
-  /// Whether a task with this assignee in this room is in the list.
-  bool matches({required String? assignee, required String? room}) =>
-      _filter.matches(assignee: assignee, room: room, own: ref.read(meProvider)?.member.id);
+  /// Whether a task with this assignee at these places is in the list.
+  bool matches({required String? assignee, required List<TaskPlace> places}) => _filter.matches(
+    assignee: assignee,
+    rooms: places.map((place) => place.roomId),
+    own: ref.read(meProvider)?.member.id,
+  );
 
   /// A choice of the member: a new entry in the history, so that Back undoes it.
   void choose({String? who, String? room}) => _go(_asked().copyWith(who: who, room: room));

@@ -60,7 +60,6 @@ export 'now/models/household_member.dart';
 export 'now/models/now.dart';
 export 'now/models/now_entry.dart';
 export 'now/models/occurrence_acted.dart';
-export 'now/models/room.dart';
 export 'now/models/task_place.dart';
 export 'now/models/upcoming.dart';
 export 'now/models/upcoming_day.dart';

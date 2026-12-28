@@ -30,16 +30,28 @@ String initialOf(String name) {
 
 /// Flat information, never a control. A person carries a coloured block with an initial, a place a cyan outline.
 class ArcadeChip extends StatelessWidget {
-  const ArcadeChip.person(this.name, {super.key, MemberColor this.color = MemberColor.magenta}) : _none = false;
+  const ArcadeChip.person(this.name, {super.key, MemberColor this.color = MemberColor.magenta})
+    : _none = false,
+      _said = null;
 
-  const ArcadeChip.place(this.name, {super.key}) : color = null, _none = false;
+  const ArcadeChip.place(this.name, {super.key}) : color = null, _none = false, _said = null;
+
+  /// "+3", for places that a line does not name. A screen reader says their [names].
+  const ArcadeChip.more(int count, {super.key, required String names})
+    : name = '+$count',
+      color = null,
+      _none = false,
+      _said = names;
 
   /// "Nobody" or "No place", in the words that the caller gives.
-  const ArcadeChip.none(this.name, {super.key}) : color = null, _none = true;
+  const ArcadeChip.none(this.name, {super.key}) : color = null, _none = true, _said = null;
 
   final String name;
   final MemberColor? color;
   final bool _none;
+
+  /// What a screen reader says in place of [name].
+  final String? _said;
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +78,7 @@ class ArcadeChip extends StatelessWidget {
                 ),
               ),
             ),
-          if (isPlace)
+          if (isPlace && _said == null)
             DecoratedBox(
               decoration: BoxDecoration(border: Border.all(color: colors.stateLit, width: 2)),
               child: const SizedBox.square(dimension: 8),
@@ -76,6 +88,7 @@ class ArcadeChip extends StatelessWidget {
               padding: EdgeInsets.symmetric(vertical: _none ? 0 : 3),
               child: ArcadeText(
                 name,
+                semanticsLabel: _said,
                 style: type.text(
                   13,
                   height: 1,

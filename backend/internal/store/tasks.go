@@ -51,11 +51,8 @@ type Task struct {
 	TimeOfDay schedule.TimeOfDay
 	// AssigneeID is the member it is given to; nil for nobody.
 	AssigneeID *uuid.UUID
-	// PlaceID is the place it is given to; nil for none.
-	PlaceID *uuid.UUID
-	// RoomID is the room PlaceID is in (the same id when it is a room); nil
-	// without a place.
-	RoomID *uuid.UUID
+	// Places are the places it is done at, in the order the member chose.
+	Places []TaskPlace
 	// Paused is true while the task is paused: a repeating task with no open
 	// occurrence, never brought up to date until it is resumed.
 	Paused    bool
@@ -64,12 +61,10 @@ type Task struct {
 }
 
 // ListedTask is a task with what a row of a list shows of it: its member,
-// place and the room of that place when it has them.
+// when it has one.
 type ListedTask struct {
 	Task     Task    // without its notes: a list does not show them
 	Assignee *Member // ID, Name and Colour only
-	Room     *Room   // ID and Name only
-	Place    *TaskPlace
 }
 
 // TaskFields is a task's definition as it is written, to create a task or to
@@ -82,7 +77,6 @@ type TaskFields struct {
 	Policy     schedule.MissPolicy
 	TimeOfDay  schedule.TimeOfDay // zero for none
 	AssigneeID *uuid.UUID
-	PlaceID    *uuid.UUID
 }
 
 // TaskRepository stores the tasks. A deleted task is never returned nor
@@ -98,23 +92,32 @@ type TaskRepository interface {
 	CountOpen(ctx context.Context) (int, error)
 	// CountPaused returns how many tasks are paused.
 	CountPaused(ctx context.Context) (int, error)
-	// Create stores a new task. It returns ErrMemberNotFound or
-	// ErrTaskPlaceNotFound when the assignee or the place is not there.
+	// Create stores a new task, at no place. It returns ErrMemberNotFound when
+	// the assignee is not there.
 	Create(ctx context.Context, id uuid.UUID, f TaskFields, at time.Time) (Task, error)
 	// Get returns the task, or ErrNotFound.
 	Get(ctx context.Context, id uuid.UUID) (Task, error)
-	// GetForUpdate returns the task, as Get but without its RoomID, and holds
+	// GetForUpdate returns the task, as Get but without its Places, and holds
 	// its row until the transaction ends. Every change to a task or to its
-	// occurrences takes it first, for each task of a walk: the room is looked
-	// up only where it is needed (PlaceRepository.RoomOf, or Get).
+	// occurrences takes it first, for each task of a walk: the places are
+	// read only where they are needed (PlacesOf, or Get).
 	GetForUpdate(ctx context.Context, id uuid.UUID) (Task, error)
-	// Update replaces the task's definition. It returns ErrNotFound,
-	// ErrMemberNotFound or ErrTaskPlaceNotFound as Get and Create do.
+	// Update replaces the task's definition, and returns it without its Places,
+	// which it leaves alone. It returns ErrNotFound or ErrMemberNotFound as Get
+	// and Create do.
 	Update(ctx context.Context, id uuid.UUID, f TaskFields, at time.Time) (Task, error)
 	// Pause marks the task paused since at, and Resume running again. Neither
 	// touches its occurrences. Both return ErrNotFound as Get does.
 	Pause(ctx context.Context, id uuid.UUID, at time.Time) (Task, error)
 	Resume(ctx context.Context, id uuid.UUID) (Task, error)
+	// PlacesOf returns the places the task is at, in their order.
+	PlacesOf(ctx context.Context, id uuid.UUID) ([]TaskPlace, error)
+	// SetPlaces puts the task at the places, each given once, in that order,
+	// in place of those it was at; at none after an empty list. The caller
+	// holds the tasks lock, the task's row and the member's (by). It holds the
+	// places' rows, in id order, before it changes a link, and returns
+	// ErrTaskPlaceNotFound when one is Home or not a current place.
+	SetPlaces(ctx context.Context, id uuid.UUID, places []uuid.UUID, by uuid.UUID, at time.Time) error
 	// SetItems makes the items the ones the task names, each given once, in
 	// place of those it named; it names none after an empty list. The caller
 	// holds the task's row and the member's (by). It holds the items' rows,
@@ -125,7 +128,7 @@ type TaskRepository interface {
 	// an open occurrence, in no particular order.
 	ListNaming(ctx context.Context, item uuid.UUID) ([]uuid.UUID, error)
 	// Delete marks the task deleted by the member, at at, with its links to
-	// items. The task and its occurrences are kept.
+	// places and items. The task and its occurrences are kept.
 	Delete(ctx context.Context, id, by uuid.UUID, at time.Time) error
 	// ListPaused returns the paused tasks, in no particular order.
 	ListPaused(ctx context.Context) ([]ListedTask, error)
@@ -182,14 +185,12 @@ type ClosedOccurrence struct {
 const MaxRecorded = schedule.RecordWindowDays + 1
 
 // NowOccurrence is an open occurrence with what Now shows of it: its task,
-// and the task's member, place and room when it has them.
+// and the task's member when it has one.
 type NowOccurrence struct {
 	ID       uuid.UUID
 	Due      schedule.Date
 	Task     Task    // without its notes: Now does not show them
 	Assignee *Member // ID, Name and Colour only
-	Room     *Room   // ID and Name only
-	Place    *TaskPlace
 }
 
 // OccurrenceRepository stores the occurrences.

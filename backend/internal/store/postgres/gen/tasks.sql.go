@@ -31,6 +31,15 @@ func (q *Queries) ClearTaskItemsDeleter(ctx context.Context, memberID uuid.UUID)
 	return err
 }
 
+const clearTaskPlacesDeleter = `-- name: ClearTaskPlacesDeleter :exec
+UPDATE task_places SET deleted_by = NULL WHERE deleted_by = $1::uuid
+`
+
+func (q *Queries) ClearTaskPlacesDeleter(ctx context.Context, memberID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearTaskPlacesDeleter, memberID)
+	return err
+}
+
 const clearTasksAssignee = `-- name: ClearTasksAssignee :exec
 UPDATE tasks SET assignee_id = NULL WHERE assignee_id = $1::uuid
 `
@@ -112,13 +121,13 @@ INSERT INTO tasks (id, title, notes, schedule_kind, one_off_mode, one_off_date,
     after_completion_every, after_completion_unit, after_completion_first_due, schedule_end,
     calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month,
     calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day,
-    assignee_id, place_id, created_at, updated_at)
+    assignee_id, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7, $8, $9, $10,
     $11, $12, $13, $14, $15,
     $16, $17, $18, $19, $20,
-    $21, $22, $23, $23)
-RETURNING id, title, notes, assignee_id, place_id, schedule_kind, one_off_mode, one_off_date, after_completion_every, after_completion_unit, after_completion_first_due, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, schedule_end, miss_policy, time_of_day, created_at, updated_at, paused_at, deleted_at, deleted_by
+    $21, $22, $22)
+RETURNING id, title, notes, assignee_id, schedule_kind, one_off_mode, one_off_date, after_completion_every, after_completion_unit, after_completion_first_due, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, schedule_end, miss_policy, time_of_day, created_at, updated_at, paused_at, deleted_at, deleted_by
 `
 
 type CreateTaskParams struct {
@@ -143,7 +152,6 @@ type CreateTaskParams struct {
 	MissPolicy              string
 	TimeOfDay               pgtype.Time
 	AssigneeID              *uuid.UUID
-	PlaceID                 *uuid.UUID
 	At                      time.Time
 }
 
@@ -170,7 +178,6 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 		arg.MissPolicy,
 		arg.TimeOfDay,
 		arg.AssigneeID,
-		arg.PlaceID,
 		arg.At,
 	)
 	var i Task
@@ -179,7 +186,6 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 		&i.Title,
 		&i.Notes,
 		&i.AssigneeID,
-		&i.PlaceID,
 		&i.ScheduleKind,
 		&i.OneOffMode,
 		&i.OneOffDate,
@@ -356,7 +362,7 @@ func (q *Queries) GetOpenOccurrence(ctx context.Context, taskID uuid.UUID) (Occu
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, title, notes, assignee_id, place_id, schedule_kind, one_off_mode, one_off_date, after_completion_every, after_completion_unit, after_completion_first_due, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, schedule_end, miss_policy, time_of_day, created_at, updated_at, paused_at, deleted_at, deleted_by FROM tasks WHERE id = $1 AND deleted_at IS NULL
+SELECT id, title, notes, assignee_id, schedule_kind, one_off_mode, one_off_date, after_completion_every, after_completion_unit, after_completion_first_due, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, schedule_end, miss_policy, time_of_day, created_at, updated_at, paused_at, deleted_at, deleted_by FROM tasks WHERE id = $1 AND deleted_at IS NULL
 `
 
 // A deleted task is never read again: it is not found.
@@ -368,7 +374,6 @@ func (q *Queries) GetTask(ctx context.Context, id uuid.UUID) (Task, error) {
 		&i.Title,
 		&i.Notes,
 		&i.AssigneeID,
-		&i.PlaceID,
 		&i.ScheduleKind,
 		&i.OneOffMode,
 		&i.OneOffDate,
@@ -396,7 +401,7 @@ func (q *Queries) GetTask(ctx context.Context, id uuid.UUID) (Task, error) {
 }
 
 const getTaskForUpdate = `-- name: GetTaskForUpdate :one
-SELECT id, title, notes, assignee_id, place_id, schedule_kind, one_off_mode, one_off_date, after_completion_every, after_completion_unit, after_completion_first_due, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, schedule_end, miss_policy, time_of_day, created_at, updated_at, paused_at, deleted_at, deleted_by FROM tasks WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT id, title, notes, assignee_id, schedule_kind, one_off_mode, one_off_date, after_completion_every, after_completion_unit, after_completion_first_due, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, schedule_end, miss_policy, time_of_day, created_at, updated_at, paused_at, deleted_at, deleted_by FROM tasks WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
 // Holds the task's row until the transaction ends: every change to a task or
@@ -413,7 +418,6 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, id uuid.UUID) (Task, err
 		&i.Title,
 		&i.Notes,
 		&i.AssigneeID,
-		&i.PlaceID,
 		&i.ScheduleKind,
 		&i.OneOffMode,
 		&i.OneOffDate,
@@ -468,6 +472,35 @@ func (q *Queries) HoldItemsToName(ctx context.Context, ids []uuid.UUID) ([]uuid.
 	return items, nil
 }
 
+const holdPlacesToName = `-- name: HoldPlacesToName :many
+SELECT id FROM places
+WHERE id = ANY ($1::uuid[]) AND parent_id IS NOT NULL AND deleted_at IS NULL
+ORDER BY id FOR KEY SHARE
+`
+
+// Those of the places that a task can be at (current ones, Home left out),
+// held until the transaction ends in the order of their ids. A deletion takes
+// the row FOR UPDATE, so KEY SHARE makes it wait; a rename need not.
+func (q *Queries) HoldPlacesToName(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, holdPlacesToName, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const linkTaskItems = `-- name: LinkTaskItems :exec
 INSERT INTO task_items (id, task_id, item_id, created_at)
 SELECT l.id, $1::uuid, l.item_id, $2::timestamptz
@@ -494,14 +527,43 @@ func (q *Queries) LinkTaskItems(ctx context.Context, arg LinkTaskItemsParams) er
 	return err
 }
 
+const linkTaskPlaces = `-- name: LinkTaskPlaces :exec
+INSERT INTO task_places (id, task_id, place_id, position, created_at)
+SELECT l.id, $1::uuid, l.place_id, (l.ord - 1)::integer, $2::timestamptz
+FROM ROWS FROM (unnest($3::uuid[]), unnest($4::uuid[])) WITH ORDINALITY AS l (id, place_id, ord)
+ON CONFLICT (task_id, place_id) WHERE deleted_at IS NULL DO UPDATE SET position = EXCLUDED.position
+`
+
+type LinkTaskPlacesParams struct {
+	TaskID   uuid.UUID
+	At       time.Time
+	Ids      []uuid.UUID
+	PlaceIds []uuid.UUID
+}
+
+// Puts the task at the places, each at its position in the list (from 0); a
+// place the task is at already only takes its new position. The two arrays are
+// read side by side, as in RecordClosedOccurrences.
+func (q *Queries) LinkTaskPlaces(ctx context.Context, arg LinkTaskPlacesParams) error {
+	_, err := q.db.Exec(ctx, linkTaskPlaces,
+		arg.TaskID,
+		arg.At,
+		arg.Ids,
+		arg.PlaceIds,
+	)
+	return err
+}
+
 const listOpenOccurrences = `-- name: ListOpenOccurrences :many
 SELECT o.id AS occurrence_id, o.due,
     t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date,
     t.after_completion_every, t.after_completion_unit, t.after_completion_first_due, t.schedule_end,
     t.calendar_pattern, t.calendar_every, t.calendar_unit, t.calendar_weekdays, t.calendar_day_of_month,
     t.calendar_ordinal, t.calendar_weekday, t.calendar_from, t.miss_policy, t.time_of_day,
-    t.assignee_id, t.place_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
-    m.name AS assignee_name, m.colour AS assignee_colour
+    t.assignee_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
+    m.name AS assignee_name, m.colour AS assignee_colour,
+    ARRAY(SELECT l.place_id FROM task_places l
+        WHERE l.task_id = t.id AND l.deleted_at IS NULL ORDER BY l.position, l.id)::uuid[] AS place_ids
 FROM occurrences o
 JOIN tasks t ON t.id = o.task_id
 LEFT JOIN members m ON m.id = t.assignee_id AND m.deleted_at IS NULL
@@ -531,15 +593,15 @@ type ListOpenOccurrencesRow struct {
 	MissPolicy              string
 	TimeOfDay               pgtype.Time
 	AssigneeID              *uuid.UUID
-	PlaceID                 *uuid.UUID
 	TaskCreatedAt           time.Time
 	TaskUpdatedAt           time.Time
 	AssigneeName            *string
 	AssigneeColour          *string
+	PlaceIds                []uuid.UUID
 }
 
 // What Now shows: every open occurrence of the household, with its task, its
-// task's member when it has one, and its place. Not the notes: Now does not show
+// task's member when it has one, and its places in their order. Not the notes: Now does not show
 // them, and they are the largest column. A paused or deleted task has no
 // open occurrence; the condition says so a second time, so neither
 // can reach Now, Upcoming, the list of tasks or the roll-forward walk.
@@ -575,11 +637,11 @@ func (q *Queries) ListOpenOccurrences(ctx context.Context) ([]ListOpenOccurrence
 			&i.MissPolicy,
 			&i.TimeOfDay,
 			&i.AssigneeID,
-			&i.PlaceID,
 			&i.TaskCreatedAt,
 			&i.TaskUpdatedAt,
 			&i.AssigneeName,
 			&i.AssigneeColour,
+			&i.PlaceIds,
 		); err != nil {
 			return nil, err
 		}
@@ -596,8 +658,10 @@ SELECT t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date
     t.after_completion_every, t.after_completion_unit, t.after_completion_first_due, t.schedule_end,
     t.calendar_pattern, t.calendar_every, t.calendar_unit, t.calendar_weekdays, t.calendar_day_of_month,
     t.calendar_ordinal, t.calendar_weekday, t.calendar_from, t.miss_policy, t.time_of_day,
-    t.assignee_id, t.place_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
-    m.name AS assignee_name, m.colour AS assignee_colour
+    t.assignee_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
+    m.name AS assignee_name, m.colour AS assignee_colour,
+    ARRAY(SELECT l.place_id FROM task_places l
+        WHERE l.task_id = t.id AND l.deleted_at IS NULL ORDER BY l.position, l.id)::uuid[] AS place_ids
 FROM tasks t
 LEFT JOIN members m ON m.id = t.assignee_id AND m.deleted_at IS NULL
 WHERE t.paused_at IS NOT NULL AND t.deleted_at IS NULL
@@ -624,15 +688,16 @@ type ListPausedTasksRow struct {
 	MissPolicy              string
 	TimeOfDay               pgtype.Time
 	AssigneeID              *uuid.UUID
-	PlaceID                 *uuid.UUID
 	TaskCreatedAt           time.Time
 	TaskUpdatedAt           time.Time
 	AssigneeName            *string
 	AssigneeColour          *string
+	PlaceIds                []uuid.UUID
 }
 
 // The household's paused tasks that are not deleted, with what a row of the
-// list of tasks shows: the task, its member when it has one, and its place. Not
+// list of tasks shows: the task, its member when it has one, and its places in
+// their order. Not
 // the notes, as for Now. In no particular order: the service sorts them by
 // title in the member's language.
 func (q *Queries) ListPausedTasks(ctx context.Context) ([]ListPausedTasksRow, error) {
@@ -665,12 +730,63 @@ func (q *Queries) ListPausedTasks(ctx context.Context) ([]ListPausedTasksRow, er
 			&i.MissPolicy,
 			&i.TimeOfDay,
 			&i.AssigneeID,
-			&i.PlaceID,
 			&i.TaskCreatedAt,
 			&i.TaskUpdatedAt,
 			&i.AssigneeName,
 			&i.AssigneeColour,
+			&i.PlaceIds,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlacesOfTask = `-- name: ListPlacesOfTask :many
+WITH RECURSIVE above AS (
+    SELECT l.place_id, l.position, l.id AS link_id, p.name, p.id, p.parent_id
+    FROM task_places l
+    JOIN places p ON p.id = l.place_id AND p.deleted_at IS NULL
+    JOIN tasks t ON t.id = l.task_id AND t.deleted_at IS NULL
+    WHERE l.task_id = $1 AND l.deleted_at IS NULL
+    UNION
+    SELECT a.place_id, a.position, a.link_id, a.name, p.id, p.parent_id
+    FROM above a CROSS JOIN LATERAL (
+        SELECT q.id, q.parent_id FROM places q
+        WHERE q.id = a.parent_id AND q.deleted_at IS NULL
+        OFFSET 0
+    ) p
+)
+SELECT a.place_id, a.name, a.id AS room_id
+FROM above a JOIN places h ON h.id = a.parent_id
+WHERE h.parent_id IS NULL AND h.deleted_at IS NULL
+ORDER BY a.position, a.link_id
+`
+
+type ListPlacesOfTaskRow struct {
+	PlaceID uuid.UUID
+	Name    string
+	RoomID  uuid.UUID
+}
+
+// The places a task is at, in their order, each with the room it is in:
+// itself, or the place above it that is directly under Home. Each step up is a
+// lookup of its own (OFFSET 0 keeps it one): joined, PostgreSQL may read all
+// the places per level.
+func (q *Queries) ListPlacesOfTask(ctx context.Context, taskID uuid.UUID) ([]ListPlacesOfTaskRow, error) {
+	rows, err := q.db.Query(ctx, listPlacesOfTask, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPlacesOfTaskRow
+	for rows.Next() {
+		var i ListPlacesOfTaskRow
+		if err := rows.Scan(&i.PlaceID, &i.Name, &i.RoomID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -778,7 +894,7 @@ SELECT id FROM tasks WHERE assignee_id = $1::uuid OR deleted_by = $1::uuid ORDER
 `
 
 // What follows takes a member who is removed off the tasks and occurrences
-// that name them, and off the links to items they took away, deleted ones
+// that name them, and off the links to places and items they took away, deleted ones
 // included (MemberRepository.Delete).
 func (q *Queries) LockTasksOfMember(ctx context.Context, memberID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockTasksOfMember, memberID)
@@ -901,7 +1017,7 @@ func (q *Queries) ReopenOccurrence(ctx context.Context, id uuid.UUID) (int64, er
 const setTaskPaused = `-- name: SetTaskPaused :one
 UPDATE tasks SET paused_at = $1
 WHERE id = $2 AND deleted_at IS NULL
-RETURNING id, title, notes, assignee_id, place_id, schedule_kind, one_off_mode, one_off_date, after_completion_every, after_completion_unit, after_completion_first_due, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, schedule_end, miss_policy, time_of_day, created_at, updated_at, paused_at, deleted_at, deleted_by
+RETURNING id, title, notes, assignee_id, schedule_kind, one_off_mode, one_off_date, after_completion_every, after_completion_unit, after_completion_first_due, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, schedule_end, miss_policy, time_of_day, created_at, updated_at, paused_at, deleted_at, deleted_by
 `
 
 type SetTaskPausedParams struct {
@@ -920,7 +1036,6 @@ func (q *Queries) SetTaskPaused(ctx context.Context, arg SetTaskPausedParams) (T
 		&i.Title,
 		&i.Notes,
 		&i.AssigneeID,
-		&i.PlaceID,
 		&i.ScheduleKind,
 		&i.OneOffMode,
 		&i.OneOffDate,
@@ -971,6 +1086,30 @@ func (q *Queries) UnlinkTaskItems(ctx context.Context, arg UnlinkTaskItemsParams
 	return err
 }
 
+const unlinkTaskPlaces = `-- name: UnlinkTaskPlaces :exec
+UPDATE task_places SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
+WHERE task_id = $3 AND deleted_at IS NULL AND place_id <> ALL ($4::uuid[])
+`
+
+type UnlinkTaskPlacesParams struct {
+	At     time.Time
+	Actor  uuid.UUID
+	TaskID uuid.UUID
+	Kept   []uuid.UUID
+}
+
+// Takes the task away from its places, but for those kept (an empty array,
+// not NULL, keeps none).
+func (q *Queries) UnlinkTaskPlaces(ctx context.Context, arg UnlinkTaskPlacesParams) error {
+	_, err := q.db.Exec(ctx, unlinkTaskPlaces,
+		arg.At,
+		arg.Actor,
+		arg.TaskID,
+		arg.Kept,
+	)
+	return err
+}
+
 const updateTask = `-- name: UpdateTask :one
 UPDATE tasks SET title = $1, notes = $2, schedule_kind = $3, one_off_mode = $4,
     one_off_date = $5, after_completion_every = $6,
@@ -979,9 +1118,9 @@ UPDATE tasks SET title = $1, notes = $2, schedule_kind = $3, one_off_mode = $4,
     calendar_unit = $12, calendar_weekdays = $13,
     calendar_day_of_month = $14, calendar_ordinal = $15,
     calendar_weekday = $16, calendar_from = $17, miss_policy = $18,
-    time_of_day = $19, assignee_id = $20, place_id = $21, updated_at = $22
-WHERE id = $23 AND deleted_at IS NULL
-RETURNING id, title, notes, assignee_id, place_id, schedule_kind, one_off_mode, one_off_date, after_completion_every, after_completion_unit, after_completion_first_due, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, schedule_end, miss_policy, time_of_day, created_at, updated_at, paused_at, deleted_at, deleted_by
+    time_of_day = $19, assignee_id = $20, updated_at = $21
+WHERE id = $22 AND deleted_at IS NULL
+RETURNING id, title, notes, assignee_id, schedule_kind, one_off_mode, one_off_date, after_completion_every, after_completion_unit, after_completion_first_due, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, schedule_end, miss_policy, time_of_day, created_at, updated_at, paused_at, deleted_at, deleted_by
 `
 
 type UpdateTaskParams struct {
@@ -1005,7 +1144,6 @@ type UpdateTaskParams struct {
 	MissPolicy              string
 	TimeOfDay               pgtype.Time
 	AssigneeID              *uuid.UUID
-	PlaceID                 *uuid.UUID
 	At                      time.Time
 	ID                      uuid.UUID
 }
@@ -1032,7 +1170,6 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		arg.MissPolicy,
 		arg.TimeOfDay,
 		arg.AssigneeID,
-		arg.PlaceID,
 		arg.At,
 		arg.ID,
 	)
@@ -1042,7 +1179,6 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		&i.Title,
 		&i.Notes,
 		&i.AssigneeID,
-		&i.PlaceID,
 		&i.ScheduleKind,
 		&i.OneOffMode,
 		&i.OneOffDate,

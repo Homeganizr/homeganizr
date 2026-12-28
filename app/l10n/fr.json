@@ -303,8 +303,13 @@
       "deleteTextOneOff": "<b>{{name}}</b> quitte toutes les listes pour de bon. Impossible d'annuler.",
       "keepKey": "La garder",
       "deleteConfirmKey": "Supprimer la tâche",
-      "place": "Endroit",
-      "factPlace": "Endroit",
+      "places": "Endroits",
+      "placesKey": "Choisir un endroit",
+      "placesRemoveName": "Retirer {{name}} de la tâche",
+      "placesAdded": "Endroit ajouté à la tâche : {{name}}.",
+      "placesRemoved": "Endroit retiré de la tâche : {{name}}.",
+      "placesFull": "Une tâche peut avoir 10 endroits au maximum. Retires-en un pour en choisir un autre.",
+      "factPlaces": "Endroits",
       "items": "Objets",
       "itemsKey": "Choisir un objet",
       "itemsRemoveKey": "Retirer",
@@ -509,8 +514,8 @@
     "deleteBar": "Supprimer l'endroit",
     "deleteTitle": "Supprimer {{name}} ?",
     "keepKey": "Le garder",
-    "deleteRoom": "Ses objets remontent dans {{parent}}. Ses tâches continuent, simplement sans pièce. C'est définitif.",
-    "deleteRoomFull": "Les endroits à l'intérieur et ses objets remontent dans {{parent}}. Ses tâches continuent, simplement sans pièce. C'est définitif.",
+    "deleteRoom": "Ses objets remontent dans {{parent}}. Ses tâches continuent, simplement sans cette pièce. C'est définitif.",
+    "deleteRoomFull": "Les endroits à l'intérieur et ses objets remontent dans {{parent}}. Ses tâches continuent, simplement sans cette pièce. C'est définitif.",
     "deletePlace": "Ses objets et ses tâches remontent dans {{parent}}. C'est définitif.",
     "deletePlaceFull": "Les endroits à l'intérieur, ses objets et ses tâches remontent dans {{parent}}. C'est définitif.",
     "deleteBlocked": "Impossible de supprimer {{name}} pour l'instant. {{parent}} contient déjà un endroit appelé {{child}}, et celui qui est dans {{name}} remonterait à côté. Renomme d'abord l'un des deux.",
@@ -522,7 +527,9 @@
     "ordered": "{{name}}, position {{position}} sur {{total}}",
     "gone": "Cet endroit n'est plus là.",
     "goneAction": "Retour à Objets",
-    "labelKey": "Imprimer l'étiquette"
+    "labelKey": "Imprimer l'étiquette",
+    "tasksTitle": "Tâches",
+    "tasksNone": "Aucune tâche à cet endroit."
   },
   "picker": {
     "moveTitle": "Déplacer {{name}}",
@@ -552,7 +559,10 @@
     "set": "Valider",
     "itemTitle": "Choisir un objet",
     "itemChosen": "Choisi",
-    "noItems": "Aucun objet dans {{name}}."
+    "noItems": "Aucun objet dans {{name}}.",
+    "placeHome": "Ouvre un endroit pour le choisir.",
+    "placeOnTask": "Cet endroit est déjà ajouté à la tâche.",
+    "placeChosen": "Choisi"
   },
   "members": {
     "title": "Membres",

@@ -97,10 +97,6 @@ func (m *memPlaces) Reorder(_ context.Context, _ uuid.UUID, ids []uuid.UUID, _ t
 	return nil
 }
 
-func (m *memPlaces) RoomOf(context.Context, uuid.UUID) (uuid.UUID, error) {
-	return uuid.Nil, store.ErrNotFound // the task service's question
-}
-
 // directTx runs fn at once.
 type directTx struct{}
 

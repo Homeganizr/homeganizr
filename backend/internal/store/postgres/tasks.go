@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -20,7 +19,6 @@ import (
 // Constraints the repositories turn into store errors.
 const (
 	tasksAssigneeFkey     = "tasks_assignee_id_fkey"
-	tasksPlaceFkey        = "tasks_place_id_fkey"
 	occurrencesOneOpenKey = "occurrences_one_open_key"
 )
 
@@ -98,12 +96,12 @@ func (r *TaskRepository) Create(ctx context.Context, id uuid.UUID, f store.TaskF
 		AfterCompletionEvery: cols.every, AfterCompletionUnit: cols.unit, AfterCompletionFirstDue: cols.firstDue, ScheduleEnd: cols.end,
 		CalendarPattern: c.pattern, CalendarEvery: c.every, CalendarUnit: c.unit, CalendarWeekdays: c.weekdays,
 		CalendarDayOfMonth: c.dayOfMonth, CalendarOrdinal: c.ordinal, CalendarWeekday: c.weekday, CalendarFrom: c.from,
-		MissPolicy: policy, TimeOfDay: timeOfDayToPG(f.TimeOfDay), AssigneeID: f.AssigneeID, PlaceID: f.PlaceID, At: at,
+		MissPolicy: policy, TimeOfDay: timeOfDayToPG(f.TimeOfDay), AssigneeID: f.AssigneeID, At: at,
 	})
 	if err != nil {
 		return store.Task{}, taskReference(err)
 	}
-	return withRoom(ctx, q, row)
+	return taskFromRow(row)
 }
 
 func (r *TaskRepository) Get(ctx context.Context, id uuid.UUID) (store.Task, error) {
@@ -115,7 +113,7 @@ func (r *TaskRepository) Get(ctx context.Context, id uuid.UUID) (store.Task, err
 	if err != nil {
 		return store.Task{}, notFound(err)
 	}
-	return withRoom(ctx, q, row)
+	return withPlaces(ctx, q, row)
 }
 
 func (r *TaskRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task, error) {
@@ -150,12 +148,12 @@ func (r *TaskRepository) Update(ctx context.Context, id uuid.UUID, f store.TaskF
 		AfterCompletionEvery: cols.every, AfterCompletionUnit: cols.unit, AfterCompletionFirstDue: cols.firstDue, ScheduleEnd: cols.end,
 		CalendarPattern: c.pattern, CalendarEvery: c.every, CalendarUnit: c.unit, CalendarWeekdays: c.weekdays,
 		CalendarDayOfMonth: c.dayOfMonth, CalendarOrdinal: c.ordinal, CalendarWeekday: c.weekday, CalendarFrom: c.from,
-		MissPolicy: policy, TimeOfDay: timeOfDayToPG(f.TimeOfDay), AssigneeID: f.AssigneeID, PlaceID: f.PlaceID, At: at,
+		MissPolicy: policy, TimeOfDay: timeOfDayToPG(f.TimeOfDay), AssigneeID: f.AssigneeID, At: at,
 	})
 	if err != nil {
 		return store.Task{}, notFound(taskReference(err))
 	}
-	return withRoom(ctx, q, row)
+	return taskFromRow(row)
 }
 
 func (r *TaskRepository) Pause(ctx context.Context, id uuid.UUID, at time.Time) (store.Task, error) {
@@ -175,7 +173,7 @@ func (r *TaskRepository) setPaused(ctx context.Context, id uuid.UUID, at *time.T
 	if err != nil {
 		return store.Task{}, notFound(err)
 	}
-	return withRoom(ctx, q, row)
+	return withPlaces(ctx, q, row)
 }
 
 func (r *TaskRepository) Delete(ctx context.Context, id, by uuid.UUID, at time.Time) error {
@@ -186,7 +184,55 @@ func (r *TaskRepository) Delete(ctx context.Context, id, by uuid.UUID, at time.T
 	if err := changedOne(q.DeleteTask(ctx, gen.DeleteTaskParams{At: &at, DeletedBy: &by, ID: id})); err != nil {
 		return err
 	}
+	if err := q.UnlinkTaskPlaces(ctx, gen.UnlinkTaskPlacesParams{TaskID: id, Actor: by, At: at, Kept: []uuid.UUID{}}); err != nil {
+		return err
+	}
 	return q.UnlinkTaskItems(ctx, gen.UnlinkTaskItemsParams{TaskID: id, Actor: by, At: at, Kept: []uuid.UUID{}})
+}
+
+func (r *TaskRepository) PlacesOf(ctx context.Context, id uuid.UUID) ([]store.TaskPlace, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return placesOfTask(ctx, q, id)
+}
+
+func (r *TaskRepository) SetPlaces(ctx context.Context, id uuid.UUID, places []uuid.UUID, by uuid.UUID, at time.Time) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	if len(places) == 0 {
+		return q.UnlinkTaskPlaces(ctx, gen.UnlinkTaskPlacesParams{TaskID: id, Actor: by, At: at, Kept: []uuid.UUID{}})
+	}
+	held, err := q.HoldPlacesToName(ctx, places)
+	if err != nil {
+		return err
+	}
+	if len(held) != len(places) {
+		return store.ErrTaskPlaceNotFound
+	}
+	if err := q.UnlinkTaskPlaces(ctx, gen.UnlinkTaskPlacesParams{TaskID: id, Actor: by, At: at, Kept: places}); err != nil {
+		return err
+	}
+	links, err := linkIDs(len(places))
+	if err != nil {
+		return err
+	}
+	return q.LinkTaskPlaces(ctx, gen.LinkTaskPlacesParams{TaskID: id, At: at, Ids: links, PlaceIds: places})
+}
+
+// linkIDs makes the ids of n new links of a task.
+func linkIDs(n int) ([]uuid.UUID, error) {
+	ids := make([]uuid.UUID, n)
+	for i := range ids {
+		var err error
+		if ids[i], err = uuid.NewV7(); err != nil {
+			return nil, fmt.Errorf("id of a task's link: %w", err)
+		}
+	}
+	return ids, nil
 }
 
 func (r *TaskRepository) SetItems(ctx context.Context, id uuid.UUID, items []uuid.UUID, by uuid.UUID, at time.Time) error {
@@ -207,11 +253,9 @@ func (r *TaskRepository) SetItems(ctx context.Context, id uuid.UUID, items []uui
 	if err := q.UnlinkTaskItems(ctx, gen.UnlinkTaskItemsParams{TaskID: id, Actor: by, At: at, Kept: items}); err != nil {
 		return err
 	}
-	links := make([]uuid.UUID, len(items))
-	for i := range links {
-		if links[i], err = uuid.NewV7(); err != nil {
-			return fmt.Errorf("id of a task's item: %w", err)
-		}
+	links, err := linkIDs(len(items))
+	if err != nil {
+		return err
 	}
 	return q.LinkTaskItems(ctx, gen.LinkTaskItemsParams{TaskID: id, At: at, Ids: links, ItemIds: items})
 }
@@ -245,8 +289,8 @@ func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, er
 			CalendarPattern: row.CalendarPattern, CalendarEvery: row.CalendarEvery, CalendarUnit: row.CalendarUnit,
 			CalendarWeekdays: row.CalendarWeekdays, CalendarDayOfMonth: row.CalendarDayOfMonth, CalendarOrdinal: row.CalendarOrdinal,
 			CalendarWeekday: row.CalendarWeekday, CalendarFrom: row.CalendarFrom, MissPolicy: row.MissPolicy, TimeOfDay: row.TimeOfDay,
-			AssigneeID: row.AssigneeID, PlaceID: row.PlaceID, TaskCreatedAt: row.TaskCreatedAt, TaskUpdatedAt: row.TaskUpdatedAt,
-			AssigneeName: row.AssigneeName, AssigneeColour: row.AssigneeColour,
+			AssigneeID: row.AssigneeID, TaskCreatedAt: row.TaskCreatedAt, TaskUpdatedAt: row.TaskUpdatedAt,
+			AssigneeName: row.AssigneeName, AssigneeColour: row.AssigneeColour, PlaceIds: row.PlaceIds,
 		})
 		if err != nil {
 			return nil, err
@@ -254,46 +298,43 @@ func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, er
 		l.Task.Paused = true
 		out = append(out, l)
 	}
-	if !slices.ContainsFunc(out, func(l store.ListedTask) bool { return l.Task.PlaceID != nil }) {
+	if !slices.ContainsFunc(rows, func(row gen.ListPausedTasksRow) bool { return len(row.PlaceIds) > 0 }) {
 		return out, nil
 	}
 	places, err := placesOf(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	for i := range out {
-		out[i].Task, out[i].Place, out[i].Room = placed(out[i].Task, places)
+	for i, row := range rows {
+		out[i].Task.Places = placed(row.PlaceIds, places)
 	}
 	return out, nil
 }
 
-// withRoom is the task of a row, with the room its place is in.
-func withRoom(ctx context.Context, q *gen.Queries, row gen.Task) (store.Task, error) {
+// withPlaces is the task of a row, with the places it is at.
+func withPlaces(ctx context.Context, q *gen.Queries, row gen.Task) (store.Task, error) {
 	t, err := taskFromRow(row)
-	if err != nil || t.PlaceID == nil {
-		return t, err
-	}
-	room, err := q.RoomOfPlace(ctx, *t.PlaceID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		// Read without holding the row: the place was deleted, and the task
-		// moved off it, since. The live signal that follows has it read again.
-		return t, nil
-	}
 	if err != nil {
-		return store.Task{}, fmt.Errorf("the room of a task's place: %w", err)
+		return store.Task{}, err
 	}
-	t.RoomID = &room
-	return t, nil
+	t.Places, err = placesOfTask(ctx, q, t.ID)
+	return t, err
 }
 
-// listedPlace is a current place and the room it is in.
-type listedPlace struct {
-	place store.TaskPlace
-	room  *store.Room
+func placesOfTask(ctx context.Context, q *gen.Queries, id uuid.UUID) ([]store.TaskPlace, error) {
+	rows, err := q.ListPlacesOfTask(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("the places of a task: %w", err)
+	}
+	places := make([]store.TaskPlace, len(rows))
+	for i, row := range rows {
+		places[i] = store.TaskPlace{ID: row.PlaceID, Name: row.Name, RoomID: row.RoomID}
+	}
+	return places, nil
 }
 
 // placesOf gives each current place, Home excepted, with the room it is in.
-func placesOf(ctx context.Context, q *gen.Queries) (map[uuid.UUID]listedPlace, error) {
+func placesOf(ctx context.Context, q *gen.Queries) (map[uuid.UUID]store.TaskPlace, error) {
 	rows, err := q.PlaceTree(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("the places of the listed tasks: %w", err)
@@ -307,45 +348,39 @@ func placesOf(ctx context.Context, q *gen.Queries) (map[uuid.UUID]listedPlace, e
 		}
 		inside[*p.ParentID] = append(inside[*p.ParentID], p)
 	}
-	places := make(map[uuid.UUID]listedPlace, len(rows))
-	var fill func(rows []gen.PlaceTreeRow, room *store.Room)
-	fill = func(rows []gen.PlaceTreeRow, room *store.Room) {
+	places := make(map[uuid.UUID]store.TaskPlace, len(rows))
+	var fill func(rows []gen.PlaceTreeRow, room uuid.UUID)
+	fill = func(rows []gen.PlaceTreeRow, room uuid.UUID) {
 		for _, p := range rows {
-			places[p.ID] = listedPlace{place: store.TaskPlace{ID: p.ID, Name: p.Name}, room: room}
+			places[p.ID] = store.TaskPlace{ID: p.ID, Name: p.Name, RoomID: room}
 			fill(inside[p.ID], room)
 		}
 	}
 	for _, p := range inside[home] {
-		fill([]gen.PlaceTreeRow{p}, &store.Room{ID: p.ID, Name: p.Name})
+		fill([]gen.PlaceTreeRow{p}, p.ID)
 	}
 	return places, nil
 }
 
-// placed is the task with the place it is at and the room of that place. A
-// place that is not there was deleted after the task was read, as in
-// withRoom.
-func placed(t store.Task, places map[uuid.UUID]listedPlace) (store.Task, *store.TaskPlace, *store.Room) {
-	if t.PlaceID == nil {
-		return t, nil, nil
+// placed is the places of a task, by their ids in their order. One that is
+// not there was deleted after the task was read.
+func placed(ids []uuid.UUID, places map[uuid.UUID]store.TaskPlace) []store.TaskPlace {
+	var out []store.TaskPlace
+	for _, id := range ids {
+		if p, ok := places[id]; ok {
+			out = append(out, p)
+		}
 	}
-	p, ok := places[*t.PlaceID]
-	if !ok {
-		return t, nil, nil
-	}
-	t.RoomID = &p.room.ID
-	return t, &p.place, p.room
+	return out
 }
 
-// taskReference maps a task's reference to a member or place that is
-// not there.
+// taskReference maps a task's reference to a member that is not there.
 func taskReference(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23503" { // foreign_key_violation
 		switch pgErr.ConstraintName {
 		case tasksAssigneeFkey:
 			return store.ErrMemberNotFound
-		case tasksPlaceFkey:
-			return store.ErrTaskPlaceNotFound
 		}
 	}
 	return err
@@ -558,21 +593,21 @@ func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurre
 		}
 		out = append(out, store.NowOccurrence{ID: row.OccurrenceID, Due: due, Task: l.Task, Assignee: l.Assignee})
 	}
-	if !slices.ContainsFunc(out, func(o store.NowOccurrence) bool { return o.Task.PlaceID != nil }) {
+	if !slices.ContainsFunc(rows, func(row gen.ListOpenOccurrencesRow) bool { return len(row.PlaceIds) > 0 }) {
 		return out, nil
 	}
 	places, err := placesOf(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	for i := range out {
-		out[i].Task, out[i].Place, out[i].Room = placed(out[i].Task, places)
+	for i, row := range rows {
+		out[i].Task.Places = placed(row.PlaceIds, places)
 	}
 	return out, nil
 }
 
 // listedTask is the task of a row that carries a task's columns (without its
-// notes), with its member's name and colour. placed adds its place and room.
+// notes), with its member's name and colour. placed gives its places.
 func listedTask(row gen.ListOpenOccurrencesRow) (store.ListedTask, error) {
 	task, err := taskFromRow(gen.Task{
 		ID: row.TaskID, Title: row.Title,
@@ -582,7 +617,7 @@ func listedTask(row gen.ListOpenOccurrencesRow) (store.ListedTask, error) {
 		CalendarPattern: row.CalendarPattern, CalendarEvery: row.CalendarEvery, CalendarUnit: row.CalendarUnit,
 		CalendarWeekdays: row.CalendarWeekdays, CalendarDayOfMonth: row.CalendarDayOfMonth, CalendarOrdinal: row.CalendarOrdinal,
 		CalendarWeekday: row.CalendarWeekday, CalendarFrom: row.CalendarFrom, MissPolicy: row.MissPolicy, TimeOfDay: row.TimeOfDay,
-		AssigneeID: row.AssigneeID, PlaceID: row.PlaceID, CreatedAt: row.TaskCreatedAt, UpdatedAt: row.TaskUpdatedAt,
+		AssigneeID: row.AssigneeID, CreatedAt: row.TaskCreatedAt, UpdatedAt: row.TaskUpdatedAt,
 	})
 	if err != nil {
 		return store.ListedTask{}, err
@@ -912,7 +947,7 @@ func taskFromRow(row gen.Task) (store.Task, error) {
 	}
 	t := store.Task{
 		ID: row.ID, Title: row.Title, Schedule: s, Policy: policy, TimeOfDay: at,
-		AssigneeID: row.AssigneeID, PlaceID: row.PlaceID, Paused: row.PausedAt != nil, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		AssigneeID: row.AssigneeID, Paused: row.PausedAt != nil, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 	if row.Notes != nil {
 		t.Notes = *row.Notes

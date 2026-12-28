@@ -19,7 +19,7 @@ import (
 // it (the image build checks it). An operation that was removed answers 404 to
 // an old app and not 426, so the minimum is raised in the same change that
 // removes it.
-const Minimum = "0.0.1"
+const Minimum = "0.0.7"
 
 // plain is three decimal numbers with dots, and nothing else: no "v", build
 // number or suffix. Nine digits at most fit any int.

@@ -97,7 +97,7 @@ class _NowScreenState extends ConsumerState<NowScreen> {
           for (final item in items)
             if (item.waiting != null ||
                 item.note != null ||
-                filters.matches(assignee: item.row.assignee?.id, room: item.row.room?.id))
+                filters.matches(assignee: item.row.assignee?.id, places: item.row.places))
               item,
         ],
     };

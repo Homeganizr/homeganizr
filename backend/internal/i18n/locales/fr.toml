@@ -850,7 +850,10 @@ other = "Les notes contiennent des caractères invisibles qui ne peuvent pas êt
 other = "Cette personne n'est plus dans ton foyer. Choisis quelqu'un d'autre, ou personne."
 
 [error.place_not_found.task_place]
-other = "Cet endroit n'existe plus. Choisis-en un autre, ou aucun endroit."
+other = "Un de ces endroits n'existe plus. Retire-le et enregistre à nouveau."
+
+[error.too_many_task_places.limit]
+other = "Une tâche peut avoir 10 endroits au maximum. Retires-en quelques-uns et enregistre à nouveau."
 
 [error.item_not_found.task_item]
 other = "Un de ces objets n'existe plus. Retire-le et enregistre à nouveau."

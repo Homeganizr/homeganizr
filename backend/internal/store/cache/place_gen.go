@@ -59,9 +59,3 @@ func (r *PlaceRepository) Rename(ctx context.Context, id uuid.UUID, name string,
 func (r *PlaceRepository) Reorder(ctx context.Context, parent uuid.UUID, ids []uuid.UUID, at time.Time) error {
 	return r.next.Reorder(ctx, parent, ids, at)
 }
-
-// RoomOf passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *PlaceRepository) RoomOf(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	return r.next.RoomOf(ctx, id)
-}

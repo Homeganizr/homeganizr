@@ -281,8 +281,13 @@
       "deleteTextOneOff": "<b>{{name}}</b> leaves every list for good. This cannot be undone.",
       "keepKey": "Keep it",
       "deleteConfirmKey": "Delete task",
-      "place": "Place",
-      "factPlace": "Place",
+      "places": "Places",
+      "placesKey": "Choose a place",
+      "placesRemoveName": "Take {{name}} off the task",
+      "placesAdded": "{{name}} is on the task.",
+      "placesRemoved": "{{name}} is off the task.",
+      "placesFull": "A task holds 10 places at most. Remove one to choose another.",
+      "factPlaces": "Places",
       "items": "Items",
       "itemsKey": "Choose an item",
       "itemsRemoveKey": "Remove",
@@ -487,8 +492,8 @@
     "deleteBar": "Delete place",
     "deleteTitle": "Delete {{name}}?",
     "keepKey": "Keep it",
-    "deleteRoom": "Its things move up to {{parent}}. Its tasks keep going, just without a room. This cannot be undone.",
-    "deleteRoomFull": "The places inside it and its things move up to {{parent}}. Its tasks keep going, just without a room. This cannot be undone.",
+    "deleteRoom": "Its things move up to {{parent}}. Its tasks keep going, just without this room. This cannot be undone.",
+    "deleteRoomFull": "The places inside it and its things move up to {{parent}}. Its tasks keep going, just without this room. This cannot be undone.",
     "deletePlace": "Its things and its tasks move up to {{parent}}. This cannot be undone.",
     "deletePlaceFull": "The places inside it, its things and its tasks move up to {{parent}}. This cannot be undone.",
     "deleteBlocked": "Can't delete {{name}} yet. {{parent}} already has a place called {{child}}, and the one inside {{name}} would move up next to it. Rename one of them first.",
@@ -500,7 +505,9 @@
     "ordered": "{{name}}, position {{position}} of {{total}}",
     "gone": "This place isn't here any more.",
     "goneAction": "Back to Things",
-    "labelKey": "Print label"
+    "labelKey": "Print label",
+    "tasksTitle": "Tasks",
+    "tasksNone": "No task is at this place."
   },
   "picker": {
     "moveTitle": "Move {{name}}",
@@ -530,7 +537,10 @@
     "set": "Set",
     "itemTitle": "Choose an item",
     "itemChosen": "Chosen",
-    "noItems": "No items in {{name}}."
+    "noItems": "No items in {{name}}.",
+    "placeHome": "Open a place to choose it.",
+    "placeOnTask": "This place is on the task already.",
+    "placeChosen": "Chosen"
   },
   "members": {
     "title": "Members",

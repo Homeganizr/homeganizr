@@ -21,7 +21,7 @@ class PlainWordsBox extends ConsumerStatefulWidget {
     required this.draft,
     required this.today,
     required this.person,
-    required this.place,
+    required this.places,
   });
 
   /// Null for a new task.
@@ -31,7 +31,7 @@ class PlainWordsBox extends ConsumerStatefulWidget {
   final Draft draft;
   final String today;
   final ListedMember? person;
-  final Place? place;
+  final List<Place> places;
 
   @override
   ConsumerState<PlainWordsBox> createState() => _PlainWordsBoxState();
@@ -72,7 +72,7 @@ class _PlainWordsBoxState extends ConsumerState<PlainWordsBox> {
     final error = errorView(answer, ref.watch(currentLanguageProvider));
     final PlainWordsBox(:draft, :today) = widget;
     final label = texts.schedulePlainLabel;
-    final extra = _Facts(draft: draft, person: widget.person, place: widget.place);
+    final extra = _Facts(draft: draft, person: widget.person, places: widget.places);
 
     if (draft.missesTime || draft.problem(today) != null) {
       if (!draft.missesTime && draft.problem(today) == ScheduleProblem.weekdays) {
@@ -155,11 +155,11 @@ ServerMessage? refusalOfStart(Draft draft, Answer<PlainWords> preview) => switch
 
 /// What happens if the day passes, who and where.
 class _Facts extends StatelessWidget {
-  const _Facts({required this.draft, required this.person, required this.place});
+  const _Facts({required this.draft, required this.person, required this.places});
 
   final Draft draft;
   final ListedMember? person;
-  final Place? place;
+  final List<Place> places;
 
   @override
   Widget build(BuildContext context) {
@@ -189,10 +189,12 @@ class _Facts extends StatelessWidget {
           final person? => ArcadeChip.person(person.name, color: person.colour.mark),
           null => ArcadeChip.none(texts.chipNobody),
         }),
-        fact(texts.screensEditorFactPlace, switch (place) {
-          final place? => ArcadeChip.place(place.name),
-          null => ArcadeChip.none(texts.chipNoPlace),
-        }),
+        fact(
+          texts.screensEditorFactPlaces,
+          places.isEmpty
+              ? ArcadeChip.none(texts.chipNoPlace)
+              : Wrap(spacing: 6, runSpacing: 6, children: [for (final place in places) ArcadeChip.place(place.name)]),
+        ),
       ],
     );
   }

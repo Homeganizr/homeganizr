@@ -299,11 +299,10 @@ func TestTheDatabaseHoldsTheTree(t *testing.T) {
 
 	// Home is no place for a task: a task there has none.
 	tasks := NewTaskRepository()
-	task, _ := d.addTask(t, store.TaskFields{Title: "t", Schedule: noDate, PlaceID: &box.ID})
-	atHome := store.TaskFields{Title: "t", Schedule: noDate, PlaceID: &home}
-	err = d.in(t, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), atHome, at); return err })
-	assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound)
-	err = d.in(t, func(ctx context.Context) error { _, err := tasks.Update(ctx, task.ID, atHome, at); return err })
+	task, _ := d.addTask(t, store.TaskFields{Title: "t", Schedule: noDate}, box.ID)
+	err = d.in(t, func(ctx context.Context) error {
+		return tasks.SetPlaces(ctx, task.ID, []uuid.UUID{home}, actor, at)
+	})
 	assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound)
 
 	require.NoError(t, move(shelf.ID, home))
@@ -383,21 +382,21 @@ func TestDeletingAPlaceMovesWhatItHeldUp(t *testing.T) {
 	d.addPlace(t, garage.ID, "Last")
 	box := d.addPlace(t, shelf.ID, "Box")
 	d.addPlace(t, shelf.ID, "Shelf") // its parent's name, which is freed
-	onShelf, _ := d.addTask(t, store.TaskFields{Title: "s", Schedule: noDate, PlaceID: &shelf.ID})
-	inBox, _ := d.addTask(t, store.TaskFields{Title: "b", Schedule: noDate, PlaceID: &box.ID})
-	placeOf := func(id uuid.UUID) *uuid.UUID {
-		var place *uuid.UUID
-		require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT place_id FROM tasks WHERE id = $1`, id).Scan(&place))
-		return place
-	}
+	task := store.TaskFields{Title: "t", Schedule: noDate}
+	onShelf, _ := d.addTask(t, task, shelf.ID)
+	inBox, _ := d.addTask(t, task, box.ID)
+	atBoth, _ := d.addTask(t, task, first.ID, shelf.ID, garage.ID)
+	among, _ := d.addTask(t, task, first.ID, shelf.ID, box.ID)
 	remove := func(id uuid.UUID) error {
 		return d.tryPlaces(t, func(ctx context.Context, p *PlaceRepository) error { return p.Delete(ctx, id, actor, at) })
 	}
 
 	require.NoError(t, remove(shelf.ID))
 	assert.Equal(t, []string{"First", "Box", "Shelf", "Last"}, d.names(t, garage.ID), "in its spot, in their order")
-	assert.Equal(t, &garage.ID, placeOf(onShelf.ID), "its tasks go to its parent")
-	assert.Equal(t, &box.ID, placeOf(inBox.ID), "a deeper place keeps its own")
+	assert.Equal(t, []uuid.UUID{garage.ID}, d.placesAt(t, onShelf.ID), "its tasks go to its parent")
+	assert.Equal(t, []uuid.UUID{box.ID}, d.placesAt(t, inBox.ID), "a deeper place keeps its own")
+	assert.Equal(t, []uuid.UUID{first.ID, garage.ID}, d.placesAt(t, atBoth.ID), "once at the parent")
+	assert.Equal(t, []uuid.UUID{first.ID, garage.ID, box.ID}, d.placesAt(t, among.ID), "at the same position")
 	assert.ErrorIs(t, remove(shelf.ID), store.ErrNotFound)
 
 	// A name that is already there refuses the whole deletion.
@@ -407,39 +406,36 @@ func TestDeletingAPlaceMovesWhatItHeldUp(t *testing.T) {
 
 	require.NoError(t, remove(garage.ID))
 	assert.Equal(t, []string{"First", "Box", "Shelf", "Last"}, d.roomNames(t))
-	assert.Nil(t, placeOf(onShelf.ID), "the tasks of a room lose their place")
-	assert.Equal(t, &box.ID, placeOf(inBox.ID))
+	assert.Empty(t, d.placesAt(t, onShelf.ID), "a room is taken off its tasks")
+	assert.Equal(t, []uuid.UUID{box.ID}, d.placesAt(t, inBox.ID))
+	assert.Equal(t, []uuid.UUID{first.ID}, d.placesAt(t, atBoth.ID), "which keep their other places")
+	assert.Equal(t, []uuid.UUID{first.ID, box.ID}, d.placesAt(t, among.ID))
 }
 
-// A task lists with the room its place is in, however deep the place.
-func TestATaskShowsTheRoomItsPlaceIsIn(t *testing.T) {
+// A task lists with its places in their order, each with the room it is in,
+// however deep the place.
+func TestATaskShowsItsPlacesWithTheirRooms(t *testing.T) {
 	d := newTestDB(t)
 	d.household(t, "a@example.com")
 	garage := d.addRoom(t, "Garage")
 	shelf := d.addPlace(t, garage.ID, "Shelf")
 	box := d.addPlace(t, shelf.ID, "Box")
-	task, occ := d.addTask(t, store.TaskFields{Title: "b", Schedule: noDate, PlaceID: &box.ID})
-	home := d.home(t)
-	want := store.Room{ID: garage.ID, Name: "Garage"}
+	kitchen := d.addRoom(t, "Kitchen")
+	task, occ := d.addTask(t, store.TaskFields{Title: "b", Schedule: noDate}, box.ID, kitchen.ID, garage.ID)
+	want := []store.TaskPlace{
+		{ID: box.ID, Name: "Box", RoomID: garage.ID},
+		{ID: kitchen.ID, Name: "Kitchen", RoomID: kitchen.ID},
+		{ID: garage.ID, Name: "Garage", RoomID: garage.ID},
+	}
 	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		list, err := NewOccurrenceRepository().ListOpen(ctx)
 		require.NoError(t, err)
 		require.Len(t, list, 1)
 		assert.Equal(t, occ.ID, list[0].ID)
-		require.NotNil(t, list[0].Room)
-		assert.Equal(t, want, *list[0].Room)
-		assert.Equal(t, &store.TaskPlace{ID: box.ID, Name: "Box"}, list[0].Place)
+		assert.Equal(t, want, list[0].Task.Places)
 		got, err := NewTaskRepository().Get(ctx, task.ID)
 		require.NoError(t, err)
-		assert.Equal(t, &box.ID, got.PlaceID)
-		assert.Equal(t, &garage.ID, got.RoomID)
-		for _, id := range []uuid.UUID{garage.ID, shelf.ID, box.ID} {
-			room, err := NewPlaceRepository().RoomOf(ctx, id)
-			require.NoError(t, err)
-			assert.Equal(t, garage.ID, room)
-		}
-		_, err = NewPlaceRepository().RoomOf(ctx, home)
-		assert.ErrorIs(t, err, store.ErrNotFound, "Home is no room")
+		assert.Equal(t, want, got.Places)
 		return nil
 	}))
 }
@@ -481,7 +477,7 @@ func blocksOfTransaction(ctx context.Context, t *testing.T, tx pgx.Tx) int {
 		FROM pg_class WHERE relnamespace = 'public'::regnamespace`)
 }
 
-// Finding a place's room looks up the places above it, one by one, however
+// Finding the room of a task's place looks up the places above it, one by one, however
 // many places there are, with the generic plan too: the one PostgreSQL uses
 // once a connection has run the statement a few times. It runs with each
 // read of a task.
@@ -493,6 +489,7 @@ func TestFindingARoomReadsOnlyThePath(t *testing.T) {
 	for i := 3; i <= store.MaxPlaceDepth; i++ {
 		place = d.addPlace(t, place.ID, fmt.Sprintf("Level %d", i))
 	}
+	task, _ := d.addTask(t, store.TaskFields{Title: "t", Schedule: noDate}, place.ID)
 	// The other places: the levels above filled, evenly.
 	for id := place; id.ParentID != nil && *id.ParentID != d.home(t); {
 		d.fillPlace(t, *id.ParentID, 237)
@@ -508,13 +505,14 @@ func TestFindingARoomReadsOnlyThePath(t *testing.T) {
 				tx := txOf(ctx)
 				_, err := tx.Exec(ctx, `SELECT set_config('plan_cache_mode', $1, true)`, mode)
 				require.NoError(t, err)
-				got, err := NewPlaceRepository().RoomOf(ctx, place.ID)
+				got, err := NewTaskRepository().PlacesOf(ctx, task.ID)
 				require.NoError(t, err)
-				assert.Equal(t, room, got)
+				require.Len(t, got, 1)
+				assert.Equal(t, room, got[0].RoomID)
 				// The statement as the repository prepared it.
 				var name string
-				require.NoError(t, tx.QueryRow(ctx, `SELECT name FROM pg_prepared_statements WHERE statement LIKE '-- name: RoomOfPlace %'`).Scan(&name))
-				blocks := blocksRead(ctx, t, tx, fmt.Sprintf(`EXECUTE %s ('%s')`, pgx.Identifier{name}.Sanitize(), place.ID))
+				require.NoError(t, tx.QueryRow(ctx, `SELECT name FROM pg_prepared_statements WHERE statement LIKE '-- name: ListPlacesOfTask %'`).Scan(&name))
+				blocks := blocksRead(ctx, t, tx, fmt.Sprintf(`EXECUTE %s ('%s')`, pgx.Identifier{name}.Sanitize(), task.ID))
 				t.Logf("%s, analyzed %t: %d blocks", mode, analyzed, blocks)
 				assert.Less(t, blocks, 150, "%s, analyzed %t", mode, analyzed)
 				return nil

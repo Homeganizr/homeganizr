@@ -14,7 +14,7 @@ Map<String, Object?> _recycling() => sent.upcomingEntry(
   'Recycling',
   plain: true,
   assignee: sent.member('Vera'),
-  place: sent.place('Kitchen'),
+  places: [sent.place('Kitchen')],
   schedule: sent.calendar({
     'pattern': 'weekdays',
     'every': 1,

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../../core/api/gen/homeganizr_api.dart';
@@ -97,8 +97,8 @@ abstract class Draft with _$Draft {
     /// A member's id, or empty for nobody.
     @Default('') String assigneeId,
 
-    /// A place's id (never Home), or empty for no place.
-    @Default('') String placeId,
+    /// The ids of the places that the task is at (never Home), in the order that the member chose.
+    @Default(<String>[]) List<String> placeIds,
 
     /// The ids of the items that the task needs. Their order says nothing.
     @Default(<String>[]) List<String> itemIds,
@@ -117,7 +117,7 @@ abstract class Draft with _$Draft {
       hasTime: task.timeOfDay != null,
       timeOfDay: task.timeOfDay?.value ?? '',
       assigneeId: task.assigneeId ?? '',
-      placeId: task.placeId ?? '',
+      placeIds: [for (final place in task.places) place.id],
       itemIds: [for (final item in task.items) item.id],
       // Another kind does not change, without a word, the policy that the task has.
       missPolicy: task.missPolicy,
@@ -177,12 +177,11 @@ abstract class Draft with _$Draft {
   }
 
   /// What the form holds after the task changed elsewhere, from [base] to [theirs]: a field that the member changed
-  /// keeps what they typed, and every other field follows the task. The place follows until the member has chosen one
-  /// ([placeChosen]), even if they chose the one it had.
+  /// keeps what they typed, and every other field follows the task.
   ///
   /// An untouched choice (the kind, the date mode, the pattern or a switch) is kept only when the one of [theirs] would
   /// hide what the member typed, or count it in another unit.
-  Draft merged({required Draft base, required Draft theirs, required bool placeChosen}) {
+  Draft merged({required Draft base, required Draft theirs}) {
     bool mine(Object? Function(Draft draft) field) => field(this) != field(base);
     T pick<T>(T Function(Draft draft) field, {bool keep = false}) => field(keep || mine(field) ? this : theirs);
 
@@ -266,10 +265,13 @@ abstract class Draft with _$Draft {
       missPolicy: pick((d) => d.missPolicy),
       policyTouched: pick((d) => d.policyTouched),
       assigneeId: pick((d) => d.assigneeId),
-      placeId: placeChosen ? placeId : theirs.placeId,
+      placeIds: hasPlacesOf(base) ? theirs.placeIds : placeIds,
       itemIds: hasItemsOf(base) ? theirs.itemIds : itemIds,
     );
   }
+
+  /// Whether both name the same places, in the same order.
+  bool hasPlacesOf(Draft other) => listEquals(placeIds, other.placeIds);
 
   /// Whether both name the same items, in any order.
   bool hasItemsOf(Draft other) => setEquals(itemIds.toSet(), other.itemIds.toSet());
@@ -358,13 +360,11 @@ abstract class Draft with _$Draft {
 
   /// The body of the request, or null while the schedule is not complete. Nothing is cut or cleaned here.
   ///
-  /// An edit says what the member did with the place in [placeChosen]: a place that they did not touch is not sent, so
-  /// that the server keeps the one it has. For a new task leave it out. In the same way, [itemsChosen] says whether the
-  /// member changed the items: only then they are sent, all of them, and an empty list takes them all away.
-  TaskInput? input(String today, {bool? placeChosen, bool itemsChosen = false}) {
+  /// [placesChosen] and [itemsChosen] say whether the member changed the places and the items. Only then they are sent,
+  /// all of them, and an empty list takes them all away. Otherwise the server keeps those that the task has.
+  TaskInput? input(String today, {bool placesChosen = false, bool itemsChosen = false}) {
     final schedule = this.schedule(today);
     if (schedule == null) return null;
-    final sendsPlace = placeChosen ?? true;
     return TaskInput(
       title: TaskTitle(title),
       notes: _blankNotes.hasMatch(notes) ? null : TaskNotes(notes),
@@ -375,8 +375,7 @@ abstract class Draft with _$Draft {
       },
       missPolicy: policy,
       assigneeId: assigneeId.isEmpty ? null : assigneeId,
-      placeId: sendsPlace && placeId.isNotEmpty ? placeId : null,
-      noPlace: (placeChosen ?? false) && placeId.isEmpty ? true : null,
+      placeIds: placesChosen ? placeIds : null,
       itemIds: itemsChosen ? itemIds : null,
     );
   }

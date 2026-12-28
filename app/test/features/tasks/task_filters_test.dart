@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:homeganizr/core/api/gen/homeganizr_api.dart';
 import 'package:homeganizr/core/routing/router.dart';
 import 'package:homeganizr/core/routing/screen_route.dart';
 import 'package:homeganizr/features/tasks/task_filters.dart';
@@ -14,15 +15,21 @@ import '../browser.dart';
 import '../support.dart';
 import 'household.dart';
 
-const _tasks = [('mow', sam, null), ('cook', alex, kitchen), ('sweep', null, garage)];
+TaskPlace _in(String room) => TaskPlace(id: 'a place in $room', name: 'A place', roomId: room);
+
+final _tasks = [
+  ('mow', sam, <TaskPlace>[]),
+  ('cook', alex, [_in(kitchen)]),
+  ('sweep', null, [_in(garage)]),
+];
 
 /// A list with the filter on it, as Now, Upcoming and All tasks have one.
 Widget _list(BuildContext context, GoRouterState state) => ShellPage(
   child: TaskFilters(
     builder: (context, filters) {
       final shown = [
-        for (final (title, who, room) in _tasks)
-          if (filters.matches(assignee: who, room: room)) title,
+        for (final (title, who, places) in _tasks)
+          if (filters.matches(assignee: who, places: places)) title,
       ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -103,15 +103,18 @@ func apiDate(d int) gen.OneOffOnDay {
 func TestTaskAnswers(t *testing.T) {
 	ctx, logs := logtest.Context(t, t.Context())
 	member, room, shelf := uuid.New(), uuid.New(), uuid.New()
+	placeIDs := []uuid.UUID{shelf, room}
 	task := store.Task{
 		ID: uuid.New(), Title: "Bins", Notes: "Blue",
 		Schedule:   schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.Deadline, Date: schedule.Date{Year: 2026, Month: 12, Day: 9}}},
-		AssigneeID: &member, PlaceID: &shelf, RoomID: &room,
+		AssigneeID: &member,
+		Places:     []store.TaskPlace{{ID: shelf, Name: "Shelf", RoomID: room}, {ID: room, Name: "Garage", RoomID: room}},
 	}
 	wantTask := `{"id":"` + task.ID.String() + `","title":"Bins","notes":"Blue",
 		"schedule":{"kind":"oneOff","when":{"mode":"deadline","date":"2026-12-09"}},
 		"miss_policy":"staysUntilHandled","paused":false,"items":[],
-		"assignee_id":"` + member.String() + `","place_id":"` + shelf.String() + `","room_id":"` + room.String() + `"}`
+		"assignee_id":"` + member.String() + `","places":[{"id":"` + shelf.String() + `","name":"Shelf","room_id":"` + room.String() + `"},
+		{"id":"` + room.String() + `","name":"Garage","room_id":"` + room.String() + `"}]}`
 
 	t.Run("get", func(t *testing.T) {
 		resp, err := tasksHandler(stubTasks{task: task}).GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
@@ -126,28 +129,27 @@ func TestTaskAnswers(t *testing.T) {
 		require.NoError(t, err)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"staysUntilHandled","paused":false,"items":[],"done_before":[]}`, string(raw))
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"staysUntilHandled","paused":false,"items":[],"places":[],"done_before":[]}`, string(raw))
 	})
 	t.Run("create maps the body", func(t *testing.T) {
 		var got service.TaskInput
 		notes := "n"
-		body := &gen.TaskInput{Title: "Bins", Notes: &notes, Schedule: when(t, apiDate(7)), AssigneeId: &member, PlaceId: &shelf}
+		body := &gen.TaskInput{Title: "Bins", Notes: &notes, Schedule: when(t, apiDate(7)), AssigneeId: &member, PlaceIds: &placeIDs}
 		resp, err := tasksHandler(stubTasks{task: task, got: &got}).CreateTask(ctx, gen.CreateTaskRequestObject{Body: body})
 		require.NoError(t, err)
 		assert.IsType(t, gen.CreateTask201JSONResponse{}, resp)
 		assert.Equal(t, service.TaskInput{
-			Title: "Bins", Notes: "n", AssigneeID: &member, PlaceID: &shelf,
+			Title: "Bins", Notes: "n", AssigneeID: &member, PlaceIDs: &placeIDs,
 			Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: schedule.Date{Year: 2026, Month: 12, Day: 7}}},
 		}, got)
 	})
 	t.Run("update maps the body", func(t *testing.T) {
 		var got service.TaskInput
-		noPlace := true
-		body := &gen.TaskInput{Title: "Bins", NoPlace: &noPlace, Schedule: when(t, gen.OneOffNoDate{Mode: gen.NoDate})}
+		body := &gen.TaskInput{Title: "Bins", PlaceIds: &[]uuid.UUID{}, Schedule: when(t, gen.OneOffNoDate{Mode: gen.NoDate})}
 		resp, err := tasksHandler(stubTasks{task: task, got: &got}).UpdateTask(ctx, gen.UpdateTaskRequestObject{TaskId: task.ID, Body: body})
 		require.NoError(t, err)
 		assert.IsType(t, gen.UpdateTask200JSONResponse{}, resp)
-		assert.Equal(t, service.TaskInput{Title: "Bins", NoPlace: true, Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}, got)
+		assert.Equal(t, service.TaskInput{Title: "Bins", PlaceIDs: &[]uuid.UUID{}, Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}, got)
 	})
 	t.Run("a saved task says from which day it shows on Now", func(t *testing.T) {
 		later := schedule.Date{Year: 2026, Month: 12, Day: 14}
@@ -185,7 +187,7 @@ func TestTaskAnswers(t *testing.T) {
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Filter",
 			"schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"},
-			"miss_policy":"staysUntilHandled","paused":false,"items":[],"done_before":[]}`, string(raw))
+			"miss_policy":"staysUntilHandled","paused":false,"items":[],"places":[],"done_before":[]}`, string(raw))
 
 		var body gen.TaskInput
 		require.NoError(t, json.Unmarshal([]byte(`{"title":"Filter","schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"}}`), &body))
@@ -241,7 +243,7 @@ func TestTaskAnswers(t *testing.T) {
 				require.NoError(t, err)
 				raw, err := json.Marshal(resp)
 				require.NoError(t, err)
-				assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Bins","schedule":`+sch+`,"miss_policy":"autoDiscard","paused":false,"items":[],"done_before":[]}`, string(raw))
+				assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Bins","schedule":`+sch+`,"miss_policy":"autoDiscard","paused":false,"items":[],"places":[],"done_before":[]}`, string(raw))
 				now := service.Now{DueToday: []store.NowOccurrence{{ID: uuid.New(), Due: from, Task: cal}}}
 				nowResp, err := tasksHandler(stubTasks{now: now}).GetNow(ctx, gen.GetNowRequestObject{})
 				require.NoError(t, err)
@@ -368,7 +370,8 @@ func TestTaskAnswers(t *testing.T) {
 		"member not found": {service.ErrAssigneeNotFound, "member_not_found", i18n.ErrorTaskMemberNotFound, "/assignee_id"},
 		"item not found":   {service.ErrTaskItemNotFound, "item_not_found", i18n.ErrorTaskItemNotFound, "/item_ids"},
 		"too many items":   {service.ErrTooManyTaskItems, "too_many_task_items", i18n.ErrorTooManyTaskItems, "/item_ids"},
-		"place not found":  {service.ErrTaskPlaceNotFound, "place_not_found", i18n.ErrorTaskPlaceNotFound, "/place_id"},
+		"place not found":  {service.ErrTaskPlaceNotFound, "place_not_found", i18n.ErrorTaskPlaceNotFound, "/place_ids"},
+		"too many places":  {service.ErrTooManyTaskPlaces, "too_many_task_places", i18n.ErrorTooManyTaskPlaces, "/place_ids"},
 	} {
 		cases["create "+name] = refusalCase{c.err, create, gen.CreateTask422JSONResponse{}, c.code, c.msg, c.field}
 		cases["update "+name] = refusalCase{c.err, update, gen.UpdateTask422JSONResponse{}, c.code, c.msg, c.field}
@@ -435,12 +438,14 @@ func TestTaskAnswers(t *testing.T) {
 func TestNowAnswer(t *testing.T) {
 	ctx := t.Context()
 	member := store.Member{ID: uuid.New(), Name: "Sam", Colour: "lime"}
-	room := store.Room{ID: uuid.New(), Name: "Kitchen"}
+	room := uuid.New()
+	places := []store.TaskPlace{{ID: room, Name: "Kitchen", RoomID: room}}
 	entry := store.NowOccurrence{
 		ID: uuid.New(), Due: schedule.Date{Year: 2026, Month: 12, Day: 6},
 		Task: store.Task{ID: uuid.New(), Title: "Bins", Notes: "never shown on Now",
-			Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: schedule.Date{Year: 2026, Month: 12, Day: 6}}}},
-		Assignee: &member, Room: &room,
+			Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: schedule.Date{Year: 2026, Month: 12, Day: 6}}},
+			Places:   places},
+		Assignee: &member,
 	}
 	undated := store.NowOccurrence{ID: uuid.New(), Task: store.Task{ID: uuid.New(), Title: "Whenever",
 		Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}}
@@ -459,11 +464,11 @@ func TestNowAnswer(t *testing.T) {
 			"schedule": {"kind": "oneOff", "when": {"mode": "scheduledDay", "date": "2026-12-06"}},
 			"date": "2026-12-06",
 			"assignee": {"id": "`+member.ID.String()+`", "name": "Sam", "colour": "lime"},
-			"room": {"id": "`+room.ID.String()+`", "name": "Kitchen"}
+			"places": [{"id": "`+room.String()+`", "name": "Kitchen", "room_id": "`+room.String()+`"}]
 		}],
 		"any_time": [{
 			"occurrence_id": "`+undated.ID.String()+`", "task_id": "`+undated.Task.ID.String()+`", "title": "Whenever",
-			"schedule": {"kind": "oneOff", "when": {"mode": "noDate"}}
+			"schedule": {"kind": "oneOff", "when": {"mode": "noDate"}}, "places": []
 		}]
 	}`, string(raw))
 
@@ -525,7 +530,7 @@ func TestTasksChangedIsEncoded(t *testing.T) {
 func TestUpcomingAnswer(t *testing.T) {
 	ctx := t.Context()
 	member := store.Member{ID: uuid.New(), Name: "Sam", Colour: "lime"}
-	room := store.Room{ID: uuid.New(), Name: "Kitchen"}
+	room := uuid.New()
 	d := func(day int) schedule.Date { return schedule.Date{Year: 2026, Month: 12, Day: day} }
 	eightThirty, err := schedule.NewTimeOfDay(8, 30)
 	require.NoError(t, err)
@@ -533,8 +538,8 @@ func TestUpcomingAnswer(t *testing.T) {
 		ID: uuid.New(), Due: d(9),
 		Task: store.Task{ID: uuid.New(), Title: "Milk", Notes: "never sent",
 			Schedule:  schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.Deadline, Date: d(9)}},
-			TimeOfDay: eightThirty},
-		Assignee: &member, Room: &room,
+			TimeOfDay: eightThirty, Places: []store.TaskPlace{{ID: room, Name: "Kitchen", RoomID: room}}},
+		Assignee: &member,
 	}
 	projection := store.NowOccurrence{Due: d(9), Task: store.Task{ID: uuid.New(), Title: "Bins",
 		Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}}
@@ -554,10 +559,10 @@ func TestUpcomingAnswer(t *testing.T) {
 			"id": "`+open.Task.ID.String()+`", "title": "Milk", "time_of_day": "08:30",
 			"schedule": {"kind": "oneOff", "when": {"mode": "deadline", "date": "2026-12-09"}},
 			"assignee": {"id": "`+member.ID.String()+`", "name": "Sam", "colour": "lime"},
-			"room": {"id": "`+room.ID.String()+`", "name": "Kitchen"}
+			"places": [{"id": "`+room.String()+`", "name": "Kitchen", "room_id": "`+room.String()+`"}]
 		}, {
 			"id": "`+projection.Task.ID.String()+`", "title": "Bins",
-			"schedule": {"kind": "oneOff", "when": {"mode": "noDate"}}
+			"schedule": {"kind": "oneOff", "when": {"mode": "noDate"}}, "places": []
 		}],
 		"days": [{"date": "2026-12-09", "entries": [
 			{"task_id": "`+open.Task.ID.String()+`", "occurrence_id": "`+open.ID.String()+`", "actionable": true, "deadline": true},
@@ -577,12 +582,12 @@ func dailyTask(i int) store.NowOccurrence {
 		ID: uuid.New(), Due: schedule.Date{Year: 2026, Month: 12, Day: 8},
 		Task: store.Task{
 			ID: uuid.New(), Title: strings.Repeat("t", 100), CreatedAt: time.Unix(int64(i), 0),
+			Places: []store.TaskPlace{{ID: uuid.New(), Name: "Kitchen", RoomID: uuid.New()}},
 			Schedule: schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{
 				Pattern: schedule.EveryInterval, Every: 1, Unit: schedule.Days, From: schedule.Date{Year: 2026, Month: 12, Day: 1},
 			}},
 		},
 		Assignee: &store.Member{ID: uuid.New(), Name: "Sam", Colour: "lime"},
-		Room:     &store.Room{ID: uuid.New(), Name: "Kitchen"},
 	}
 }
 

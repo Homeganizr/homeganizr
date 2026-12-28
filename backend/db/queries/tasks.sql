@@ -25,12 +25,12 @@ INSERT INTO tasks (id, title, notes, schedule_kind, one_off_mode, one_off_date,
     after_completion_every, after_completion_unit, after_completion_first_due, schedule_end,
     calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month,
     calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day,
-    assignee_id, place_id, created_at, updated_at)
+    assignee_id, created_at, updated_at)
 VALUES (@id, @title, @notes, @schedule_kind, @one_off_mode, @one_off_date,
     @after_completion_every, @after_completion_unit, @after_completion_first_due, @schedule_end,
     @calendar_pattern, @calendar_every, @calendar_unit, @calendar_weekdays, @calendar_day_of_month,
     @calendar_ordinal, @calendar_weekday, @calendar_from, @miss_policy, @time_of_day,
-    @assignee_id, @place_id, @at, @at)
+    @assignee_id, @at, @at)
 RETURNING *;
 
 -- name: GetTask :one
@@ -54,7 +54,7 @@ UPDATE tasks SET title = @title, notes = @notes, schedule_kind = @schedule_kind,
     calendar_unit = @calendar_unit, calendar_weekdays = @calendar_weekdays,
     calendar_day_of_month = @calendar_day_of_month, calendar_ordinal = @calendar_ordinal,
     calendar_weekday = @calendar_weekday, calendar_from = @calendar_from, miss_policy = @miss_policy,
-    time_of_day = @time_of_day, assignee_id = @assignee_id, place_id = @place_id, updated_at = @at
+    time_of_day = @time_of_day, assignee_id = @assignee_id, updated_at = @at
 WHERE id = @id AND deleted_at IS NULL
 RETURNING *;
 
@@ -180,7 +180,7 @@ AND EXISTS (SELECT 1 FROM tasks t
 
 -- name: ListOpenOccurrences :many
 -- What Now shows: every open occurrence of the household, with its task, its
--- task's member when it has one, and its place. Not the notes: Now does not show
+-- task's member when it has one, and its places in their order. Not the notes: Now does not show
 -- them, and they are the largest column. A paused or deleted task has no
 -- open occurrence; the condition says so a second time, so neither
 -- can reach Now, Upcoming, the list of tasks or the roll-forward walk.
@@ -189,8 +189,10 @@ SELECT o.id AS occurrence_id, o.due,
     t.after_completion_every, t.after_completion_unit, t.after_completion_first_due, t.schedule_end,
     t.calendar_pattern, t.calendar_every, t.calendar_unit, t.calendar_weekdays, t.calendar_day_of_month,
     t.calendar_ordinal, t.calendar_weekday, t.calendar_from, t.miss_policy, t.time_of_day,
-    t.assignee_id, t.place_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
-    m.name AS assignee_name, m.colour AS assignee_colour
+    t.assignee_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
+    m.name AS assignee_name, m.colour AS assignee_colour,
+    ARRAY(SELECT l.place_id FROM task_places l
+        WHERE l.task_id = t.id AND l.deleted_at IS NULL ORDER BY l.position, l.id)::uuid[] AS place_ids
 FROM occurrences o
 JOIN tasks t ON t.id = o.task_id
 LEFT JOIN members m ON m.id = t.assignee_id AND m.deleted_at IS NULL
@@ -198,18 +200,68 @@ WHERE o.state = 'open' AND t.paused_at IS NULL AND t.deleted_at IS NULL;
 
 -- name: ListPausedTasks :many
 -- The household's paused tasks that are not deleted, with what a row of the
--- list of tasks shows: the task, its member when it has one, and its place. Not
+-- list of tasks shows: the task, its member when it has one, and its places in
+-- their order. Not
 -- the notes, as for Now. In no particular order: the service sorts them by
 -- title in the member's language.
 SELECT t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date,
     t.after_completion_every, t.after_completion_unit, t.after_completion_first_due, t.schedule_end,
     t.calendar_pattern, t.calendar_every, t.calendar_unit, t.calendar_weekdays, t.calendar_day_of_month,
     t.calendar_ordinal, t.calendar_weekday, t.calendar_from, t.miss_policy, t.time_of_day,
-    t.assignee_id, t.place_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
-    m.name AS assignee_name, m.colour AS assignee_colour
+    t.assignee_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
+    m.name AS assignee_name, m.colour AS assignee_colour,
+    ARRAY(SELECT l.place_id FROM task_places l
+        WHERE l.task_id = t.id AND l.deleted_at IS NULL ORDER BY l.position, l.id)::uuid[] AS place_ids
 FROM tasks t
 LEFT JOIN members m ON m.id = t.assignee_id AND m.deleted_at IS NULL
 WHERE t.paused_at IS NOT NULL AND t.deleted_at IS NULL;
+
+-- name: HoldPlacesToName :many
+-- Those of the places that a task can be at (current ones, Home left out),
+-- held until the transaction ends in the order of their ids. A deletion takes
+-- the row FOR UPDATE, so KEY SHARE makes it wait; a rename need not.
+SELECT id FROM places
+WHERE id = ANY (@ids::uuid[]) AND parent_id IS NOT NULL AND deleted_at IS NULL
+ORDER BY id FOR KEY SHARE;
+
+-- name: UnlinkTaskPlaces :exec
+-- Takes the task away from its places, but for those kept (an empty array,
+-- not NULL, keeps none).
+UPDATE task_places SET deleted_at = @at::timestamptz, deleted_by = @actor::uuid
+WHERE task_id = @task_id AND deleted_at IS NULL AND place_id <> ALL (@kept::uuid[]);
+
+-- name: LinkTaskPlaces :exec
+-- Puts the task at the places, each at its position in the list (from 0); a
+-- place the task is at already only takes its new position. The two arrays are
+-- read side by side, as in RecordClosedOccurrences.
+INSERT INTO task_places (id, task_id, place_id, position, created_at)
+SELECT l.id, @task_id::uuid, l.place_id, (l.ord - 1)::integer, @at::timestamptz
+FROM ROWS FROM (unnest(@ids::uuid[]), unnest(@place_ids::uuid[])) WITH ORDINALITY AS l (id, place_id, ord)
+ON CONFLICT (task_id, place_id) WHERE deleted_at IS NULL DO UPDATE SET position = EXCLUDED.position;
+
+-- name: ListPlacesOfTask :many
+-- The places a task is at, in their order, each with the room it is in:
+-- itself, or the place above it that is directly under Home. Each step up is a
+-- lookup of its own (OFFSET 0 keeps it one): joined, PostgreSQL may read all
+-- the places per level.
+WITH RECURSIVE above AS (
+    SELECT l.place_id, l.position, l.id AS link_id, p.name, p.id, p.parent_id
+    FROM task_places l
+    JOIN places p ON p.id = l.place_id AND p.deleted_at IS NULL
+    JOIN tasks t ON t.id = l.task_id AND t.deleted_at IS NULL
+    WHERE l.task_id = $1 AND l.deleted_at IS NULL
+    UNION
+    SELECT a.place_id, a.position, a.link_id, a.name, p.id, p.parent_id
+    FROM above a CROSS JOIN LATERAL (
+        SELECT q.id, q.parent_id FROM places q
+        WHERE q.id = a.parent_id AND q.deleted_at IS NULL
+        OFFSET 0
+    ) p
+)
+SELECT a.place_id, a.name, a.id AS room_id
+FROM above a JOIN places h ON h.id = a.parent_id
+WHERE h.parent_id IS NULL AND h.deleted_at IS NULL
+ORDER BY a.position, a.link_id;
 
 -- name: HoldItemsToName :many
 -- Those of the items that are current, held until the transaction ends in the
@@ -244,7 +296,7 @@ WHERE l.item_id = $1 AND l.deleted_at IS NULL AND i.deleted_at IS NULL AND t.del
         OR EXISTS (SELECT 1 FROM occurrences o WHERE o.task_id = t.id AND o.state = 'open'));
 
 -- What follows takes a member who is removed off the tasks and occurrences
--- that name them, and off the links to items they took away, deleted ones
+-- that name them, and off the links to places and items they took away, deleted ones
 -- included (MemberRepository.Delete).
 
 -- name: LockTasksOfMember :many
@@ -255,6 +307,9 @@ UPDATE tasks SET assignee_id = NULL WHERE assignee_id = @member_id::uuid;
 
 -- name: ClearTasksDeleter :exec
 UPDATE tasks SET deleted_by = NULL WHERE deleted_by = @member_id::uuid;
+
+-- name: ClearTaskPlacesDeleter :exec
+UPDATE task_places SET deleted_by = NULL WHERE deleted_by = @member_id::uuid;
 
 -- name: ClearTaskItemsDeleter :exec
 UPDATE task_items SET deleted_by = NULL WHERE deleted_by = @member_id::uuid;

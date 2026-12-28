@@ -11,7 +11,7 @@ import 'done_before.dart';
 import 'editor_parts.dart';
 import 'form_scope.dart';
 import 'life_panel.dart';
-import 'place_field.dart';
+import 'places_field.dart';
 import 'plain_words_box.dart';
 import 'schedule_fields.dart';
 import 'schedule_preview_query.dart';
@@ -117,7 +117,7 @@ class EditorForm extends ConsumerWidget {
               draft: draft,
               today: today,
               person: members.where((member) => member.id == draft.assigneeId).firstOrNull,
-              place: draft.placeId.isEmpty ? null : places.find(draft.placeId),
+              places: [for (final id in draft.placeIds) ?places.find(id)],
             ),
             saveNote,
             if (keys case final keys?) ...[const SizedBox(height: 26), keys],
@@ -261,17 +261,18 @@ class _Who extends StatelessWidget {
         FieldNote('person', scope.problem(context, EditorField.person)),
       ],
     );
-    final place = Column(
+    final places = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PlaceField(
-          places: places,
-          value: draft.placeId,
+        PlacesField(
+          ids: draft.placeIds,
+          places: this.places,
           busy: form.busy,
-          focusNode: scope.node(EditorField.place),
-          onChanged: form.choosePlace,
+          focusNode: scope.node(EditorField.places),
+          onAdd: (id) => form.addPlace(id, shown: draft.placeIds),
+          onRemove: form.removePlace,
         ),
-        FieldNote('place', scope.problem(context, EditorField.place)),
+        FieldNote('places', scope.problem(context, EditorField.places)),
       ],
     );
     final items = Column(
@@ -281,8 +282,8 @@ class _Who extends StatelessWidget {
           ids: draft.itemIds,
           saved: this.items,
           known: form.knownItems,
-          places: places,
-          start: draft.placeId.isEmpty ? null : draft.placeId,
+          places: this.places,
+          start: draft.placeIds.firstOrNull,
           today: scope.today,
           busy: form.busy,
           focusNode: scope.node(EditorField.items),
@@ -293,23 +294,6 @@ class _Who extends StatelessWidget {
         FieldNote('items', scope.problem(context, EditorField.items)),
       ],
     );
-    return FormStack(
-      children: [
-        if (context.isWide)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 18,
-            children: [
-              Expanded(child: person),
-              Expanded(child: place),
-            ],
-          )
-        else ...[
-          person,
-          place,
-        ],
-        items,
-      ],
-    );
+    return FormStack(children: [person, places, items]);
   }
 }

@@ -27,14 +27,14 @@ $TaskPlaceCopyWith<TaskPlace> get copyWith => _$TaskPlaceCopyWithImpl<TaskPlace>
 @override
 bool operator ==(Object other) {
   final _this = this as TaskPlace;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TaskPlace&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TaskPlace&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.roomId, _this.roomId) || other.roomId == _this.roomId)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as TaskPlace;
-  return Object.hash(runtimeType,_this.id,_this.name,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.id,_this.name,_this.roomId,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 
@@ -46,7 +46,7 @@ abstract mixin class $TaskPlaceCopyWith<$Res>  {
   factory $TaskPlaceCopyWith(TaskPlace value, $Res Function(TaskPlace) _then) = _$TaskPlaceCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(readValue: TaskPlace._extras, fromJson: TaskPlace._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(name: "room_id", required: true, disallowNullValue: true) String roomId,@JsonKey(readValue: TaskPlace._extras, fromJson: TaskPlace._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -63,10 +63,11 @@ class _$TaskPlaceCopyWithImpl<$Res>
 
 /// Create a copy of TaskPlace
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? roomId = null,Object? additionalProperties = null,}) {
   return _then(TaskPlace(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,roomId: null == roomId ? _self.roomId : roomId // ignore: cast_nullable_to_non_nullable
 as String,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));

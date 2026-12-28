@@ -23,4 +23,11 @@ void main() {
   test('no member colour is cyan, which means state', () {
     expect([for (final color in MemberColor.values) color.of(colors)], isNot(contains(colors.stateLit)));
   });
+
+  testWidgets('the one for more places shows how many, and a screen reader says their names', (tester) async {
+    await pumpDesign(tester, ArcadeChip.more(2, names: 'Hall, Attic'));
+    expect(find.text('+2'), findsOneWidget);
+    expect(find.bySemanticsLabel('Hall, Attic'), findsOneWidget);
+    expect(find.bySemanticsLabel('+2'), findsNothing);
+  });
 }

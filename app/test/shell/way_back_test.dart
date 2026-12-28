@@ -169,12 +169,12 @@ void main() {
     });
 
     screenTest('from another screen goes to Now too', (core) async {
-      final (router, day) = await save(core, '/things/p1');
+      final (router, day) = await save(core, '/things');
       expect((addressOf(router), day), ('/now', null));
       expect(find.text(line), findsOneWidget);
     });
 
-    for (final from in ['/upcoming?who=me', '/tasks?q=mow&sort=az']) {
+    for (final from in ['/upcoming?who=me', '/tasks?q=mow&sort=az', '/things/p1']) {
       screenTest('returns to $from, and says nothing', (core) async {
         final (router, day) = await save(core, from);
         expect((addressOf(router), day), (from, null));

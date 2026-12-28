@@ -80,10 +80,3 @@ func (r *PlaceRepository) Reorder(ctx context.Context, parent uuid.UUID, ids []u
 	r.log.Observe(ctx, "place", "Reorder", start, err)
 	return err
 }
-
-func (r *PlaceRepository) RoomOf(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	start := time.Now()
-	r0, err := r.next.RoomOf(ctx, id)
-	r.log.Observe(ctx, "place", "RoomOf", start, err)
-	return r0, err
-}

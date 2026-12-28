@@ -13,9 +13,9 @@ const _onUpcoming = 'link.task.2026-12-12/$taskId';
 Future<GoRouter> _open(Core core, String address) async {
   var isThere = true;
   final now = {...sent.entry('Mow'), 'task_id': taskId};
-  final listed = {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff, 'next': 'any_time'};
+  final listed = {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff, 'next': 'any_time', 'places': <Object?>[]};
   final onDay = {
-    'task': {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff},
+    'task': {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff, 'places': <Object?>[]},
     'entry': {'task_id': taskId, 'occurrence_id': 'o-Mow', 'actionable': true, 'deadline': false},
   };
   core.server.handlers.addAll({
@@ -157,14 +157,14 @@ void main() {
     await core.press('link.add-task');
     expect(addressOf(router), '/tasks/new');
     await core.type('title', 'Sweep');
-    await core.press('button.place');
+    await core.press('button.places.choose');
     await core.wait(const Duration(seconds: 1));
     await core.press('button.picker.place.garage');
     await core.press('button.picker.confirm');
     await core.wait(const Duration(seconds: 1));
-    expect(core.words('button.place', 'Home › Garage'), findsOneWidget);
+    expect(core.words('row.task-place.garage', 'Garage'), findsOneWidget);
     await core.press('button.save');
-    expect(core.body(postTask)['place_id'], 'garage');
+    expect(core.body(postTask)['place_ids'], ['garage']);
     expect(addressOf(router), '/now');
   });
 
@@ -189,6 +189,33 @@ void main() {
       expect(addressOf(router), '/tasks/$taskId');
       await core.press(key);
       expect(addressOf(router), item);
+    }
+    expect(core.server.count(putTask), 1);
+  });
+
+  screenTest('from a place: every way out of the editor leads back to it', size: tall, (core) async {
+    final router = await _open(core, '/things');
+    core.server.handlers['GET /api/v1/tasks'] = (_) => json(200, {
+      'today': today,
+      'running': [
+        {
+          'id': taskId,
+          'title': 'Mow',
+          'schedule': sent.oneOff,
+          'next': 'any_time',
+          'places': [sent.place('Garage', id: 'garage')],
+        },
+      ],
+      'paused': const <Object?>[],
+    });
+    core.server.handlers[putTask] = (_) => json(200, saved(showsFrom: '2026-12-12'));
+    router.go('/things/garage');
+    await core.settle();
+    for (final key in ['link.back', 'link.cancel', 'button.save']) {
+      await core.press('link.task.$taskId');
+      expect(addressOf(router), '/tasks/$taskId');
+      await core.press(key);
+      expect(addressOf(router), '/things/garage');
     }
     expect(core.server.count(putTask), 1);
   });

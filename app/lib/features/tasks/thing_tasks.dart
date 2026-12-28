@@ -8,15 +8,18 @@ import '../../design/design.dart';
 import '../../shell/shell.dart';
 import 'next_words.dart';
 
-/// The current tasks that name an item, on its page, in the server's order. Each opens its editor, which comes back to
-/// the item.
-class ItemTasks extends ConsumerWidget {
-  const ItemTasks({super.key, required this.tasks, required this.more, required this.today});
+/// The current tasks that name a thing, on the page of an item or of a place. Each opens its editor, which comes back to
+/// that page.
+class ThingTasks extends ConsumerWidget {
+  const ThingTasks({super.key, required this.tasks, this.more = false, required this.none, required this.today});
 
   final List<ItemTask> tasks;
 
   /// The server has more than it gave.
   final bool more;
+
+  /// What is said when there is no task.
+  final String none;
 
   /// The household's day.
   final String today;
@@ -25,7 +28,7 @@ class ItemTasks extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = context.l10n;
     final format = ref.watch(formatProvider);
-    if (tasks.isEmpty) return ArcadeText(texts.itemTasksNone, style: context.type.bodyDim);
+    if (tasks.isEmpty) return ArcadeText(none, style: context.type.bodyDim);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -54,7 +57,7 @@ class ItemTasks extends ConsumerWidget {
 
   String? _next(ItemTask task, AppLocalizations texts, Format format) {
     final date = task.nextDate;
-    // The day has turned and the item is being read again. A passed date is never said.
+    // The day has turned and the tasks are being read again. A passed date is never said.
     if (task.paused || (date != null && date.compareTo(today) < 0)) return null;
     return nextWords(task.next, date, today: today, texts: texts, format: format)?.$1;
   }

@@ -69,11 +69,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       if (_whatIsMissing(texts, draft, today) case (final field, final words)?) {
         return form.problem.show(words, field);
       }
-      final input = draft.input(
-        today,
-        placeChosen: taskId == null ? null : form.placeChosen,
-        itemsChosen: form.itemsChosen,
-      );
+      final input = draft.input(today, placesChosen: form.placesChosen, itemsChosen: form.itemsChosen);
       final outcome = await ref.read(taskWritesProvider).save(taskId, input!);
       // Somebody who has left the editor is taken nowhere.
       if (!mounted) return;
@@ -115,7 +111,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     'invalid_notes' => EditorField.notes,
     'invalid_time_of_day' => EditorField.time,
     'member_not_found' => EditorField.person,
-    'place_not_found' => EditorField.place,
+    'place_not_found' || 'too_many_task_places' => EditorField.places,
     'item_not_found' || 'too_many_task_items' => EditorField.items,
     'invalid_schedule' => switch (draft.refusedPart(today, refusal.field)) {
       RefusedPart.date => EditorField.date,

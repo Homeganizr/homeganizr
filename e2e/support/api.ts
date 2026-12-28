@@ -82,12 +82,21 @@ export async function addItem(request: APIRequestContext, placeId: string, name:
   return (await answer<Made>(await request.post("/api/v1/items", { data }), 201)).id;
 }
 
+/** Deletes a place. What is in it moves one level up. */
+export async function removePlace(request: APIRequestContext, id: string) {
+  await answer(await request.delete(`/api/v1/places/${id}`), 204);
+}
+
+type NewTask = { everyDays?: number; placeIds?: string[] };
+
 /** Adds a task for today. With `everyDays` it repeats that many days after it is done. */
-export async function addTask(request: APIRequestContext, title: string, everyDays?: number): Promise<string> {
+export async function addTask(request: APIRequestContext, title: string, { everyDays, placeIds }: NewTask = {}) {
   const schedule = everyDays
     ? { kind: "afterCompletion", every: everyDays, unit: "days", firstDue: day() }
     : { kind: "oneOff", when: { mode: "scheduledDay", date: day() } };
-  return (await answer<Made>(await request.post("/api/v1/tasks", { data: { title, schedule } }), 201)).id;
+  return (
+    await answer<Made>(await request.post("/api/v1/tasks", { data: { title, schedule, place_ids: placeIds } }), 201)
+  ).id;
 }
 
 type Entry = { occurrence_id: string; title: string };

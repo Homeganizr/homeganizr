@@ -9,7 +9,13 @@ part of 'now_entry.dart';
 NowEntry _$NowEntryFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['occurrence_id', 'task_id', 'title', 'schedule'],
+    requiredKeys: const [
+      'occurrence_id',
+      'task_id',
+      'title',
+      'schedule',
+      'places',
+    ],
     disallowNullValues: const [
       'occurrence_id',
       'task_id',
@@ -17,8 +23,7 @@ NowEntry _$NowEntryFromJson(Map<String, dynamic> json) {
       'schedule',
       'date',
       'assignee',
-      'room',
-      'place',
+      'places',
     ],
   );
   return NowEntry(
@@ -33,12 +38,9 @@ NowEntry _$NowEntryFromJson(Map<String, dynamic> json) {
     assignee: json['assignee'] == null
         ? null
         : HouseholdMember.fromJson(json['assignee'] as Map<String, dynamic>),
-    room: json['room'] == null
-        ? null
-        : Room.fromJson(json['room'] as Map<String, dynamic>),
-    place: json['place'] == null
-        ? null
-        : TaskPlace.fromJson(json['place'] as Map<String, dynamic>),
+    places: (json['places'] as List<dynamic>)
+        .map((e) => TaskPlace.fromJson(e as Map<String, dynamic>))
+        .toList(),
     additionalProperties: NowEntry._extras(json, 'additionalProperties') == null
         ? const {}
         : NowEntry._readExtras(NowEntry._extras(json, 'additionalProperties')),
@@ -54,6 +56,5 @@ Map<String, dynamic> _$NowEntryToJson(NowEntry instance) => <String, dynamic>{
   if (instance.timeOfDay case final $value?)
     'time_of_day': NowEntry._write_timeOfDay($value),
   'assignee': ?instance.assignee?.toJson(),
-  'room': ?instance.room?.toJson(),
-  'place': ?instance.place?.toJson(),
+  'places': instance.places.map((e) => e.toJson()).toList(),
 };

@@ -1229,13 +1229,48 @@
   "@screensEditorDeleteConfirmKey": {
     "description": "screens.editor.deleteConfirmKey"
   },
-  "screensEditorPlace": "Place",
-  "@screensEditorPlace": {
-    "description": "screens.editor.place"
+  "screensEditorPlaces": "Places",
+  "@screensEditorPlaces": {
+    "description": "screens.editor.places"
   },
-  "screensEditorFactPlace": "Place",
-  "@screensEditorFactPlace": {
-    "description": "screens.editor.factPlace"
+  "screensEditorPlacesKey": "Choose a place",
+  "@screensEditorPlacesKey": {
+    "description": "screens.editor.placesKey"
+  },
+  "screensEditorPlacesRemoveName": "Take {name} off the task",
+  "@screensEditorPlacesRemoveName": {
+    "description": "screens.editor.placesRemoveName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorPlacesAdded": "{name} is on the task.",
+  "@screensEditorPlacesAdded": {
+    "description": "screens.editor.placesAdded",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorPlacesRemoved": "{name} is off the task.",
+  "@screensEditorPlacesRemoved": {
+    "description": "screens.editor.placesRemoved",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorPlacesFull": "A task holds 10 places at most. Remove one to choose another.",
+  "@screensEditorPlacesFull": {
+    "description": "screens.editor.placesFull"
+  },
+  "screensEditorFactPlaces": "Places",
+  "@screensEditorFactPlaces": {
+    "description": "screens.editor.factPlaces"
   },
   "screensEditorItems": "Items",
   "@screensEditorItems": {
@@ -2004,7 +2039,7 @@
   "@placesKeepKey": {
     "description": "places.keepKey"
   },
-  "placesDeleteRoom": "Its things move up to {parent}. Its tasks keep going, just without a room. This cannot be undone.",
+  "placesDeleteRoom": "Its things move up to {parent}. Its tasks keep going, just without this room. This cannot be undone.",
   "@placesDeleteRoom": {
     "description": "places.deleteRoom",
     "placeholders": {
@@ -2013,7 +2048,7 @@
       }
     }
   },
-  "placesDeleteRoomFull": "The places inside it and its things move up to {parent}. Its tasks keep going, just without a room. This cannot be undone.",
+  "placesDeleteRoomFull": "The places inside it and its things move up to {parent}. Its tasks keep going, just without this room. This cannot be undone.",
   "@placesDeleteRoomFull": {
     "description": "places.deleteRoomFull",
     "placeholders": {
@@ -2132,6 +2167,14 @@
   "placesLabelKey": "Print label",
   "@placesLabelKey": {
     "description": "places.labelKey"
+  },
+  "placesTasksTitle": "Tasks",
+  "@placesTasksTitle": {
+    "description": "places.tasksTitle"
+  },
+  "placesTasksNone": "No task is at this place.",
+  "@placesTasksNone": {
+    "description": "places.tasksNone"
   },
   "pickerMoveTitle": "Move {name}",
   "@pickerMoveTitle": {
@@ -2272,6 +2315,18 @@
         "type": "String"
       }
     }
+  },
+  "pickerPlaceHome": "Open a place to choose it.",
+  "@pickerPlaceHome": {
+    "description": "picker.placeHome"
+  },
+  "pickerPlaceOnTask": "This place is on the task already.",
+  "@pickerPlaceOnTask": {
+    "description": "picker.placeOnTask"
+  },
+  "pickerPlaceChosen": "Chosen",
+  "@pickerPlaceChosen": {
+    "description": "picker.placeChosen"
   },
   "membersTitle": "Members",
   "@membersTitle": {

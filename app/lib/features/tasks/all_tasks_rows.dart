@@ -11,6 +11,7 @@ import '../../core/l10n/l10n.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
 import 'next_words.dart';
+import 'place_chips.dart';
 import 'schedule_words.dart';
 
 /// The running tasks of All tasks, with the keys that sort them.
@@ -67,7 +68,7 @@ class RunningTasks extends ConsumerWidget {
               null => null,
             },
             assignee: task.assignee,
-            place: task.place,
+            places: task.places,
           ),
       ],
     );
@@ -100,7 +101,7 @@ class PausedTasks extends ConsumerWidget {
             schedule: _schedule(task.schedule, texts, format),
             paused: true,
             assignee: task.assignee,
-            place: task.place,
+            places: task.places,
           ),
       ],
     );
@@ -219,7 +220,7 @@ class _Row extends StatelessWidget {
     this.time,
     this.paused = false,
     this.assignee,
-    this.place,
+    required this.places,
   });
 
   final String id;
@@ -233,7 +234,7 @@ class _Row extends StatelessWidget {
   final TimePlate? time;
   final bool paused;
   final HouseholdMember? assignee;
-  final TaskPlace? place;
+  final List<TaskPlace> places;
 
   String get _address => '/tasks/$id';
 
@@ -268,7 +269,7 @@ class _Row extends StatelessWidget {
     );
     final chips = [
       if (assignee case final member?) ArcadeChip.person(member.name, color: member.colour.mark),
-      if (place case final place?) ArcadeChip.place(place.name),
+      ...placeChips(places),
     ];
     final edit = Padding(
       padding: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),

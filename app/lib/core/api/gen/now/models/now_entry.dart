@@ -5,7 +5,6 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import '../../schedule/models/task_schedule.dart';
 import '../../schedule/models/time_of_day.dart';
 import 'household_member.dart';
-import 'room.dart';
 import 'task_place.dart';
 
 part 'now_entry.freezed.dart';
@@ -41,11 +40,8 @@ class const NowEntry({
   /// A member of the household, as others see them: no email, no settings.
   @JsonKey(disallowNullValue: true, includeIfNull: false) final HouseholdMember? assignee,
 
-  /// The room a task is in: the place directly under Home that is, or that contains, the task's place.
-  @JsonKey(disallowNullValue: true, includeIfNull: false) final Room? room,
-
-  /// The place a task is at, which may be a room or any place inside one.
-  @JsonKey(disallowNullValue: true, includeIfNull: false) final TaskPlace? place,
+  /// The places the task is done at, in the order the member chose them. Empty when it is at none; a deleted place is never here.
+  @JsonKey(required: true, disallowNullValue: true) required final List<TaskPlace> places,
 
   @JsonKey(readValue: NowEntry._extras, fromJson: NowEntry._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
@@ -58,8 +54,7 @@ class const NowEntry({
     "date",
     "time_of_day",
     "assignee",
-    "room",
-    "place",
+    "places",
   };
 
   factory NowEntry.fromJson(Map<String, Object?> json) => _$NowEntryFromJson(json);

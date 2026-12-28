@@ -50,8 +50,19 @@ const (
 	plants = "0193a000-0000-7000-8000-000000000003"
 	filter = "0193a000-0000-7000-8000-000000000004"
 
+	home  = "0193a000-0000-7000-8000-000000000005"
+	room  = "0193a000-0000-7000-8000-000000000006"
+	shelf = "0193a000-0000-7000-8000-000000000007"
+
 	insertHousehold = `INSERT INTO household (time_zone, created_at, roll_forward_at) VALUES ('Europe/Paris', now(), now())`
 )
+
+// insertPlaces adds Home, a room in it and a shelf in the room.
+var insertPlaces = []string{
+	`INSERT INTO places (id, name, name_key, position, created_at, updated_at) VALUES ('` + home + `', 'Home', 'home', 0, now(), now())`,
+	`INSERT INTO places (id, parent_id, name, name_key, position, created_at, updated_at) VALUES ('` + room + `', '` + home + `', 'Room', 'room', 0, now(), now())`,
+	`INSERT INTO places (id, parent_id, name, name_key, position, created_at, updated_at) VALUES ('` + shelf + `', '` + room + `', 'Shelf', 'shelf', 0, now(), now())`,
+}
 
 func migrated(t *testing.T) (ownerDB, appDB *sql.DB) {
 	t.Helper()
@@ -70,7 +81,7 @@ func migrated(t *testing.T) (ownerDB, appDB *sql.DB) {
 // rows, nor change the schema that holds them to that.
 func TestTheApplicationRoleCannotDeleteWhatIsKeptNorChangeTheSchema(t *testing.T) {
 	_, app := migrated(t)
-	for _, table := range []string{"household", "members", "credentials", "agent_tokens", "places", "items", "tasks", "task_items"} {
+	for _, table := range []string{"household", "members", "credentials", "agent_tokens", "places", "items", "tasks", "task_items", "task_places"} {
 		refused(t, app, insufficientPrivilege, "", "DELETE FROM "+table)
 	}
 	for _, table := range []string{"devices", "sessions", "password_resets", "invites", "occurrences", "pictures", "picture_erasures"} {
@@ -144,4 +155,32 @@ func TestACurrentLinkIsBetweenACurrentTaskAndACurrentItem(t *testing.T) {
 	exec(t, app, `UPDATE items SET deleted_at = now(), deleted_by = '`+owner+`'`)
 	refused(t, app, foreignKeyViolation, "task_items_item_id_fkey", link(plants))
 	refused(t, app, foreignKeyViolation, "task_items_item_id_fkey", `UPDATE task_items SET deleted_at = NULL, deleted_by = NULL WHERE task_id = '`+plants+`'`)
+}
+
+func TestACurrentLinkIsBetweenACurrentTaskAndACurrentPlace(t *testing.T) {
+	db, app := migrated(t)
+	link := func(task, place string) string {
+		return `INSERT INTO task_places (id, task_id, place_id, position, created_at)
+			VALUES (gen_random_uuid(), '` + task + `', '` + place + `', 0, now())`
+	}
+	exec(t, db, insertPlaces...)
+
+	exec(t, app, link(bins, room), link(plants, room), link(plants, shelf))
+	refused(t, app, uniqueViolation, "task_places_current_key", link(bins, room))
+	refused(t, app, checkViolation, "task_places_position_check", `UPDATE task_places SET position = -1`)
+	refused(t, app, checkViolation, "task_places_deleted_by_shape", `UPDATE task_places SET deleted_by = '`+owner+`'`)
+	refused(t, app, checkViolation, "task_places_deleted_at_check", `UPDATE task_places SET deleted_at = 'infinity'`)
+	refused(t, app, foreignKeyViolation, "task_places_place_id_fkey", link(bins, home))
+	refused(t, app, foreignKeyViolation, "task_places_place_id_fkey", `UPDATE task_places SET place_id = '`+home+`' WHERE task_id = '`+plants+`' AND place_id = '`+room+`'`)
+
+	exec(t, app,
+		`UPDATE task_places SET deleted_at = now(), deleted_by = '`+owner+`'`,
+		link(bins, room), // named again: the old link stays beside the new one
+		`UPDATE task_places SET deleted_at = now() WHERE deleted_at IS NULL`,
+		`UPDATE tasks SET deleted_at = now() WHERE id = '`+bins+`'`)
+	refused(t, app, foreignKeyViolation, "task_places_task_id_fkey", link(bins, room))
+	exec(t, app, `UPDATE places SET deleted_at = now(), deleted_by = '`+owner+`' WHERE id = '`+shelf+`'`)
+	refused(t, app, foreignKeyViolation, "task_places_place_id_fkey", link(plants, shelf))
+	refused(t, app, foreignKeyViolation, "task_places_place_id_fkey",
+		`UPDATE task_places SET deleted_at = NULL, deleted_by = NULL WHERE task_id = '`+plants+`' AND place_id = '`+shelf+`'`)
 }

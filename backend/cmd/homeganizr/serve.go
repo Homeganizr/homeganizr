@@ -540,7 +540,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Max:           cfg.Pictures.MaxPerHousehold,
 	}
 	taskService := &service.TaskService{
-		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Places: places, Tx: tx, Now: now, Events: hub,
+		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Tx: tx, Now: now, Events: hub,
 		Limiter:    service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
 		UndoWindow: cfg.Tasks.UndoWindow,
 	}

@@ -1535,17 +1535,47 @@ abstract class AppLocalizations {
   /// **'Delete task'**
   String get screensEditorDeleteConfirmKey;
 
-  /// screens.editor.place
+  /// screens.editor.places
   ///
   /// In en, this message translates to:
-  /// **'Place'**
-  String get screensEditorPlace;
+  /// **'Places'**
+  String get screensEditorPlaces;
 
-  /// screens.editor.factPlace
+  /// screens.editor.placesKey
   ///
   /// In en, this message translates to:
-  /// **'Place'**
-  String get screensEditorFactPlace;
+  /// **'Choose a place'**
+  String get screensEditorPlacesKey;
+
+  /// screens.editor.placesRemoveName
+  ///
+  /// In en, this message translates to:
+  /// **'Take {name} off the task'**
+  String screensEditorPlacesRemoveName({required String name});
+
+  /// screens.editor.placesAdded
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is on the task.'**
+  String screensEditorPlacesAdded({required String name});
+
+  /// screens.editor.placesRemoved
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is off the task.'**
+  String screensEditorPlacesRemoved({required String name});
+
+  /// screens.editor.placesFull
+  ///
+  /// In en, this message translates to:
+  /// **'A task holds 10 places at most. Remove one to choose another.'**
+  String get screensEditorPlacesFull;
+
+  /// screens.editor.factPlaces
+  ///
+  /// In en, this message translates to:
+  /// **'Places'**
+  String get screensEditorFactPlaces;
 
   /// screens.editor.items
   ///
@@ -2552,13 +2582,13 @@ abstract class AppLocalizations {
   /// places.deleteRoom
   ///
   /// In en, this message translates to:
-  /// **'Its things move up to {parent}. Its tasks keep going, just without a room. This cannot be undone.'**
+  /// **'Its things move up to {parent}. Its tasks keep going, just without this room. This cannot be undone.'**
   String placesDeleteRoom({required String parent});
 
   /// places.deleteRoomFull
   ///
   /// In en, this message translates to:
-  /// **'The places inside it and its things move up to {parent}. Its tasks keep going, just without a room. This cannot be undone.'**
+  /// **'The places inside it and its things move up to {parent}. Its tasks keep going, just without this room. This cannot be undone.'**
   String placesDeleteRoomFull({required String parent});
 
   /// places.deletePlace
@@ -2632,6 +2662,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Print label'**
   String get placesLabelKey;
+
+  /// places.tasksTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get placesTasksTitle;
+
+  /// places.tasksNone
+  ///
+  /// In en, this message translates to:
+  /// **'No task is at this place.'**
+  String get placesTasksNone;
 
   /// picker.moveTitle
   ///
@@ -2800,6 +2842,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No items in {name}.'**
   String pickerNoItems({required String name});
+
+  /// picker.placeHome
+  ///
+  /// In en, this message translates to:
+  /// **'Open a place to choose it.'**
+  String get pickerPlaceHome;
+
+  /// picker.placeOnTask
+  ///
+  /// In en, this message translates to:
+  /// **'This place is on the task already.'**
+  String get pickerPlaceOnTask;
+
+  /// picker.placeChosen
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen'**
+  String get pickerPlaceChosen;
 
   /// members.title
   ///

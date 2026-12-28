@@ -25,8 +25,8 @@ func TestTaskListAnswer(t *testing.T) {
 	at, err := schedule.NewTimeOfDay(8, 30)
 	require.NoError(t, err)
 	member := store.Member{ID: uuid.New(), Name: "Kim", Colour: "lime"}
-	room := store.Room{ID: uuid.New(), Name: "Kitchen"}
-	shelf := store.TaskPlace{ID: uuid.New(), Name: "Top shelf"}
+	room := uuid.New()
+	places := []store.TaskPlace{{ID: uuid.New(), Name: "Top shelf", RoomID: room}, {ID: room, Name: "Kitchen", RoomID: room}}
 	ids := make([]uuid.UUID, 6)
 	for i := range ids {
 		ids[i] = uuid.New()
@@ -39,7 +39,7 @@ func TestTaskListAnswer(t *testing.T) {
 	}
 	first := running(0, service.NextToday)
 	first.Task.TimeOfDay = at
-	first.Assignee, first.Room, first.Place = &member, &room, &shelf
+	first.Assignee, first.Task.Places = &member, places
 	list := service.TaskList{
 		Today: schedule.Date{Year: 2026, Month: 12, Day: 6},
 		Running: []service.RunningTask{
@@ -47,8 +47,8 @@ func TestTaskListAnswer(t *testing.T) {
 			running(3, service.NextDeadline), running(4, service.NextAnyTime),
 		},
 		Paused: []store.ListedTask{{
-			Task:     store.Task{ID: ids[5], Title: "p", Schedule: noDate, TimeOfDay: at, Paused: true},
-			Assignee: &member, Room: &room, Place: &shelf,
+			Task:     store.Task{ID: ids[5], Title: "p", Schedule: noDate, TimeOfDay: at, Paused: true, Places: places},
+			Assignee: &member,
 		}},
 	}
 
@@ -58,16 +58,17 @@ func TestTaskListAnswer(t *testing.T) {
 	raw, err := json.Marshal(resp)
 	require.NoError(t, err)
 	sch := `{"kind":"oneOff","when":{"mode":"noDate"}}`
-	who := `"assignee":{"id":"` + member.ID.String() + `","name":"Kim","colour":"lime"},"room":{"id":"` + room.ID.String() + `","name":"Kitchen"},"place":{"id":"` + shelf.ID.String() + `","name":"Top shelf"}`
+	who := `"assignee":{"id":"` + member.ID.String() + `","name":"Kim","colour":"lime"},"places":[{"id":"` + places[0].ID.String() + `","name":"Top shelf","room_id":"` + room.String() + `"},` +
+		`{"id":"` + room.String() + `","name":"Kitchen","room_id":"` + room.String() + `"}]`
 	row := func(i int, rest string) string {
 		return `{"id":"` + ids[i].String() + `","title":"t","schedule":` + sch + `,` + rest + `}`
 	}
 	assert.JSONEq(t, `{"today":"2026-12-06","running":[
 		`+row(0, `"next":"today","time_of_day":"08:30",`+who)+`,
-		`+row(1, `"next":"on_list_now"`)+`,
-		`+row(2, `"next":"date","next_date":"2026-12-09"`)+`,
-		`+row(3, `"next":"deadline","next_date":"2026-12-09"`)+`,
-		`+row(4, `"next":"any_time"`)+`
+		`+row(1, `"next":"on_list_now","places":[]`)+`,
+		`+row(2, `"next":"date","next_date":"2026-12-09","places":[]`)+`,
+		`+row(3, `"next":"deadline","next_date":"2026-12-09","places":[]`)+`,
+		`+row(4, `"next":"any_time","places":[]`)+`
 	],"paused":[{"id":"`+ids[5].String()+`","title":"p","schedule":`+sch+`,`+who+`}]}`, string(raw),
 		"next_date only with date and deadline; a paused row has no time, and nothing says when or by whom it was paused")
 
@@ -96,7 +97,7 @@ func TestPauseResumeAndDeleteAnswers(t *testing.T) {
 		assert.IsType(t, gen.PauseTask200JSONResponse{}, resp)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":true,"items":[]}`, string(raw))
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":true,"items":[],"places":[]}`, string(raw))
 	})
 	t.Run("resume", func(t *testing.T) {
 		running := task
@@ -107,7 +108,7 @@ func TestPauseResumeAndDeleteAnswers(t *testing.T) {
 		assert.IsType(t, gen.ResumeTask200JSONResponse{}, resp)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":false,"items":[],
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":false,"items":[],"places":[],
 			"shows_on_now_from":"2026-12-10"}`, string(raw))
 	})
 	t.Run("delete", func(t *testing.T) {

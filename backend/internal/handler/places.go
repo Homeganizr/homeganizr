@@ -228,5 +228,3 @@ func placesToAPI(places []store.Place) gen.Places {
 	}
 	return out
 }
-
-func roomToAPI(r store.Room) gen.Room { return gen.Room{Id: r.ID, Name: r.Name} }

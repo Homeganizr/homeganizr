@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart' show EditableText, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:homeganizr/features/tasks/editor/place_field.dart';
+import 'package:homeganizr/features/tasks/editor/places_field.dart';
 import 'package:homeganizr/shell/shell.dart';
 
 import '../../support.dart';
@@ -39,6 +39,7 @@ Map<String, Object?> saved({bool paused = false, String? showsFrom}) => {
   'schedule': sent.oneOff,
   'miss_policy': 'staysUntilHandled',
   'paused': paused,
+  'places': const <Object?>[],
   'items': const <Object?>[],
   'shows_on_now_from': ?showsFrom,
 };
@@ -93,7 +94,8 @@ extension Editor on Core {
     await wait();
   }
 
-  bool get placeHasFocus => tester.widget<PlaceField>(find.byType(PlaceField)).focusNode!.hasFocus;
+  /// The key that opens the place choice has the focus.
+  bool get placeHasFocus => tester.widget<PlacesField>(find.byType(PlacesField)).focusNode.hasFocus;
 
   Future<void> press(String id) async {
     await tester.tap(byId(id));

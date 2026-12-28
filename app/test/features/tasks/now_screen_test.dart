@@ -15,7 +15,7 @@ final _sample = sent.now(
       date: '2026-12-02',
       time: '20:30',
       assignee: sent.member('Vera'),
-      place: sent.place('Kitchen'),
+      places: [sent.place('Kitchen')],
     ),
     sent.entry('Bins', schedule: sent.afterCompletion(2, 'weeks'), date: '2026-12-02'),
   ],
@@ -76,6 +76,29 @@ void main() {
     expect(textIn('Recycling', 'Vera'), findsOneWidget);
     expect(textIn('Recycling', 'Kitchen'), findsOneWidget);
     expect(find.textContaining(RegExp(r'late|overdue|missed|expired|days? ago', caseSensitive: false)), findsNothing);
+  });
+
+  screenTest('a row names up to three places, then two and how many more, which a screen reader names', (core) async {
+    Map<String, Object?> at(String title, List<String> names) =>
+        sent.entry(title, places: [for (final name in names) sent.place(name)]);
+    core.server.handlers[_now] = (_) => json(
+      200,
+      sent.now(
+        dueToday: [
+          at('Three', ['Kitchen', 'Bath', 'Hall']),
+          at('Four', ['Kitchen', 'Bath', 'Hall', 'Attic']),
+        ],
+      ),
+    );
+    await home.openList(core, '/now', me: member());
+    for (final name in ['Kitchen', 'Bath', 'Hall']) {
+      expect(textIn('Three', name), findsOneWidget, reason: name);
+    }
+    expect(textIn('Four', 'Kitchen'), findsOneWidget);
+    expect(textIn('Four', 'Bath'), findsOneWidget);
+    expect(textIn('Four', 'Hall'), findsNothing);
+    expect(textIn('Four', '+2'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Hall, Attic')), findsOneWidget);
   });
 
   screenTest('each Done control is a checkbox with the title of its task in its name', (core) async {

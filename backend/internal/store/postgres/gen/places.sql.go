@@ -182,12 +182,14 @@ func (q *Queries) LockPlaces(ctx context.Context) error {
 
 const lockTasksAtPlace = `-- name: LockTasksAtPlace :many
 
-SELECT id FROM tasks WHERE place_id = $1::uuid ORDER BY id FOR UPDATE
+SELECT id FROM tasks
+WHERE id IN (SELECT l.task_id FROM task_places l WHERE l.place_id = $1::uuid AND l.deleted_at IS NULL)
+ORDER BY id FOR UPDATE
 `
 
 // What follows deletes a place and moves what it held up one level, in this
 // order (PlaceRepository.Delete).
-// Deleted tasks too: they leave the place with the others.
+// The tasks at a place, whose links the deletion changes next.
 func (q *Queries) LockTasksAtPlace(ctx context.Context, placeID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockTasksAtPlace, placeID)
 	if err != nil {
@@ -321,14 +323,19 @@ func (q *Queries) MovePlacesUp(ctx context.Context, arg MovePlacesUpParams) erro
 }
 
 const moveTasksOfPlace = `-- name: MoveTasksOfPlace :exec
-UPDATE tasks SET place_id = $1::uuid WHERE place_id = $2::uuid
+UPDATE task_places l SET place_id = $1::uuid
+WHERE l.place_id = $2::uuid AND l.deleted_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM task_places o
+        WHERE o.task_id = l.task_id AND o.place_id = $1::uuid AND o.deleted_at IS NULL)
 `
 
 type MoveTasksOfPlaceParams struct {
-	NewPlaceID *uuid.UUID
+	NewPlaceID uuid.UUID
 	PlaceID    uuid.UUID
 }
 
+// The tasks at the place are at the other in its stead, at the same position.
+// One that is at both already is left as it is: UnlinkPlace follows.
 func (q *Queries) MoveTasksOfPlace(ctx context.Context, arg MoveTasksOfPlaceParams) error {
 	_, err := q.db.Exec(ctx, moveTasksOfPlace, arg.NewPlaceID, arg.PlaceID)
 	return err
@@ -445,32 +452,6 @@ func (q *Queries) ReorderPlaces(ctx context.Context, arg ReorderPlacesParams) er
 	return err
 }
 
-const roomOfPlace = `-- name: RoomOfPlace :one
-WITH RECURSIVE above AS (
-    SELECT p.id, p.parent_id FROM places p
-    WHERE p.id = $1 AND p.deleted_at IS NULL
-    UNION
-    SELECT p.id, p.parent_id FROM above a CROSS JOIN LATERAL (
-        SELECT q.id, q.parent_id FROM places q
-        WHERE q.id = a.parent_id AND q.deleted_at IS NULL
-        OFFSET 0
-    ) p
-)
-SELECT a.id FROM above a JOIN places h ON h.id = a.parent_id
-WHERE h.parent_id IS NULL AND h.deleted_at IS NULL
-`
-
-// The room a place is in: itself, or the place above it that is directly
-// under Home. No row for Home, and for a place that is deleted or does not
-// exist. Each step up is a lookup of its own (OFFSET 0 keeps it one): joined,
-// PostgreSQL may read all the places per level.
-func (q *Queries) RoomOfPlace(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, roomOfPlace, id)
-	var id_2 uuid.UUID
-	err := row.Scan(&id_2)
-	return id_2, err
-}
-
 const setLockTimeout = `-- name: SetLockTimeout :exec
 SELECT set_config('lock_timeout', $1::text, true)
 `
@@ -480,5 +461,22 @@ SELECT set_config('lock_timeout', $1::text, true)
 // the repository sets it only around an advisory lock.
 func (q *Queries) SetLockTimeout(ctx context.Context, wait string) error {
 	_, err := q.db.Exec(ctx, setLockTimeout, wait)
+	return err
+}
+
+const unlinkPlace = `-- name: UnlinkPlace :exec
+UPDATE task_places SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
+WHERE place_id = $3::uuid AND deleted_at IS NULL
+`
+
+type UnlinkPlaceParams struct {
+	At      time.Time
+	Actor   uuid.UUID
+	PlaceID uuid.UUID
+}
+
+// Takes a place off the tasks that are still at it.
+func (q *Queries) UnlinkPlace(ctx context.Context, arg UnlinkPlaceParams) error {
+	_, err := q.db.Exec(ctx, unlinkPlace, arg.At, arg.Actor, arg.PlaceID)
 	return err
 }
