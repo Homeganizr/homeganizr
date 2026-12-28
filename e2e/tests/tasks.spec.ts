@@ -57,7 +57,7 @@ for (const viewport of sizes) {
 }
 
 test("a task is paused and resumed", async ({ page }) => {
-  const task = await addTask(page.request, "Descale the kettle", 30);
+  const task = await addTask(page.request, "Descale the kettle", { everyDays: 30 });
   const row = await occurrenceOf(page.request, "Descale the kettle");
   const pause = byId(page, "toggle.paused");
   const answered = (write: string) => page.waitForResponse((answer) => answer.url().endsWith(`/${task}/${write}`));

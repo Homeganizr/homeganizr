@@ -830,8 +830,12 @@ description = "Task editor: a time of day was given to a task done once with no 
 other = "A task with no date can't have a time. Choose a day or a deadline, or remove the time."
 
 [error.place_not_found.task_place]
-description = "Task editor: the place chosen for the task no longer exists, for example another member removed it a moment ago."
-other = "That place doesn't exist anymore. Choose another one, or no place."
+description = "Task editor: a place chosen for the task no longer exists, for example another member deleted it a moment ago. The task was not saved."
+other = "One of these places doesn't exist anymore. Remove it and save again."
+
+[error.too_many_task_places.limit]
+description = "Task editor: more than 10 places were chosen for the task, the most it can have. The task was not saved."
+other = "A task can have 10 places at most. Remove some and save again."
 
 [error.item_not_found.task_item]
 description = "Task editor: an item chosen for the task no longer exists, for example another member deleted it a moment ago. The task was not saved."

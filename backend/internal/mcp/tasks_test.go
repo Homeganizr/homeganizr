@@ -72,7 +72,7 @@ func (f *fakeTasks) Create(_ context.Context, in service.TaskInput) (service.Sav
 		return service.SavedTask{}, err
 	}
 	in.Schedule = resolved
-	t := store.Task{ID: uuid.New(), Title: in.Title, Notes: in.Notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, PlaceID: in.PlaceID, RoomID: in.PlaceID}
+	t := store.Task{ID: uuid.New(), Title: in.Title, Notes: in.Notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, Places: fakePlacesOf(in.PlaceIDs)}
 	f.tasks[t.ID] = t
 	f.open[uuid.New()] = t.ID
 	saved := service.SavedTask{Task: t}
@@ -88,8 +88,22 @@ func (f *fakeTasks) Update(_ context.Context, id uuid.UUID, in service.TaskInput
 		return service.SavedTask{}, service.ErrTaskNotFound
 	}
 	t.Title, t.Notes, t.Schedule = in.Title, in.Notes, in.Schedule
+	if in.PlaceIDs != nil {
+		t.Places = fakePlacesOf(in.PlaceIDs)
+	}
 	f.tasks[id] = t
 	return service.SavedTask{Task: t}, nil
+}
+
+// fakePlacesOf is places as sent, each a room.
+func fakePlacesOf(ids *[]uuid.UUID) []store.TaskPlace {
+	var out []store.TaskPlace
+	if ids != nil {
+		for _, id := range *ids {
+			out = append(out, store.TaskPlace{ID: id, Name: "Room", RoomID: id})
+		}
+	}
+	return out
 }
 
 // fakeNext is the next date the fake gives a repeating task.
@@ -265,6 +279,33 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	assert.Contains(t, string(text(res)), `"Water the ferns"`)
 	assert.NotContains(t, string(text(res)), `"notes"`, "a field left out is emptied")
 	assert.NotContains(t, string(text(res)), `"shows_on_now_from"`, "on Now today: nothing said")
+
+	// The places go to the service in their order; left out, they are kept.
+	first, second := uuid.NewString(), uuid.NewString()
+	at := func(id string) string { return `{"id":"` + id + `","name":"Room","room_id":"` + id + `"}` }
+	places := `"places":[` + at(second) + `,` + at(first) + `]`
+	res = call("create_task", map[string]any{"body": map[string]any{"title": "Sweep", "schedule": whenever, "place_ids": []string{second, first}}})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.Contains(t, string(text(res)), places)
+	var swept struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal(text(res), &swept))
+	for _, tool := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"update_task", map[string]any{"taskId": swept.ID, "body": map[string]any{"title": "Sweep", "schedule": whenever}}, places},
+		{"get_task", map[string]any{"taskId": swept.ID}, places},
+		{"update_task", map[string]any{"taskId": swept.ID, "body": map[string]any{"title": "Sweep", "schedule": whenever, "place_ids": []string{}}}, `"places":[]`},
+	} {
+		res = call(tool.name, tool.args)
+		require.False(t, res.IsError, "%+v", res.Content)
+		assert.Contains(t, string(text(res)), tool.want, tool.name)
+	}
+	res = call("delete_task", map[string]any{"taskId": swept.ID})
+	require.False(t, res.IsError, "%+v", res.Content)
 
 	res = call("get_now", map[string]any{})
 	require.False(t, res.IsError, "%+v", res.Content)

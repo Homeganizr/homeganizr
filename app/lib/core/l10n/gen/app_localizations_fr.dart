@@ -977,10 +977,31 @@ class AppLocalizationsFr extends AppLocalizations {
   String get screensEditorDeleteConfirmKey => 'Supprimer la tâche';
 
   @override
-  String get screensEditorPlace => 'Endroit';
+  String get screensEditorPlaces => 'Endroits';
 
   @override
-  String get screensEditorFactPlace => 'Endroit';
+  String get screensEditorPlacesKey => 'Choisir un endroit';
+
+  @override
+  String screensEditorPlacesRemoveName({required String name}) {
+    return 'Retirer $name de la tâche';
+  }
+
+  @override
+  String screensEditorPlacesAdded({required String name}) {
+    return 'Endroit ajouté à la tâche : $name.';
+  }
+
+  @override
+  String screensEditorPlacesRemoved({required String name}) {
+    return 'Endroit retiré de la tâche : $name.';
+  }
+
+  @override
+  String get screensEditorPlacesFull => 'Une tâche peut avoir 10 endroits au maximum. Retires-en un pour en choisir un autre.';
+
+  @override
+  String get screensEditorFactPlaces => 'Endroits';
 
   @override
   String get screensEditorItems => 'Objets';
@@ -1521,12 +1542,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String placesDeleteRoom({required String parent}) {
-    return 'Ses objets remontent dans $parent. Ses tâches continuent, simplement sans pièce. C\'est définitif.';
+    return 'Ses objets remontent dans $parent. Ses tâches continuent, simplement sans cette pièce. C\'est définitif.';
   }
 
   @override
   String placesDeleteRoomFull({required String parent}) {
-    return 'Les endroits à l\'intérieur et ses objets remontent dans $parent. Ses tâches continuent, simplement sans pièce. C\'est définitif.';
+    return 'Les endroits à l\'intérieur et ses objets remontent dans $parent. Ses tâches continuent, simplement sans cette pièce. C\'est définitif.';
   }
 
   @override
@@ -1582,6 +1603,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get placesLabelKey => 'Imprimer l\'étiquette';
+
+  @override
+  String get placesTasksTitle => 'Tâches';
+
+  @override
+  String get placesTasksNone => 'Aucune tâche à cet endroit.';
 
   @override
   String pickerMoveTitle({required String name}) {
@@ -1676,6 +1703,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String pickerNoItems({required String name}) {
     return 'Aucun objet dans $name.';
   }
+
+  @override
+  String get pickerPlaceHome => 'Ouvre un endroit pour le choisir.';
+
+  @override
+  String get pickerPlaceOnTask => 'Cet endroit est déjà ajouté à la tâche.';
+
+  @override
+  String get pickerPlaceChosen => 'Choisi';
 
   @override
   String get membersTitle => 'Membres';

@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"io/fs"
 	"os"
+	"regexp"
+	"slices"
 	"testing"
 	"testing/fstest"
 
@@ -75,9 +77,16 @@ func schemaOf(t *testing.T, db *sql.DB) []string {
 	return lines
 }
 
-// released migrates a new database with the one migration file that an
-// earlier release had, and fills it with a household, a task and an item.
-func released(t *testing.T, schema []byte) (url string, db *sql.DB) {
+const (
+	atRoom  = "0193a000-0000-7000-8000-000000000008"
+	atShelf = "0193a000-0000-7000-8000-000000000009"
+	gone    = "0193a000-0000-7000-8000-00000000000a"
+)
+
+// released migrates a new database with the migration files that an earlier
+// release had, and fills it with a household, an item and tasks with and
+// without a place, one of them deleted.
+func released(t *testing.T, files fstest.MapFS) (url string, db *sql.DB) {
 	t.Helper()
 	url = testdb.New(t)
 	testdb.AppURL(t, url)
@@ -86,27 +95,75 @@ func released(t *testing.T, schema []byte) (url string, db *sql.DB) {
 	db.SetMaxOpenConns(1)
 	_, err := db.ExecContext(t.Context(), `SELECT set_config($1, $2, false)`, migrate.AppRoleSetting, testdb.AppRole())
 	require.NoError(t, err)
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, fstest.MapFS{"00001_schema.sql": {Data: schema}})
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, files)
 	require.NoError(t, err)
 	_, err = provider.Up(t.Context())
 	require.NoError(t, err)
 
+	task := func(id, title, place string) string {
+		return `INSERT INTO tasks (id, title, schedule_kind, one_off_mode, one_off_date, place_id, created_at, updated_at)
+			VALUES ('` + id + `', '` + title + `', 'one_off', 'scheduled_day', '2026-12-09', ` + place + `, now(), now())`
+	}
 	exec(t, db, insertHousehold,
-		`INSERT INTO members (id, name, colour, language, owner, created_at, updated_at) VALUES ('`+owner+`', 'Sam', 'magenta', 'en', true, now(), now())`,
-		`INSERT INTO places (id, name, name_key, position, created_at, updated_at) VALUES ('`+owner+`', 'Home', 'home', 0, now(), now())`,
-		`INSERT INTO items (id, place_id, name, name_key, created_at, updated_at) VALUES ('`+filter+`', '`+owner+`', 'Filter', 'filter', now(), now())`,
-		`INSERT INTO tasks (id, title, schedule_kind, one_off_mode, one_off_date, created_at, updated_at)
-		 VALUES ('`+bins+`', 'Bins', 'one_off', 'scheduled_day', '2026-12-09', now(), now())`)
+		`INSERT INTO members (id, name, colour, language, owner, created_at, updated_at) VALUES ('`+owner+`', 'Sam', 'magenta', 'en', true, now(), now())`)
+	exec(t, db, insertPlaces...)
+	exec(t, db,
+		`INSERT INTO items (id, place_id, name, name_key, created_at, updated_at) VALUES ('`+filter+`', '`+home+`', 'Filter', 'filter', now(), now())`,
+		task(bins, "Bins", "NULL"),
+		task(atRoom, "In the room", "'"+room+"'"),
+		task(atShelf, "On the shelf", "'"+shelf+"'"),
+		task(gone, "Gone", "'"+room+"'"),
+		`UPDATE tasks SET deleted_at = now(), deleted_by = '`+owner+`' WHERE id = '`+gone+`'`)
 	return url, db
 }
 
-const linkBins = `INSERT INTO task_items (id, task_id, item_id, created_at) VALUES ('` + plants + `', '` + bins + `', '` + filter + `', now())`
+// rows reads each row as one line of text.
+func rows(t *testing.T, db *sql.DB, query string) []string {
+	t.Helper()
+	found, err := db.QueryContext(t.Context(), query)
+	require.NoError(t, err)
+	defer func() { _ = found.Close() }()
+	var lines []string
+	for found.Next() {
+		var line string
+		require.NoError(t, found.Scan(&line))
+		lines = append(lines, line)
+	}
+	require.NoError(t, found.Err())
+	return lines
+}
+
+var columnNumber = regexp.MustCompile(`^(column \w+)\.\d+`)
+
+// unnumbered is the schema without the columns' numbers: a column that a
+// Down adds again goes to the end of its table.
+func unnumbered(schema []string) []string {
+	out := make([]string, len(schema))
+	for i, line := range schema {
+		out[i] = columnNumber.ReplaceAllString(line, "$1")
+	}
+	slices.Sort(out)
+	return out
+}
+
+const (
+	linkBins = `INSERT INTO task_items (id, task_id, item_id, created_at) VALUES ('` + plants + `', '` + bins + `', '` + filter + `', now())`
+	// The links to places, each as "task place position" and, when marked, by whom.
+	placeLinks = `SELECT concat_ws(' ', t.title, p.name, l.position, CASE WHEN l.deleted_at IS NOT NULL THEN 'deleted by ' || m.name END)
+		FROM task_places l JOIN tasks t ON t.id = l.task_id JOIN places p ON p.id = l.place_id
+		LEFT JOIN members m ON m.id = l.deleted_by ORDER BY t.title, l.position`
+	taskPlaces = `SELECT concat_ws(' ', t.title, coalesce(p.name, '-')) FROM tasks t LEFT JOIN places p ON p.id = t.place_id ORDER BY t.title`
+)
 
 // A database migrated by an earlier release ends with the schema a new one
-// gets, its rows kept, and the app can use what is new in it.
+// gets, its rows kept, and the app can use what is new in it. Going one step
+// back gives each task the first of its places again.
 func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
-	first, err := fs.ReadFile(db.Migrations, "migrations/00001_schema.sql")
-	require.NoError(t, err)
+	file := func(name string) *fstest.MapFile {
+		data, err := fs.ReadFile(db.Migrations, "migrations/"+name)
+		require.NoError(t, err)
+		return &fstest.MapFile{Data: data}
+	}
 	// Release 0.0.2 had the tables of the second migration in its first one,
 	// also under version 1. This is that file.
 	second, err := os.ReadFile("testdata/schema_0.0.2.sql")
@@ -126,21 +183,28 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 
 	for _, c := range []struct {
 		release string
-		schema  []byte
+		files   fstest.MapFS
 		linked  bool // the release could already link an item to a task
-	}{{"0.0.1", first, false}, {"0.0.2", second, true}} {
+	}{
+		{"0.0.1", fstest.MapFS{"00001_schema.sql": file("00001_schema.sql")}, false},
+		{"0.0.2", fstest.MapFS{"00001_schema.sql": {Data: second}}, true},
+		{"0.0.6", fstest.MapFS{"00001_schema.sql": file("00001_schema.sql"), "00002_task_items.sql": file("00002_task_items.sql")}, true},
+	} {
 		t.Run(c.release, func(t *testing.T) {
-			url, db := released(t, c.schema)
+			url, db := released(t, c.files)
 			var hasTable bool
 			require.NoError(t, db.QueryRowContext(t.Context(), `SELECT to_regclass('task_items') IS NOT NULL`).Scan(&hasTable))
 			require.Equal(t, c.linked, hasTable, "the starting state")
 			if c.linked {
 				exec(t, db, linkBins)
 			}
+			before := schemaOf(t, db)
+			placed := rows(t, db, taskPlaces)
 
 			applied := run(t, url, migrate.Up).Find("migration applied")
-			require.Len(t, applied, len(migrations)-1)
+			require.Len(t, applied, len(migrations)-len(c.files))
 			assert.Equal(t, want, schemaOf(t, db))
+			assert.Equal(t, []string{"Gone Room 0 deleted by Sam", "In the room Room 0", "On the shelf Shelf 0"}, rows(t, db, placeLinks))
 
 			app := open(t, testdb.AppURL(t, url))
 			if !c.linked {
@@ -150,6 +214,18 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 			require.NoError(t, app.QueryRowContext(t.Context(), `SELECT count(*) FROM task_items l
 				JOIN tasks t ON t.id = l.task_id JOIN items i ON i.id = l.item_id WHERE t.title = 'Bins' AND i.name = 'Filter'`).Scan(&links))
 			assert.Equal(t, 1, links)
+
+			// The shelf now comes before the room.
+			exec(t, app,
+				`UPDATE task_places SET position = 1 WHERE task_id = '`+atRoom+`'`,
+				`INSERT INTO task_places (id, task_id, place_id, position, created_at) VALUES (gen_random_uuid(), '`+atRoom+`', '`+shelf+`', 0, now())`)
+			run(t, url, migrate.Down)
+			// A deleted task has no current link, so it comes back with no place.
+			placed = slices.Replace(placed, 1, 3, "Gone -", "In the room Shelf")
+			assert.Equal(t, placed, rows(t, db, taskPlaces))
+			if c.linked {
+				assert.Equal(t, unnumbered(before), unnumbered(schemaOf(t, db)))
+			}
 
 			run(t, url, migrate.DownAll)
 			run(t, url, migrate.CheckEmpty)

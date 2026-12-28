@@ -49,16 +49,13 @@ type Place struct {
 	Picture *Picture
 }
 
-// Room is a place directly under Home, as a task shows it.
-type Room struct {
-	ID   uuid.UUID
-	Name string
-}
-
-// TaskPlace is the place a task is at, as a list shows it.
+// TaskPlace is a place a task is at, as the task shows it.
 type TaskPlace struct {
 	ID   uuid.UUID
 	Name string
+	// RoomID is the room it is in: itself, or the place above it that is
+	// directly under Home.
+	RoomID uuid.UUID
 }
 
 // NewPlace is a place to add, after the others of its parent.
@@ -95,15 +92,12 @@ type PlaceRepository interface {
 	// ErrPlaceInsideItself, ErrPlaceTooDeep or ErrHomeIsFixed.
 	Move(ctx context.Context, id, parent uuid.UUID, at time.Time) (Place, error)
 	// Delete marks the place deleted and moves what it held up one level: the
-	// places inside it take its spot, its items go to its parent, and its tasks
-	// to its parent, or to no place when the parent is Home. The caller holds
-	// the tasks lock too. It returns ErrNotFound for Home, and
+	// places inside it take its spot, its items go to its parent. The tasks at it
+	// are at its parent instead, once, or no more at it when the parent is Home.
+	// The caller holds the tasks lock too. It returns ErrNotFound for Home, and
 	// ErrPlaceNameTaken when a place that moves up meets its name there.
 	Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error
 	// Reorder puts the places inside parent in that order. The list must hold
 	// each of them once: the caller checks it, under Lock.
 	Reorder(ctx context.Context, parent uuid.UUID, ids []uuid.UUID, at time.Time) error
-	// RoomOf returns the room the place is in, itself when it is one. It
-	// returns ErrNotFound for Home.
-	RoomOf(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 }

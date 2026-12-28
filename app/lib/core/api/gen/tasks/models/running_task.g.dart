@@ -9,14 +9,13 @@ part of 'running_task.dart';
 RunningTask _$RunningTaskFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['id', 'title', 'schedule', 'next'],
+    requiredKeys: const ['id', 'title', 'schedule', 'places', 'next'],
     disallowNullValues: const [
       'id',
       'title',
       'schedule',
       'assignee',
-      'room',
-      'place',
+      'places',
       'next',
       'next_date',
     ],
@@ -31,12 +30,9 @@ RunningTask _$RunningTaskFromJson(Map<String, dynamic> json) {
     assignee: json['assignee'] == null
         ? null
         : HouseholdMember.fromJson(json['assignee'] as Map<String, dynamic>),
-    room: json['room'] == null
-        ? null
-        : Room.fromJson(json['room'] as Map<String, dynamic>),
-    place: json['place'] == null
-        ? null
-        : TaskPlace.fromJson(json['place'] as Map<String, dynamic>),
+    places: (json['places'] as List<dynamic>)
+        .map((e) => TaskPlace.fromJson(e as Map<String, dynamic>))
+        .toList(),
     next: RunningTask._read_next(json['next']),
     nextDate: json['next_date'] as String?,
     additionalProperties:
@@ -56,8 +52,7 @@ Map<String, dynamic> _$RunningTaskToJson(RunningTask instance) =>
       if (instance.timeOfDay case final $value?)
         'time_of_day': RunningTask._write_timeOfDay($value),
       'assignee': ?instance.assignee?.toJson(),
-      'room': ?instance.room?.toJson(),
-      'place': ?instance.place?.toJson(),
+      'places': instance.places.map((e) => e.toJson()).toList(),
       'next': ?RunningTask._write_next(instance.next),
       'next_date': ?instance.nextDate,
     };

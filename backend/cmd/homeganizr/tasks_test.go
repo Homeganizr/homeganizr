@@ -45,14 +45,13 @@ type nowRow struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"assignee"`
-	Room *struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	} `json:"room"`
-	Place *struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	} `json:"place"`
+	Places []taskPlaceView `json:"places"`
+}
+
+type taskPlaceView struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	RoomID string `json:"room_id"`
 }
 
 type taskView struct {
@@ -60,8 +59,7 @@ type taskView struct {
 	Title      string  `json:"title"`
 	Notes      *string `json:"notes"`
 	AssigneeID *string `json:"assignee_id"`
-	PlaceID    *string `json:"place_id"`
-	RoomID     *string `json:"room_id"`
+	Places     []taskPlaceView `json:"places"`
 	Schedule   struct {
 		Kind string `json:"kind"`
 		When struct {
@@ -136,7 +134,7 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 
 	room := placesAPI{s, api.cookie}.create(t, "Kitchen")
 	bins := api.create(t, taskBody(t, "  Take the bins out ", "scheduledDay", "2026-12-05", map[string]any{
-		"notes": "Blue lid\r\nfirst", "assignee_id": me.Member.Id, "place_id": room.Id,
+		"notes": "Blue lid\r\nfirst", "assignee_id": me.Member.Id, "place_ids": []uuid.UUID{room.Id},
 	}))
 	assert.Equal(t, "Take the bins out", bins.Title)
 	require.NotNil(t, bins.Notes)
@@ -156,8 +154,8 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 	row := now.DueToday[0]
 	require.NotNil(t, row.Assignee)
 	assert.Equal(t, "Ada", row.Assignee.Name)
-	require.NotNil(t, row.Room)
-	assert.Equal(t, "Kitchen", row.Room.Name)
+	kitchen := []taskPlaceView{{ID: room.Id.String(), Name: "Kitchen", RoomID: room.Id.String()}}
+	assert.Equal(t, kitchen, row.Places)
 
 	// The day turns in Paris, not in UTC: at 23:30 UTC it is already the 6th.
 	s.clock.Advance(14*time.Hour + 30*time.Minute)
@@ -175,7 +173,7 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &edited))
 	assert.Equal(t, "Bins", edited.Title)
 	assert.Nil(t, edited.Notes, "a field left out is emptied")
-	assert.Equal(t, row.Room.ID, *edited.RoomID, "but the room, which stays")
+	assert.Equal(t, kitchen, edited.Places, "but the places, which stay")
 	now = api.now(t)
 	assert.Equal(t, []string{"Call the plumber"}, titles(now.StillOpen))
 	assert.Equal(t, []string{"Bins", "Book the vet", "Fix the shelf"}, titles(now.AnyTime))
@@ -241,7 +239,7 @@ func TestUnknownTasksAndSignedOutRequests(t *testing.T) {
 	for _, action := range []string{"complete", "discard", "undo"} {
 		requireRefusal(t, ada.do(t, http.MethodPost, occurrencePath(uuid.NewString(), action), ""), http.StatusNotFound, "occurrence_not_found")
 	}
-	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", map[string]any{"place_id": uuid.New()})),
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", map[string]any{"place_ids": []uuid.UUID{uuid.New()}})),
 		http.StatusUnprocessableEntity, "place_not_found")
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", map[string]any{"assignee_id": uuid.New()})),
 		http.StatusUnprocessableEntity, "member_not_found")
@@ -264,13 +262,12 @@ func TestRemovingARoomKeepsItsTasks(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	room := placesAPI{s, api.cookie}.create(t, "Kitchen")
-	task := api.create(t, taskBody(t, "Mop", "noDate", "", map[string]any{"place_id": room.Id}))
+	task := api.create(t, taskBody(t, "Mop", "noDate", "", map[string]any{"place_ids": []uuid.UUID{room.Id}}))
 	require.Equal(t, http.StatusNoContent, api.do(t, http.MethodDelete, "/api/v1/places/"+room.Id.String(), "").Code)
 	rec := api.do(t, http.MethodGet, "/api/v1/tasks/"+task.ID, "")
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.NotContains(t, rec.Body.String(), "room_id")
-	assert.NotContains(t, rec.Body.String(), "place_id")
-	assert.Nil(t, api.now(t).AnyTime[0].Room)
+	assert.Contains(t, rec.Body.String(), `"places":[]`)
+	assert.Empty(t, api.now(t).AnyTime[0].Places)
 }
 
 // Two members completing the same task at the same moment: one wins, the

@@ -169,7 +169,6 @@ type Task struct {
 	Title                   string
 	Notes                   *string
 	AssigneeID              *uuid.UUID
-	PlaceID                 *uuid.UUID
 	ScheduleKind            string
 	OneOffMode              *string
 	OneOffDate              pgtype.Date
@@ -198,6 +197,16 @@ type TaskItem struct {
 	ID        uuid.UUID
 	TaskID    uuid.UUID
 	ItemID    uuid.UUID
+	CreatedAt time.Time
+	DeletedAt *time.Time
+	DeletedBy *uuid.UUID
+}
+
+type TaskPlace struct {
+	ID        uuid.UUID
+	TaskID    uuid.UUID
+	PlaceID   uuid.UUID
+	Position  int32
 	CreatedAt time.Time
 	DeletedAt *time.Time
 	DeletedBy *uuid.UUID

@@ -263,7 +263,6 @@ func TestADeletedPlaceIsNeitherFoundNorChanged(t *testing.T) {
 			"Rename": func(ctx context.Context) error { _, err := places.Rename(ctx, gone.ID, "Hall", "hall", at); return err },
 			"Move":   func(ctx context.Context) error { _, err := places.Move(ctx, gone.ID, kept.ID, at); return err },
 			"Delete": func(ctx context.Context) error { return places.Delete(ctx, gone.ID, sam, at) },
-			"RoomOf": func(ctx context.Context) error { _, err := places.RoomOf(ctx, gone.ID); return err },
 		})
 		require.NoError(t, d.in(t, func(ctx context.Context) error {
 			return places.Reorder(ctx, home, []uuid.UUID{kept.ID, gone.ID}, at)

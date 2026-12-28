@@ -140,12 +140,12 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     final az = _address.queryParameters['sort'] == 'az';
     var running = [
       for (final task in lists.running)
-        if (titleMatches(task.title, search) && filters.matches(assignee: task.assignee?.id, room: task.room?.id)) task,
+        if (titleMatches(task.title, search) && filters.matches(assignee: task.assignee?.id, places: task.places)) task,
     ];
     if (az) running = byTitle(running, (task) => task.title, language);
     final paused = [
       for (final task in lists.paused)
-        if (titleMatches(task.title, search) && filters.matches(assignee: task.assignee?.id, room: task.room?.id)) task,
+        if (titleMatches(task.title, search) && filters.matches(assignee: task.assignee?.id, places: task.places)) task,
     ];
     final none = _isEmpty(lists);
 

@@ -65,8 +65,10 @@ RETURNING *;
 -- order (PlaceRepository.Delete).
 
 -- name: LockTasksAtPlace :many
--- Deleted tasks too: they leave the place with the others.
-SELECT id FROM tasks WHERE place_id = @place_id::uuid ORDER BY id FOR UPDATE;
+-- The tasks at a place, whose links the deletion changes next.
+SELECT id FROM tasks
+WHERE id IN (SELECT l.task_id FROM task_places l WHERE l.place_id = @place_id::uuid AND l.deleted_at IS NULL)
+ORDER BY id FOR UPDATE;
 
 -- name: GetPlaceToDelete :one
 -- The place, held until the transaction ends, with the place that holds it
@@ -77,7 +79,17 @@ WHERE p.id = $1 AND p.deleted_at IS NULL
 FOR UPDATE OF p;
 
 -- name: MoveTasksOfPlace :exec
-UPDATE tasks SET place_id = sqlc.narg(new_place_id)::uuid WHERE place_id = @place_id::uuid;
+-- The tasks at the place are at the other in its stead, at the same position.
+-- One that is at both already is left as it is: UnlinkPlace follows.
+UPDATE task_places l SET place_id = @new_place_id::uuid
+WHERE l.place_id = @place_id::uuid AND l.deleted_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM task_places o
+        WHERE o.task_id = l.task_id AND o.place_id = @new_place_id::uuid AND o.deleted_at IS NULL);
+
+-- name: UnlinkPlace :exec
+-- Takes a place off the tasks that are still at it.
+UPDATE task_places SET deleted_at = @at::timestamptz, deleted_by = @actor::uuid
+WHERE place_id = @place_id::uuid AND deleted_at IS NULL;
 
 -- name: MoveItemsOfPlace :exec
 UPDATE items SET place_id = @new_place_id::uuid, updated_at = @at::timestamptz
@@ -112,21 +124,3 @@ UPDATE places SET position = o.spot, updated_at = @at::timestamptz
 FROM (SELECT u.id, (u.ord - 1)::int AS spot FROM unnest(@ids::uuid[]) WITH ORDINALITY AS u(id, ord)) AS o
 WHERE places.parent_id = @parent_id::uuid AND places.id = o.id
     AND places.deleted_at IS NULL AND places.position <> o.spot;
-
--- name: RoomOfPlace :one
--- The room a place is in: itself, or the place above it that is directly
--- under Home. No row for Home, and for a place that is deleted or does not
--- exist. Each step up is a lookup of its own (OFFSET 0 keeps it one): joined,
--- PostgreSQL may read all the places per level.
-WITH RECURSIVE above AS (
-    SELECT p.id, p.parent_id FROM places p
-    WHERE p.id = @id AND p.deleted_at IS NULL
-    UNION
-    SELECT p.id, p.parent_id FROM above a CROSS JOIN LATERAL (
-        SELECT q.id, q.parent_id FROM places q
-        WHERE q.id = a.parent_id AND q.deleted_at IS NULL
-        OFFSET 0
-    ) p
-)
-SELECT a.id FROM above a JOIN places h ON h.id = a.parent_id
-WHERE h.parent_id IS NULL AND h.deleted_at IS NULL;

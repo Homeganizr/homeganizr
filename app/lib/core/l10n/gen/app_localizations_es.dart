@@ -977,10 +977,31 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screensEditorDeleteConfirmKey => 'Eliminar tarea';
 
   @override
-  String get screensEditorPlace => 'Lugar';
+  String get screensEditorPlaces => 'Lugares';
 
   @override
-  String get screensEditorFactPlace => 'Lugar';
+  String get screensEditorPlacesKey => 'Elegir un lugar';
+
+  @override
+  String screensEditorPlacesRemoveName({required String name}) {
+    return 'Quitar $name de la tarea';
+  }
+
+  @override
+  String screensEditorPlacesAdded({required String name}) {
+    return 'Lugar añadido a la tarea: $name.';
+  }
+
+  @override
+  String screensEditorPlacesRemoved({required String name}) {
+    return 'Lugar quitado de la tarea: $name.';
+  }
+
+  @override
+  String get screensEditorPlacesFull => 'Una tarea puede tener 10 lugares como máximo. Quita uno para elegir otro.';
+
+  @override
+  String get screensEditorFactPlaces => 'Lugares';
 
   @override
   String get screensEditorItems => 'Cosas';
@@ -1521,12 +1542,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String placesDeleteRoom({required String parent}) {
-    return 'Sus cosas suben a $parent. Sus tareas siguen, solo que sin zona. No se puede deshacer.';
+    return 'Sus cosas suben a $parent. Sus tareas siguen, solo que sin esta zona. No se puede deshacer.';
   }
 
   @override
   String placesDeleteRoomFull({required String parent}) {
-    return 'Los lugares que hay dentro y sus cosas suben a $parent. Sus tareas siguen, solo que sin zona. No se puede deshacer.';
+    return 'Los lugares que hay dentro y sus cosas suben a $parent. Sus tareas siguen, solo que sin esta zona. No se puede deshacer.';
   }
 
   @override
@@ -1582,6 +1603,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get placesLabelKey => 'Imprimir etiqueta';
+
+  @override
+  String get placesTasksTitle => 'Tareas';
+
+  @override
+  String get placesTasksNone => 'Ninguna tarea en este lugar.';
 
   @override
   String pickerMoveTitle({required String name}) {
@@ -1676,6 +1703,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String pickerNoItems({required String name}) {
     return 'No hay cosas en $name.';
   }
+
+  @override
+  String get pickerPlaceHome => 'Abre un lugar para elegirlo.';
+
+  @override
+  String get pickerPlaceOnTask => 'Este lugar ya está en la tarea.';
+
+  @override
+  String get pickerPlaceChosen => 'Elegido';
 
   @override
   String get membersTitle => 'Miembros';

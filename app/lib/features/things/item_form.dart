@@ -17,7 +17,7 @@ import '../../core/query/write.dart';
 import '../../core/session/session_epoch.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
-import '../tasks/item_tasks.dart';
+import '../tasks/thing_tasks.dart';
 import 'items/counting.dart';
 import 'items/item_writes.dart';
 import 'pictures/item_picture.dart';
@@ -586,9 +586,10 @@ class _ItemFormState extends ConsumerState<ItemForm> {
       id: 'item.tasks',
       number: 4,
       title: texts.itemTasksPanel,
-      child: ItemTasks(
+      child: ThingTasks(
         tasks: widget.tasks,
         more: widget.moreTasks,
+        none: texts.itemTasksNone,
         today: ref.watch(householdDayProvider) ?? dayOnDevice(ref.watch(deviceTimeProvider).now()),
       ),
     ),

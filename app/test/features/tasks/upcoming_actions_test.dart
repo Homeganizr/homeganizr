@@ -401,7 +401,7 @@ void main() {
             sent.upcomingEntry('Cook', assignee: {'id': home.alex, 'name': 'Alex', 'colour': 'lime'}),
           ],
           '2026-12-07': [
-            sent.upcomingEntry('Sweep', place: {'id': home.garage, 'name': 'Garage'}),
+            sent.upcomingEntry('Sweep', places: [sent.place('Garage', id: home.garage)]),
           ],
         }),
       );

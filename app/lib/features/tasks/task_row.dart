@@ -21,8 +21,7 @@ final class TaskRow {
     this.date,
     this.timeOfDay,
     this.assignee,
-    this.room,
-    this.place,
+    this.places = const [],
     this.deadline = false,
   });
 
@@ -38,9 +37,8 @@ final class TaskRow {
   final TimeOfDay? timeOfDay;
   final HouseholdMember? assignee;
 
-  /// The room around [place]. The Room filter asks for this one, and the row shows [place].
-  final Room? room;
-  final TaskPlace? place;
+  /// In the order that the member chose.
+  final List<TaskPlace> places;
 
   /// Upcoming only: the date is a deadline.
   final bool deadline;
@@ -60,8 +58,7 @@ final class TaskRow {
     date: date,
     timeOfDay: timeOfDay,
     assignee: assignee,
-    room: room,
-    place: place,
+    places: places,
     deadline: deadline,
   );
 }
@@ -99,8 +96,7 @@ final class RowGroups {
                   date: day.date,
                   timeOfDay: task.timeOfDay,
                   assignee: task.assignee,
-                  room: task.room,
-                  place: task.place,
+                  places: task.places,
                   deadline: entry.deadline,
                 ),
           ],
@@ -120,8 +116,7 @@ final class RowGroups {
     date: entry.date,
     timeOfDay: entry.timeOfDay,
     assignee: entry.assignee,
-    room: entry.room,
-    place: entry.place,
+    places: entry.places,
   );
 }
 

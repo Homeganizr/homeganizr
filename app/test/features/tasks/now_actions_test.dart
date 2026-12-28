@@ -503,8 +503,11 @@ void main() {
 
   screenTest('the filter hides open rows, never one in its undo time, and shows everything again', (core) async {
     final server = core.server.handlers;
-    Map<String, Object?> of(String title, String who, String room) =>
-        sent.entry(title, assignee: {...sent.member(title), 'id': who}, room: {'id': room, 'name': 'Room'});
+    Map<String, Object?> of(String title, String who, String room) => sent.entry(
+      title,
+      assignee: {...sent.member(title), 'id': who},
+      places: [sent.place('Room', id: room)],
+    );
     final cook = of('Cook', home.alex, home.kitchen);
     final sweep = of('Sweep', home.sam, home.garage);
     server

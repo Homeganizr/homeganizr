@@ -2,7 +2,13 @@
 library;
 
 Map<String, Object?> member(String name, {String colour = 'yellow'}) => {'id': name, 'name': name, 'colour': colour};
-Map<String, Object?> place(String name) => {'id': name, 'name': name};
+
+/// A place on a task. It is a room, unless [room] says the one that it is in.
+Map<String, Object?> place(String name, {String? id, String? room}) => {
+  'id': id ?? name,
+  'name': name,
+  'room_id': room ?? id ?? name,
+};
 
 const oneOff = {
   'kind': 'oneOff',
@@ -25,8 +31,7 @@ Map<String, Object?> entry(
   String? date,
   String? time,
   Map<String, Object?>? assignee,
-  Map<String, Object?>? room,
-  Map<String, Object?>? place,
+  List<Object?> places = const [],
 }) => {
   'occurrence_id': 'o-$title',
   'task_id': 't-$title',
@@ -35,8 +40,7 @@ Map<String, Object?> entry(
   'date': ?date,
   'time_of_day': ?time,
   'assignee': ?assignee,
-  'room': ?room,
-  'place': ?place,
+  'places': places,
 };
 
 Map<String, Object?> now({
@@ -56,7 +60,7 @@ Map<String, Object?> task(
   String policy = 'staysUntilHandled',
   bool paused = false,
   String? assignee,
-  String? place,
+  List<String> places = const [],
   List<Object?> items = const [],
   List<Object?> doneBefore = const [],
 }) => {
@@ -68,7 +72,7 @@ Map<String, Object?> task(
   'miss_policy': policy,
   'paused': paused,
   'assignee_id': ?assignee,
-  'place_id': ?place,
+  'places': [for (final id in places) place(id)],
   'items': items,
   'done_before': doneBefore,
 };
@@ -114,7 +118,7 @@ Map<String, Object?> upcomingEntry(
   bool deadline = false,
   String? time,
   Map<String, Object?>? assignee,
-  Map<String, Object?>? place,
+  List<Object?> places = const [],
 }) => {
   'task': {
     'id': 't-$title',
@@ -122,8 +126,7 @@ Map<String, Object?> upcomingEntry(
     'schedule': schedule,
     'time_of_day': ?time,
     'assignee': ?assignee,
-    'place': ?place,
-    'room': ?place,
+    'places': places,
   },
   'entry': {
     'task_id': 't-$title',

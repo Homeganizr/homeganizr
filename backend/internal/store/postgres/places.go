@@ -115,11 +115,12 @@ func (r *PlaceRepository) Delete(ctx context.Context, id, actor uuid.UUID, at ti
 		return notFound(err)
 	}
 	up := place.ParentID
-	var tasksGoTo *uuid.UUID // a task is never at Home
-	if !place.UnderHome {
-		tasksGoTo = &up
+	if !place.UnderHome { // a task is never at Home
+		if err := q.MoveTasksOfPlace(ctx, gen.MoveTasksOfPlaceParams{NewPlaceID: up, PlaceID: id}); err != nil {
+			return err
+		}
 	}
-	if err := q.MoveTasksOfPlace(ctx, gen.MoveTasksOfPlaceParams{NewPlaceID: tasksGoTo, PlaceID: id}); err != nil {
+	if err := q.UnlinkPlace(ctx, gen.UnlinkPlaceParams{PlaceID: id, Actor: actor, At: at}); err != nil {
 		return err
 	}
 	if err := q.MoveItemsOfPlace(ctx, gen.MoveItemsOfPlaceParams{NewPlaceID: up, At: at, PlaceID: id}); err != nil {
@@ -149,15 +150,6 @@ func (r *PlaceRepository) Reorder(ctx context.Context, parent uuid.UUID, ids []u
 		return err
 	}
 	return q.ReorderPlaces(ctx, gen.ReorderPlacesParams{At: at, Ids: ids, ParentID: parent})
-}
-
-func (r *PlaceRepository) RoomOf(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	q, err := queries(ctx)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	room, err := q.RoomOfPlace(ctx, id)
-	return room, notFound(err)
 }
 
 // placeRules maps the constraints of the places table, and the names its

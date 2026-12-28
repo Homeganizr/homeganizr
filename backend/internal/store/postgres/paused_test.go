@@ -22,7 +22,7 @@ var weekly = schedule.Schedule{Kind: schedule.AfterCompletionKind, AfterCompleti
 }}
 
 // addRepeating creates a repeating task with its open occurrence.
-func (d testDB) addRepeating(t *testing.T, f store.TaskFields) (store.Task, store.Occurrence) {
+func (d testDB) addRepeating(t *testing.T, f store.TaskFields, places ...uuid.UUID) (store.Task, store.Occurrence) {
 	t.Helper()
 	f.Schedule = weekly
 	var task store.Task
@@ -30,6 +30,9 @@ func (d testDB) addRepeating(t *testing.T, f store.TaskFields) (store.Task, stor
 	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		var err error
 		if task, err = NewTaskRepository().Create(ctx, newID(), f, at); err != nil {
+			return err
+		}
+		if err = NewTaskRepository().SetPlaces(ctx, task.ID, places, uuid.Nil, at); err != nil {
 			return err
 		}
 		occ, err = NewOccurrenceRepository().Open(ctx, newID(), task.ID, tomorrow, at)
@@ -43,7 +46,7 @@ func TestATaskIsPausedAndResumed(t *testing.T) {
 	member := d.household(t, "a@example.com")
 	room := d.addRoom(t, "Kitchen")
 	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
-	task, occ := d.addRepeating(t, store.TaskFields{Title: "Plants", Notes: "n", AssigneeID: &member, PlaceID: &room.ID})
+	task, occ := d.addRepeating(t, store.TaskFields{Title: "Plants", Notes: "n", AssigneeID: &member}, room.ID)
 	running, _ := d.addRepeating(t, store.TaskFields{Title: "Bins"})
 
 	require.ErrorIs(t, d.in(t, func(ctx context.Context) error {
@@ -68,8 +71,7 @@ func TestATaskIsPausedAndResumed(t *testing.T) {
 		assert.Empty(t, list[0].Task.Notes, "a list does not carry notes")
 		require.NotNil(t, list[0].Assignee)
 		assert.Equal(t, member, list[0].Assignee.ID)
-		require.NotNil(t, list[0].Room)
-		assert.Equal(t, "Kitchen", list[0].Room.Name)
+		assert.Equal(t, []store.TaskPlace{{ID: room.ID, Name: "Kitchen", RoomID: room.ID}}, list[0].Task.Places)
 
 		// A paused task holds no open occurrence and is not counted open,
 		// even if one were opened by mistake.

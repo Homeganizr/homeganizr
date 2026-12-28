@@ -5,7 +5,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'upcoming_entry.freezed.dart';
 part 'upcoming_entry.g.dart';
 
-/// One task on one date of Upcoming. It is either the task's open occurrence (actionable true, with its occurrence_id) or a projection of a calendar task's rule (actionable false). The task's title, schedule, time of day, assignee, place and room are in tasks, under task_id.
+/// One task on one date of Upcoming. It is either the task's open occurrence (actionable true, with its occurrence_id) or a projection of a calendar task's rule (actionable false). The task's title, schedule, time of day, assignee and places are in tasks, under task_id.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const UpcomingEntry({

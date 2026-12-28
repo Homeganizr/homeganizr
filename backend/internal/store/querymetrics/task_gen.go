@@ -96,6 +96,13 @@ func (r *TaskRepository) Pause(ctx context.Context, id uuid.UUID, at time.Time) 
 	return r0, err
 }
 
+func (r *TaskRepository) PlacesOf(ctx context.Context, id uuid.UUID) ([]store.TaskPlace, error) {
+	start := time.Now()
+	r0, err := r.next.PlacesOf(ctx, id)
+	r.c.observe("task", "PlacesOf", start, err)
+	return r0, err
+}
+
 func (r *TaskRepository) Resume(ctx context.Context, id uuid.UUID) (store.Task, error) {
 	start := time.Now()
 	r0, err := r.next.Resume(ctx, id)
@@ -107,6 +114,13 @@ func (r *TaskRepository) SetItems(ctx context.Context, id uuid.UUID, items []uui
 	start := time.Now()
 	err := r.next.SetItems(ctx, id, items, by, at)
 	r.c.observe("task", "SetItems", start, err)
+	return err
+}
+
+func (r *TaskRepository) SetPlaces(ctx context.Context, id uuid.UUID, places []uuid.UUID, by uuid.UUID, at time.Time) error {
+	start := time.Now()
+	err := r.next.SetPlaces(ctx, id, places, by, at)
+	r.c.observe("task", "SetPlaces", start, err)
 	return err
 }
 

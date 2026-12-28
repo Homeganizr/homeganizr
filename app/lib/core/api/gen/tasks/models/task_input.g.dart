@@ -16,8 +16,7 @@ TaskInput _$TaskInputFromJson(Map<String, dynamic> json) {
       'time_of_day',
       'miss_policy',
       'assignee_id',
-      'place_id',
-      'no_place',
+      'place_ids',
       'item_ids',
     ],
     requiredKeys: const ['title', 'schedule'],
@@ -25,8 +24,7 @@ TaskInput _$TaskInputFromJson(Map<String, dynamic> json) {
       'schedule',
       'miss_policy',
       'assignee_id',
-      'place_id',
-      'no_place',
+      'place_ids',
       'item_ids',
     ],
   );
@@ -41,8 +39,9 @@ TaskInput _$TaskInputFromJson(Map<String, dynamic> json) {
         : TaskInput._read_timeOfDay(json['time_of_day']),
     missPolicy: TaskInput._read_missPolicy(json['miss_policy']),
     assigneeId: json['assignee_id'] as String?,
-    placeId: json['place_id'] as String?,
-    noPlace: json['no_place'] as bool?,
+    placeIds: (json['place_ids'] as List<dynamic>?)
+        ?.map((e) => e as String)
+        .toList(),
     itemIds: (json['item_ids'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -58,7 +57,6 @@ Map<String, dynamic> _$TaskInputToJson(TaskInput instance) => <String, dynamic>{
     'time_of_day': TaskInput._write_timeOfDay($value),
   'miss_policy': ?TaskInput._write_missPolicy(instance.missPolicy),
   'assignee_id': ?instance.assigneeId,
-  'place_id': ?instance.placeId,
-  'no_place': ?instance.noPlace,
+  'place_ids': ?instance.placeIds,
   'item_ids': ?instance.itemIds,
 };

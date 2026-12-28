@@ -41,15 +41,15 @@ class TaskFilter {
 
   TaskFilter copyWith({String? who, String? room}) => TaskFilter(who: who ?? this.who, room: room ?? this.room);
 
-  /// Whether a task passes both parts. A task without a room passes only "Any room".
-  bool matches({required String? assignee, required String? room, required String? own}) {
+  /// Whether a task passes both parts. One of its [rooms] is enough, and a task without a room passes only "Any room".
+  bool matches({required String? assignee, required Iterable<String> rooms, required String? own}) {
     final whoPasses = switch (who) {
       all => true,
       nobody => assignee == null,
       me => own != null && assignee == own,
       _ => assignee == who,
     };
-    return whoPasses && (this.room == all || room == this.room);
+    return whoPasses && (room == all || rooms.contains(room));
   }
 
   /// [address] with this filter. The rest of its query stays.

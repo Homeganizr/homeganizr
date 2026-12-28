@@ -28,10 +28,9 @@ Map<String, Object?> _task(
   'next_date': ?date,
   'time_of_day': ?time,
   if (assignee != null) 'assignee': {...assignee}..remove('owner'),
-  if (inRoom != null) ...{
-    'room': {'id': inRoom['id'], 'name': inRoom['name']},
-    'place': {'id': inRoom['id'], 'name': inRoom['name']},
-  },
+  'places': [
+    if (inRoom != null) {'id': inRoom['id'], 'name': inRoom['name'], 'room_id': inRoom['id']},
+  ],
 };
 
 Map<String, Object?> _lists(List<Object?> running, [List<Object?> paused = const []]) => {

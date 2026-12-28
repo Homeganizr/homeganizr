@@ -92,7 +92,7 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
             for (final row in rows)
               if (row.item.waiting != null ||
                   row.item.note != null ||
-                  filters.matches(assignee: row.item.row.assignee?.id, room: row.item.row.room?.id))
+                  filters.matches(assignee: row.item.row.assignee?.id, places: row.item.row.places))
                 row,
           ];
           if (shown.isNotEmpty) dates[date] = shown;

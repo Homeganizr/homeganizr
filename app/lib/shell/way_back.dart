@@ -44,9 +44,12 @@ class EditorOrigin {
     _ => const EditorOrigin('/now'),
   };
 
-  /// It was the page of an item. A task saved for a later day shows there, with its next date.
-  bool get _item => _itemPage.hasMatch(from.split(RegExp('[?#]')).first);
-  static final _itemPage = RegExp(r'^/things/items/(?!new/?$)[^/]+/?$', caseSensitive: false);
+  /// It was the page of an item or of a place. A task saved for a later day shows there, with its next date.
+  bool get _thing => _thingPage.hasMatch(from.split(RegExp('[?#]')).first);
+  static final _thingPage = RegExp(
+    r'^/things/(items/(?!new/?$)[^/]+|(?!(items|lists|scan)/?$)[^/]+)/?$',
+    caseSensitive: false,
+  );
 
   /// The address to return to, search included.
   final String from;
@@ -85,9 +88,9 @@ void openEditor(BuildContext context, String address) {
 
 /// Leaves the editor for the screen that opened it. [savedFor] is the day from which a saved task shows on Now, when
 /// that is not today: the editor then goes to Now, which says so ([takeSavedFor]), unless it was opened from Upcoming,
-/// All tasks or the page of an item, where such a task shows.
+/// All tasks or the page of an item or a place, where such a task shows.
 void returnFromEditor(BuildContext context, EditorOrigin origin, {String? savedFor}) {
-  if (savedFor == null || origin.upcoming || origin.tasks || origin._item) return context.go(origin.from);
+  if (savedFor == null || origin.upcoming || origin.tasks || origin._thing) return context.go(origin.from);
   ProviderScope.containerOf(context, listen: false).read(savedDayProvider)._leave(savedFor);
   // With the filter that the editor was opened through.
   context.go(ShellPlace.now.addressFrom(Uri.parse(origin.from)));

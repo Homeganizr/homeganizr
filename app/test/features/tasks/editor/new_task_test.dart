@@ -400,6 +400,7 @@ void main() {
       'section.when',
       'section.policy',
       'section.who',
+      'section.task-places',
       'section.task-items',
       'button.save',
     ]);

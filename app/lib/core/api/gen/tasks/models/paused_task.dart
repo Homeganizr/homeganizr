@@ -3,7 +3,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../now/models/household_member.dart';
-import '../../now/models/room.dart';
 import '../../now/models/task_place.dart';
 import '../../schedule/models/task_schedule.dart';
 
@@ -25,16 +24,13 @@ class const PausedTask({
   /// A member of the household, as others see them: no email, no settings.
   @JsonKey(disallowNullValue: true, includeIfNull: false) final HouseholdMember? assignee,
 
-  /// The room a task is in: the place directly under Home that is, or that contains, the task's place.
-  @JsonKey(disallowNullValue: true, includeIfNull: false) final Room? room,
-
-  /// The place a task is at, which may be a room or any place inside one.
-  @JsonKey(disallowNullValue: true, includeIfNull: false) final TaskPlace? place,
+  /// The places the task is done at, in the order the member chose them. Empty when it is at none; a deleted place is never here.
+  @JsonKey(required: true, disallowNullValue: true) required final List<TaskPlace> places,
 
   @JsonKey(readValue: PausedTask._extras, fromJson: PausedTask._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$PausedTask {
-  static const _knownKeys = <String>{"id", "title", "schedule", "assignee", "room", "place"};
+  static const _knownKeys = <String>{"id", "title", "schedule", "assignee", "places"};
 
   factory PausedTask.fromJson(Map<String, Object?> json) => _$PausedTaskFromJson(json);
 

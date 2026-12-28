@@ -12,7 +12,7 @@ final _mow = sent.task(
   schedule: sent.afterCompletion(2, 'weeks'),
   policy: 'staysUntilHandled',
   assignee: 'alex',
-  place: 'kitchen',
+  places: ['kitchen'],
   doneBefore: [
     {'date': '2026-11-20', 'member_id': 'sam'},
     {'date': '2026-11-06', 'member_id': 'gone'},
@@ -48,7 +48,7 @@ void main() {
       'schedule': sent.afterCompletion(2, 'weeks'),
       'miss_policy': 'staysUntilHandled',
       'assignee_id': 'alex',
-    }, reason: 'an untouched place is not sent');
+    }, reason: 'untouched places are not sent');
   });
 
   screenTest('on a phone the heading keeps the focus when the keys come with the form', size: phone, (core) async {
@@ -124,68 +124,6 @@ void main() {
       expect(core.chosen('choice.person.'), isTrue);
       await core.press('button.save');
       expect(core.body(putTask), {'title': 'Sweep', 'schedule': after['schedule'], 'miss_policy': 'staysUntilHandled'});
-    });
-  });
-
-  group('the place', () {
-    screenTest('follows the task until the member chooses one', size: tall, (core) async {
-      core.server.handlers[putTask] = (_) => json(200, saved());
-      await core.openEditor(task: _mow);
-      core.server.handlers[readTask] = (_) => json(200, {..._mow, 'place_id': 'garage'});
-      core.socket.say('tasks.changed');
-      await core.settle();
-      expect(core.words('button.place', 'Home › Garage'), findsOneWidget);
-      await core.pressTwice('button.place');
-      await core.wait(const Duration(seconds: 1));
-      await core.press('button.picker.path.home');
-      await core.press('button.picker.place.kitchen');
-      await core.press('button.picker.place.sink');
-      await core.press('button.picker.confirm');
-      await core.wait(const Duration(seconds: 1));
-      expect(byId('dialog.picker'), findsNothing, reason: 'two presses open one sheet');
-      expect(core.placeHasFocus, isTrue);
-      core.server.handlers[readTask] = (_) => json(200, _mow);
-      core.socket.say('tasks.changed');
-      await core.settle();
-      expect(core.words('button.place', 'Home › Kitchen › Under the sink'), findsOneWidget);
-      await core.press('button.save');
-      expect(core.body(putTask)['place_id'], 'sink');
-    });
-
-    screenTest('that is deleted elsewhere is No place', size: tall, (core) async {
-      core.server.handlers[putTask] = (_) => json(200, saved());
-      await core.openEditor(task: _mow);
-      core.server.handlers[readPlaces] = (_) => json(200, [places.first, places.last]);
-      core.socket.say('places.changed');
-      await core.settle();
-      expect(core.words('button.place', 'No place'), findsOneWidget);
-      await core.press('button.save');
-      expect(core.body(putTask).containsKey('place_id'), isFalse);
-    });
-
-    screenTest('Cancel in the choice changes nothing, and nothing in it saves the task', size: tall, (core) async {
-      await core.openEditor(task: _mow);
-      await core.press('button.place');
-      await core.wait(const Duration(seconds: 1));
-      await core.type('picker.find', 'gar');
-      await core.enter();
-      await core.press('button.picker.cancel');
-      await core.wait(const Duration(seconds: 1));
-      expect(core.words('button.place', 'Home › Kitchen'), findsOneWidget);
-      expect(core.placeHasFocus, isTrue);
-      expect(core.server.count(putTask), 0);
-    });
-
-    screenTest('No place is said to the server', size: tall, (core) async {
-      core.server.handlers[putTask] = (_) => json(200, saved());
-      await core.openEditor(task: _mow);
-      await core.press('button.place');
-      await core.wait(const Duration(seconds: 1));
-      await core.press('button.picker.path.home');
-      await core.press('button.picker.confirm');
-      await core.wait(const Duration(seconds: 1));
-      await core.press('button.save');
-      expect(core.body(putTask)['no_place'], isTrue);
     });
   });
 
@@ -365,6 +303,7 @@ void main() {
         'id': id,
         'title': title,
         'schedule': sent.oneOff,
+        'places': const <Object?>[],
         'next': 'any_time',
       };
       const readAll = 'GET /api/v1/tasks';
@@ -399,7 +338,7 @@ void main() {
         () => sent.upcoming({
           '2026-12-12': [
             {
-              'task': {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff},
+              'task': {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff, 'places': const <Object?>[]},
               'entry': {'task_id': taskId, 'occurrence_id': 'o-Mow', 'actionable': true, 'deadline': false},
             },
           ],

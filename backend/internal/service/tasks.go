@@ -30,7 +30,8 @@ var (
 	ErrInvalidTimeOfDay   = errors.New("the task's time of day is not a time written HH:MM from 00:00 to 23:59")
 	ErrTimeOfDayUndated   = errors.New("a one-off task with no date cannot have a time of day")
 	ErrAssigneeNotFound   = errors.New("the task's member is not a member of the household")
-	ErrTaskPlaceNotFound  = errors.New("the task's place is not a place of the household it can be at")
+	ErrTaskPlaceNotFound  = errors.New("the task names a place that is not a place of the household it can be at")
+	ErrTooManyTaskPlaces  = errors.New("the task names more places than a task can")
 	ErrTaskItemNotFound   = errors.New("the task names an item that is not an item of the household")
 	ErrTooManyTaskItems   = errors.New("the task names more items than a task can")
 	ErrTooManyTasks       = errors.New("the household already has the most tasks with something to do it can have")
@@ -45,6 +46,8 @@ const (
 	// MaxOpenTasks is the most tasks with an open occurrence a household can
 	// have.
 	MaxOpenTasks = 1000
+	// MaxTaskPlaces is the most places a task can be at.
+	MaxTaskPlaces = 10
 	// MaxTaskItems is the most items a task can name.
 	MaxTaskItems = 20
 	// DefaultUndoWindow is how long after it was completed or discarded an
@@ -69,11 +72,10 @@ type TaskInput struct {
 	// TimeOfDay is the task's time of day as sent, HH:MM; nil for none.
 	TimeOfDay  *string
 	AssigneeID *uuid.UUID
-	// PlaceID is the place to put it at: any place except Home. nil is no
-	// place for a new task, and leaves an edited one at the place it has.
-	PlaceID *uuid.UUID
-	// NoPlace takes an edited task away from its place, whatever PlaceID is.
-	NoPlace bool
+	// PlaceIDs are the places to put it at, in their order: any place except
+	// Home. nil is no place for a new task, and leaves an edited one at the
+	// places it has.
+	PlaceIDs *[]uuid.UUID
 	// ItemIDs are the items it names, in place of any it named. nil is no item
 	// for a new task, and leaves an edited one with the items it has.
 	ItemIDs *[]uuid.UUID
@@ -99,9 +101,6 @@ type TaskService struct {
 	// (store.MemberRepository's Hold), so that a member removed meanwhile
 	// is refused as signed out rather than meeting a foreign key error.
 	Members MemberHold
-	// Places tells the room a place is in (store.PlaceRepository's RoomOf),
-	// and so whether a task can be at it.
-	Places PlaceRooms
 	// Items reads the items a task names (ItemService). Nil shows none.
 	Items TaskItems
 	Tx    Transactor
@@ -342,7 +341,8 @@ func showsOnNowFrom(t store.Task, open *schedule.Occurrence, today schedule.Date
 // notes that break their rules (ErrTitle*, ErrNotes*), a schedule the engine
 // refuses on today (*schedule.ValidationError: a date before today), a
 // member or place that is not the household's (ErrAssigneeNotFound,
-// ErrTaskPlaceNotFound), more than MaxTaskItems items (ErrTooManyTaskItems)
+// ErrTaskPlaceNotFound), more than MaxTaskPlaces places
+// (ErrTooManyTaskPlaces), more than MaxTaskItems items (ErrTooManyTaskItems)
 // or one that is not the household's (ErrTaskItemNotFound), and a household
 // that has MaxOpenTasks open tasks already (ErrTooManyTasks).
 func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, error) {
@@ -354,6 +354,10 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, erro
 		return SavedTask{}, err
 	}
 	fields, err := cleanTask(in)
+	if err != nil {
+		return SavedTask{}, err
+	}
+	places, err := cleanTaskPlaces(in.PlaceIDs)
 	if err != nil {
 		return SavedTask{}, err
 	}
@@ -399,12 +403,12 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, erro
 		if err := s.checkRoom(ctx); err != nil {
 			return err
 		}
-		if fields.PlaceID, err = s.placeFor(ctx, in, nil); err != nil {
-			return err
-		}
 		task.Task, err = s.Tasks.Create(ctx, taskID, fields, now)
 		if err != nil {
 			return taskReference(err)
+		}
+		if task.Places, err = s.putAt(ctx, task.ID, places, id.MemberID, now); err != nil {
+			return err
 		}
 		if task.Items, err = s.nameItems(ctx, task.ID, items, id.MemberID, now); err != nil {
 			return err
@@ -452,9 +456,8 @@ var errUnstoredClosure = errors.New("the scheduling engine closed an open occurr
 // superseded on today by the member, and a new one opens (the engine's Edit,
 // with its one exception for the interval or end date of a task that repeats
 // after completion). A different miss policy applies at once to the open
-// occurrence. A zero Policy keeps the task's own, and so does its place
-// without a PlaceID or NoPlace, as it is under the lock, and so do its items
-// without ItemIDs. Opening one where none was open counts against MaxOpenTasks. A task that is not the household's is
+// occurrence. A zero Policy keeps the task's own, and so do its places
+// without PlaceIDs and its items without ItemIDs, as they are under the lock. Opening one where none was open counts against MaxOpenTasks. A task that is not the household's is
 // ErrTaskNotFound; the other refusals are Create's.
 func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput) (SavedTask, error) {
 	id, ok := auth.From(ctx)
@@ -465,6 +468,10 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 		return SavedTask{}, err
 	}
 	fields, err := cleanTask(in)
+	if err != nil {
+		return SavedTask{}, err
+	}
+	places, err := cleanTaskPlaces(in.PlaceIDs)
 	if err != nil {
 		return SavedTask{}, err
 	}
@@ -526,14 +533,14 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 				return err
 			}
 		}
-		if fields.PlaceID, err = s.placeFor(ctx, in, &old); err != nil {
-			return err
-		}
 		task.Task, err = s.Tasks.Update(ctx, taskID, fields, now)
 		if err != nil {
 			return taskReference(err)
 		}
 		member := id.MemberID
+		if task.Places, err = s.putAt(ctx, taskID, places, member, now); err != nil {
+			return err
+		}
 		if task.Items, err = s.nameItems(ctx, taskID, items, member, now); err != nil {
 			return err
 		}
@@ -882,8 +889,9 @@ type MemberHold interface {
 // transaction ends. Every change that can add an open task takes it first,
 // before the task's row, so that the count checkRoom makes stays true until
 // the change is written, and so that locks are always taken in one order:
-// the household's lock, then a task's row, then the row of a member or place
-// it names, then those of the items it names, then its links to them.
+// the household's lock, then a task's row, then the row of a member it
+// names, then those of the places it names, then its links to them, then the
+// same for the items it names.
 // Deleting a place takes the same lock before the place's row.
 // Complete and discard never add an open task (a repeating task's next
 // occurrence replaces the one closed) and take only the task's row.
@@ -946,36 +954,40 @@ func engineTask(t store.Task) schedule.Task {
 	return schedule.Task{Schedule: t.Schedule, Policy: t.Policy, Paused: t.Paused}
 }
 
-// PlaceRooms tells the room a place is in.
-type PlaceRooms interface {
-	RoomOf(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+// cleanTaskPlaces is the places sent, in their order, with each repeated id
+// kept where it is first; nil when none were sent. More than MaxTaskPlaces is
+// ErrTooManyTaskPlaces.
+func cleanTaskPlaces(sent *[]uuid.UUID) (*[]uuid.UUID, error) {
+	if sent == nil {
+		return nil, nil
+	}
+	places := make([]uuid.UUID, 0, len(*sent))
+	for _, id := range *sent {
+		if !slices.Contains(places, id) {
+			places = append(places, id)
+		}
+	}
+	if len(places) > MaxTaskPlaces {
+		return nil, ErrTooManyTaskPlaces
+	}
+	return &places, nil
 }
 
-// placeFor is the place the task sent as in is stored at; nil for none. A
-// place named is any current one of the household except Home
-// (ErrTaskPlaceNotFound otherwise). old is the task being edited, read under
-// its lock, nil for a new one: it keeps its place when none is named,
-// wherever that place has moved since the member read the task. The caller
-// holds the tasks lock, which deleting a place takes too, so the
-// place found is still there when the task is written.
-func (s *TaskService) placeFor(ctx context.Context, in TaskInput, old *store.Task) (*uuid.UUID, error) {
-	switch {
-	case in.NoPlace:
-		return nil, nil
-	case in.PlaceID == nil && old != nil:
-		return old.PlaceID, nil
-	case in.PlaceID == nil:
-		return nil, nil
+// putAt puts the task at places, or leaves it at those it is at when places is
+// nil, and returns them. A place is any current one of the household except
+// Home (ErrTaskPlaceNotFound otherwise). The caller holds the tasks lock,
+// which deleting a place takes too, and the rows of the task and the member.
+func (s *TaskService) putAt(ctx context.Context, task uuid.UUID, places *[]uuid.UUID, member uuid.UUID, now time.Time) ([]store.TaskPlace, error) {
+	if places != nil {
+		err := s.Tasks.SetPlaces(ctx, task, *places, member, now)
+		if errors.Is(err, store.ErrTaskPlaceNotFound) {
+			return nil, ErrTaskPlaceNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
-	// Only a place with a room, which leaves Home out, is one a task can be at.
-	_, err := s.Places.RoomOf(ctx, *in.PlaceID)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, ErrTaskPlaceNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return in.PlaceID, nil
+	return s.Tasks.PlacesOf(ctx, task)
 }
 
 // TaskItems reads the items a task names, in the caller's transaction.
@@ -1000,7 +1012,7 @@ func cleanTaskItems(sent *[]uuid.UUID) (*[]uuid.UUID, error) {
 
 // nameItems makes items the ones the task names, or leaves those it has when
 // items is nil, and returns them. The caller holds the tasks lock and the rows
-// of the task, the member and the place.
+// of the task, the member and the places.
 func (s *TaskService) nameItems(ctx context.Context, task uuid.UUID, items *[]uuid.UUID, member uuid.UUID, now time.Time) ([]LocatedItem, error) {
 	if items != nil {
 		err := s.Tasks.SetItems(ctx, task, *items, member, now)
@@ -1024,13 +1036,10 @@ func (s *TaskService) itemsOf(ctx context.Context, task uuid.UUID) ([]LocatedIte
 	return s.Items.OfTask(ctx, task)
 }
 
-// taskReference maps a member or place that is not there.
+// taskReference maps a member that is not there.
 func taskReference(err error) error {
-	switch {
-	case errors.Is(err, store.ErrMemberNotFound):
+	if errors.Is(err, store.ErrMemberNotFound) {
 		return ErrAssigneeNotFound
-	case errors.Is(err, store.ErrTaskPlaceNotFound):
-		return ErrTaskPlaceNotFound
 	}
 	return err
 }

@@ -3,6 +3,7 @@ package handler_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -63,7 +64,7 @@ func TestGetItemAnswers(t *testing.T) {
 	assert.IsType(t, gen.GetItem404JSONResponse{}, resp)
 }
 
-func TestATasksItemsAreMapped(t *testing.T) {
+func TestATasksItemsAndPlacesAreMapped(t *testing.T) {
 	ctx, _ := logtest.Context(t, t.Context())
 	filter := uuid.New()
 	for body, want := range map[string]*[]uuid.UUID{
@@ -78,5 +79,11 @@ func TestATasksItemsAreMapped(t *testing.T) {
 		_, err := tasksHandler(stubTasks{task: task, got: &got}).UpdateTask(ctx, gen.UpdateTaskRequestObject{Body: &in})
 		require.NoError(t, err)
 		assert.Equal(t, want, got.ItemIDs, body)
+		// The places are told apart the same way: left out, emptied or a list.
+		var places gen.TaskInput
+		require.NoError(t, json.Unmarshal([]byte(`{"title":"t","schedule":{"kind":"oneOff","when":{"mode":"noDate"}}`+strings.Replace(body, "item_ids", "place_ids", 1)+`}`), &places))
+		_, err = tasksHandler(stubTasks{task: task, got: &got}).UpdateTask(ctx, gen.UpdateTaskRequestObject{Body: &places})
+		require.NoError(t, err)
+		assert.Equal(t, want, got.PlaceIDs, body)
 	}
 }

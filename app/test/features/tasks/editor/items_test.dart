@@ -266,12 +266,14 @@ void main() {
   });
 
   group('the choice', () {
-    screenTest('opens at the place of the task, shows the path, and what is chosen already', size: tall, (core) async {
+    screenTest('opens at the first place of the task, shows the path, and what is chosen already', size: tall, (
+      core,
+    ) async {
       core.have([_on('Filter'), _on('Ladder')]);
       await core.openEditor(
         task: {
           ..._task([_on('Filter')]),
-          'place_id': 'garage',
+          'places': [sent.place('Garage', id: 'garage'), sent.place('Kitchen', id: 'kitchen')],
         },
       );
       await core.openChoice();

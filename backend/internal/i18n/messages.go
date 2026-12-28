@@ -251,6 +251,7 @@ const (
 	ErrorTimeOfDayUndated       MessageID = "error.invalid_time_of_day.undated"
 	ErrorTaskMemberNotFound     MessageID = "error.member_not_found.task_assignee"
 	ErrorTaskPlaceNotFound      MessageID = "error.place_not_found.task_place"
+	ErrorTooManyTaskPlaces      MessageID = "error.too_many_task_places.limit"
 	ErrorTaskItemNotFound       MessageID = "error.item_not_found.task_item"
 	ErrorTooManyTaskItems       MessageID = "error.too_many_task_items.limit"
 	ErrorTooManyTasks           MessageID = "error.too_many_tasks.limit"

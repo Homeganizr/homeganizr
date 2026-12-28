@@ -955,10 +955,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screensEditorDeleteConfirmKey => 'Delete task';
 
   @override
-  String get screensEditorPlace => 'Place';
+  String get screensEditorPlaces => 'Places';
 
   @override
-  String get screensEditorFactPlace => 'Place';
+  String get screensEditorPlacesKey => 'Choose a place';
+
+  @override
+  String screensEditorPlacesRemoveName({required String name}) {
+    return 'Take $name off the task';
+  }
+
+  @override
+  String screensEditorPlacesAdded({required String name}) {
+    return '$name is on the task.';
+  }
+
+  @override
+  String screensEditorPlacesRemoved({required String name}) {
+    return '$name is off the task.';
+  }
+
+  @override
+  String get screensEditorPlacesFull => 'A task holds 10 places at most. Remove one to choose another.';
+
+  @override
+  String get screensEditorFactPlaces => 'Places';
 
   @override
   String get screensEditorItems => 'Items';
@@ -1499,12 +1520,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String placesDeleteRoom({required String parent}) {
-    return 'Its things move up to $parent. Its tasks keep going, just without a room. This cannot be undone.';
+    return 'Its things move up to $parent. Its tasks keep going, just without this room. This cannot be undone.';
   }
 
   @override
   String placesDeleteRoomFull({required String parent}) {
-    return 'The places inside it and its things move up to $parent. Its tasks keep going, just without a room. This cannot be undone.';
+    return 'The places inside it and its things move up to $parent. Its tasks keep going, just without this room. This cannot be undone.';
   }
 
   @override
@@ -1560,6 +1581,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get placesLabelKey => 'Print label';
+
+  @override
+  String get placesTasksTitle => 'Tasks';
+
+  @override
+  String get placesTasksNone => 'No task is at this place.';
 
   @override
   String pickerMoveTitle({required String name}) {
@@ -1654,6 +1681,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String pickerNoItems({required String name}) {
     return 'No items in $name.';
   }
+
+  @override
+  String get pickerPlaceHome => 'Open a place to choose it.';
+
+  @override
+  String get pickerPlaceOnTask => 'This place is on the task already.';
+
+  @override
+  String get pickerPlaceChosen => 'Chosen';
 
   @override
   String get membersTitle => 'Members';

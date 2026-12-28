@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -711,15 +710,15 @@ func TestATreeOfPlacesAndItsTasks(t *testing.T) {
 	api.add(t, garage.Id, "Bench")
 
 	tasks := tasksAPI{s, api.cookie}
-	task := tasks.create(t, taskBody(t, "Oil the drill", "noDate", "", map[string]any{"place_id": shelf.Id}))
+	task := tasks.create(t, taskBody(t, "Oil the drill", "noDate", "", map[string]any{"place_ids": []uuid.UUID{shelf.Id}}))
 	room := func() string {
 		row := tasks.now(t).AnyTime[0]
-		if row.Room == nil {
+		if len(row.Places) == 0 {
 			return ""
 		}
-		return row.Room.Name
+		return row.Places[0].RoomID
 	}
-	assert.Equal(t, "Garage", room(), "the room its place is in")
+	assert.Equal(t, garage.Id.String(), room(), "the room its place is in")
 
 	// The cabinet goes to the kitchen, with its shelves and their task.
 	rec := api.move(t, cabinet.Id, kitchen.Id)
@@ -727,11 +726,10 @@ func TestATreeOfPlacesAndItsTasks(t *testing.T) {
 	assert.Equal(t, gen.Place{Id: cabinet.Id, ParentId: &kitchen.Id, Name: "Cabinet"}, decodePlace(t, rec))
 	assert.Equal(t, []string{"Bench"}, api.inside(t, garage.Id))
 	assert.Equal(t, []string{"Shelf 1", "Shelf 2"}, api.inside(t, cabinet.Id))
-	assert.Equal(t, "Kitchen", room())
+	assert.Equal(t, kitchen.Id.String(), room())
 	rec = tasks.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, taskBody(t, "Oil it", "noDate", "", nil))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), `"place_id":"`+shelf.Id.String()+`"`)
-	assert.Contains(t, rec.Body.String(), `"room_id":"`+kitchen.Id.String()+`"`)
+	assert.Contains(t, rec.Body.String(), `"places":[{"id":"`+shelf.Id.String()+`","name":"Shelf 1","room_id":"`+kitchen.Id.String()+`"}]`)
 
 	// Refused moves.
 	requireRefusal(t, api.move(t, kitchen.Id, shelf.Id), http.StatusConflict, "place_inside_itself")
@@ -753,148 +751,20 @@ func TestATreeOfPlacesAndItsTasks(t *testing.T) {
 		return api.do(t, http.MethodDelete, "/api/v1/places/"+id.String(), "")
 	}
 	require.Equal(t, http.StatusNoContent, remove(shelf.Id).Code)
-	assert.Equal(t, "Kitchen", room())
-	row := tasks.now(t).AnyTime[0]
-	require.NotNil(t, row.Place)
-	assert.Equal(t, cabinet.Id.String(), row.Place.ID, "up one level")
+	assert.Equal(t, []taskPlaceView{{ID: cabinet.Id.String(), Name: "Cabinet", RoomID: kitchen.Id.String()}}, tasks.now(t).AnyTime[0].Places, "up one level")
 	api.add(t, home, "Cabinet")
 	requireRefusal(t, remove(kitchen.Id), http.StatusConflict, "moved_up_name_taken")
 	assert.Equal(t, []string{"Garage", "Kitchen", "Cabinet"}, placeNames(api.rooms(t)), "nothing moved")
 	require.Equal(t, http.StatusOK, api.do(t, http.MethodPatch, "/api/v1/places/"+cabinet.Id.String(), `{"name":"Dresser"}`).Code)
 	require.Equal(t, http.StatusNoContent, remove(kitchen.Id).Code)
 	assert.Equal(t, []string{"Garage", "Dresser", "Cabinet"}, placeNames(api.rooms(t)), "in its spot")
-	assert.Equal(t, "Dresser", room())
+	assert.Equal(t, cabinet.Id.String(), room(), "the dresser is a room now")
 	require.Equal(t, http.StatusNoContent, remove(cabinet.Id).Code)
 	assert.Empty(t, room())
 
 	// Home can have another name.
 	require.Equal(t, http.StatusOK, api.do(t, http.MethodPatch, "/api/v1/places/"+home.String(), `{"name":"The cabin"}`).Code)
 	assert.Equal(t, "The cabin", api.tree(t)[0].Name)
-}
-
-// A task is at any place except Home, exactly; rows carry it with its room.
-func TestATaskAtAnyPlace(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	tasks := tasksAPI{s, api.cookie}
-	garage := api.create(t, "Garage")
-	cabinet := api.add(t, garage.Id, "Cabinet")
-	shelf := api.add(t, cabinet.Id, "Shelf")
-	box := api.add(t, shelf.Id, "Box")
-	gone := api.add(t, garage.Id, "Gone")
-	require.Equal(t, http.StatusNoContent, api.do(t, http.MethodDelete, "/api/v1/places/"+gone.Id.String(), "").Code)
-
-	at := func(id uuid.UUID) map[string]any { return map[string]any{"place_id": id} }
-	requirePlace := func(task taskView, place uuid.UUID) {
-		t.Helper()
-		require.NotNil(t, task.PlaceID)
-		require.NotNil(t, task.RoomID)
-		assert.Equal(t, place.String(), *task.PlaceID)
-		assert.Equal(t, garage.Id.String(), *task.RoomID)
-	}
-	weekly := func(title string, place uuid.UUID) string {
-		return `{"title":"` + title + `","place_id":"` + place.String() +
-			`","schedule":{"kind":"afterCompletion","every":1,"unit":"weeks","firstDue":"2026-12-12"}}`
-	}
-	save := func(id, body string) taskView {
-		t.Helper()
-		rec := tasks.do(t, http.MethodPut, "/api/v1/tasks/"+id, body)
-		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		var task taskView
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
-		return task
-	}
-
-	task := tasks.create(t, taskBody(t, "Oil the drill", "noDate", "", at(box.Id)))
-	requirePlace(task, box.Id)
-	requirePlace(save(task.ID, taskBody(t, "Oil it", "noDate", "", at(shelf.Id))), shelf.Id)
-	requirePlace(save(task.ID, taskBody(t, "Oil it", "noDate", "", at(box.Id))), box.Id)
-	requirePlace(save(task.ID, taskBody(t, "Oil it", "noDate", "", nil)), box.Id)
-
-	// Every list carries the place and its room.
-	row := tasks.now(t).AnyTime[0]
-	require.NotNil(t, row.Place)
-	require.NotNil(t, row.Room)
-	assert.Equal(t, []string{box.Id.String(), "Box", "Garage"}, []string{row.Place.ID, row.Place.Name, row.Room.Name})
-	weeklyTask := tasks.create(t, weekly("Sweep", cabinet.Id))
-	paused := tasks.create(t, weekly("Water", shelf.Id))
-	require.Equal(t, http.StatusOK, tasks.do(t, http.MethodPost, "/api/v1/tasks/"+paused.ID+"/pause", "").Code)
-	want := func(place gen.Place) string {
-		return `"place":{"id":"` + place.Id.String() + `","name":"` + place.Name + `"}`
-	}
-	list := tasks.do(t, http.MethodGet, "/api/v1/tasks", "").Body.String()
-	for _, place := range []gen.Place{box, cabinet, shelf} {
-		assert.Contains(t, list, want(place))
-	}
-	assert.Contains(t, tasks.do(t, http.MethodGet, "/api/v1/upcoming", "").Body.String(), want(cabinet), weeklyTask.ID)
-
-	// What no task can be at, when created and when edited.
-	unknown := uuid.New()
-	for name, id := range map[string]uuid.UUID{
-		"Home": api.home(t), "deleted": gone.Id, "unknown": unknown,
-	} {
-		t.Log(name)
-		requireRefusal(t, tasks.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", at(id))),
-			http.StatusUnprocessableEntity, "place_not_found")
-		requireRefusal(t, tasks.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, taskBody(t, "x", "noDate", "", at(id))),
-			http.StatusUnprocessableEntity, "place_not_found")
-	}
-	requirePlace(save(task.ID, taskBody(t, "Oil it", "noDate", "", nil)), box.Id)
-
-	cleared := save(task.ID, taskBody(t, "Oil it", "noDate", "", map[string]any{"no_place": true, "place_id": shelf.Id}))
-	assert.Nil(t, cleared.PlaceID)
-	assert.Nil(t, cleared.RoomID)
-
-	// An agent: any depth.
-	session := agent(t, s.served(t), agentsAPI{s, api.cookie}.create(t, `{"name":"Helper","access":"read_write"}`).Secret)
-	body := func(more map[string]any) map[string]any {
-		b := map[string]any{"title": "Oil it well", "schedule": map[string]any{"kind": "oneOff", "when": map[string]any{"mode": "noDate"}}}
-		maps.Copy(b, more)
-		return b
-	}
-	failed, text := useTool(t, session, "update_task", map[string]any{"taskId": task.ID, "body": body(at(box.Id))})
-	require.False(t, failed, text)
-	assert.Contains(t, text, box.Id.String())
-	assert.Equal(t, "place_not_found", toolCode(t, session, "update_task", map[string]any{"taskId": task.ID, "body": body(at(unknown))}))
-	assert.Equal(t, "place_not_found", toolCode(t, session, "create_task", map[string]any{"body": body(at(unknown))}))
-	failed, text = useTool(t, session, "create_task", map[string]any{"body": body(at(shelf.Id))})
-	require.False(t, failed, text)
-	assert.Contains(t, text, shelf.Id.String())
-	failed, text = useTool(t, session, "update_task", map[string]any{"taskId": task.ID, "body": body(map[string]any{"no_place": true})})
-	require.False(t, failed, text)
-	assert.NotContains(t, text, "place_id")
-}
-
-// Tasks given to a place while it is deleted end up where it was or are
-// refused: never at a deleted place.
-func TestATaskIsNeverLeftAtADeletedPlace(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	tasks := tasksAPI{s, api.cookie}
-	garage := api.create(t, "Garage")
-	for i := range 5 {
-		shelf := api.add(t, garage.Id, fmt.Sprintf("Shelf %d", i))
-		body := taskBody(t, "Oil", "noDate", "", map[string]any{"place_id": shelf.Id})
-		var wg sync.WaitGroup
-		for range 3 {
-			wg.Go(func() {
-				rec := tasks.do(t, http.MethodPost, "/api/v1/tasks", body)
-				if rec.Code != http.StatusCreated {
-					assert.Contains(t, rec.Body.String(), "place_not_found")
-				}
-			})
-		}
-		wg.Go(func() {
-			assert.Equal(t, http.StatusNoContent, api.do(t, http.MethodDelete, "/api/v1/places/"+shelf.Id.String(), "").Code)
-		})
-		wg.Wait()
-	}
-	var dangling int
-	require.NoError(t, s.owner.QueryRow(t.Context(),
-		`SELECT count(*) FROM tasks t JOIN places p ON p.id = t.place_id WHERE p.deleted_at IS NOT NULL`).Scan(&dangling))
-	assert.Zero(t, dangling)
 }
 
 // A path has at most 10 places, Home included, when adding and when moving

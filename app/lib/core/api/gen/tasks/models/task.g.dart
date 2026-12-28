@@ -15,6 +15,7 @@ Task _$TaskFromJson(Map<String, dynamic> json) {
       'schedule',
       'miss_policy',
       'paused',
+      'places',
       'items',
     ],
     disallowNullValues: const [
@@ -25,8 +26,7 @@ Task _$TaskFromJson(Map<String, dynamic> json) {
       'miss_policy',
       'paused',
       'assignee_id',
-      'place_id',
-      'room_id',
+      'places',
       'items',
     ],
   );
@@ -41,8 +41,9 @@ Task _$TaskFromJson(Map<String, dynamic> json) {
     missPolicy: Task._read_missPolicy(json['miss_policy']),
     paused: json['paused'] as bool,
     assigneeId: json['assignee_id'] as String?,
-    placeId: json['place_id'] as String?,
-    roomId: json['room_id'] as String?,
+    places: (json['places'] as List<dynamic>)
+        .map((e) => TaskPlace.fromJson(e as Map<String, dynamic>))
+        .toList(),
     items: (json['items'] as List<dynamic>)
         .map((e) => LocatedItem.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -62,7 +63,6 @@ Map<String, dynamic> _$TaskToJson(Task instance) => <String, dynamic>{
   'miss_policy': ?Task._write_missPolicy(instance.missPolicy),
   'paused': instance.paused,
   'assignee_id': ?instance.assigneeId,
-  'place_id': ?instance.placeId,
-  'room_id': ?instance.roomId,
+  'places': instance.places.map((e) => e.toJson()).toList(),
   'items': instance.items.map((e) => e.toJson()).toList(),
 };

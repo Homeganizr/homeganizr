@@ -47,6 +47,7 @@ const (
 	codeInvalidTitle       = "invalid_title"
 	codeInvalidNotes       = "invalid_notes"
 	codeMemberNotFound     = "member_not_found"
+	codeTooManyTaskPlaces  = "too_many_task_places"
 	codeTooManyTaskItems   = "too_many_task_items"
 	codeTooManyTasks       = "too_many_tasks"
 	codeTaskNotFound       = "task_not_found"
@@ -112,7 +113,7 @@ func (h *Handler) GetTask(ctx context.Context, req gen.GetTaskRequestObject) (ge
 		return gen.GetTask200JSONResponse{
 			Id: out.Id, Title: out.Title, Notes: out.Notes, Schedule: out.Schedule,
 			TimeOfDay: out.TimeOfDay, MissPolicy: out.MissPolicy, Paused: out.Paused,
-			AssigneeId: out.AssigneeId, PlaceId: out.PlaceId, RoomId: out.RoomId, Items: out.Items, DoneBefore: done,
+			AssigneeId: out.AssigneeId, Places: out.Places, Items: out.Items, DoneBefore: done,
 		}, nil
 	case errors.Is(err, service.ErrTaskNotFound):
 		return gen.GetTask404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
@@ -361,7 +362,9 @@ func taskRefusal(err error) (refusal, bool) {
 	case errors.Is(err, service.ErrAssigneeNotFound):
 		return unprocessable(codeMemberNotFound, "/assignee_id", i18n.ErrorTaskMemberNotFound)
 	case errors.Is(err, service.ErrTaskPlaceNotFound):
-		return unprocessable(codePlaceNotFound, "/place_id", i18n.ErrorTaskPlaceNotFound)
+		return unprocessable(codePlaceNotFound, "/place_ids", i18n.ErrorTaskPlaceNotFound)
+	case errors.Is(err, service.ErrTooManyTaskPlaces):
+		return unprocessable(codeTooManyTaskPlaces, "/place_ids", i18n.ErrorTooManyTaskPlaces)
 	case errors.Is(err, service.ErrTooManyTaskItems):
 		return unprocessable(codeTooManyTaskItems, "/item_ids", i18n.ErrorTooManyTaskItems)
 	case errors.Is(err, service.ErrTaskItemNotFound):
@@ -443,8 +446,7 @@ func taskInputFromAPI(body *gen.TaskInput) (service.TaskInput, bool) {
 		Schedule:   sch,
 		TimeOfDay:  body.TimeOfDay,
 		AssigneeID: body.AssigneeId,
-		PlaceID:    body.PlaceId,
-		NoPlace:    body.NoPlace != nil && *body.NoPlace,
+		PlaceIDs:   body.PlaceIds,
 		ItemIDs:    body.ItemIds,
 	}
 	if body.MissPolicy != nil {
@@ -622,7 +624,7 @@ var errNotOneOff = errors.New("the task's schedule is not one-off")
 func savedTaskToAPI(t gen.Task, showsOnNowFrom schedule.Date) gen.SavedTask {
 	out := gen.SavedTask{
 		Id: t.Id, Title: t.Title, Notes: t.Notes, Schedule: t.Schedule, TimeOfDay: t.TimeOfDay, MissPolicy: t.MissPolicy,
-		Paused: t.Paused, AssigneeId: t.AssigneeId, PlaceId: t.PlaceId, RoomId: t.RoomId, Items: t.Items,
+		Paused: t.Paused, AssigneeId: t.AssigneeId, Places: t.Places, Items: t.Items,
 	}
 	if !showsOnNowFrom.IsZero() {
 		d := dateToAPI(showsOnNowFrom)
@@ -638,7 +640,7 @@ func taskToAPI(t store.Task, items []service.LocatedItem) (gen.Task, error) {
 	}
 	out := gen.Task{
 		Id: t.ID, Title: t.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(t.TimeOfDay),
-		MissPolicy: missPolicyToAPI(t.Policy), Paused: t.Paused, AssigneeId: t.AssigneeID, PlaceId: t.PlaceID, RoomId: t.RoomID,
+		MissPolicy: missPolicyToAPI(t.Policy), Paused: t.Paused, AssigneeId: t.AssigneeID, Places: taskPlacesToAPI(t.Places),
 		Items: locatedItemsToAPI(items),
 	}
 	if t.Notes != "" {
@@ -662,7 +664,10 @@ func nowEntriesToAPI(ctx context.Context, list []store.NowOccurrence) []gen.NowE
 				observability.Err(err))
 			continue
 		}
-		e := gen.NowEntry{OccurrenceId: o.ID, TaskId: o.Task.ID, Title: o.Task.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay)}
+		e := gen.NowEntry{
+			OccurrenceId: o.ID, TaskId: o.Task.ID, Title: o.Task.Title, Schedule: sch,
+			TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay), Places: taskPlacesToAPI(o.Task.Places),
+		}
 		if !o.Due.IsZero() {
 			d := dateToAPI(o.Due)
 			e.Date = &d
@@ -671,11 +676,6 @@ func nowEntriesToAPI(ctx context.Context, list []store.NowOccurrence) []gen.NowE
 			m := memberToAPI(*o.Assignee)
 			e.Assignee = &m
 		}
-		if o.Room != nil {
-			r := roomToAPI(*o.Room)
-			e.Room = &r
-		}
-		e.Place = taskPlaceToAPI(o.Place)
 		out = append(out, e)
 	}
 	return out
@@ -705,16 +705,14 @@ func upcomingTasksToAPI(ctx context.Context, list []store.NowOccurrence) ([]gen.
 				slog.String(observability.KeyTaskID, o.Task.ID.String()), observability.Err(err))
 			continue
 		}
-		t := gen.UpcomingTask{Id: o.Task.ID, Title: o.Task.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay)}
+		t := gen.UpcomingTask{
+			Id: o.Task.ID, Title: o.Task.Title, Schedule: sch,
+			TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay), Places: taskPlacesToAPI(o.Task.Places),
+		}
 		if o.Assignee != nil {
 			m := memberToAPI(*o.Assignee)
 			t.Assignee = &m
 		}
-		if o.Room != nil {
-			r := roomToAPI(*o.Room)
-			t.Room = &r
-		}
-		t.Place = taskPlaceToAPI(o.Place)
 		out = append(out, t)
 		sent[o.Task.ID] = struct{}{}
 	}
@@ -770,7 +768,7 @@ func runningTasksToAPI(ctx context.Context, list []service.RunningTask) []gen.Ru
 		}
 		t := gen.RunningTask{
 			Id: r.Task.ID, Title: r.Task.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(r.Task.TimeOfDay), Next: nextToAPI(r.Next),
-			Assignee: listedAssignee(r.ListedTask), Room: listedRoom(r.ListedTask), Place: taskPlaceToAPI(r.Place),
+			Assignee: listedAssignee(r.ListedTask), Places: taskPlacesToAPI(r.Task.Places),
 		}
 		if (r.Next == service.NextDate || r.Next == service.NextDeadline) && !r.Date.IsZero() {
 			d := dateToAPI(r.Date)
@@ -793,7 +791,7 @@ func pausedTasksToAPI(ctx context.Context, list []store.ListedTask) []gen.Paused
 				slog.String(observability.KeyTaskID, l.Task.ID.String()), observability.Err(err))
 			continue
 		}
-		out = append(out, gen.PausedTask{Id: l.Task.ID, Title: l.Task.Title, Schedule: sch, Assignee: listedAssignee(l), Room: listedRoom(l), Place: taskPlaceToAPI(l.Place)})
+		out = append(out, gen.PausedTask{Id: l.Task.ID, Title: l.Task.Title, Schedule: sch, Assignee: listedAssignee(l), Places: taskPlacesToAPI(l.Task.Places)})
 	}
 	return out
 }
@@ -806,18 +804,11 @@ func listedAssignee(l store.ListedTask) *gen.HouseholdMember {
 	return &m
 }
 
-// taskPlaceToAPI is the place a task is at; nil for none.
-func taskPlaceToAPI(p *store.TaskPlace) *gen.TaskPlace {
-	if p == nil {
-		return nil
+// taskPlacesToAPI is the places a task is at, in their order; never nil.
+func taskPlacesToAPI(places []store.TaskPlace) []gen.TaskPlace {
+	out := make([]gen.TaskPlace, len(places))
+	for i, p := range places {
+		out[i] = gen.TaskPlace{Id: p.ID, Name: p.Name, RoomId: p.RoomID}
 	}
-	return &gen.TaskPlace{Id: p.ID, Name: p.Name}
-}
-
-func listedRoom(l store.ListedTask) *gen.Room {
-	if l.Room == nil {
-		return nil
-	}
-	r := roomToAPI(*l.Room)
-	return &r
+	return out
 }

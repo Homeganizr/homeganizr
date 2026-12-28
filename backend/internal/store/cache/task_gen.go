@@ -72,6 +72,12 @@ func (r *TaskRepository) Pause(ctx context.Context, id uuid.UUID, at time.Time) 
 	return r.next.Pause(ctx, id, at)
 }
 
+// PlacesOf passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TaskRepository) PlacesOf(ctx context.Context, id uuid.UUID) ([]store.TaskPlace, error) {
+	return r.next.PlacesOf(ctx, id)
+}
+
 // Resume passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *TaskRepository) Resume(ctx context.Context, id uuid.UUID) (store.Task, error) {
@@ -82,6 +88,12 @@ func (r *TaskRepository) Resume(ctx context.Context, id uuid.UUID) (store.Task, 
 // file to cache it: the generator then leaves it alone.
 func (r *TaskRepository) SetItems(ctx context.Context, id uuid.UUID, items []uuid.UUID, by uuid.UUID, at time.Time) error {
 	return r.next.SetItems(ctx, id, items, by, at)
+}
+
+// SetPlaces passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TaskRepository) SetPlaces(ctx context.Context, id uuid.UUID, places []uuid.UUID, by uuid.UUID, at time.Time) error {
+	return r.next.SetPlaces(ctx, id, places, by, at)
 }
 
 // Update passes the call to the next layer. Write it by hand in a sibling

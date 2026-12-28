@@ -54,29 +54,31 @@ void main() {
     expect(on('/tasks?q=a%26b', const TaskFilter(who: 'me', room: kitchen)), '/tasks?q=a%26b&who=me&room=$kitchen');
   });
 
-  test('a task passes when who has it and its room both match', () {
-    bool passes(TaskFilter filter, String? assignee, String? room) =>
-        filter.matches(assignee: assignee, room: room, own: sam);
+  test('a task passes when who has it matches, and one of its rooms does', () {
+    bool passes(TaskFilter filter, String? assignee, List<String> rooms) =>
+        filter.matches(assignee: assignee, rooms: rooms, own: sam);
     const mine = TaskFilter(who: TaskFilter.me);
     const nobodys = TaskFilter(who: TaskFilter.nobody);
     const alexs = TaskFilter(who: alex);
     const mineInKitchen = TaskFilter(who: TaskFilter.me, room: kitchen);
-    for (final (filter, assignee, room, expected) in [
-      (const TaskFilter(), null, null, true),
-      (const TaskFilter(), alex, kitchen, true),
-      (mine, sam, null, true),
-      (mine, alex, null, false),
-      (mine, null, null, false),
-      (alexs, alex, null, true),
-      (alexs, sam, null, false),
-      (nobodys, null, null, true),
-      (nobodys, sam, null, false),
-      (mineInKitchen, sam, kitchen, true),
-      (mineInKitchen, sam, null, false),
-      (mineInKitchen, alex, kitchen, false),
+    for (final (filter, assignee, rooms, expected) in [
+      (const TaskFilter(), null, <String>[], true),
+      (const TaskFilter(), alex, [kitchen], true),
+      (mine, sam, <String>[], true),
+      (mine, alex, <String>[], false),
+      (mine, null, <String>[], false),
+      (alexs, alex, <String>[], true),
+      (alexs, sam, <String>[], false),
+      (nobodys, null, <String>[], true),
+      (nobodys, sam, <String>[], false),
+      (mineInKitchen, sam, [kitchen], true),
+      (mineInKitchen, sam, [garage, kitchen], true),
+      (mineInKitchen, sam, [garage], false),
+      (mineInKitchen, sam, <String>[], false),
+      (mineInKitchen, alex, [garage, kitchen], false),
     ]) {
-      expect(passes(filter, assignee, room), expected, reason: '${filter.who} ${filter.room} $assignee $room');
+      expect(passes(filter, assignee, rooms), expected, reason: '${filter.who} ${filter.room} $assignee $rooms');
     }
-    expect(mine.matches(assignee: null, room: null, own: null), isFalse);
+    expect(mine.matches(assignee: null, rooms: const [], own: null), isFalse);
   });
 }

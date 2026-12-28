@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../support.dart';
+import '../tasks/entries.dart' as tasks;
 import 'places/entries.dart';
 
 void main() {
@@ -30,6 +31,43 @@ void main() {
       expect(linksIn(core.tester, byId('section.inside')), ['Cupboard']);
     });
   }
+
+  screenTest(
+    'its tasks are those that name it, wherever else they are, the paused ones last',
+    size: const Size(1280, 1600),
+    (core) async {
+      Map<String, Object?> task(String title, List<String> places) => {
+        'id': title,
+        'title': title,
+        'schedule': tasks.oneOff,
+        'next': 'any_time',
+        'places': [for (final id in places) tasks.place(id)],
+      };
+      core.server.handlers[listPlaces] = (_) => json(200, house);
+      core.server.handlers['GET /api/v1/tasks'] = (_) => json(200, {
+        'today': '2026-12-02',
+        'running': [
+          task('Sweep', ['kitchen', 'garage']),
+          task('Dust', ['cupboard']),
+          task('Paint', ['garage']),
+          task('Write', []),
+        ],
+        'paused': [
+          task('Heat', ['garage', 'attic'])..remove('next'),
+        ],
+      });
+      final router = await openApp(core, '/things/garage', me: member());
+      // The page first reads the places, then the tasks.
+      await core.wait();
+      expect(linksIn(core.tester, byId('section.place.tasks')), ['Sweep', 'Paint', 'Heat']);
+      router.go('/things/garden');
+      await core.wait();
+      expect(find.text('No task is at this place.'), findsOneWidget);
+      router.go('/things/home');
+      await core.wait();
+      expect(byId('section.place.tasks'), findsNothing);
+    },
+  );
 
   screenTest('Home has no Move and no Delete', (core) async {
     core.server.handlers[listPlaces] = (_) => json(200, house);
@@ -333,8 +371,8 @@ void main() {
     });
 
     for (final (id, words) in [
-      ('kitchen', 'Its things move up to Home. Its tasks keep going, just without a room.'),
-      ('garage', 'The places inside it and its things move up to Home. Its tasks keep going, just without a room.'),
+      ('kitchen', 'Its things move up to Home. Its tasks keep going, just without this room.'),
+      ('garage', 'The places inside it and its things move up to Home. Its tasks keep going, just without this room.'),
       ('shelf', 'Its things and its tasks move up to Cupboard.'),
     ]) {
       screenOf('for $id it says what happens to what is inside', (core, server) async {

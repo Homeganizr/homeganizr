@@ -27,14 +27,14 @@ $NowEntryCopyWith<NowEntry> get copyWith => _$NowEntryCopyWithImpl<NowEntry>(thi
 @override
 bool operator ==(Object other) {
   final _this = this as NowEntry;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is NowEntry&&(identical(other.occurrenceId, _this.occurrenceId) || other.occurrenceId == _this.occurrenceId)&&(identical(other.taskId, _this.taskId) || other.taskId == _this.taskId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.schedule, _this.schedule) || other.schedule == _this.schedule)&&(identical(other.date, _this.date) || other.date == _this.date)&&(identical(other.timeOfDay, _this.timeOfDay) || other.timeOfDay == _this.timeOfDay)&&(identical(other.assignee, _this.assignee) || other.assignee == _this.assignee)&&(identical(other.room, _this.room) || other.room == _this.room)&&(identical(other.place, _this.place) || other.place == _this.place)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is NowEntry&&(identical(other.occurrenceId, _this.occurrenceId) || other.occurrenceId == _this.occurrenceId)&&(identical(other.taskId, _this.taskId) || other.taskId == _this.taskId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.schedule, _this.schedule) || other.schedule == _this.schedule)&&(identical(other.date, _this.date) || other.date == _this.date)&&(identical(other.timeOfDay, _this.timeOfDay) || other.timeOfDay == _this.timeOfDay)&&(identical(other.assignee, _this.assignee) || other.assignee == _this.assignee)&&const DeepCollectionEquality().equals(other.places, _this.places)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as NowEntry;
-  return Object.hash(runtimeType,_this.occurrenceId,_this.taskId,_this.title,_this.schedule,_this.date,_this.timeOfDay,_this.assignee,_this.room,_this.place,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.occurrenceId,_this.taskId,_this.title,_this.schedule,_this.date,_this.timeOfDay,_this.assignee,const DeepCollectionEquality().hash(_this.places),const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 
@@ -46,11 +46,11 @@ abstract mixin class $NowEntryCopyWith<$Res>  {
   factory $NowEntryCopyWith(NowEntry value, $Res Function(NowEntry) _then) = _$NowEntryCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: "occurrence_id", required: true, disallowNullValue: true) String occurrenceId,@JsonKey(name: "task_id", required: true, disallowNullValue: true) String taskId,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(required: true, disallowNullValue: true) TaskSchedule schedule,@JsonKey(disallowNullValue: true, includeIfNull: false) String? date,@JsonKey(name: "time_of_day", explicitJsonNullWhenNonNullField: true, fromJson: NowEntry._read_timeOfDay, toJson: NowEntry._write_timeOfDay) TimeOfDay? timeOfDay,@JsonKey(disallowNullValue: true, includeIfNull: false) HouseholdMember? assignee,@JsonKey(disallowNullValue: true, includeIfNull: false) Room? room,@JsonKey(disallowNullValue: true, includeIfNull: false) TaskPlace? place,@JsonKey(readValue: NowEntry._extras, fromJson: NowEntry._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(name: "occurrence_id", required: true, disallowNullValue: true) String occurrenceId,@JsonKey(name: "task_id", required: true, disallowNullValue: true) String taskId,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(required: true, disallowNullValue: true) TaskSchedule schedule,@JsonKey(disallowNullValue: true, includeIfNull: false) String? date,@JsonKey(name: "time_of_day", explicitJsonNullWhenNonNullField: true, fromJson: NowEntry._read_timeOfDay, toJson: NowEntry._write_timeOfDay) TimeOfDay? timeOfDay,@JsonKey(disallowNullValue: true, includeIfNull: false) HouseholdMember? assignee,@JsonKey(required: true, disallowNullValue: true) List<TaskPlace> places,@JsonKey(readValue: NowEntry._extras, fromJson: NowEntry._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
-$TimeOfDayCopyWith<$Res>? get timeOfDay;$HouseholdMemberCopyWith<$Res>? get assignee;$RoomCopyWith<$Res>? get room;$TaskPlaceCopyWith<$Res>? get place;
+$TimeOfDayCopyWith<$Res>? get timeOfDay;$HouseholdMemberCopyWith<$Res>? get assignee;
 
 }
 /// @nodoc
@@ -63,7 +63,7 @@ class _$NowEntryCopyWithImpl<$Res>
 
 /// Create a copy of NowEntry
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? occurrenceId = null,Object? taskId = null,Object? title = null,Object? schedule = null,Object? date = freezed,Object? timeOfDay = freezed,Object? assignee = freezed,Object? room = freezed,Object? place = freezed,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? occurrenceId = null,Object? taskId = null,Object? title = null,Object? schedule = null,Object? date = freezed,Object? timeOfDay = freezed,Object? assignee = freezed,Object? places = null,Object? additionalProperties = null,}) {
   return _then(NowEntry(
 occurrenceId: null == occurrenceId ? _self.occurrenceId : occurrenceId // ignore: cast_nullable_to_non_nullable
 as String,taskId: null == taskId ? _self.taskId : taskId // ignore: cast_nullable_to_non_nullable
@@ -72,9 +72,8 @@ as String,schedule: null == schedule ? _self.schedule : schedule // ignore: cast
 as TaskSchedule,date: freezed == date ? _self.date : date // ignore: cast_nullable_to_non_nullable
 as String?,timeOfDay: freezed == timeOfDay ? _self.timeOfDay : timeOfDay // ignore: cast_nullable_to_non_nullable
 as TimeOfDay?,assignee: freezed == assignee ? _self.assignee : assignee // ignore: cast_nullable_to_non_nullable
-as HouseholdMember?,room: freezed == room ? _self.room : room // ignore: cast_nullable_to_non_nullable
-as Room?,place: freezed == place ? _self.place : place // ignore: cast_nullable_to_non_nullable
-as TaskPlace?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as HouseholdMember?,places: null == places ? _self.places : places // ignore: cast_nullable_to_non_nullable
+as List<TaskPlace>,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }
@@ -101,30 +100,6 @@ $HouseholdMemberCopyWith<$Res>? get assignee {
 
   return $HouseholdMemberCopyWith<$Res>(_self.assignee!, (value) {
     return _then(_self.copyWith(assignee: value));
-  });
-}/// Create a copy of NowEntry
-/// with the given fields replaced by the non-null parameter values.
-@override
-@pragma('vm:prefer-inline')
-$RoomCopyWith<$Res>? get room {
-    if (_self.room == null) {
-    return null;
-  }
-
-  return $RoomCopyWith<$Res>(_self.room!, (value) {
-    return _then(_self.copyWith(room: value));
-  });
-}/// Create a copy of NowEntry
-/// with the given fields replaced by the non-null parameter values.
-@override
-@pragma('vm:prefer-inline')
-$TaskPlaceCopyWith<$Res>? get place {
-    if (_self.place == null) {
-    return null;
-  }
-
-  return $TaskPlaceCopyWith<$Res>(_self.place!, (value) {
-    return _then(_self.copyWith(place: value));
   });
 }
 }

@@ -6,6 +6,7 @@ import '../../core/household/member_color.dart';
 import '../../core/l10n/l10n.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
+import 'place_chips.dart';
 import 'row_focus.dart';
 import 'task_actions.dart';
 import 'task_row.dart';
@@ -103,7 +104,7 @@ class TaskRowCard extends ConsumerWidget {
       meta: meta,
       chips: [
         if (row.assignee case final member?) ArcadeChip.person(member.name, color: member.colour.mark),
-        if (row.place case final place?) ArcadeChip.place(place.name),
+        ...placeChips(row.places),
       ],
     );
     // The column is there without a note too, so that the card stays the same widget when one comes.

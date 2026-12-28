@@ -42,6 +42,8 @@ type memTasks struct {
 	waited func()
 	// deleted counts the occurrences taken back by an undo.
 	deleted int
+	// placed holds the places each task is at, in order.
+	placed map[uuid.UUID][]uuid.UUID
 	// removed holds the deleted tasks, which no method returns, and by whom.
 	removed map[uuid.UUID]uuid.UUID
 	// things are the current items; named holds those each task names.
@@ -54,7 +56,7 @@ type memTasks struct {
 func newMemTasks() *memTasks {
 	return &memTasks{
 		tasks: map[uuid.UUID]store.Task{}, occurrences: map[uuid.UUID]store.Occurrence{},
-		things: map[uuid.UUID]bool{}, named: map[uuid.UUID][]uuid.UUID{},
+		things: map[uuid.UUID]bool{}, placed: map[uuid.UUID][]uuid.UUID{}, named: map[uuid.UUID][]uuid.UUID{},
 		members: map[uuid.UUID]bool{}, rooms: map[uuid.UUID]bool{}, removed: map[uuid.UUID]uuid.UUID{},
 	}
 }
@@ -157,9 +159,6 @@ func (m *memTasks) check(f store.TaskFields) error {
 	if f.AssigneeID != nil && !m.members[*f.AssigneeID] {
 		return store.ErrMemberNotFound
 	}
-	if f.PlaceID != nil && !m.rooms[*f.PlaceID] {
-		return store.ErrTaskPlaceNotFound
-	}
 	return nil
 }
 
@@ -169,7 +168,7 @@ func (m *memTasks) Create(_ context.Context, id uuid.UUID, f store.TaskFields, a
 	}
 	t := store.Task{
 		ID: id, Title: f.Title, Notes: f.Notes, Schedule: f.Schedule, Policy: f.Policy, TimeOfDay: f.TimeOfDay,
-		AssigneeID: f.AssigneeID, PlaceID: f.PlaceID, RoomID: f.PlaceID, CreatedAt: at, UpdatedAt: at,
+		AssigneeID: f.AssigneeID, CreatedAt: at, UpdatedAt: at,
 	}
 	m.tasks[id] = t
 	return t, nil
@@ -180,7 +179,30 @@ func (m *memTasks) Get(_ context.Context, id uuid.UUID) (store.Task, error) {
 	if _, gone := m.removed[id]; !ok || gone {
 		return store.Task{}, store.ErrNotFound
 	}
+	t.Places = m.placesOf(id)
 	return t, nil
+}
+
+func (m *memTasks) placesOf(id uuid.UUID) []store.TaskPlace {
+	places := make([]store.TaskPlace, len(m.placed[id]))
+	for i, place := range m.placed[id] {
+		places[i] = store.TaskPlace{ID: place, RoomID: place}
+	}
+	return places
+}
+
+func (m *memTasks) PlacesOf(_ context.Context, id uuid.UUID) ([]store.TaskPlace, error) {
+	return m.placesOf(id), nil
+}
+
+func (m *memTasks) SetPlaces(_ context.Context, id uuid.UUID, places []uuid.UUID, _ uuid.UUID, _ time.Time) error {
+	for _, place := range places {
+		if !m.rooms[place] {
+			return store.ErrTaskPlaceNotFound
+		}
+	}
+	m.placed[id] = places
+	return nil
 }
 
 func (m *memTasks) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task, error) {
@@ -188,7 +210,7 @@ func (m *memTasks) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task, 
 		m.waited()
 	}
 	t, err := m.Get(ctx, id)
-	t.RoomID = nil // as the repository: the room is not looked up
+	t.Places = nil // as the repository: the places are not read
 	return t, err
 }
 
@@ -200,18 +222,11 @@ func (m *memTasks) Update(_ context.Context, id uuid.UUID, f store.TaskFields, a
 	if err := m.check(f); err != nil {
 		return store.Task{}, err
 	}
-	t.Title, t.Notes, t.Schedule, t.Policy, t.AssigneeID, t.PlaceID, t.RoomID, t.UpdatedAt = f.Title, f.Notes, f.Schedule, f.Policy, f.AssigneeID, f.PlaceID, f.PlaceID, at
+	t.Title, t.Notes, t.Schedule, t.Policy, t.AssigneeID, t.UpdatedAt = f.Title, f.Notes, f.Schedule, f.Policy, f.AssigneeID, at
 	t.TimeOfDay = f.TimeOfDay
 	m.tasks[id] = t
+	t.Places = nil // as the repository
 	return t, nil
-}
-
-// RoomOf answers for memTasks' places (service.PlaceRooms): rooms only.
-func (m *memTasks) RoomOf(_ context.Context, id uuid.UUID) (uuid.UUID, error) {
-	if !m.rooms[id] {
-		return uuid.Nil, store.ErrNotFound
-	}
-	return id, nil
 }
 
 // memMembers holds the members of memTasks (service.MemberHold).
@@ -407,7 +422,7 @@ func newTasksFixture(t *testing.T) (tasksFixture, context.Context) {
 	clock := &settableClock{t: fixedClock()}
 	return tasksFixture{
 		svc: &service.TaskService{
-			Places: repo, Items: repo,
+			Items: repo,
 			Tasks: repo, Occurrences: memOccurrences{repo}, Households: oneHousehold{timeZone: "Pacific/Auckland"},
 			Members: memMembers{repo}, Tx: lockedTx{&repo.mu}, Now: clock.Now, Events: pub, UndoWindow: service.DefaultUndoWindow,
 		},
@@ -549,14 +564,14 @@ func TestCreatingATask(t *testing.T) {
 	f.repo.rooms[room] = true
 	task, err := f.svc.Create(ctx, service.TaskInput{
 		Title: "  Take the   recycling out ", Notes: "\r\n  Blue bin\r\nnot the green one  \n\n",
-		Schedule: byDeadline(9), AssigneeID: &f.member, PlaceID: &room,
+		Schedule: byDeadline(9), AssigneeID: &f.member, PlaceIDs: &[]uuid.UUID{room},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "Take the recycling out", task.Title, "spaces unified and trimmed, as in a room's name")
 	assert.Equal(t, "Blue bin\nnot the green one", task.Notes, "line breaks kept, the blank lines around removed")
 	assert.Equal(t, byDeadline(9), task.Schedule)
 	assert.Equal(t, &f.member, task.AssigneeID)
-	assert.Equal(t, &room, task.RoomID)
+	assert.Equal(t, []uuid.UUID{room}, placeIDs(task.Places))
 
 	o := f.openOf(t, ctx, task.ID)
 	assert.Equal(t, day(9), o.Due)
@@ -667,13 +682,13 @@ func TestTheMemberAndRoomMustBeTheHouseholds(t *testing.T) {
 	stranger := uuid.New()
 	_, err := f.svc.Create(ctx, service.TaskInput{Title: "t", Schedule: noDate(), AssigneeID: &stranger})
 	assert.ErrorIs(t, err, service.ErrAssigneeNotFound)
-	_, err = f.svc.Create(ctx, service.TaskInput{Title: "t", Schedule: noDate(), PlaceID: &stranger})
+	_, err = f.svc.Create(ctx, service.TaskInput{Title: "t", Schedule: noDate(), PlaceIDs: &[]uuid.UUID{stranger}})
 	assert.ErrorIs(t, err, service.ErrTaskPlaceNotFound)
 
 	task := f.create(t, ctx, "t", noDate())
 	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: noDate(), AssigneeID: &stranger})
 	assert.ErrorIs(t, err, service.ErrAssigneeNotFound)
-	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: noDate(), PlaceID: &stranger})
+	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: noDate(), PlaceIDs: &[]uuid.UUID{stranger}})
 	assert.ErrorIs(t, err, service.ErrTaskPlaceNotFound)
 }
 
@@ -687,21 +702,21 @@ func TestEditingWithTheSameScheduleLeavesTheOccurrenceAlone(t *testing.T) {
 	f.clock.Advance(3 * 24 * time.Hour)
 	room := uuid.New()
 	f.repo.rooms[room] = true
-	updated, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "New title", Notes: "n", Schedule: onDay(6), PlaceID: &room})
+	updated, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "New title", Notes: "n", Schedule: onDay(6), PlaceIDs: &[]uuid.UUID{room}})
 	require.NoError(t, err)
 	assert.Equal(t, "New title", updated.Title)
 	assert.Equal(t, "n", updated.Notes)
-	assert.Equal(t, &room, updated.RoomID)
+	assert.Equal(t, []uuid.UUID{room}, placeIDs(updated.Places))
 	assert.Equal(t, before, f.openOf(t, ctx, task.ID), "the same occurrence, untouched")
 	assert.Len(t, f.repo.occurrences, 1)
 	assert.Equal(t, 1, f.repo.counted, "no ceiling check (only the creation's): nothing new opens")
 	assert.Equal(t, []string{"New title"}, titles(f.now(t, ctx).StillOpen))
 
-	// What is left out is emptied, but for the place, which stays.
+	// What is left out is emptied, but for the places, which stay.
 	updated, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "New title", Schedule: onDay(6)})
 	require.NoError(t, err)
 	assert.Empty(t, updated.Notes)
-	assert.Equal(t, &room, updated.PlaceID)
+	assert.Equal(t, []uuid.UUID{room}, placeIDs(updated.Places))
 	assert.Nil(t, updated.AssigneeID)
 	line := f.logs.Find("task updated")[1]
 	assert.Equal(t, task.ID.String(), line.Str(observability.KeyTaskID))
@@ -1126,57 +1141,80 @@ func TestTaskOperationsNeedASignedInMember(t *testing.T) {
 	require.Error(t, err)
 }
 
-// placesOf answers RoomOf for places and the room each is in.
-type placesOf map[uuid.UUID]uuid.UUID
-
-func (p placesOf) RoomOf(_ context.Context, id uuid.UUID) (uuid.UUID, error) {
-	room, ok := p[id]
-	if !ok {
-		return uuid.Nil, store.ErrNotFound
+func placeIDs(places []store.TaskPlace) []uuid.UUID {
+	out := []uuid.UUID{}
+	for _, p := range places {
+		out = append(out, p.ID)
 	}
-	return room, nil
+	return out
 }
 
-// A task can be at any place except Home; the place named is exact.
-func TestATaskIsAtTheExactPlaceNamed(t *testing.T) {
+func TestThePlacesOfATask(t *testing.T) {
 	f, ctx := newTasksFixture(t)
-	garage, shelf, box, home := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	f.repo.rooms = map[uuid.UUID]bool{garage: true, shelf: true, box: true}
-	f.svc.Places = placesOf{garage: garage, shelf: garage, box: garage} // no room for Home
-
-	_, err := f.svc.Create(ctx, service.TaskInput{Title: "Oil the drill", Schedule: noDate(), PlaceID: &home})
-	assert.ErrorIs(t, err, service.ErrTaskPlaceNotFound)
-	task, err := f.svc.Create(ctx, service.TaskInput{Title: "Oil the drill", Schedule: noDate(), PlaceID: &box})
-	require.NoError(t, err)
-	assert.Equal(t, &box, task.PlaceID)
-
-	save := func(in service.TaskInput) *uuid.UUID {
-		t.Helper()
-		in.Title, in.Schedule = "Oil it", noDate()
-		saved, err := f.svc.Update(ctx, task.ID, in)
-		require.NoError(t, err)
-		return saved.PlaceID
+	places := make([]uuid.UUID, service.MaxTaskPlaces+1)
+	for i := range places {
+		places[i] = uuid.New()
+		f.repo.rooms[places[i]] = true
 	}
-	assert.Equal(t, &box, save(service.TaskInput{}), "left out, it stays")
-	assert.Equal(t, &garage, save(service.TaskInput{PlaceID: &garage}), "the room itself, not the box inside it")
-	assert.Equal(t, &shelf, save(service.TaskInput{PlaceID: &shelf}))
-	assert.Nil(t, save(service.TaskInput{PlaceID: &box, NoPlace: true}))
+	a, b := places[0], places[1]
+	in := func(ids ...uuid.UUID) service.TaskInput {
+		return service.TaskInput{Title: "Oil", Schedule: noDate(), PlaceIDs: &ids}
+	}
+
+	bare, err := f.svc.Create(ctx, service.TaskInput{Title: "Bare", Schedule: noDate()})
+	require.NoError(t, err)
+	assert.Empty(t, bare.Places)
+
+	full := places[:service.MaxTaskPlaces]
+	task, err := f.svc.Create(ctx, in(append([]uuid.UUID{b, a, b}, full...)...))
+	require.NoError(t, err, "a repeated id counts once")
+	want := append([]uuid.UUID{b, a}, full[2:]...)
+	assert.Equal(t, want, placeIDs(task.Places), "where it was first")
+
+	for name, tc := range map[string]struct {
+		in   service.TaskInput
+		want error
+	}{
+		"one too many": {in(places...), service.ErrTooManyTaskPlaces},
+		"unknown":      {in(a, uuid.New()), service.ErrTaskPlaceNotFound},
+	} {
+		_, err = f.svc.Create(ctx, tc.in)
+		require.ErrorIs(t, err, tc.want, name)
+		_, err = f.svc.Update(ctx, task.ID, tc.in)
+		require.ErrorIs(t, err, tc.want, name)
+	}
+
+	kept, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Other", Schedule: noDate()})
+	require.NoError(t, err)
+	assert.Equal(t, want, placeIDs(kept.Places), "left out, they stay")
+	sent := len(f.pub.msgs)
+	replaced, err := f.svc.Update(ctx, task.ID, in(a, b))
+	require.NoError(t, err)
+	assert.Equal(t, []uuid.UUID{a, b}, placeIDs(replaced.Places))
+	require.Len(t, f.pub.msgs, sent+1)
+	assert.Equal(t, events.TypeTasksChanged, f.pub.msgs[sent].Type)
+	read, err := f.svc.Get(ctx, task.ID)
+	require.NoError(t, err)
+	assert.Equal(t, replaced.Places, read.Places)
+	cleared, err := f.svc.Update(ctx, task.ID, in())
+	require.NoError(t, err)
+	assert.Empty(t, cleared.Places)
 }
 
 // Pausing a paused task and resuming a running one change nothing, and still
-// answer with the room.
-func TestAPauseOrResumeThatChangesNothingShowsTheRoom(t *testing.T) {
+// answer with the places.
+func TestAPauseOrResumeAnswersThePlaces(t *testing.T) {
 	f, ctx := newTasksFixture(t)
 	room := uuid.New()
 	f.repo.rooms = map[uuid.UUID]bool{room: true}
 	weekly := every(1, schedule.Weeks, 6)
-	task, err := f.svc.Create(ctx, service.TaskInput{Title: "Water the plants", Schedule: weekly, PlaceID: &room})
+	task, err := f.svc.Create(ctx, service.TaskInput{Title: "Water the plants", Schedule: weekly, PlaceIDs: &[]uuid.UUID{room}})
 	require.NoError(t, err)
 	for name, call := range map[string]func(context.Context, uuid.UUID) (service.SavedTask, error){"resume": f.svc.Resume, "pause": f.svc.Pause} {
 		for range 2 {
 			got, err := call(ctx, task.ID)
 			require.NoError(t, err, name)
-			assert.Equal(t, &room, got.RoomID, name)
+			assert.Equal(t, []uuid.UUID{room}, placeIDs(got.Places), name)
 		}
 	}
 }

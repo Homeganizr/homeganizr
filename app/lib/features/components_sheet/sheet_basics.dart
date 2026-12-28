@@ -442,6 +442,7 @@ List<Spec> basicSpecs(BuildContext context, double width) => [
             ArcadeChip.place('Kitchen'),
             ArcadeChip.place('Garage'),
             ArcadeChip.place('Attic'),
+            ArcadeChip.more(2, names: 'Cellar, Garden'),
             ArcadeChip.none('Nobody'),
             ArcadeChip.none('No place'),
           ],

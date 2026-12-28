@@ -303,8 +303,13 @@
       "deleteTextOneOff": "<b>{{name}}</b> sale de todas las listas para siempre. No se puede deshacer.",
       "keepKey": "Conservarla",
       "deleteConfirmKey": "Eliminar tarea",
-      "place": "Lugar",
-      "factPlace": "Lugar",
+      "places": "Lugares",
+      "placesKey": "Elegir un lugar",
+      "placesRemoveName": "Quitar {{name}} de la tarea",
+      "placesAdded": "Lugar añadido a la tarea: {{name}}.",
+      "placesRemoved": "Lugar quitado de la tarea: {{name}}.",
+      "placesFull": "Una tarea puede tener 10 lugares como máximo. Quita uno para elegir otro.",
+      "factPlaces": "Lugares",
       "items": "Cosas",
       "itemsKey": "Elegir una cosa",
       "itemsRemoveKey": "Quitar",
@@ -509,8 +514,8 @@
     "deleteBar": "Eliminar lugar",
     "deleteTitle": "¿Eliminar {{name}}?",
     "keepKey": "Conservarlo",
-    "deleteRoom": "Sus cosas suben a {{parent}}. Sus tareas siguen, solo que sin zona. No se puede deshacer.",
-    "deleteRoomFull": "Los lugares que hay dentro y sus cosas suben a {{parent}}. Sus tareas siguen, solo que sin zona. No se puede deshacer.",
+    "deleteRoom": "Sus cosas suben a {{parent}}. Sus tareas siguen, solo que sin esta zona. No se puede deshacer.",
+    "deleteRoomFull": "Los lugares que hay dentro y sus cosas suben a {{parent}}. Sus tareas siguen, solo que sin esta zona. No se puede deshacer.",
     "deletePlace": "Sus cosas y sus tareas suben a {{parent}}. No se puede deshacer.",
     "deletePlaceFull": "Los lugares que hay dentro, sus cosas y sus tareas suben a {{parent}}. No se puede deshacer.",
     "deleteBlocked": "Todavía no se puede eliminar {{name}}. {{parent}} ya tiene un lugar llamado {{child}}, y el que está dentro de {{name}} subiría a su lado. Cambia primero el nombre de uno de los dos.",
@@ -522,7 +527,9 @@
     "ordered": "{{name}}, posición {{position}} de {{total}}",
     "gone": "Este lugar ya no está aquí.",
     "goneAction": "Volver a Cosas",
-    "labelKey": "Imprimir etiqueta"
+    "labelKey": "Imprimir etiqueta",
+    "tasksTitle": "Tareas",
+    "tasksNone": "Ninguna tarea en este lugar."
   },
   "picker": {
     "moveTitle": "Mover {{name}}",
@@ -552,7 +559,10 @@
     "set": "Aceptar",
     "itemTitle": "Elegir una cosa",
     "itemChosen": "Elegida",
-    "noItems": "No hay cosas en {{name}}."
+    "noItems": "No hay cosas en {{name}}.",
+    "placeHome": "Abre un lugar para elegirlo.",
+    "placeOnTask": "Este lugar ya está en la tarea.",
+    "placeChosen": "Elegido"
   },
   "members": {
     "title": "Miembros",

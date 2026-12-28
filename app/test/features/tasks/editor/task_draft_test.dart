@@ -10,7 +10,8 @@ final repeating = blank.copyWith(kind: Kind.afterCompletion);
 final calendar = blank.copyWith(kind: Kind.calendar);
 
 Draft opened(Map<String, Object?> task) => Draft.of(TaskDetail.fromJson(task), today);
-Map<String, Object?>? body(Draft draft, {bool? placeChosen}) => draft.input(today, placeChosen: placeChosen)?.toJson();
+Map<String, Object?>? body(Draft draft, {bool placesChosen = false}) =>
+    draft.input(today, placesChosen: placesChosen)?.toJson();
 Object? schedule(Draft draft) => draft.schedule(today)?.toJson();
 
 void main() {
@@ -64,16 +65,16 @@ void main() {
         time: undated ? null : '20:30',
         policy: undated ? 'staysUntilHandled' : 'autoDiscard',
         assignee: 'vera',
-        place: 'shelf',
+        places: ['shelf', 'desk'],
       );
-      expect(body(opened(task), placeChosen: true), {
+      expect(body(opened(task), placesChosen: true), {
         'title': 'Bulk',
         'notes': 'n',
         'schedule': schedule,
         'time_of_day': ?(undated ? null : '20:30'),
         'miss_policy': undated ? 'staysUntilHandled' : 'autoDiscard',
         'assignee_id': 'vera',
-        'place_id': 'shelf',
+        'place_ids': ['shelf', 'desk'],
       });
     }
   });
@@ -193,13 +194,11 @@ void main() {
     expect(undated.copyWith(mode: DateMode.deadline).after(undated).policy, MissPolicy.autoDiscard);
   });
 
-  test('an edit sends the place only when the member chose it', () {
-    final placed = blank.copyWith(placeId: 'shelf');
-    expect(body(blank), isNot(anyOf(contains('no_place'), contains('place_id'))));
-    expect(body(placed), containsPair('place_id', 'shelf'));
-    expect(body(placed, placeChosen: false), isNot(contains('place_id')));
-    expect(body(blank, placeChosen: false), isNot(contains('no_place')));
-    expect(body(blank, placeChosen: true), containsPair('no_place', true));
+  test('the places are sent only when the member changed them, and an empty list says none', () {
+    final placed = blank.copyWith(placeIds: ['shelf', 'desk']);
+    expect(body(placed), isNot(contains('place_ids')));
+    expect(body(placed, placesChosen: true), containsPair('place_ids', ['shelf', 'desk']));
+    expect(body(blank, placesChosen: true), containsPair('place_ids', isEmpty));
   });
 
   test("the server's refusal of a schedule is put at the part that it is about", () {
@@ -221,9 +220,8 @@ void main() {
   });
 
   group('a task that changed elsewhere', () {
-    final base = calendar.copyWith(title: 'Mow', policyTouched: true, assigneeId: 'sam', placeId: 'kitchen');
-    Draft merge(Draft mine, Draft theirs, {Draft? from, bool placeChosen = false}) =>
-        mine.merged(base: from ?? base, theirs: theirs, placeChosen: placeChosen);
+    final base = calendar.copyWith(title: 'Mow', policyTouched: true, assigneeId: 'sam', placeIds: ['kitchen']);
+    Draft merge(Draft mine, Draft theirs, {Draft? from}) => mine.merged(base: from ?? base, theirs: theirs);
 
     final theirs = base.copyWith(
       title: 'Rake',
@@ -242,7 +240,7 @@ void main() {
       calFrom: '2027-01-01',
       missPolicy: MissPolicy.staysUntilHandled,
       assigneeId: 'alex',
-      placeId: 'garage',
+      placeIds: ['garage', 'kitchen'],
     );
 
     test('is taken whole when nothing was changed here', () {
@@ -255,8 +253,8 @@ void main() {
       final mine = base.copyWith(title: 'Mine', assigneeId: '', hasEnd: true, endDate: '2027-03-01');
       expect(merge(mine, theirs), theirs.copyWith(title: 'Mine', assigneeId: '', endDate: '2027-03-01'));
       expect(merge(base.copyWith(notes: 'Mine'), theirs), theirs.copyWith(notes: 'Mine'));
-      expect(merge(base.copyWith(placeId: ''), theirs, placeChosen: true).placeId, '');
-      expect(merge(base, theirs, placeChosen: true).placeId, 'kitchen', reason: 'chosen, though it is the same');
+      expect(merge(base.copyWith(placeIds: []), theirs), theirs.copyWith(placeIds: []));
+      expect(merge(base.copyWith(placeIds: ['kitchen', 'shelf']), theirs).placeIds, ['kitchen', 'shelf']);
     });
 
     test('keeps the schedule that a field changed here belongs to', () {
