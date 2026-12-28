@@ -71,6 +71,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       if (_whatIsMissing(texts, draft, today) case (final field, final words)?) {
         return form.problem.show(words, field);
       }
+      // The task got its last step elsewhere meanwhile: what is written is not dropped without a word.
+      if (form.newStep.text.trim().isNotEmpty) return form.showStepProblem(texts.screensEditorStepsFull);
       if (_wrongStep(texts, draft) case (final key, final words)?) return form.showStepProblem(words, key);
       final input = draft.input(
         today,

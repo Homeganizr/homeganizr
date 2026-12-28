@@ -278,4 +278,30 @@ func TestTicksBelongToTheOccurrence(t *testing.T) {
 		assert.NotEqual(t, task.Open, got.Open)
 		assert.Equal(t, none, ticked(got.Steps))
 	})
+	t.Run("ended by its day, before anything recorded that", func(t *testing.T) {
+		in := withSteps(daily, texts("a", "b")...)
+		in.Policy = schedule.AutoDiscard
+		task, err := f.svc.Create(ctx, in)
+		require.NoError(t, err)
+		f.clock.Advance(24 * time.Hour)
+		sent := len(f.pub.msgs)
+		require.ErrorIs(t, f.svc.SetStepTicked(ctx, task.Open, task.Steps[0].ID, true), service.ErrOccurrenceNotOpen)
+		assert.Len(t, f.pub.msgs, sent)
+	})
+	t.Run("ended by an edit of the miss policy", func(t *testing.T) {
+		f, ctx := newTasksFixture(t)
+		weekly := daily
+		weekly.Calendar.Unit = schedule.Weeks
+		in := withSteps(weekly, texts("a", "b")...)
+		in.Policy = schedule.StaysUntilHandled
+		task, err := f.svc.Create(ctx, in)
+		require.NoError(t, err)
+		f.clock.Advance(2 * 24 * time.Hour)
+		f.tick(t, ctx, task.ID, 0)
+		in.Policy, in.Steps = schedule.AutoDiscard, nil
+		got, err := f.svc.Update(ctx, task.ID, in)
+		require.NoError(t, err)
+		require.NotEqual(t, task.Open, got.Open)
+		assert.Equal(t, none, ticked(got.Steps), "the next one starts with none")
+	})
 }

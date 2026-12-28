@@ -157,6 +157,31 @@ void main() {
     });
   });
 
+  screenTest('the focus goes from Remove to Remove between a saved step and a new one', size: tall, (core) async {
+    await core.openEditor(task: _task(_steps(['Hoover', 'Dust'])));
+    await core.add('Mop');
+    for (final left in [
+      ['Dust', 'Mop'],
+      ['Mop'],
+    ]) {
+      await tabTo(core.tester, core.at(1, 'button.step.remove'));
+      await core.tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await core.settle();
+      expect(core.shown, left);
+      expect(isFocused(core.tester, core.at(1, 'button.step.remove')), isTrue);
+    }
+  });
+
+  screenTest('a written step is not dropped when the task is full meanwhile', size: tall, (core) async {
+    await core.openEditor(task: _task(_steps([for (var i = 0; i < 19; i++) 'Step $i'])));
+    await core.type('step.new', 'Mine');
+    await core.hear(_task(_steps([for (var i = 0; i < 20; i++) 'Step $i'])));
+    await core.press('button.save');
+    expect(core.typed('step.new'), 'Mine');
+    expect(core.words('note.field.step.new', _full), findsOneWidget);
+    expect(core.server.count(putTask), 0);
+  });
+
   group('a step that cannot be saved', () {
     for (final (what, text, words) in [
       ('empty', '  ', 'Write this step, or remove it.'),
@@ -253,6 +278,22 @@ void main() {
       await core.press(core.at(1, 'checkbox.step'));
       expect(core.chosen(core.at(1, 'checkbox.step')), isFalse);
       expect(core.words('note.steps.tick', 'The tick could not be saved. Try again in a moment.'), findsOneWidget);
+    });
+
+    screenTest('refused late does not speak over a newer one', size: tall, (core) async {
+      await core.openEditor(task: _task(_steps(['Hoover', 'Mop'])));
+      final late = Completer<void>();
+      core.server.handlers['${_tick}s-Hoover'] = (_) async {
+        await late.future;
+        return json(500, {'code': 'internal', 'message': 'Oops'});
+      };
+      core.server.handlers['${_tick}s-Mop'] = (_) => json(204, null);
+      await core.press(core.at(1, 'checkbox.step'));
+      await core.press(core.at(2, 'checkbox.step'));
+      late.complete();
+      await core.settle();
+      expect(core.chosen(core.at(1, 'checkbox.step')), isFalse);
+      expect(core.words('note.steps.tick', 'The tick could not be saved. Try again in a moment.'), findsNothing);
     });
 
     screenTest('of a task that was done elsewhere needs no note: the task is read again', size: tall, (core) async {

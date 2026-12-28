@@ -10,7 +10,7 @@ import '../../../shell/shell.dart';
 ///
 /// Each row stands in a [RowFocusRow]. Keep this widget in the page when the list is empty too.
 class RowFocus extends StatefulWidget {
-  const RowFocus({super.key, required this.rows, this.toFirst = false, required this.child});
+  const RowFocus({super.key, required this.rows, this.toFirst = false, this.fromEnd = false, required this.child});
 
   /// The ids of the rows, from top to bottom.
   final List<String> rows;
@@ -18,6 +18,9 @@ class RowFocus extends StatefulWidget {
   /// The neighbour's first control takes the focus, whatever had it: for a list where the same key pressed once more
   /// would do harm.
   final bool toFirst;
+
+  /// The controls are counted from the end of the row: for rows that do not all have the same ones at the start.
+  final bool fromEnd;
   final Widget child;
 
   @override
@@ -46,7 +49,8 @@ class RowFocusState extends State<RowFocus> {
     final focused = FocusManager.instance.primaryFocus;
     for (final around in focused?.ancestors ?? const <FocusNode>[]) {
       if (_rows[around] case final row?) {
-        _last = (row, around.traversalDescendants.toList().indexOf(focused!));
+        final controls = around.traversalDescendants.toList();
+        _last = (row, (widget.fromEnd ? controls.reversed.toList() : controls).indexOf(focused!));
         return;
       }
     }
@@ -64,9 +68,15 @@ class RowFocusState extends State<RowFocus> {
     // After the control that went away has handed the focus to the page.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => scheduleMicrotask(() {
-        if (mounted) focusRow(neighbour, control: widget.toFirst ? 0 : last.$2);
+        if (mounted) _focus(neighbour, last.$2);
       }),
     );
+  }
+
+  void _focus(String? id, int control) {
+    if (widget.toFirst || !widget.fromEnd) return focusRow(id, control: widget.toFirst ? 0 : control);
+    final controls = _nodeOf(id)?.traversalDescendants.toList().reversed;
+    if (control >= 0) controls?.elementAtOrNull(control)?.requestFocus();
   }
 
   /// Gives the focus to a control of a row, if it is there: the first one unless [control] says another.

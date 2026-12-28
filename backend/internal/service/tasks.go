@@ -607,7 +607,7 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 			if stored == nil || next.ID != stored.ID {
 				opened = next.ID
 			}
-			if opened != uuid.Nil && stored != nil {
+			if opened != uuid.Nil && replacedByEdit(res) {
 				// The same work, on another day: what was ticked stays ticked.
 				if err := s.Occurrences.CopyTicks(ctx, stored.ID, next.ID); err != nil {
 					return err
@@ -740,12 +740,22 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 	return next, nil
 }
 
+// replacedByEdit reports whether the edit put another occurrence in the place
+// of the stored one. One that ended because its day had passed, as when the
+// edit makes the task auto-discard, is not replaced: what follows it is new.
+func replacedByEdit(res schedule.Result) bool {
+	return slices.ContainsFunc(res.Closed, func(c schedule.Closed) bool {
+		return c.Existing && c.State == schedule.Superseded
+	})
+}
+
 // SetStepTicked ticks a step of a task for its open occurrence, or takes the
 // tick away; as it is already, nothing changes (nil error). Ticks change
 // nothing else: the last one does not complete the occurrence, and it can be
 // completed with none. An occurrence that is not the household's, and a step
 // that is not a current one of the same task, are ErrOccurrenceNotFound; an
-// occurrence that is not open (any more) is ErrOccurrenceNotOpen.
+// occurrence that is not open (any more), or whose day has ended it before the
+// roll-forward recorded that, is ErrOccurrenceNotOpen.
 func (s *TaskService) SetStepTicked(ctx context.Context, occurrenceID, stepID uuid.UUID, ticked bool) error {
 	id, ok := auth.From(ctx)
 	if !ok {
@@ -771,6 +781,14 @@ func (s *TaskService) SetStepTicked(ctx context.Context, occurrenceID, stepID uu
 		if occ.State != schedule.Open {
 			return ErrOccurrenceNotOpen
 		}
+		now := s.now()
+		today, err := s.today(ctx, now)
+		if err != nil {
+			return err
+		}
+		if isDue(task, occ.Due, today) {
+			return ErrOccurrenceNotOpen
+		}
 		steps, err := s.Tasks.StepsOf(ctx, taskID)
 		if err != nil {
 			return err
@@ -783,7 +801,7 @@ func (s *TaskService) SetStepTicked(ctx context.Context, occurrenceID, stepID uu
 			return nil
 		}
 		changed = true
-		return s.Occurrences.SetTicked(ctx, occ, stepID, ticked, s.now())
+		return s.Occurrences.SetTicked(ctx, occ, stepID, ticked, now)
 	})
 	if err != nil || !changed {
 		return err

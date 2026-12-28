@@ -139,6 +139,8 @@ class _StepsFieldState extends State<StepsField> {
               const SizedBox(height: 6),
               RowFocus(
                 rows: [for (final step in steps) step.key],
+                // Only a saved step has a box.
+                fromEnd: true,
                 child: Padding(
                   padding: EdgeInsets.only(bottom: steps.isEmpty ? 0 : ArcadeSpace.s3),
                   child: SortableList(
