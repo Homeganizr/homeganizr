@@ -19,6 +19,12 @@ func (r *OccurrenceRepository) Close(ctx context.Context, id uuid.UUID, a store.
 	return r.next.Close(ctx, id, a)
 }
 
+// CopyTicks passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *OccurrenceRepository) CopyTicks(ctx context.Context, from uuid.UUID, to uuid.UUID) error {
+	return r.next.CopyTicks(ctx, from, to)
+}
+
 // DeleteNext passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *OccurrenceRepository) DeleteNext(ctx context.Context, id uuid.UUID) error {
@@ -83,4 +89,10 @@ func (r *OccurrenceRepository) Record(ctx context.Context, taskID uuid.UUID, clo
 // file to cache it: the generator then leaves it alone.
 func (r *OccurrenceRepository) Reopen(ctx context.Context, id uuid.UUID) error {
 	return r.next.Reopen(ctx, id)
+}
+
+// SetTicked passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *OccurrenceRepository) SetTicked(ctx context.Context, o store.Occurrence, step uuid.UUID, ticked bool, at time.Time) error {
+	return r.next.SetTicked(ctx, o, step, ticked, at)
 }

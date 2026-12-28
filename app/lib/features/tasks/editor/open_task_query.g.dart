@@ -120,3 +120,67 @@ abstract class _$OpenTask extends $Notifier<Answer<TaskDetail>> {
     return element.handleCreate(ref, () => build(_$args));
   }
 }
+
+/// What this window ticked in an [OpenTask] and no read has brought back yet.
+
+@ProviderFor(OpenTaskChanges)
+final openTaskChangesProvider = OpenTaskChangesProvider._();
+
+/// What this window ticked in an [OpenTask] and no read has brought back yet.
+final class OpenTaskChangesProvider
+    extends $NotifierProvider<OpenTaskChanges, List<LaidChange<TaskDetail>>> {
+  /// What this window ticked in an [OpenTask] and no read has brought back yet.
+  OpenTaskChangesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'openTaskChangesProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$openTaskChangesHash();
+
+  @$internal
+  @override
+  OpenTaskChanges create() => OpenTaskChanges();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<LaidChange<TaskDetail>> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<LaidChange<TaskDetail>>>(value),
+    );
+  }
+}
+
+String _$openTaskChangesHash() => r'b10aee0635482cba21b6cc2d1e3cd9626d85451b';
+
+/// What this window ticked in an [OpenTask] and no read has brought back yet.
+
+abstract class _$OpenTaskChanges
+    extends $Notifier<List<LaidChange<TaskDetail>>> {
+  List<LaidChange<TaskDetail>> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref
+            as $Ref<List<LaidChange<TaskDetail>>, List<LaidChange<TaskDetail>>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<
+                List<LaidChange<TaskDetail>>,
+                List<LaidChange<TaskDetail>>
+              >,
+              List<LaidChange<TaskDetail>>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}

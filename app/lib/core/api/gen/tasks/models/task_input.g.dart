@@ -17,6 +17,7 @@ TaskInput _$TaskInputFromJson(Map<String, dynamic> json) {
       'miss_policy',
       'assignee_id',
       'place_ids',
+      'steps',
       'item_ids',
     ],
     requiredKeys: const ['title', 'schedule'],
@@ -25,6 +26,7 @@ TaskInput _$TaskInputFromJson(Map<String, dynamic> json) {
       'miss_policy',
       'assignee_id',
       'place_ids',
+      'steps',
       'item_ids',
     ],
   );
@@ -42,6 +44,9 @@ TaskInput _$TaskInputFromJson(Map<String, dynamic> json) {
     placeIds: (json['place_ids'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
+    steps: (json['steps'] as List<dynamic>?)
+        ?.map((e) => TaskStepInput.fromJson(e as Map<String, dynamic>))
+        .toList(),
     itemIds: (json['item_ids'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
@@ -58,5 +63,6 @@ Map<String, dynamic> _$TaskInputToJson(TaskInput instance) => <String, dynamic>{
   'miss_policy': ?TaskInput._write_missPolicy(instance.missPolicy),
   'assignee_id': ?instance.assigneeId,
   'place_ids': ?instance.placeIds,
+  'steps': ?instance.steps?.map((e) => e.toJson()).toList(),
   'item_ids': ?instance.itemIds,
 };

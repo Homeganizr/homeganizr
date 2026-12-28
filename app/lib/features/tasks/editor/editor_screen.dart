@@ -63,13 +63,23 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       if (today == null || members == null || places == null || (taskId != null && task == null)) return;
       // A read that has landed since the last frame counts: what the member did not change is not put back.
       if (task != null) form.follow(Draft.of(task, today), task.items);
+      // A step that is written but not added yet is meant to be one.
+      form.addStep();
       final draft = form.draft(members: members, places: places);
       final texts = context.l10n;
       form.problem.clear();
       if (_whatIsMissing(texts, draft, today) case (final field, final words)?) {
         return form.problem.show(words, field);
       }
-      final input = draft.input(today, placesChosen: form.placesChosen, itemsChosen: form.itemsChosen);
+      // The task got its last step elsewhere meanwhile: what is written is not dropped without a word.
+      if (form.newStep.text.trim().isNotEmpty) return form.showStepProblem(texts.screensEditorStepsFull);
+      if (_wrongStep(texts, draft) case (final key, final words)?) return form.showStepProblem(words, key);
+      final input = draft.input(
+        today,
+        placesChosen: form.placesChosen,
+        stepsChosen: form.stepsChosen,
+        itemsChosen: form.itemsChosen,
+      );
       final outcome = await ref.read(taskWritesProvider).save(taskId, input!);
       // Somebody who has left the editor is taken nowhere.
       if (!mounted) return;
@@ -78,7 +88,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           returnFromEditor(context, widget.origin, savedFor: data.showsOnNowFrom);
         case Refused(:final words):
           final field = _fieldOf(outcome, draft, today);
-          form.problem.show(words ?? texts.screensEditorNoteFailed, field);
+          final said = words ?? texts.screensEditorNoteFailed;
+          field == EditorField.steps ? form.showStepProblem(said) : form.problem.show(said, field);
           if (field == null) _showSaveNote();
         case Dropped():
       }
@@ -105,6 +116,15 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     return missing ?? (draft.missesTime ? (EditorField.time, texts.screensEditorNoteTime) : null);
   }
 
+  /// The first step that cannot be saved, and why.
+  static (String, String)? _wrongStep(AppLocalizations texts, Draft draft) {
+    for (final (:key, id: _, :text) in draft.steps) {
+      if (text.trim().isEmpty) return (key, texts.screensEditorStepsNoteEmpty);
+      if (text.trim().runes.length > taskStepLength) return (key, texts.screensEditorStepsNoteLong);
+    }
+    return null;
+  }
+
   /// The field that a refusal is about. Null: it stands by the Save key.
   static EditorField? _fieldOf(Refused<Object?> refusal, Draft draft, String today) => switch (refusal.code) {
     'invalid_title' => EditorField.title,
@@ -112,6 +132,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     'invalid_time_of_day' => EditorField.time,
     'member_not_found' => EditorField.person,
     'place_not_found' || 'too_many_task_places' => EditorField.places,
+    'invalid_task_step' || 'too_many_task_steps' => EditorField.steps,
     'item_not_found' || 'too_many_task_items' => EditorField.items,
     'invalid_schedule' => switch (draft.refusedPart(today, refusal.field)) {
       RefusedPart.date => EditorField.date,
@@ -133,7 +154,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     final now = ref.watch(nowTasksProvider);
     final members = ref.watch(householdMembersProvider);
     final places = ref.watch(householdPlacesProvider);
-    final open = taskId == null || malformed ? null : ref.watch(openTaskProvider(taskId));
+    final open = taskId == null || malformed
+        ? null
+        : ref.watch(openTaskProvider(taskId)).withChanges(ref.watch(openTaskChangesProvider));
     final task = open?.data;
 
     final gone =

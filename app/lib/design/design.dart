@@ -42,6 +42,7 @@ export 'widgets/schedule_plain.dart';
 export 'widgets/section_header.dart';
 export 'widgets/segmented_control.dart';
 export 'widgets/select.dart';
+export 'widgets/sortable_list.dart';
 export 'widgets/synthwave_floor.dart';
 export 'widgets/task_card.dart';
 export 'widgets/text_input.dart';

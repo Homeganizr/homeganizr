@@ -22,6 +22,7 @@ final class TaskRow {
     this.timeOfDay,
     this.assignee,
     this.places = const [],
+    this.steps = const [],
     this.deadline = false,
   });
 
@@ -39,6 +40,9 @@ final class TaskRow {
 
   /// In the order that the member chose.
   final List<TaskPlace> places;
+
+  /// With the ticks of the occurrence. Empty on a row that can only be read.
+  final List<TaskStep> steps;
 
   /// Upcoming only: the date is a deadline.
   final bool deadline;
@@ -97,6 +101,7 @@ final class RowGroups {
                   timeOfDay: task.timeOfDay,
                   assignee: task.assignee,
                   places: task.places,
+                  steps: entry.actionable ? task.steps : const [],
                   deadline: entry.deadline,
                 ),
           ],
@@ -117,6 +122,7 @@ final class RowGroups {
     timeOfDay: entry.timeOfDay,
     assignee: entry.assignee,
     places: entry.places,
+    steps: entry.steps,
   );
 }
 

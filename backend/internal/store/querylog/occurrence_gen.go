@@ -33,6 +33,13 @@ func (r *OccurrenceRepository) Close(ctx context.Context, id uuid.UUID, a store.
 	return err
 }
 
+func (r *OccurrenceRepository) CopyTicks(ctx context.Context, from uuid.UUID, to uuid.UUID) error {
+	start := time.Now()
+	err := r.next.CopyTicks(ctx, from, to)
+	r.log.Observe(ctx, "occurrence", "CopyTicks", start, err)
+	return err
+}
+
 func (r *OccurrenceRepository) DeleteNext(ctx context.Context, id uuid.UUID) error {
 	start := time.Now()
 	err := r.next.DeleteNext(ctx, id)
@@ -107,5 +114,12 @@ func (r *OccurrenceRepository) Reopen(ctx context.Context, id uuid.UUID) error {
 	start := time.Now()
 	err := r.next.Reopen(ctx, id)
 	r.log.Observe(ctx, "occurrence", "Reopen", start, err)
+	return err
+}
+
+func (r *OccurrenceRepository) SetTicked(ctx context.Context, o store.Occurrence, step uuid.UUID, ticked bool, at time.Time) error {
+	start := time.Now()
+	err := r.next.SetTicked(ctx, o, step, ticked, at)
+	r.log.Observe(ctx, "occurrence", "SetTicked", start, err)
 	return err
 }

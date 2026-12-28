@@ -4,6 +4,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../now/models/household_member.dart';
 import '../../now/models/task_place.dart';
+import '../../now/models/task_step.dart';
 import '../../schedule/models/task_schedule.dart';
 
 part 'paused_task.freezed.dart';
@@ -27,10 +28,13 @@ class const PausedTask({
   /// The places the task is done at, in the order the member chose them. Empty when it is at none; a deleted place is never here.
   @JsonKey(required: true, disallowNullValue: true) required final List<TaskPlace> places,
 
+  /// The task's steps, in the order the member chose. None is ticked: a paused task has nothing open. Empty when it has none.
+  @JsonKey(required: true, disallowNullValue: true) required final List<TaskStep> steps,
+
   @JsonKey(readValue: PausedTask._extras, fromJson: PausedTask._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$PausedTask {
-  static const _knownKeys = <String>{"id", "title", "schedule", "assignee", "places"};
+  static const _knownKeys = <String>{"id", "title", "schedule", "assignee", "places", "steps"};
 
   factory PausedTask.fromJson(Map<String, Object?> json) => _$PausedTaskFromJson(json);
 

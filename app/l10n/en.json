@@ -294,7 +294,19 @@
       "itemsRemoveName": "Take {{name}} off the task",
       "itemsAdded": "{{name}} is on the task.",
       "itemsRemoved": "{{name}} is off the task.",
-      "itemsFull": "A task holds 20 items at most. Remove one to choose another."
+      "itemsFull": "A task holds 20 items at most. Remove one to choose another.",
+      "steps": "Steps",
+      "stepsAddLabel": "Add a step",
+      "stepsName": "Step {{position}}",
+      "stepsHandleHelp": "Press the up or down arrow to move this step among the others. Home and End move it to the first or last position. A pointer can drag it.",
+      "stepsRemoveName": "Remove {{name}}",
+      "stepsAdded": "{{name}} is in the steps.",
+      "stepsRemoved": "{{name}} is no longer a step.",
+      "stepsFull": "A task holds 20 steps at most. Remove one to add another.",
+      "stepsNoteEmpty": "Write this step, or remove it.",
+      "stepsNoteLong": "A step can have 120 characters at most. Make this one shorter.",
+      "stepsTickFailed": "The tick could not be saved. Try again in a moment.",
+      "stepsDoneName": "Done: {{name}}"
     },
     "signIn": {
       "title": "Sign in",
@@ -406,7 +418,8 @@
   },
   "chip": {
     "nobody": "Nobody",
-    "noPlace": "No place"
+    "noPlace": "No place",
+    "steps": "Steps ticked: {{ticked}} of {{total}}"
   },
   "taskCard": {
     "doneLabel": "Done: {{title}}",
@@ -630,7 +643,8 @@
       "set_place_picture": "Give a place a picture",
       "remove_place_picture": "Remove the picture of a place",
       "set_item_picture": "Give an item a picture",
-      "remove_item_picture": "Remove the picture of an item"
+      "remove_item_picture": "Remove the picture of an item",
+      "set_step_ticked": "Tick a step of a task"
     },
     "limits": {
       "title": "What agents may do",

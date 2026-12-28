@@ -1009,6 +1009,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screensEditorItemsFull => 'A task holds 20 items at most. Remove one to choose another.';
 
   @override
+  String get screensEditorSteps => 'Steps';
+
+  @override
+  String get screensEditorStepsAddLabel => 'Add a step';
+
+  @override
+  String screensEditorStepsName({required String position}) {
+    return 'Step $position';
+  }
+
+  @override
+  String get screensEditorStepsHandleHelp => 'Press the up or down arrow to move this step among the others. Home and End move it to the first or last position. A pointer can drag it.';
+
+  @override
+  String screensEditorStepsRemoveName({required String name}) {
+    return 'Remove $name';
+  }
+
+  @override
+  String screensEditorStepsAdded({required String name}) {
+    return '$name is in the steps.';
+  }
+
+  @override
+  String screensEditorStepsRemoved({required String name}) {
+    return '$name is no longer a step.';
+  }
+
+  @override
+  String get screensEditorStepsFull => 'A task holds 20 steps at most. Remove one to add another.';
+
+  @override
+  String get screensEditorStepsNoteEmpty => 'Write this step, or remove it.';
+
+  @override
+  String get screensEditorStepsNoteLong => 'A step can have 120 characters at most. Make this one shorter.';
+
+  @override
+  String get screensEditorStepsTickFailed => 'The tick could not be saved. Try again in a moment.';
+
+  @override
+  String screensEditorStepsDoneName({required String name}) {
+    return 'Done: $name';
+  }
+
+  @override
   String get screensSignInTitle => 'Sign in';
 
   @override
@@ -1292,6 +1338,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chipNoPlace => 'No place';
+
+  @override
+  String chipSteps({required String ticked, required String total}) {
+    return 'Steps ticked: $ticked of $total';
+  }
 
   @override
   String taskCardDoneLabel({required String title}) {
@@ -1961,6 +2012,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentsToolsRemoveItemPicture => 'Remove the picture of an item';
+
+  @override
+  String get agentsToolsSetStepTicked => 'Tick a step of a task';
 
   @override
   String get agentsLimitsTitle => 'What agents may do';

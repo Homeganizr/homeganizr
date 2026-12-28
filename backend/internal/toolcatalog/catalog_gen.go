@@ -23,6 +23,7 @@ func generatedTools() []Tool {
 		{Name: "discard_occurrence", Group: "tasks", ReadOnly: false},
 		{Name: "pause_task", Group: "tasks", ReadOnly: false},
 		{Name: "resume_task", Group: "tasks", ReadOnly: false},
+		{Name: "set_step_ticked", Group: "tasks", ReadOnly: false},
 		{Name: "undo_occurrence", Group: "tasks", ReadOnly: false},
 		{Name: "update_task", Group: "tasks", ReadOnly: false},
 		{Name: "change_item_quantity", Group: "things", ReadOnly: false},

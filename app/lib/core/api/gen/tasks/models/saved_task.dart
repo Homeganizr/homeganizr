@@ -4,6 +4,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../items/models/located_item.dart';
 import '../../now/models/task_place.dart';
+import '../../now/models/task_step.dart';
 import '../../schedule/models/miss_policy.dart';
 import '../../schedule/models/task_schedule.dart';
 import '../../schedule/models/time_of_day.dart';
@@ -47,11 +48,17 @@ class const SavedTask({
   /// True while the task is paused (see pauseTask and resumeTask). Only a repeating task can be.
   @JsonKey(required: true, disallowNullValue: true) required final bool paused,
 
+  /// The task's open occurrence, the one its steps are ticked for: use it to tick or untick a step. Absent when the task has nothing open: it is paused, was done, or has ended.
+  @JsonKey(name: "open_occurrence_id", disallowNullValue: true, includeIfNull: false) final String? openOccurrenceId,
+
   /// The member it is given to. Absent when nobody.
   @JsonKey(name: "assignee_id", disallowNullValue: true, includeIfNull: false) final String? assigneeId,
 
   /// The places the task is done at, in the order the member chose them. Empty when it is at none; a deleted place is never here.
   @JsonKey(required: true, disallowNullValue: true) required final List<TaskPlace> places,
+
+  /// The task's steps, in the order the member chose, each with whether it is ticked for the open occurrence. Empty when it has none.
+  @JsonKey(required: true, disallowNullValue: true) required final List<TaskStep> steps,
 
   /// The items the task names, by name, ignoring case and accents, each as it is now. An item runs low when its quantity is below its minimum, and expires soon when its expires_on is at most 7 days after today in the household's time zone, or has passed. Empty when the task names none; a deleted item is never here.
   @JsonKey(required: true, disallowNullValue: true) required final List<LocatedItem> items,
@@ -70,8 +77,10 @@ class const SavedTask({
     "time_of_day",
     "miss_policy",
     "paused",
+    "open_occurrence_id",
     "assignee_id",
     "places",
+    "steps",
     "items",
     "shows_on_now_from",
   };

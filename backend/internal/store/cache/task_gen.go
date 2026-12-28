@@ -96,6 +96,18 @@ func (r *TaskRepository) SetPlaces(ctx context.Context, id uuid.UUID, places []u
 	return r.next.SetPlaces(ctx, id, places, by, at)
 }
 
+// SetSteps passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TaskRepository) SetSteps(ctx context.Context, id uuid.UUID, steps []store.TaskStep, by uuid.UUID, at time.Time) error {
+	return r.next.SetSteps(ctx, id, steps, by, at)
+}
+
+// StepsOf passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TaskRepository) StepsOf(ctx context.Context, id uuid.UUID) ([]store.TaskStep, error) {
+	return r.next.StepsOf(ctx, id)
+}
+
 // Update passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *TaskRepository) Update(ctx context.Context, id uuid.UUID, f store.TaskFields, at time.Time) (store.Task, error) {

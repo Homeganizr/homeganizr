@@ -32,23 +32,32 @@ String initialOf(String name) {
 class ArcadeChip extends StatelessWidget {
   const ArcadeChip.person(this.name, {super.key, MemberColor this.color = MemberColor.magenta})
     : _none = false,
+      _count = false,
       _said = null;
 
-  const ArcadeChip.place(this.name, {super.key}) : color = null, _none = false, _said = null;
+  const ArcadeChip.place(this.name, {super.key}) : color = null, _none = false, _count = false, _said = null;
 
   /// "+3", for places that a line does not name. A screen reader says their [names].
   const ArcadeChip.more(int count, {super.key, required String names})
     : name = '+$count',
       color = null,
       _none = false,
+      _count = false,
       _said = names;
 
+  /// "2/5": how far something is. It is quieter than the others. A screen reader says [said].
+  const ArcadeChip.count(this.name, {super.key, required String this._said})
+    : color = null,
+      _none = false,
+      _count = true;
+
   /// "Nobody" or "No place", in the words that the caller gives.
-  const ArcadeChip.none(this.name, {super.key}) : color = null, _none = true, _said = null;
+  const ArcadeChip.none(this.name, {super.key}) : color = null, _none = true, _count = false, _said = null;
 
   final String name;
   final MemberColor? color;
   final bool _none;
+  final bool _count;
 
   /// What a screen reader says in place of [name].
   final String? _said;
@@ -57,10 +66,18 @@ class ArcadeChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final type = context.type;
-    final isPlace = color == null && !_none;
+    final isPlace = color == null && !_none && !_count;
     return Face(
       minHeight: 26,
-      look: FaceLook(face: colors.surfacePage, edge: isPlace ? colors.stateSlab : colors.borderKey, dashed: _none),
+      look: FaceLook(
+        face: colors.surfacePage,
+        edge: isPlace
+            ? colors.stateSlab
+            : _count
+            ? colors.borderLine
+            : colors.borderKey,
+        dashed: _none,
+      ),
       padding: EdgeInsets.only(left: color == null ? 8 : 3, right: 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -93,7 +110,7 @@ class ArcadeChip extends StatelessWidget {
                   13,
                   height: 1,
                   bold: !_none,
-                  color: _none
+                  color: _none || _count
                       ? colors.textDim
                       : isPlace
                       ? colors.stateSoft

@@ -25,7 +25,6 @@ import 'places/place_words.dart';
 import 'places/place_writes.dart';
 import 'places/places_states.dart';
 import 'places/rename_place_form.dart';
-import 'places/sortable_list.dart';
 
 /// One place, Home included: its path, its keys, its items and the places inside it.
 class PlaceScreen extends ConsumerStatefulWidget {
@@ -331,7 +330,10 @@ class _Inside extends StatelessWidget {
             parent: place,
             rows: [for (final child in inside) child.id],
             list: (onMove, onDrop) => SortableList(
-              places: inside,
+              items: inside,
+              idOf: (place) => place.id,
+              handleLabel: (place) => context.l10n.placesHandleName(name: place.name),
+              handleHint: context.l10n.placesHandleHelp,
               onMove: onMove,
               onDrop: onDrop,
               row: (child, handle, {required lifted}) => PlaceRow(child, handle: handle, lifted: lifted),

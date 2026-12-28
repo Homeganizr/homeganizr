@@ -31,16 +31,31 @@ type stubTasks struct {
 	up   service.Upcoming
 	list service.TaskList
 	task store.Task
+	open uuid.UUID         // the task's open occurrence, as Get, Create and Update say
 	from schedule.Date     // the day Create and Update say the task shows on Now from
 	next service.Following // what Complete and Discard answer
 	err  error
 	got  *service.TaskInput
+	// ticked is what SetStepTicked was last asked.
+	ticked *tickCall
+}
+
+type tickCall struct {
+	occurrence, step uuid.UUID
+	ticked           bool
+}
+
+func (s stubTasks) SetStepTicked(_ context.Context, occurrenceID, stepID uuid.UUID, ticked bool) error {
+	if s.ticked != nil {
+		*s.ticked = tickCall{occurrenceID, stepID, ticked}
+	}
+	return s.err
 }
 
 func (s stubTasks) GetNow(context.Context) (service.Now, error)           { return s.now, s.err }
 func (s stubTasks) GetUpcoming(context.Context) (service.Upcoming, error) { return s.up, s.err }
 func (s stubTasks) Get(context.Context, uuid.UUID) (service.TaskDetail, error) {
-	return service.TaskDetail{Task: s.task}, s.err
+	return service.TaskDetail{Task: s.task, Open: s.open}, s.err
 }
 func (s stubTasks) Complete(context.Context, uuid.UUID) (service.Following, error) {
 	return s.next, s.err
@@ -61,14 +76,14 @@ func (s stubTasks) Create(_ context.Context, in service.TaskInput) (service.Save
 	if s.got != nil {
 		*s.got = in
 	}
-	return service.SavedTask{Task: s.task, ShowsOnNowFrom: s.from}, s.err
+	return service.SavedTask{Task: s.task, Open: s.open, ShowsOnNowFrom: s.from}, s.err
 }
 
 func (s stubTasks) Update(_ context.Context, _ uuid.UUID, in service.TaskInput) (service.SavedTask, error) {
 	if s.got != nil {
 		*s.got = in
 	}
-	return service.SavedTask{Task: s.task, ShowsOnNowFrom: s.from}, s.err
+	return service.SavedTask{Task: s.task, Open: s.open, ShowsOnNowFrom: s.from}, s.err
 }
 
 type stubMembers struct {
@@ -109,15 +124,19 @@ func TestTaskAnswers(t *testing.T) {
 		Schedule:   schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.Deadline, Date: schedule.Date{Year: 2026, Month: 12, Day: 9}}},
 		AssigneeID: &member,
 		Places:     []store.TaskPlace{{ID: shelf, Name: "Shelf", RoomID: room}, {ID: room, Name: "Garage", RoomID: room}},
+		Steps:      []store.TaskStep{{ID: shelf, Text: "Lid", Ticked: true}, {ID: room, Text: "Kerb"}},
 	}
+	open := uuid.New()
 	wantTask := `{"id":"` + task.ID.String() + `","title":"Bins","notes":"Blue",
 		"schedule":{"kind":"oneOff","when":{"mode":"deadline","date":"2026-12-09"}},
 		"miss_policy":"staysUntilHandled","paused":false,"items":[],
 		"assignee_id":"` + member.String() + `","places":[{"id":"` + shelf.String() + `","name":"Shelf","room_id":"` + room.String() + `"},
-		{"id":"` + room.String() + `","name":"Garage","room_id":"` + room.String() + `"}]}`
+		{"id":"` + room.String() + `","name":"Garage","room_id":"` + room.String() + `"}],
+		"open_occurrence_id":"` + open.String() + `",
+		"steps":[{"id":"` + shelf.String() + `","text":"Lid","ticked":true},{"id":"` + room.String() + `","text":"Kerb","ticked":false}]}`
 
 	t.Run("get", func(t *testing.T) {
-		resp, err := tasksHandler(stubTasks{task: task}).GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
+		resp, err := tasksHandler(stubTasks{task: task, open: open}).GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
 		require.NoError(t, err)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
@@ -129,7 +148,7 @@ func TestTaskAnswers(t *testing.T) {
 		require.NoError(t, err)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"staysUntilHandled","paused":false,"items":[],"places":[],"done_before":[]}`, string(raw))
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"staysUntilHandled","paused":false,"items":[],"places":[],"steps":[],"done_before":[]}`, string(raw))
 	})
 	t.Run("create maps the body", func(t *testing.T) {
 		var got service.TaskInput
@@ -163,12 +182,12 @@ func TestTaskAnswers(t *testing.T) {
 				return tasksHandler(s).UpdateTask(ctx, gen.UpdateTaskRequestObject{TaskId: task.ID, Body: body})
 			},
 		} {
-			resp, err := call(stubTasks{task: task, from: later})
+			resp, err := call(stubTasks{task: task, open: open, from: later})
 			require.NoError(t, err)
 			raw, err := json.Marshal(resp)
 			require.NoError(t, err)
 			assert.JSONEq(t, withDay, string(raw), name)
-			resp, err = call(stubTasks{task: task})
+			resp, err = call(stubTasks{task: task, open: open})
 			require.NoError(t, err)
 			raw, err = json.Marshal(resp)
 			require.NoError(t, err)
@@ -187,7 +206,7 @@ func TestTaskAnswers(t *testing.T) {
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Filter",
 			"schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"},
-			"miss_policy":"staysUntilHandled","paused":false,"items":[],"places":[],"done_before":[]}`, string(raw))
+			"miss_policy":"staysUntilHandled","paused":false,"items":[],"places":[],"steps":[],"done_before":[]}`, string(raw))
 
 		var body gen.TaskInput
 		require.NoError(t, json.Unmarshal([]byte(`{"title":"Filter","schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"}}`), &body))
@@ -243,7 +262,7 @@ func TestTaskAnswers(t *testing.T) {
 				require.NoError(t, err)
 				raw, err := json.Marshal(resp)
 				require.NoError(t, err)
-				assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Bins","schedule":`+sch+`,"miss_policy":"autoDiscard","paused":false,"items":[],"places":[],"done_before":[]}`, string(raw))
+				assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Bins","schedule":`+sch+`,"miss_policy":"autoDiscard","paused":false,"items":[],"places":[],"steps":[],"done_before":[]}`, string(raw))
 				now := service.Now{DueToday: []store.NowOccurrence{{ID: uuid.New(), Due: from, Task: cal}}}
 				nowResp, err := tasksHandler(stubTasks{now: now}).GetNow(ctx, gen.GetNowRequestObject{})
 				require.NoError(t, err)
@@ -335,7 +354,12 @@ func TestTaskAnswers(t *testing.T) {
 		msg   i18n.MessageID
 		field string
 	}
+	tickStep := func(h *handler.Handler) (any, error) {
+		return h.SetStepTicked(ctx, gen.SetStepTickedRequestObject{OccurrenceId: occ, StepId: uuid.New(), Body: &gen.StepTick{Ticked: true}})
+	}
 	cases := map[string]refusalCase{
+		"tick not found":          {service.ErrOccurrenceNotFound, tickStep, gen.SetStepTicked404JSONResponse{}, "occurrence_not_found", i18n.ErrorOccurrenceNotFound, ""},
+		"tick not open":           {service.ErrOccurrenceNotOpen, tickStep, gen.SetStepTicked409JSONResponse{}, "occurrence_not_open", i18n.ErrorOccurrenceNotOpen, ""},
 		"get not found":           {service.ErrTaskNotFound, get, gen.GetTask404JSONResponse{}, "task_not_found", i18n.ErrorTaskNotFound, ""},
 		"update not found":        {service.ErrTaskNotFound, update, gen.UpdateTask404JSONResponse{}, "task_not_found", i18n.ErrorTaskNotFound, ""},
 		"complete not found":      {service.ErrOccurrenceNotFound, complete, gen.CompleteOccurrence404JSONResponse{}, "occurrence_not_found", i18n.ErrorOccurrenceNotFound, ""},
@@ -372,6 +396,10 @@ func TestTaskAnswers(t *testing.T) {
 		"too many items":   {service.ErrTooManyTaskItems, "too_many_task_items", i18n.ErrorTooManyTaskItems, "/item_ids"},
 		"place not found":  {service.ErrTaskPlaceNotFound, "place_not_found", i18n.ErrorTaskPlaceNotFound, "/place_ids"},
 		"too many places":  {service.ErrTooManyTaskPlaces, "too_many_task_places", i18n.ErrorTooManyTaskPlaces, "/place_ids"},
+		"too many steps":   {service.ErrTooManyTaskSteps, "too_many_task_steps", i18n.ErrorTooManyTaskSteps, "/steps"},
+		"step blank":       {&service.StepTextError{Index: 0, Reason: service.ErrStepBlank}, "invalid_task_step", i18n.ErrorInvalidTaskStepBlank, "/steps/0/text"},
+		"step too long":    {&service.StepTextError{Index: 2, Reason: service.ErrStepTooLong}, "invalid_task_step", i18n.ErrorInvalidTaskStepTooLong, "/steps/2/text"},
+		"step characters":  {&service.StepTextError{Index: 19, Reason: service.ErrStepUnusable}, "invalid_task_step", i18n.ErrorInvalidTaskStepCharacters, "/steps/19/text"},
 	} {
 		cases["create "+name] = refusalCase{c.err, create, gen.CreateTask422JSONResponse{}, c.code, c.msg, c.field}
 		cases["update "+name] = refusalCase{c.err, update, gen.UpdateTask422JSONResponse{}, c.code, c.msg, c.field}
@@ -410,6 +438,7 @@ func TestTaskAnswers(t *testing.T) {
 		"complete": {complete, gen.CompleteOccurrence429JSONResponse{}},
 		"discard":  {discard, gen.DiscardOccurrence429JSONResponse{}},
 		"undo":     {undo, gen.UndoOccurrence429JSONResponse{}},
+		"tick":     {tickStep, gen.SetStepTicked429JSONResponse{}},
 	} {
 		resp, err := c.call(tasksHandler(limited))
 		require.NoError(t, err, name)
@@ -424,7 +453,7 @@ func TestTaskAnswers(t *testing.T) {
 
 	// What is not a refusal goes up to the pipeline's internal-error answer.
 	boom := errors.New("boom")
-	for _, call := range []func(h *handler.Handler) (any, error){create, update, complete, discard, undo, get} {
+	for _, call := range []func(h *handler.Handler) (any, error){create, update, complete, discard, undo, get, tickStep} {
 		_, err := call(tasksHandler(stubTasks{err: boom}))
 		assert.ErrorIs(t, err, boom)
 	}
@@ -444,7 +473,7 @@ func TestNowAnswer(t *testing.T) {
 		ID: uuid.New(), Due: schedule.Date{Year: 2026, Month: 12, Day: 6},
 		Task: store.Task{ID: uuid.New(), Title: "Bins", Notes: "never shown on Now",
 			Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: schedule.Date{Year: 2026, Month: 12, Day: 6}}},
-			Places:   places},
+			Places:   places, Steps: []store.TaskStep{{ID: room, Text: "Lid", Ticked: true}}},
 		Assignee: &member,
 	}
 	undated := store.NowOccurrence{ID: uuid.New(), Task: store.Task{ID: uuid.New(), Title: "Whenever",
@@ -464,11 +493,12 @@ func TestNowAnswer(t *testing.T) {
 			"schedule": {"kind": "oneOff", "when": {"mode": "scheduledDay", "date": "2026-12-06"}},
 			"date": "2026-12-06",
 			"assignee": {"id": "`+member.ID.String()+`", "name": "Sam", "colour": "lime"},
-			"places": [{"id": "`+room.String()+`", "name": "Kitchen", "room_id": "`+room.String()+`"}]
+			"places": [{"id": "`+room.String()+`", "name": "Kitchen", "room_id": "`+room.String()+`"}],
+			"steps": [{"id": "`+room.String()+`", "text": "Lid", "ticked": true}]
 		}],
 		"any_time": [{
 			"occurrence_id": "`+undated.ID.String()+`", "task_id": "`+undated.Task.ID.String()+`", "title": "Whenever",
-			"schedule": {"kind": "oneOff", "when": {"mode": "noDate"}}, "places": []
+			"schedule": {"kind": "oneOff", "when": {"mode": "noDate"}}, "places": [], "steps": []
 		}]
 	}`, string(raw))
 
@@ -538,7 +568,8 @@ func TestUpcomingAnswer(t *testing.T) {
 		ID: uuid.New(), Due: d(9),
 		Task: store.Task{ID: uuid.New(), Title: "Milk", Notes: "never sent",
 			Schedule:  schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.Deadline, Date: d(9)}},
-			TimeOfDay: eightThirty, Places: []store.TaskPlace{{ID: room, Name: "Kitchen", RoomID: room}}},
+			TimeOfDay: eightThirty, Places: []store.TaskPlace{{ID: room, Name: "Kitchen", RoomID: room}},
+			Steps: []store.TaskStep{{ID: room, Text: "Shake"}}},
 		Assignee: &member,
 	}
 	projection := store.NowOccurrence{Due: d(9), Task: store.Task{ID: uuid.New(), Title: "Bins",
@@ -559,10 +590,11 @@ func TestUpcomingAnswer(t *testing.T) {
 			"id": "`+open.Task.ID.String()+`", "title": "Milk", "time_of_day": "08:30",
 			"schedule": {"kind": "oneOff", "when": {"mode": "deadline", "date": "2026-12-09"}},
 			"assignee": {"id": "`+member.ID.String()+`", "name": "Sam", "colour": "lime"},
-			"places": [{"id": "`+room.String()+`", "name": "Kitchen", "room_id": "`+room.String()+`"}]
+			"places": [{"id": "`+room.String()+`", "name": "Kitchen", "room_id": "`+room.String()+`"}],
+			"steps": [{"id": "`+room.String()+`", "text": "Shake", "ticked": false}]
 		}, {
 			"id": "`+projection.Task.ID.String()+`", "title": "Bins",
-			"schedule": {"kind": "oneOff", "when": {"mode": "noDate"}}, "places": []
+			"schedule": {"kind": "oneOff", "when": {"mode": "noDate"}}, "places": [], "steps": []
 		}],
 		"days": [{"date": "2026-12-09", "entries": [
 			{"task_id": "`+open.Task.ID.String()+`", "occurrence_id": "`+open.ID.String()+`", "actionable": true, "deadline": true},
@@ -676,4 +708,40 @@ func TestUpcomingLogsATaskItLeavesOut(t *testing.T) {
 	assert.Equal(t, "ERROR", line.Level)
 	assert.Equal(t, up.Tasks[0].Task.ID.String(), line.Str(observability.KeyTaskID))
 	assert.NotContains(t, logs.Text(), "secret title")
+}
+
+func TestSettingAStepTicked(t *testing.T) {
+	ctx, _ := logtest.Context(t, t.Context())
+	occurrence, step := uuid.New(), uuid.New()
+	for _, ticked := range []bool{true, false} {
+		var got tickCall
+		resp, err := tasksHandler(stubTasks{ticked: &got}).SetStepTicked(ctx, gen.SetStepTickedRequestObject{
+			OccurrenceId: occurrence, StepId: step, Body: &gen.StepTick{Ticked: ticked},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, gen.SetStepTicked204Response{}, resp)
+		assert.Equal(t, tickCall{occurrence, step, ticked}, got)
+	}
+	resp, err := tasksHandler(stubTasks{}).SetStepTicked(ctx, gen.SetStepTickedRequestObject{})
+	require.NoError(t, err)
+	assert.IsType(t, gen.SetStepTicked400JSONResponse{}, resp)
+}
+
+// Steps left out, emptied or a list are told apart, ids and order kept.
+func TestATasksStepsAreMapped(t *testing.T) {
+	ctx, _ := logtest.Context(t, t.Context())
+	id := uuid.New()
+	for body, want := range map[string]*[]service.StepInput{
+		``:            nil,
+		`,"steps":[]`: {},
+		`,"steps":[{"text":"b"},{"id":"` + id.String() + `","text":"a"}]`: {{Text: "b"}, {ID: &id, Text: "a"}},
+	} {
+		var in gen.TaskInput
+		require.NoError(t, json.Unmarshal([]byte(`{"title":"t","schedule":{"kind":"oneOff","when":{"mode":"noDate"}}`+body+`}`), &in))
+		var got service.TaskInput
+		task := store.Task{Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}
+		_, err := tasksHandler(stubTasks{task: task, got: &got}).UpdateTask(ctx, gen.UpdateTaskRequestObject{Body: &in})
+		require.NoError(t, err)
+		assert.Equal(t, want, got.Steps, body)
+	}
 }

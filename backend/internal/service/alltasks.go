@@ -359,7 +359,7 @@ func (s *TaskService) Resume(ctx context.Context, taskID uuid.UUID) (SavedTask, 
 			if err != nil || open == nil {
 				return err
 			}
-			task.ShowsOnNowFrom = showsOnNowFrom(old, &schedule.Occurrence{Due: open.Due}, today)
+			task.Open, task.ShowsOnNowFrom = open.ID, showsOnNowFrom(old, &schedule.Occurrence{Due: open.Due}, today)
 			return nil
 		}
 		res, err := schedule.Resume(engineTask(old), today)
@@ -378,7 +378,7 @@ func (s *TaskService) Resume(ctx context.Context, taskID uuid.UUID) (SavedTask, 
 		if _, err := s.Occurrences.Open(ctx, occurrenceID, taskID, res.Open.Due, now); err != nil {
 			return err
 		}
-		task.ShowsOnNowFrom = showsOnNowFrom(task.Task, res.Open, today)
+		task.Open, task.ShowsOnNowFrom = occurrenceID, showsOnNowFrom(task.Task, res.Open, today)
 		changed = true
 		task.Items, err = s.itemsOf(ctx, taskID)
 		return err

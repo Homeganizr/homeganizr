@@ -30,4 +30,12 @@ void main() {
     expect(find.bySemanticsLabel('Hall, Attic'), findsOneWidget);
     expect(find.bySemanticsLabel('+2'), findsNothing);
   });
+
+  testWidgets('a count is quiet, and a screen reader says it in words', (tester) async {
+    await pumpDesign(tester, const ArcadeChip.count('2/5', said: 'Steps ticked: 2 of 5'));
+    expect(find.text('2/5'), findsOneWidget);
+    expect(lookOf(tester, find.byType(ArcadeChip)).edge, colors.borderLine);
+    expect(find.bySemanticsLabel('Steps ticked: 2 of 5'), findsOneWidget);
+    expect(find.bySemanticsLabel('2/5'), findsNothing);
+  });
 }

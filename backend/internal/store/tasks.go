@@ -27,6 +27,9 @@ var ErrTaskPlaceNotFound = errors.New("no such place for the task")
 // current one.
 var ErrTaskItemNotFound = errors.New("no such item for the task")
 
+// ErrTaskStepNotFound is returned when a step is not a current one of its task.
+var ErrTaskStepNotFound = errors.New("no such step of the task")
+
 // ErrOpenOccurrenceExists is returned when an occurrence would be opened, or
 // brought back, for a task that already has an open one.
 var ErrOpenOccurrenceExists = errors.New("the task already has an open occurrence")
@@ -53,11 +56,22 @@ type Task struct {
 	AssigneeID *uuid.UUID
 	// Places are the places it is done at, in the order the member chose.
 	Places []TaskPlace
+	// Steps are its steps, in the order the member chose.
+	Steps []TaskStep
 	// Paused is true while the task is paused: a repeating task with no open
 	// occurrence, never brought up to date until it is resumed.
 	Paused    bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// TaskStep is one step of a task.
+type TaskStep struct {
+	ID   uuid.UUID
+	Text string
+	// Ticked says whether it is ticked for the task's open occurrence; false
+	// when none is open.
+	Ticked bool
 }
 
 // ListedTask is a task with what a row of a list shows of it: its member,
@@ -92,18 +106,18 @@ type TaskRepository interface {
 	CountOpen(ctx context.Context) (int, error)
 	// CountPaused returns how many tasks are paused.
 	CountPaused(ctx context.Context) (int, error)
-	// Create stores a new task, at no place. It returns ErrMemberNotFound when
+	// Create stores a new task, at no place and with no steps. It returns ErrMemberNotFound when
 	// the assignee is not there.
 	Create(ctx context.Context, id uuid.UUID, f TaskFields, at time.Time) (Task, error)
 	// Get returns the task, or ErrNotFound.
 	Get(ctx context.Context, id uuid.UUID) (Task, error)
-	// GetForUpdate returns the task, as Get but without its Places, and holds
+	// GetForUpdate returns the task, as Get but without its Places and Steps, and holds
 	// its row until the transaction ends. Every change to a task or to its
-	// occurrences takes it first, for each task of a walk: the places are
-	// read only where they are needed (PlacesOf, or Get).
+	// occurrences takes it first, for each task of a walk: those are
+	// read only where they are needed (PlacesOf, StepsOf, or Get).
 	GetForUpdate(ctx context.Context, id uuid.UUID) (Task, error)
-	// Update replaces the task's definition, and returns it without its Places,
-	// which it leaves alone. It returns ErrNotFound or ErrMemberNotFound as Get
+	// Update replaces the task's definition, and returns it without its Places
+	// and Steps, which it leaves alone. It returns ErrNotFound or ErrMemberNotFound as Get
 	// and Create do.
 	Update(ctx context.Context, id uuid.UUID, f TaskFields, at time.Time) (Task, error)
 	// Pause marks the task paused since at, and Resume running again. Neither
@@ -118,6 +132,14 @@ type TaskRepository interface {
 	// places' rows, in id order, before it changes a link, and returns
 	// ErrTaskPlaceNotFound when one is Home or not a current place.
 	SetPlaces(ctx context.Context, id uuid.UUID, places []uuid.UUID, by uuid.UUID, at time.Time) error
+	// StepsOf returns the task's steps, in their order.
+	StepsOf(ctx context.Context, id uuid.UUID) ([]TaskStep, error)
+	// SetSteps makes the steps those of the task, in that order, in place of
+	// those it had; it has none after an empty list. One whose id is a current
+	// step of the task keeps its ticks. The caller holds the task's row and the
+	// member's (by), and gives each id once. It returns ErrTaskStepNotFound for
+	// the id of a step of another task, or of one taken away.
+	SetSteps(ctx context.Context, id uuid.UUID, steps []TaskStep, by uuid.UUID, at time.Time) error
 	// SetItems makes the items the ones the task names, each given once, in
 	// place of those it named; it names none after an empty list. The caller
 	// holds the task's row and the member's (by). It holds the items' rows,
@@ -128,7 +150,7 @@ type TaskRepository interface {
 	// an open occurrence, in no particular order.
 	ListNaming(ctx context.Context, item uuid.UUID) ([]uuid.UUID, error)
 	// Delete marks the task deleted by the member, at at, with its links to
-	// places and items. The task and its occurrences are kept.
+	// places and items and its steps. The task and its occurrences are kept.
 	Delete(ctx context.Context, id, by uuid.UUID, at time.Time) error
 	// ListPaused returns the paused tasks, in no particular order.
 	ListPaused(ctx context.Context) ([]ListedTask, error)
@@ -233,6 +255,12 @@ type OccurrenceRepository interface {
 	// occurrence is in neither state, and
 	// ErrOpenOccurrenceExists when its task has another open occurrence.
 	Reopen(ctx context.Context, id uuid.UUID) error
+	// SetTicked ticks the step for the open occurrence, or takes the tick away.
+	// The caller holds the row of the task, which both are of.
+	SetTicked(ctx context.Context, o Occurrence, step uuid.UUID, ticked bool, at time.Time) error
+	// CopyTicks ticks, for the open occurrence to, the current steps that are
+	// ticked for the occurrence from of the same task.
+	CopyTicks(ctx context.Context, from, to uuid.UUID) error
 	// ListOpen returns every open occurrence, in no particular order.
 	ListOpen(ctx context.Context) ([]NowOccurrence, error)
 }

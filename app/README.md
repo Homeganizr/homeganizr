@@ -256,6 +256,7 @@ The launch screens show the sun on the colour of the page. Android 12 and later 
 | `form_keys.dart`, `keep_clear.dart` | `FormKeys`: the keys at the end of a form. `equal: true` gives them the same width on a phone. `KeepClear` scrolls a control clear of them; `ShellPage` puts it there |
 | `checkbox.dart`, `toggle.dart` | `ArcadeCheckbox`, `ArcadeToggle` |
 | `segmented_control.dart`, `option_cards.dart` | `SegmentedControl` (and `.multiple`), `OptionCards` |
+| `sortable_list.dart` | `SortableList`: rows that the member drags by their `HandleKey`, or moves with its keys. `keyOrder` and `dropOrder` give the new order |
 | `task_card.dart`, `undo_row.dart`, `list_row.dart` | `TaskCard`, `UndoRow`, `RowList` around the rows of a list, `ArcadeRow` with `MemberMark`, `Tag` and `HandleKey` |
 | `chip.dart`, `time_plate.dart`, `schedule_plain.dart` | `ArcadeChip`, `TimePlate`, `SchedulePlain` |
 | `type.dart`, `section_header.dart`, `page_head.dart`, `panel.dart`, `page_section.dart` | `Heading`, `SmallLabel`, `Logo`, `SectionHeader`, `PageHead`, `Panel`. `PageSection`: a part of a screen as a region, which draws nothing |
@@ -308,6 +309,7 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `link.skip`, `link.logo`, `link.add-task`, `button.sign-out` | The other controls of the frame |
 | `dialog.picker`, `field.picker.find`, `button.picker.path.<id>`, `button.picker.place.<id>`, `button.picker.cancel`, `button.picker.confirm`, `note.picker` | The place choice: its search, the keys of its path and of its places, its two keys and its note |
 | `button.places.choose`, `row.task-place.<id>`, `button.task-place.remove.<id>`, `note.places.full` | The places of a task in the editor: the key that opens the choice, the row and the "Remove" key of each one, and the note at the limit |
+| `row.step.<id>`, `field.step.<id>`, `checkbox.step.<id>`, `button.step.remove.<id>`, `handle.<id>`, `field.step.new`, `button.steps.add`, `note.steps.full`, `note.steps.tick` | The steps of a task in the editor: the row, the words, the tick box, the "Remove" key and the handle of each one (`added.0` is the id of the first one that is not saved yet), the line that adds one and its key, the note at the limit, and the note about a tick that was not saved |
 | `button.items.choose`, `link.item.<id>`, `button.item.remove.<id>`, `note.items.full` | The items of a task in the editor: the key that opens the choice, the link and the "Remove" key of each one, and the note at the limit |
 | `button.picker.item.<id>`, `button.picker.more` | The item choice: an item, and "Show more". Its other names are those of the place choice |
 | `dialog.delete`, `button.delete.keep`, `button.delete.confirm` | A confirmation and its keys |

@@ -113,7 +113,7 @@ func (r *TaskRepository) Get(ctx context.Context, id uuid.UUID) (store.Task, err
 	if err != nil {
 		return store.Task{}, notFound(err)
 	}
-	return withPlaces(ctx, q, row)
+	return wholeTask(ctx, q, row)
 }
 
 func (r *TaskRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task, error) {
@@ -173,7 +173,7 @@ func (r *TaskRepository) setPaused(ctx context.Context, id uuid.UUID, at *time.T
 	if err != nil {
 		return store.Task{}, notFound(err)
 	}
-	return withPlaces(ctx, q, row)
+	return wholeTask(ctx, q, row)
 }
 
 func (r *TaskRepository) Delete(ctx context.Context, id, by uuid.UUID, at time.Time) error {
@@ -185,6 +185,9 @@ func (r *TaskRepository) Delete(ctx context.Context, id, by uuid.UUID, at time.T
 		return err
 	}
 	if err := q.UnlinkTaskPlaces(ctx, gen.UnlinkTaskPlacesParams{TaskID: id, Actor: by, At: at, Kept: []uuid.UUID{}}); err != nil {
+		return err
+	}
+	if err := q.RemoveTaskSteps(ctx, gen.RemoveTaskStepsParams{TaskID: id, Actor: by, At: at, Kept: []uuid.UUID{}}); err != nil {
 		return err
 	}
 	return q.UnlinkTaskItems(ctx, gen.UnlinkTaskItemsParams{TaskID: id, Actor: by, At: at, Kept: []uuid.UUID{}})
@@ -221,6 +224,40 @@ func (r *TaskRepository) SetPlaces(ctx context.Context, id uuid.UUID, places []u
 		return err
 	}
 	return q.LinkTaskPlaces(ctx, gen.LinkTaskPlacesParams{TaskID: id, At: at, Ids: links, PlaceIds: places})
+}
+
+func (r *TaskRepository) StepsOf(ctx context.Context, id uuid.UUID) ([]store.TaskStep, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	steps, err := stepsOfTasks(ctx, q, []uuid.UUID{id})
+	return steps[id], err
+}
+
+func (r *TaskRepository) SetSteps(ctx context.Context, id uuid.UUID, steps []store.TaskStep, by uuid.UUID, at time.Time) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	ids, texts := make([]uuid.UUID, len(steps)), make([]string, len(steps))
+	for i, step := range steps {
+		ids[i], texts[i] = step.ID, step.Text
+	}
+	if err := q.RemoveTaskSteps(ctx, gen.RemoveTaskStepsParams{TaskID: id, Actor: by, At: at, Kept: ids}); err != nil {
+		return err
+	}
+	if len(steps) == 0 {
+		return nil
+	}
+	put, err := q.PutTaskSteps(ctx, gen.PutTaskStepsParams{TaskID: id, At: at, Ids: ids, Texts: texts})
+	if err != nil {
+		return err
+	}
+	if int(put) != len(steps) {
+		return store.ErrTaskStepNotFound
+	}
+	return nil
 }
 
 // linkIDs makes the ids of n new links of a task.
@@ -298,6 +335,17 @@ func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, er
 		l.Task.Paused = true
 		out = append(out, l)
 	}
+	ids := make([]uuid.UUID, len(out))
+	for i, l := range out {
+		ids[i] = l.Task.ID
+	}
+	steps, err := stepsOfTasks(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Task.Steps = steps[out[i].Task.ID]
+	}
 	if !slices.ContainsFunc(rows, func(row gen.ListPausedTasksRow) bool { return len(row.PlaceIds) > 0 }) {
 		return out, nil
 	}
@@ -311,14 +359,35 @@ func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, er
 	return out, nil
 }
 
-// withPlaces is the task of a row, with the places it is at.
-func withPlaces(ctx context.Context, q *gen.Queries, row gen.Task) (store.Task, error) {
+// wholeTask is the task of a row, with its places and its steps.
+func wholeTask(ctx context.Context, q *gen.Queries, row gen.Task) (store.Task, error) {
 	t, err := taskFromRow(row)
 	if err != nil {
 		return store.Task{}, err
 	}
-	t.Places, err = placesOfTask(ctx, q, t.ID)
+	if t.Places, err = placesOfTask(ctx, q, t.ID); err != nil {
+		return store.Task{}, err
+	}
+	steps, err := stepsOfTasks(ctx, q, []uuid.UUID{t.ID})
+	t.Steps = steps[t.ID]
 	return t, err
+}
+
+// stepsOfTasks gives the steps of each of the tasks that has some, in their
+// order.
+func stepsOfTasks(ctx context.Context, q *gen.Queries, ids []uuid.UUID) (map[uuid.UUID][]store.TaskStep, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := q.ListStepsOfTasks(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("the steps of tasks: %w", err)
+	}
+	steps := make(map[uuid.UUID][]store.TaskStep)
+	for _, row := range rows {
+		steps[row.TaskID] = append(steps[row.TaskID], store.TaskStep{ID: row.ID, Text: row.Text, Ticked: row.Ticked})
+	}
+	return steps, nil
 }
 
 func placesOfTask(ctx context.Context, q *gen.Queries, id uuid.UUID) ([]store.TaskPlace, error) {
@@ -572,6 +641,25 @@ func (r *OccurrenceRepository) Reopen(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (r *OccurrenceRepository) SetTicked(ctx context.Context, o store.Occurrence, step uuid.UUID, ticked bool, at time.Time) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	if !ticked {
+		return q.UntickStep(ctx, gen.UntickStepParams{OccurrenceID: o.ID, StepID: step})
+	}
+	return q.TickStep(ctx, gen.TickStepParams{OccurrenceID: o.ID, StepID: step, TaskID: o.TaskID, At: at})
+}
+
+func (r *OccurrenceRepository) CopyTicks(ctx context.Context, from, to uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.CopyStepTicks(ctx, gen.CopyStepTicksParams{FromID: from, ToID: to})
+}
+
 func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurrence, error) {
 	q, err := queries(ctx)
 	if err != nil {
@@ -593,6 +681,17 @@ func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurre
 		}
 		out = append(out, store.NowOccurrence{ID: row.OccurrenceID, Due: due, Task: l.Task, Assignee: l.Assignee})
 	}
+	ids := make([]uuid.UUID, len(out))
+	for i, o := range out {
+		ids[i] = o.Task.ID
+	}
+	steps, err := stepsOfTasks(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Task.Steps = steps[out[i].Task.ID]
+	}
 	if !slices.ContainsFunc(rows, func(row gen.ListOpenOccurrencesRow) bool { return len(row.PlaceIds) > 0 }) {
 		return out, nil
 	}
@@ -607,7 +706,8 @@ func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurre
 }
 
 // listedTask is the task of a row that carries a task's columns (without its
-// notes), with its member's name and colour. placed gives its places.
+// notes), with its member's name and colour. placed gives its places, and
+// stepsOfTasks its steps.
 func listedTask(row gen.ListOpenOccurrencesRow) (store.ListedTask, error) {
 	task, err := taskFromRow(gen.Task{
 		ID: row.TaskID, Title: row.Title,

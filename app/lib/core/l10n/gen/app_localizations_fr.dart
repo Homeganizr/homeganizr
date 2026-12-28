@@ -1031,6 +1031,52 @@ class AppLocalizationsFr extends AppLocalizations {
   String get screensEditorItemsFull => 'Une tâche peut avoir 20 objets au maximum. Retires-en un pour en choisir un autre.';
 
   @override
+  String get screensEditorSteps => 'Étapes';
+
+  @override
+  String get screensEditorStepsAddLabel => 'Ajouter une étape';
+
+  @override
+  String screensEditorStepsName({required String position}) {
+    return 'Étape $position';
+  }
+
+  @override
+  String get screensEditorStepsHandleHelp => 'Appuie sur la flèche haut ou bas pour déplacer cette étape parmi les autres. Début et Fin la placent en première ou en dernière position. Tu peux aussi la faire glisser.';
+
+  @override
+  String screensEditorStepsRemoveName({required String name}) {
+    return 'Retirer $name';
+  }
+
+  @override
+  String screensEditorStepsAdded({required String name}) {
+    return 'Étape ajoutée : $name.';
+  }
+
+  @override
+  String screensEditorStepsRemoved({required String name}) {
+    return 'Étape retirée : $name.';
+  }
+
+  @override
+  String get screensEditorStepsFull => 'Une tâche peut avoir 20 étapes au maximum. Retires-en une pour en ajouter une autre.';
+
+  @override
+  String get screensEditorStepsNoteEmpty => 'Écris cette étape, ou retire-la.';
+
+  @override
+  String get screensEditorStepsNoteLong => 'Une étape peut avoir 120 caractères au maximum. Raccourcis celle-ci.';
+
+  @override
+  String get screensEditorStepsTickFailed => 'La coche n\'a pas pu être enregistrée. Réessaie dans un instant.';
+
+  @override
+  String screensEditorStepsDoneName({required String name}) {
+    return 'Terminée : $name';
+  }
+
+  @override
   String get screensSignInTitle => 'Connexion';
 
   @override
@@ -1314,6 +1360,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chipNoPlace => 'Aucun endroit';
+
+  @override
+  String chipSteps({required String ticked, required String total}) {
+    return 'Étapes cochées : $ticked sur $total';
+  }
 
   @override
   String taskCardDoneLabel({required String title}) {
@@ -1983,6 +2034,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get agentsToolsRemoveItemPicture => 'Retirer la photo d\'un objet';
+
+  @override
+  String get agentsToolsSetStepTicked => 'Cocher une étape d\'une tâche';
 
   @override
   String get agentsLimitsTitle => 'Ce que les agents peuvent faire';

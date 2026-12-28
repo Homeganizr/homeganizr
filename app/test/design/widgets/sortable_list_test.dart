@@ -1,20 +1,18 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:homeganizr/core/api/gen/homeganizr_api.dart';
 import 'package:homeganizr/core/l10n/l10n.dart';
 import 'package:homeganizr/design/design.dart';
-import 'package:homeganizr/features/things/places/sortable_list.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/support.dart';
+import '../support.dart';
 
 void main() {
   setUpAll(loadFonts);
 
   final scroll = ScrollController();
   late List<(List<String>, String, String)> drops;
-  late List<(String, PlaceMove)> moves;
+  late List<(String, RowMove)> moves;
 
   /// The list in a page of 400px that scrolls.
   Future<void> show(WidgetTester tester, List<String> names) async {
@@ -33,11 +31,14 @@ void main() {
             child: Column(
               children: [
                 SortableList(
-                  places: [for (final name in names) Place(id: name, name: name, parentId: 'home')],
-                  onMove: (place, move) => moves.add((place.id, move)),
+                  items: names,
+                  idOf: (name) => name,
+                  handleLabel: (name) => 'Move $name',
+                  handleHint: 'Press the up or down arrow.',
+                  onMove: (name, move) => moves.add((name, move)),
                   onDrop: (seen, moved, target) => drops.add((seen, moved, target)),
-                  row: (place, handle, {required lifted}) =>
-                      ArcadeRow(id: place.id, name: place.name, leading: handle, dense: true, lit: lifted),
+                  row: (name, handle, {required lifted}) =>
+                      ArcadeRow(id: name, name: name, leading: handle, dense: true, lit: lifted),
                 ),
                 const SizedBox(height: 900),
               ],
@@ -157,9 +158,44 @@ void main() {
     ]) {
       await tester.sendKeyEvent(key);
     }
-    expect(moves, [('a', PlaceMove.down), ('a', PlaceMove.up), ('a', PlaceMove.first), ('a', PlaceMove.last)]);
+    expect(moves, [('a', RowMove.down), ('a', RowMove.up), ('a', RowMove.first), ('a', RowMove.last)]);
     final handle = tester.getSemantics(byId('handle.a'));
     expect(handle.label, 'Move a');
     expect(handle.hint, contains('up or down arrow'));
+  });
+
+  group('a drop', () {
+    test('down goes after the target, up goes before it', () {
+      expect(dropOrder(['a', 'b', 'c'], ['a', 'b', 'c'], 'a', 'b'), ['b', 'a', 'c']);
+      expect(dropOrder(['a', 'b', 'c'], ['a', 'b', 'c'], 'c', 'b'), ['a', 'c', 'b']);
+    });
+
+    test('keeps its direction when the order changed during the drag', () {
+      expect(dropOrder(['kitchen', 'garage'], ['garage', 'kitchen'], 'kitchen', 'garage'), isNull);
+      expect(dropOrder(['kitchen', 'garage', 'attic'], ['garage', 'attic', 'kitchen'], 'kitchen', 'garage'), [
+        'garage',
+        'kitchen',
+        'attic',
+      ]);
+    });
+
+    test('sends nothing for a row that is gone, never was, or is dropped on itself', () {
+      expect(dropOrder(['a', 'b'], ['a'], 'a', 'b'), isNull);
+      expect(dropOrder(['a', 'b'], ['b'], 'a', 'b'), isNull);
+      expect(dropOrder(['a', 'b'], ['a', 'b'], 'a', 'z'), isNull);
+      expect(dropOrder(['a', 'b'], ['a', 'b'], 'a', 'a'), isNull);
+    });
+
+    test('leaves a row that was added during the drag where it is', () {
+      expect(dropOrder(['a', 'b'], ['a', 'b', 'new'], 'a', 'b'), ['b', 'a', 'new']);
+    });
+  });
+
+  test('the keys move a row within its list only', () {
+    expect(keyOrder(['a', 'b', 'c'], 'a', RowMove.down), ['b', 'a', 'c']);
+    expect(keyOrder(['a', 'b', 'c'], 'c', RowMove.first), ['c', 'a', 'b']);
+    expect(keyOrder(['a', 'b', 'c'], 'a', RowMove.last), ['b', 'c', 'a']);
+    expect(keyOrder(['a', 'b', 'c'], 'a', RowMove.up), isNull);
+    expect(keyOrder(['a', 'b', 'c'], 'z', RowMove.up), isNull);
   });
 }

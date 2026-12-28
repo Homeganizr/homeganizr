@@ -72,7 +72,7 @@ func (f *fakeTasks) Create(_ context.Context, in service.TaskInput) (service.Sav
 		return service.SavedTask{}, err
 	}
 	in.Schedule = resolved
-	t := store.Task{ID: uuid.New(), Title: in.Title, Notes: in.Notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, Places: fakePlacesOf(in.PlaceIDs)}
+	t := store.Task{ID: uuid.New(), Title: in.Title, Notes: in.Notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, Places: fakePlacesOf(in.PlaceIDs), Steps: fakeStepsOf(in.Steps)}
 	f.tasks[t.ID] = t
 	f.open[uuid.New()] = t.ID
 	saved := service.SavedTask{Task: t}
@@ -91,6 +91,9 @@ func (f *fakeTasks) Update(_ context.Context, id uuid.UUID, in service.TaskInput
 	if in.PlaceIDs != nil {
 		t.Places = fakePlacesOf(in.PlaceIDs)
 	}
+	if in.Steps != nil {
+		t.Steps = fakeStepsOf(in.Steps)
+	}
 	f.tasks[id] = t
 	return service.SavedTask{Task: t}, nil
 }
@@ -104,6 +107,38 @@ func fakePlacesOf(ids *[]uuid.UUID) []store.TaskPlace {
 		}
 	}
 	return out
+}
+
+// fakeStepsOf is steps as sent, a step without an id given one.
+func fakeStepsOf(sent *[]service.StepInput) []store.TaskStep {
+	var out []store.TaskStep
+	if sent != nil {
+		for _, in := range *sent {
+			step := store.TaskStep{ID: uuid.New(), Text: in.Text}
+			if in.ID != nil {
+				step.ID = *in.ID
+			}
+			out = append(out, step)
+		}
+	}
+	return out
+}
+
+func (f *fakeTasks) SetStepTicked(_ context.Context, occ, step uuid.UUID, ticked bool) error {
+	task, ok := f.open[occ]
+	if !ok {
+		if _, closed := f.done[occ]; closed {
+			return service.ErrOccurrenceNotOpen
+		}
+		return service.ErrOccurrenceNotFound
+	}
+	for i, s := range f.tasks[task].Steps {
+		if s.ID == step {
+			f.tasks[task].Steps[i].Ticked = ticked
+			return nil
+		}
+	}
+	return service.ErrOccurrenceNotFound
 }
 
 // fakeNext is the next date the fake gives a repeating task.
@@ -306,6 +341,50 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	}
 	res = call("delete_task", map[string]any{"taskId": swept.ID})
 	require.False(t, res.IsError, "%+v", res.Content)
+
+	// The steps go to the service in their order, are ticked by their ids and
+	// are kept when left out.
+	res = call("create_task", map[string]any{"body": map[string]any{"title": "Clean", "schedule": whenever,
+		"steps": []map[string]any{{"text": "Wipe"}, {"text": "Sweep"}}}})
+	require.False(t, res.IsError, "%+v", res.Content)
+	var cleaned struct {
+		ID    string `json:"id"`
+		Steps []struct {
+			ID   string `json:"id"`
+			Text string `json:"text"`
+		} `json:"steps"`
+	}
+	require.NoError(t, json.Unmarshal(text(res), &cleaned))
+	require.Len(t, cleaned.Steps, 2)
+	assert.Equal(t, "Wipe", cleaned.Steps[0].Text)
+	cleanedID := uuid.MustParse(cleaned.ID)
+	var cleanedOpen string
+	for occ, of := range tasks.open {
+		if of == cleanedID {
+			cleanedOpen = occ.String()
+		}
+	}
+	tick := func(step string) *sdk.CallToolResult {
+		return call("set_step_ticked", map[string]any{"occurrenceId": cleanedOpen, "stepId": step, "body": map[string]any{"ticked": true}})
+	}
+	res = tick(cleaned.Steps[1].ID)
+	require.False(t, res.IsError, "%+v", res.Content)
+	res = tick(uuid.NewString())
+	assert.True(t, res.IsError)
+	assert.Contains(t, string(text(res)), `"occurrence_not_found"`)
+	ticked := `"steps":[{"id":"` + cleaned.Steps[0].ID + `","text":"Wipe","ticked":false},{"id":"` + cleaned.Steps[1].ID + `","text":"Sweep","ticked":true}]`
+	res = call("update_task", map[string]any{"taskId": cleaned.ID, "body": map[string]any{"title": "Clean", "schedule": whenever}})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.Contains(t, string(text(res)), ticked)
+	res = call("get_task", map[string]any{"taskId": cleaned.ID})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.Contains(t, string(text(res)), ticked)
+	res = call("update_task", map[string]any{"taskId": cleaned.ID, "body": map[string]any{"title": "Clean", "schedule": whenever, "steps": []any{}}})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.Contains(t, string(text(res)), `"steps":[]`)
+	res = call("delete_task", map[string]any{"taskId": cleaned.ID})
+	require.False(t, res.IsError, "%+v", res.Content)
+	delete(tasks.open, uuid.MustParse(cleanedOpen))
 
 	res = call("get_now", map[string]any{})
 	require.False(t, res.IsError, "%+v", res.Content)

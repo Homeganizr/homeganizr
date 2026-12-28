@@ -316,7 +316,19 @@
       "itemsRemoveName": "Retirer {{name}} de la tâche",
       "itemsAdded": "Objet ajouté à la tâche : {{name}}.",
       "itemsRemoved": "Objet retiré de la tâche : {{name}}.",
-      "itemsFull": "Une tâche peut avoir 20 objets au maximum. Retires-en un pour en choisir un autre."
+      "itemsFull": "Une tâche peut avoir 20 objets au maximum. Retires-en un pour en choisir un autre.",
+      "steps": "Étapes",
+      "stepsAddLabel": "Ajouter une étape",
+      "stepsName": "Étape {{position}}",
+      "stepsHandleHelp": "Appuie sur la flèche haut ou bas pour déplacer cette étape parmi les autres. Début et Fin la placent en première ou en dernière position. Tu peux aussi la faire glisser.",
+      "stepsRemoveName": "Retirer {{name}}",
+      "stepsAdded": "Étape ajoutée : {{name}}.",
+      "stepsRemoved": "Étape retirée : {{name}}.",
+      "stepsFull": "Une tâche peut avoir 20 étapes au maximum. Retires-en une pour en ajouter une autre.",
+      "stepsNoteEmpty": "Écris cette étape, ou retire-la.",
+      "stepsNoteLong": "Une étape peut avoir 120 caractères au maximum. Raccourcis celle-ci.",
+      "stepsTickFailed": "La coche n'a pas pu être enregistrée. Réessaie dans un instant.",
+      "stepsDoneName": "Terminée : {{name}}"
     },
     "signIn": {
       "title": "Connexion",
@@ -428,7 +440,8 @@
   },
   "chip": {
     "nobody": "Personne",
-    "noPlace": "Aucun endroit"
+    "noPlace": "Aucun endroit",
+    "steps": "Étapes cochées : {{ticked}} sur {{total}}"
   },
   "taskCard": {
     "doneLabel": "Terminée : {{title}}",
@@ -652,7 +665,8 @@
       "set_place_picture": "Ajouter une photo à un lieu",
       "remove_place_picture": "Retirer la photo d'un lieu",
       "set_item_picture": "Ajouter une photo à un objet",
-      "remove_item_picture": "Retirer la photo d'un objet"
+      "remove_item_picture": "Retirer la photo d'un objet",
+      "set_step_ticked": "Cocher une étape d'une tâche"
     },
     "limits": {
       "title": "Ce que les agents peuvent faire",

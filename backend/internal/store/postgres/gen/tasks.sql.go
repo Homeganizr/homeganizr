@@ -40,6 +40,15 @@ func (q *Queries) ClearTaskPlacesDeleter(ctx context.Context, memberID uuid.UUID
 	return err
 }
 
+const clearTaskStepsDeleter = `-- name: ClearTaskStepsDeleter :exec
+UPDATE task_steps SET deleted_by = NULL WHERE deleted_by = $1::uuid
+`
+
+func (q *Queries) ClearTaskStepsDeleter(ctx context.Context, memberID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearTaskStepsDeleter, memberID)
+	return err
+}
+
 const clearTasksAssignee = `-- name: ClearTasksAssignee :exec
 UPDATE tasks SET assignee_id = NULL WHERE assignee_id = $1::uuid
 `
@@ -87,6 +96,28 @@ func (q *Queries) CloseOccurrence(ctx context.Context, arg CloseOccurrenceParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const copyStepTicks = `-- name: CopyStepTicks :exec
+INSERT INTO step_ticks (occurrence_id, step_id, task_id, created_at)
+SELECT n.id, k.step_id, k.task_id, k.created_at
+FROM step_ticks k
+JOIN task_steps s ON s.id = k.step_id AND s.deleted_at IS NULL
+JOIN occurrences n ON n.id = $1 AND n.task_id = k.task_id
+WHERE k.occurrence_id = $2
+ON CONFLICT (occurrence_id, step_id) DO NOTHING
+`
+
+type CopyStepTicksParams struct {
+	ToID   uuid.UUID
+	FromID uuid.UUID
+}
+
+// Ticks for one occurrence the current steps that are ticked for another of
+// the same task.
+func (q *Queries) CopyStepTicks(ctx context.Context, arg CopyStepTicksParams) error {
+	_, err := q.db.Exec(ctx, copyStepTicks, arg.ToID, arg.FromID)
+	return err
 }
 
 const countOpenOccurrences = `-- name: CountOpenOccurrences :one
@@ -797,6 +828,51 @@ func (q *Queries) ListPlacesOfTask(ctx context.Context, taskID uuid.UUID) ([]Lis
 	return items, nil
 }
 
+const listStepsOfTasks = `-- name: ListStepsOfTasks :many
+SELECT s.task_id, s.id, s.text, (k.step_id IS NOT NULL)::boolean AS ticked
+FROM task_steps s
+JOIN tasks t ON t.id = s.task_id AND t.deleted_at IS NULL
+LEFT JOIN occurrences o ON o.task_id = s.task_id AND o.state = 'open'
+LEFT JOIN step_ticks k ON k.occurrence_id = o.id AND k.step_id = s.id
+WHERE s.task_id = ANY ($1::uuid[]) AND s.deleted_at IS NULL
+ORDER BY s.task_id, s.position, s.id
+`
+
+type ListStepsOfTasksRow struct {
+	TaskID uuid.UUID
+	ID     uuid.UUID
+	Text   string
+	Ticked bool
+}
+
+// The steps of the tasks, each task's in their order, and whether each is
+// ticked for the task's open occurrence: never when none is open. The ticks of
+// an occurrence that ended are not read.
+func (q *Queries) ListStepsOfTasks(ctx context.Context, taskIds []uuid.UUID) ([]ListStepsOfTasksRow, error) {
+	rows, err := q.db.Query(ctx, listStepsOfTasks, taskIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStepsOfTasksRow
+	for rows.Next() {
+		var i ListStepsOfTasksRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.ID,
+			&i.Text,
+			&i.Ticked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTaskCompletions = `-- name: ListTaskCompletions :many
 SELECT recent.acted_on, m.id AS member_id
 FROM (
@@ -894,7 +970,7 @@ SELECT id FROM tasks WHERE assignee_id = $1::uuid OR deleted_by = $1::uuid ORDER
 `
 
 // What follows takes a member who is removed off the tasks and occurrences
-// that name them, and off the links to places and items they took away, deleted ones
+// that name them, and off the links to places and items and the steps they took away, deleted ones
 // included (MemberRepository.Delete).
 func (q *Queries) LockTasksOfMember(ctx context.Context, memberID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockTasksOfMember, memberID)
@@ -959,6 +1035,38 @@ func (q *Queries) OpenOccurrence(ctx context.Context, arg OpenOccurrenceParams) 
 	return i, err
 }
 
+const putTaskSteps = `-- name: PutTaskSteps :execrows
+INSERT INTO task_steps (id, task_id, text, position, created_at)
+SELECT s.id, $1::uuid, s.text, (s.ord - 1)::integer, $2::timestamptz
+FROM ROWS FROM (unnest($3::uuid[]), unnest($4::text[])) WITH ORDINALITY AS s (id, text, ord)
+ON CONFLICT (id) DO UPDATE SET text = EXCLUDED.text, position = EXCLUDED.position
+WHERE task_steps.task_id = EXCLUDED.task_id AND task_steps.deleted_at IS NULL
+`
+
+type PutTaskStepsParams struct {
+	TaskID uuid.UUID
+	At     time.Time
+	Ids    []uuid.UUID
+	Texts  []string
+}
+
+// Gives the task these steps, each at its position in the list (from 0): one
+// that it has takes its new text and position, and keeps its ticks. The two
+// arrays are read side by side, as in RecordClosedOccurrences. The id of a
+// step of another task, or of one taken away, changes nothing.
+func (q *Queries) PutTaskSteps(ctx context.Context, arg PutTaskStepsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, putTaskSteps,
+		arg.TaskID,
+		arg.At,
+		arg.Ids,
+		arg.Texts,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const recordClosedOccurrences = `-- name: RecordClosedOccurrences :exec
 INSERT INTO occurrences (id, task_id, state, due, acted_on, acted_at, created_at)
 SELECT m.id, $1::uuid, m.state, m.due, m.acted_on, $2::timestamptz, $2::timestamptz
@@ -993,6 +1101,30 @@ func (q *Queries) RecordClosedOccurrences(ctx context.Context, arg RecordClosedO
 		arg.States,
 		arg.Dues,
 		arg.ActedOns,
+	)
+	return err
+}
+
+const removeTaskSteps = `-- name: RemoveTaskSteps :exec
+UPDATE task_steps SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
+WHERE task_id = $3 AND deleted_at IS NULL AND id <> ALL ($4::uuid[])
+`
+
+type RemoveTaskStepsParams struct {
+	At     time.Time
+	Actor  uuid.UUID
+	TaskID uuid.UUID
+	Kept   []uuid.UUID
+}
+
+// Takes the task's steps away, but for those kept (an empty array, not NULL,
+// keeps none).
+func (q *Queries) RemoveTaskSteps(ctx context.Context, arg RemoveTaskStepsParams) error {
+	_, err := q.db.Exec(ctx, removeTaskSteps,
+		arg.At,
+		arg.Actor,
+		arg.TaskID,
+		arg.Kept,
 	)
 	return err
 }
@@ -1062,6 +1194,29 @@ func (q *Queries) SetTaskPaused(ctx context.Context, arg SetTaskPausedParams) (T
 	return i, err
 }
 
+const tickStep = `-- name: TickStep :exec
+INSERT INTO step_ticks (occurrence_id, step_id, task_id, created_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (occurrence_id, step_id) DO NOTHING
+`
+
+type TickStepParams struct {
+	OccurrenceID uuid.UUID
+	StepID       uuid.UUID
+	TaskID       uuid.UUID
+	At           time.Time
+}
+
+func (q *Queries) TickStep(ctx context.Context, arg TickStepParams) error {
+	_, err := q.db.Exec(ctx, tickStep,
+		arg.OccurrenceID,
+		arg.StepID,
+		arg.TaskID,
+		arg.At,
+	)
+	return err
+}
+
 const unlinkTaskItems = `-- name: UnlinkTaskItems :exec
 UPDATE task_items SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
 WHERE task_id = $3 AND deleted_at IS NULL AND item_id <> ALL ($4::uuid[])
@@ -1107,6 +1262,20 @@ func (q *Queries) UnlinkTaskPlaces(ctx context.Context, arg UnlinkTaskPlacesPara
 		arg.TaskID,
 		arg.Kept,
 	)
+	return err
+}
+
+const untickStep = `-- name: UntickStep :exec
+DELETE FROM step_ticks WHERE occurrence_id = $1 AND step_id = $2
+`
+
+type UntickStepParams struct {
+	OccurrenceID uuid.UUID
+	StepID       uuid.UUID
+}
+
+func (q *Queries) UntickStep(ctx context.Context, arg UntickStepParams) error {
+	_, err := q.db.Exec(ctx, untickStep, arg.OccurrenceID, arg.StepID)
 	return err
 }
 

@@ -304,6 +304,7 @@ void main() {
         'title': title,
         'schedule': sent.oneOff,
         'places': const <Object?>[],
+        'steps': const <Object?>[],
         'next': 'any_time',
       };
       const readAll = 'GET /api/v1/tasks';
@@ -338,7 +339,13 @@ void main() {
         () => sent.upcoming({
           '2026-12-12': [
             {
-              'task': {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff, 'places': const <Object?>[]},
+              'task': {
+                'id': taskId,
+                'title': 'Mow',
+                'schedule': sent.oneOff,
+                'places': const <Object?>[],
+                'steps': const <Object?>[],
+              },
               'entry': {'task_id': taskId, 'occurrence_id': 'o-Mow', 'actionable': true, 'deadline': false},
             },
           ],

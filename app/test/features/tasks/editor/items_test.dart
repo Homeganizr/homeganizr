@@ -273,6 +273,7 @@ void main() {
       await core.openEditor(
         task: {
           ..._task([_on('Filter')]),
+          'steps': const <Object?>[],
           'places': [sent.place('Garage', id: 'garage'), sent.place('Kitchen', id: 'kitchen')],
         },
       );

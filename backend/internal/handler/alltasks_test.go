@@ -64,12 +64,12 @@ func TestTaskListAnswer(t *testing.T) {
 		return `{"id":"` + ids[i].String() + `","title":"t","schedule":` + sch + `,` + rest + `}`
 	}
 	assert.JSONEq(t, `{"today":"2026-12-06","running":[
-		`+row(0, `"next":"today","time_of_day":"08:30",`+who)+`,
-		`+row(1, `"next":"on_list_now","places":[]`)+`,
-		`+row(2, `"next":"date","next_date":"2026-12-09","places":[]`)+`,
-		`+row(3, `"next":"deadline","next_date":"2026-12-09","places":[]`)+`,
-		`+row(4, `"next":"any_time","places":[]`)+`
-	],"paused":[{"id":"`+ids[5].String()+`","title":"p","schedule":`+sch+`,`+who+`}]}`, string(raw),
+		`+row(0, `"next":"today","time_of_day":"08:30","steps":[],`+who)+`,
+		`+row(1, `"next":"on_list_now","places":[],"steps":[]`)+`,
+		`+row(2, `"next":"date","next_date":"2026-12-09","places":[],"steps":[]`)+`,
+		`+row(3, `"next":"deadline","next_date":"2026-12-09","places":[],"steps":[]`)+`,
+		`+row(4, `"next":"any_time","places":[],"steps":[]`)+`
+	],"paused":[{"id":"`+ids[5].String()+`","title":"p","schedule":`+sch+`,"steps":[],`+who+`}]}`, string(raw),
 		"next_date only with date and deadline; a paused row has no time, and nothing says when or by whom it was paused")
 
 	empty, err := tasksHandler(stubTasks{}).ListTasks(ctx, gen.ListTasksRequestObject{})
@@ -97,7 +97,7 @@ func TestPauseResumeAndDeleteAnswers(t *testing.T) {
 		assert.IsType(t, gen.PauseTask200JSONResponse{}, resp)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":true,"items":[],"places":[]}`, string(raw))
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":true,"items":[],"places":[],"steps":[]}`, string(raw))
 	})
 	t.Run("resume", func(t *testing.T) {
 		running := task
@@ -108,7 +108,7 @@ func TestPauseResumeAndDeleteAnswers(t *testing.T) {
 		assert.IsType(t, gen.ResumeTask200JSONResponse{}, resp)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":false,"items":[],"places":[],
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Plants","schedule":`+sch+`,"miss_policy":"staysUntilHandled","paused":false,"items":[],"places":[],"steps":[],
 			"shows_on_now_from":"2026-12-10"}`, string(raw))
 	})
 	t.Run("delete", func(t *testing.T) {

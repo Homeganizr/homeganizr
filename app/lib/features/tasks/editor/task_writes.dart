@@ -45,6 +45,29 @@ class TaskWrites {
     busyWords: true,
   );
 
+  /// Ticks a step for the open occurrence of its task, or takes the tick away. It shows at once, whatever is typed in the
+  /// form.
+  Future<Outcome<void>> tick(String occurrenceId, String stepId, {required bool ticked}) => write(
+    _ref,
+    (api) => api.tasks.setStepTicked(
+      occurrenceId: occurrenceId,
+      stepId: stepId,
+      body: StepTick(ticked: ticked),
+    ),
+    after: (_) => _changed(),
+    shown: [
+      _ref.read(openTaskChangesProvider.notifier).lay(
+        (occurrenceId, stepId),
+        (task) => task.openOccurrenceId != occurrenceId
+            ? task
+            : task.copyWith(
+                steps: [for (final step in task.steps) step.id == stepId ? step.copyWith(ticked: ticked) : step],
+              ),
+      ),
+    ],
+    busyWords: true,
+  );
+
   /// The task leaves All tasks and Now at once. Upcoming keeps no answer to show it from.
   Future<Outcome<void>> delete(String taskId) => writeDelete(
     _ref,

@@ -20,6 +20,7 @@ Map<String, Object?> _task(
   String? time,
   Map<String, Object?>? assignee,
   Map<String, Object?>? inRoom,
+  List<Object?> steps = const [],
 }) => {
   'id': id,
   'title': title,
@@ -28,6 +29,7 @@ Map<String, Object?> _task(
   'next_date': ?date,
   'time_of_day': ?time,
   if (assignee != null) 'assignee': {...assignee}..remove('owner'),
+  'steps': steps,
   'places': [
     if (inRoom != null) {'id': inRoom['id'], 'name': inRoom['name'], 'room_id': inRoom['id']},
   ],
@@ -88,6 +90,32 @@ void main() {
   Finder textIn(String row, String text) => find.descendant(of: byId('row.$row'), matching: find.text(text));
   final field = find.byType(EditableText);
   bool focused(WidgetTester tester) => tester.widget<EditableText>(field).focusNode.hasFocus;
+
+  for (final size in const [Size(375, 1400), Size(1280, 1000)]) {
+    screenTest(
+      'a running task says how many of its steps are ticked, a paused one nothing, at ${size.width.toInt()}px',
+      size: size,
+      (core) async {
+        const hoover = {'id': 's1', 'text': 'Hoover', 'ticked': true};
+        const mop = {'id': 's2', 'text': 'Mop', 'ticked': false};
+        core.server.handlers[_tasks] = (_) => json(
+          200,
+          _lists(
+            [
+              _task('clean', 'Clean', steps: [hoover, mop]),
+              _task('bins', 'Bins'),
+            ],
+            [
+              _task('pool', 'Pool', next: null, steps: [mop]),
+            ],
+          ),
+        );
+        await openApp(core, '/tasks', me: household(core));
+        expect(textIn('clean', '1/2'), findsOneWidget);
+        expect(find.textContaining(RegExp(r'^\d+/\d+$')), findsOneWidget);
+      },
+    );
+  }
 
   for (final (name, size) in [('phone', const Size(375, 2400)), ('computer', const Size(1280, 1400))]) {
     screenTest('it shows both lists in the server\'s order, on the $name', size: size, (core) async {

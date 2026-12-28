@@ -164,6 +164,13 @@ type Session struct {
 	ExpiresAt  time.Time
 }
 
+type StepTick struct {
+	OccurrenceID uuid.UUID
+	StepID       uuid.UUID
+	TaskID       uuid.UUID
+	CreatedAt    time.Time
+}
+
 type Task struct {
 	ID                      uuid.UUID
 	Title                   string
@@ -206,6 +213,16 @@ type TaskPlace struct {
 	ID        uuid.UUID
 	TaskID    uuid.UUID
 	PlaceID   uuid.UUID
+	Position  int32
+	CreatedAt time.Time
+	DeletedAt *time.Time
+	DeletedBy *uuid.UUID
+}
+
+type TaskStep struct {
+	ID        uuid.UUID
+	TaskID    uuid.UUID
+	Text      string
 	Position  int32
 	CreatedAt time.Time
 	DeletedAt *time.Time

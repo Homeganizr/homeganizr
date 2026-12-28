@@ -135,6 +135,7 @@ func (r *MemberRepository) Delete(ctx context.Context, id, actor uuid.UUID, at t
 		func() error { return q.ClearTasksAssignee(ctx, id) },
 		func() error { return q.ClearTasksDeleter(ctx, id) },
 		func() error { return q.ClearTaskPlacesDeleter(ctx, id) },
+		func() error { return q.ClearTaskStepsDeleter(ctx, id) },
 		func() error { return q.ClearTaskItemsDeleter(ctx, id) },
 		func() error { return q.ClearOccurrencesActor(ctx, id) },
 		func() error { return q.RetireCredential(ctx, gen.RetireCredentialParams{At: at, MemberID: id}) },

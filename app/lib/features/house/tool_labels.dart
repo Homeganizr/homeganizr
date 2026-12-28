@@ -36,6 +36,7 @@ Map<String, String> toolLabels(AppLocalizations texts) => {
   'pause_task': texts.agentsToolsPauseTask,
   'preview_schedule': texts.agentsToolsPreviewSchedule,
   'resume_task': texts.agentsToolsResumeTask,
+  'set_step_ticked': texts.agentsToolsSetStepTicked,
   'undo_occurrence': texts.agentsToolsUndoOccurrence,
   'update_me': texts.agentsToolsUpdateMe,
   'update_task': texts.agentsToolsUpdateTask,

@@ -157,7 +157,8 @@ const (
 
 // A database migrated by an earlier release ends with the schema a new one
 // gets, its rows kept, and the app can use what is new in it. Going one step
-// back gives each task the first of its places again.
+// back takes the steps away, and another gives each task the first of its
+// places again.
 func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 	file := func(name string) *fstest.MapFile {
 		data, err := fs.ReadFile(db.Migrations, "migrations/"+name)
@@ -215,10 +216,20 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 				JOIN tasks t ON t.id = l.task_id JOIN items i ON i.id = l.item_id WHERE t.title = 'Bins' AND i.name = 'Filter'`).Scan(&links))
 			assert.Equal(t, 1, links)
 
+			// A step can be written and ticked for an open occurrence.
+			exec(t, app,
+				`INSERT INTO occurrences (id, task_id, state, due, created_at) VALUES ('`+room+`', '`+bins+`', 'open', '2026-12-09', now())`,
+				`INSERT INTO task_steps (id, task_id, text, position, created_at) VALUES ('`+shelf+`', '`+bins+`', 'Lid', 0, now())`,
+				`INSERT INTO step_ticks (occurrence_id, step_id, task_id, created_at) VALUES ('`+room+`', '`+shelf+`', '`+bins+`', now())`)
+
 			// The shelf now comes before the room.
 			exec(t, app,
 				`UPDATE task_places SET position = 1 WHERE task_id = '`+atRoom+`'`,
 				`INSERT INTO task_places (id, task_id, place_id, position, created_at) VALUES (gen_random_uuid(), '`+atRoom+`', '`+shelf+`', 0, now())`)
+			run(t, url, migrate.Down)
+			assert.Equal(t, []string{"gone"}, rows(t, db, `SELECT CASE WHEN to_regclass('task_steps') IS NULL AND to_regclass('step_ticks') IS NULL
+				AND NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname IN ('task_steps_of_a_current_task', 'step_ticks_on_an_open_occurrence'))
+				THEN 'gone' ELSE 'left' END`))
 			run(t, url, migrate.Down)
 			// The deleted task comes back with the place that it was at.
 			placed = slices.Replace(placed, 2, 3, "In the room Shelf")

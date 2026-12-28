@@ -123,6 +123,20 @@ func (r *TaskRepository) SetPlaces(ctx context.Context, id uuid.UUID, places []u
 	return err
 }
 
+func (r *TaskRepository) SetSteps(ctx context.Context, id uuid.UUID, steps []store.TaskStep, by uuid.UUID, at time.Time) error {
+	start := time.Now()
+	err := r.next.SetSteps(ctx, id, steps, by, at)
+	r.log.Observe(ctx, "task", "SetSteps", start, err)
+	return err
+}
+
+func (r *TaskRepository) StepsOf(ctx context.Context, id uuid.UUID) ([]store.TaskStep, error) {
+	start := time.Now()
+	r0, err := r.next.StepsOf(ctx, id)
+	r.log.Observe(ctx, "task", "StepsOf", start, err)
+	return r0, err
+}
+
 func (r *TaskRepository) Update(ctx context.Context, id uuid.UUID, f store.TaskFields, at time.Time) (store.Task, error) {
 	start := time.Now()
 	r0, err := r.next.Update(ctx, id, f, at)

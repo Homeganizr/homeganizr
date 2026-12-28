@@ -10,6 +10,9 @@ Map<String, Object?> place(String name, {String? id, String? room}) => {
   'room_id': room ?? id ?? name,
 };
 
+/// A step of a task: its id is `s-<text>`.
+Map<String, Object?> step(String text, {bool ticked = false}) => {'id': 's-$text', 'text': text, 'ticked': ticked};
+
 const oneOff = {
   'kind': 'oneOff',
   'when': {'mode': 'noDate'},
@@ -32,6 +35,7 @@ Map<String, Object?> entry(
   String? time,
   Map<String, Object?>? assignee,
   List<Object?> places = const [],
+  List<Object?> steps = const [],
 }) => {
   'occurrence_id': 'o-$title',
   'task_id': 't-$title',
@@ -41,6 +45,7 @@ Map<String, Object?> entry(
   'time_of_day': ?time,
   'assignee': ?assignee,
   'places': places,
+  'steps': steps,
 };
 
 Map<String, Object?> now({
@@ -61,6 +66,8 @@ Map<String, Object?> task(
   bool paused = false,
   String? assignee,
   List<String> places = const [],
+  List<Object?> steps = const [],
+  String? open,
   List<Object?> items = const [],
   List<Object?> doneBefore = const [],
 }) => {
@@ -73,6 +80,8 @@ Map<String, Object?> task(
   'paused': paused,
   'assignee_id': ?assignee,
   'places': [for (final id in places) place(id)],
+  'steps': steps,
+  'open_occurrence_id': ?open,
   'items': items,
   'done_before': doneBefore,
 };
@@ -119,6 +128,7 @@ Map<String, Object?> upcomingEntry(
   String? time,
   Map<String, Object?>? assignee,
   List<Object?> places = const [],
+  List<Object?> steps = const [],
 }) => {
   'task': {
     'id': 't-$title',
@@ -127,6 +137,7 @@ Map<String, Object?> upcomingEntry(
     'time_of_day': ?time,
     'assignee': ?assignee,
     'places': places,
+    'steps': steps,
   },
   'entry': {
     'task_id': 't-$title',

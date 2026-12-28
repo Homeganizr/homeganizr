@@ -402,13 +402,17 @@ void main() {
       'section.who',
       'section.task-places',
       'section.task-items',
+      'section.task-steps',
       'button.save',
     ]);
 
     core.tester.widget<ItemsField>(find.byType(ItemsField)).focusNode.requestFocus();
     await core.wait();
-    await core.tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await core.wait();
+    // The line that adds a step, its key, then the keys beside the form.
+    for (var i = 0; i < 3; i++) {
+      await core.tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await core.wait();
+    }
     final save = core.tester.getRect(byId('button.save'));
     expect(save.contains(FocusManager.instance.primaryFocus!.rect.center), isTrue);
   });

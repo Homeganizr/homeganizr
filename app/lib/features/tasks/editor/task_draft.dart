@@ -6,6 +6,15 @@ import '../schedule_words.dart';
 
 part 'task_draft.freezed.dart';
 
+/// The most steps that a task can have.
+const taskStepsLimit = 20;
+
+/// The longest step, in characters.
+const taskStepLength = 120;
+
+/// A step as it is in the form. [key] names it there; a step that the task has also has its [id].
+typedef DraftStep = ({String key, String? id, String text});
+
 /// The kinds of schedule that the editor offers.
 enum Kind { oneOff, afterCompletion, calendar }
 
@@ -100,6 +109,9 @@ abstract class Draft with _$Draft {
     /// The ids of the places that the task is at (never Home), in the order that the member chose.
     @Default(<String>[]) List<String> placeIds,
 
+    /// The steps, in the order that the member chose.
+    @Default(<DraftStep>[]) List<DraftStep> steps,
+
     /// The ids of the items that the task needs. Their order says nothing.
     @Default(<String>[]) List<String> itemIds,
   }) = _Draft;
@@ -118,6 +130,7 @@ abstract class Draft with _$Draft {
       timeOfDay: task.timeOfDay?.value ?? '',
       assigneeId: task.assigneeId ?? '',
       placeIds: [for (final place in task.places) place.id],
+      steps: [for (final step in task.steps) (key: step.id, id: step.id, text: step.text)],
       itemIds: [for (final item in task.items) item.id],
       // Another kind does not change, without a word, the policy that the task has.
       missPolicy: task.missPolicy,
@@ -266,12 +279,16 @@ abstract class Draft with _$Draft {
       policyTouched: pick((d) => d.policyTouched),
       assigneeId: pick((d) => d.assigneeId),
       placeIds: hasPlacesOf(base) ? theirs.placeIds : placeIds,
+      steps: hasStepsOf(base) ? theirs.steps : steps,
       itemIds: hasItemsOf(base) ? theirs.itemIds : itemIds,
     );
   }
 
   /// Whether both name the same places, in the same order.
   bool hasPlacesOf(Draft other) => listEquals(placeIds, other.placeIds);
+
+  /// Whether both have the same steps with the same words, in the same order.
+  bool hasStepsOf(Draft other) => listEquals(steps, other.steps);
 
   /// Whether both name the same items, in any order.
   bool hasItemsOf(Draft other) => setEquals(itemIds.toSet(), other.itemIds.toSet());
@@ -360,9 +377,10 @@ abstract class Draft with _$Draft {
 
   /// The body of the request, or null while the schedule is not complete. Nothing is cut or cleaned here.
   ///
-  /// [placesChosen] and [itemsChosen] say whether the member changed the places and the items. Only then they are sent,
+  /// [placesChosen], [stepsChosen] and [itemsChosen] say whether the member changed the places, the steps and the items.
+  /// Only then they are sent,
   /// all of them, and an empty list takes them all away. Otherwise the server keeps those that the task has.
-  TaskInput? input(String today, {bool placesChosen = false, bool itemsChosen = false}) {
+  TaskInput? input(String today, {bool placesChosen = false, bool stepsChosen = false, bool itemsChosen = false}) {
     final schedule = this.schedule(today);
     if (schedule == null) return null;
     return TaskInput(
@@ -376,6 +394,7 @@ abstract class Draft with _$Draft {
       missPolicy: policy,
       assigneeId: assigneeId.isEmpty ? null : assigneeId,
       placeIds: placesChosen ? placeIds : null,
+      steps: stepsChosen ? [for (final step in steps) TaskStepInput(id: step.id, text: TaskStepText(step.text))] : null,
       itemIds: itemsChosen ? itemIds : null,
     );
   }

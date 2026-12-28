@@ -6,6 +6,7 @@ import '../../schedule/models/task_schedule.dart';
 import '../../schedule/models/time_of_day.dart';
 import 'household_member.dart';
 import 'task_place.dart';
+import 'task_step.dart';
 
 part 'upcoming_task.freezed.dart';
 part 'upcoming_task.g.dart';
@@ -37,10 +38,13 @@ class const UpcomingTask({
   /// The places the task is done at, in the order the member chose them. Empty when it is at none; a deleted place is never here.
   @JsonKey(required: true, disallowNullValue: true) required final List<TaskPlace> places,
 
+  /// The task's steps, in the order the member chose, each with whether it is ticked for the open occurrence. Empty when it has none.
+  @JsonKey(required: true, disallowNullValue: true) required final List<TaskStep> steps,
+
   @JsonKey(readValue: UpcomingTask._extras, fromJson: UpcomingTask._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$UpcomingTask {
-  static const _knownKeys = <String>{"id", "title", "schedule", "time_of_day", "assignee", "places"};
+  static const _knownKeys = <String>{"id", "title", "schedule", "time_of_day", "assignee", "places", "steps"};
 
   factory UpcomingTask.fromJson(Map<String, Object?> json) => _$UpcomingTaskFromJson(json);
 

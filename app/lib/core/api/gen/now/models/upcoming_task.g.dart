@@ -9,8 +9,15 @@ part of 'upcoming_task.dart';
 UpcomingTask _$UpcomingTaskFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['id', 'title', 'schedule', 'places'],
-    disallowNullValues: const ['id', 'title', 'schedule', 'assignee', 'places'],
+    requiredKeys: const ['id', 'title', 'schedule', 'places', 'steps'],
+    disallowNullValues: const [
+      'id',
+      'title',
+      'schedule',
+      'assignee',
+      'places',
+      'steps',
+    ],
   );
   return UpcomingTask(
     id: json['id'] as String,
@@ -24,6 +31,9 @@ UpcomingTask _$UpcomingTaskFromJson(Map<String, dynamic> json) {
         : HouseholdMember.fromJson(json['assignee'] as Map<String, dynamic>),
     places: (json['places'] as List<dynamic>)
         .map((e) => TaskPlace.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    steps: (json['steps'] as List<dynamic>)
+        .map((e) => TaskStep.fromJson(e as Map<String, dynamic>))
         .toList(),
     additionalProperties:
         UpcomingTask._extras(json, 'additionalProperties') == null
@@ -43,4 +53,5 @@ Map<String, dynamic> _$UpcomingTaskToJson(UpcomingTask instance) =>
         'time_of_day': UpcomingTask._write_timeOfDay($value),
       'assignee': ?instance.assignee?.toJson(),
       'places': instance.places.map((e) => e.toJson()).toList(),
+      'steps': instance.steps.map((e) => e.toJson()).toList(),
     };

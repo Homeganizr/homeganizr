@@ -19,7 +19,6 @@ import 'places/place_list.dart';
 import 'places/place_row.dart';
 import 'places/place_writes.dart';
 import 'places/places_states.dart';
-import 'places/sortable_list.dart';
 import 'scan/scan_screen.dart';
 
 /// Things: the home as a tree, Home at the top and the rooms under it, with what is kept in Home itself.
@@ -161,7 +160,7 @@ class _Branch extends ConsumerWidget {
 
   /// 1 for the rooms.
   final int level;
-  final void Function(Place place, PlaceMove move) onMove;
+  final void Function(Place place, RowMove move) onMove;
   final void Function(List<String> seen, String moved, String target) onDrop;
 
   @override
@@ -171,7 +170,10 @@ class _Branch extends ConsumerWidget {
     return Padding(
       padding: EdgeInsets.only(top: ArcadeSpace.s2, left: level <= _indented ? 14 : 0),
       child: SortableList(
-        places: places.childrenOf(parent.id),
+        items: places.childrenOf(parent.id),
+        idOf: (place) => place.id,
+        handleLabel: (place) => context.l10n.placesHandleName(name: place.name),
+        handleHint: context.l10n.placesHandleHelp,
         onMove: onMove,
         onDrop: onDrop,
         row: (place, handle, {required lifted}) => PlaceRow(
