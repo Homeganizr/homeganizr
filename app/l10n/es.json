@@ -316,7 +316,19 @@
       "itemsRemoveName": "Quitar {{name}} de la tarea",
       "itemsAdded": "Cosa añadida a la tarea: {{name}}.",
       "itemsRemoved": "Cosa quitada de la tarea: {{name}}.",
-      "itemsFull": "Una tarea puede tener 20 cosas como máximo. Quita una para elegir otra."
+      "itemsFull": "Una tarea puede tener 20 cosas como máximo. Quita una para elegir otra.",
+      "steps": "Pasos",
+      "stepsAddLabel": "Añadir un paso",
+      "stepsName": "Paso {{position}}",
+      "stepsHandleHelp": "Pulsa la flecha arriba o abajo para mover este paso entre los demás. Inicio y Fin lo llevan a la primera o a la última posición. También puedes arrastrarlo.",
+      "stepsRemoveName": "Quitar {{name}}",
+      "stepsAdded": "Paso añadido: {{name}}.",
+      "stepsRemoved": "Paso quitado: {{name}}.",
+      "stepsFull": "Una tarea puede tener 20 pasos como máximo. Quita uno para añadir otro.",
+      "stepsNoteEmpty": "Escribe este paso o quítalo.",
+      "stepsNoteLong": "Un paso puede tener 120 caracteres como máximo. Acorta este.",
+      "stepsTickFailed": "No se pudo guardar la marca. Inténtalo de nuevo en un momento.",
+      "stepsDoneName": "Hecho: {{name}}"
     },
     "signIn": {
       "title": "Iniciar sesión",
@@ -428,7 +440,8 @@
   },
   "chip": {
     "nobody": "Nadie",
-    "noPlace": "Sin lugar"
+    "noPlace": "Sin lugar",
+    "steps": "Pasos marcados: {{ticked}} de {{total}}"
   },
   "taskCard": {
     "doneLabel": "Hecha: {{title}}",
@@ -652,7 +665,8 @@
       "set_place_picture": "Añadir una foto a un lugar",
       "remove_place_picture": "Quitar la foto de un lugar",
       "set_item_picture": "Añadir una foto a una cosa",
-      "remove_item_picture": "Quitar la foto de una cosa"
+      "remove_item_picture": "Quitar la foto de una cosa",
+      "set_step_ticked": "Marcar un paso de una tarea"
     },
     "limits": {
       "title": "Lo que pueden hacer los agentes",

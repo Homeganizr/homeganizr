@@ -858,6 +858,18 @@ other = "Une tâche peut avoir 10 endroits au maximum. Retires-en quelques-uns e
 [error.item_not_found.task_item]
 other = "Un de ces objets n'existe plus. Retire-le et enregistre à nouveau."
 
+[error.too_many_task_steps.limit]
+other = "Une tâche peut avoir 20 étapes au maximum. Retires-en quelques-unes et enregistre à nouveau."
+
+[error.invalid_task_step.blank]
+other = "Une étape ne peut pas être vide. Écris-la ou retire-la."
+
+[error.invalid_task_step.too_long]
+other = "Une étape ne peut pas dépasser 120 caractères."
+
+[error.invalid_task_step.characters]
+other = "Une des étapes contient des caractères invisibles qui ne peuvent pas être utilisés. Saisis-la de nouveau."
+
 [error.too_many_task_items.limit]
 other = "Une tâche peut avoir 20 objets au maximum. Retires-en quelques-uns et enregistre à nouveau."
 

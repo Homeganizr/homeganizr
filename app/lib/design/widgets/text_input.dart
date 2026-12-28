@@ -55,6 +55,7 @@ class ArcadeTextInput extends StatefulWidget {
     this.beside,
     this.wellWidth,
     this.multiline = false,
+    this.wraps = false,
     this.password = false,
     this.revealed = false,
     this.look = TextInputLook.plain,
@@ -120,6 +121,9 @@ class ArcadeTextInput extends StatefulWidget {
 
   /// Three lines at first; it grows to eight, then scrolls.
   final bool multiline;
+
+  /// One line of text that is never cut: what does not fit goes on under it, and the field grows. Enter submits it.
+  final bool wraps;
 
   /// A secret: a phone's keyboard may not learn it or suggest words for it, also while it is [revealed].
   final bool password;
@@ -355,11 +359,21 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                   onSubmitted: widget.onSubmitted,
                   obscureText: widget.password && !widget.revealed,
                   minLines: widget.multiline ? 3 : 1,
-                  maxLines: widget.multiline ? 8 : 1,
+                  maxLines: widget.multiline
+                      ? 8
+                      : widget.wraps
+                      ? null
+                      : 1,
                   style: text.copyWith(color: off ? colors.textOff : null),
                   strutStyle: StrutStyle.disabled,
                   textAlign: widget.look == TextInputLook.number ? TextAlign.center : TextAlign.start,
-                  keyboardType: widget.keyboardType ?? (widget.multiline ? TextInputType.multiline : null),
+                  keyboardType:
+                      widget.keyboardType ??
+                      (widget.multiline
+                          ? TextInputType.multiline
+                          : widget.wraps
+                          ? TextInputType.text
+                          : null),
                   // In a browser, any action that sends makes Flutter open the text connection again after Enter. The
                   // engine then takes the browser's focus away: the ring stays, and typing goes nowhere.
                   textInputAction:
@@ -368,7 +382,13 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                       : widget.textInputAction,
                   textCapitalization: widget.textCapitalization,
                   autofillHints: widget.autofillHints,
-                  inputFormatters: widget.inputFormatters,
+                  inputFormatters: widget.wraps
+                      // Flutter does this itself only for a field of one line.
+                      ? [
+                          FilteringTextInputFormatter.deny(RegExp(r'[\r\n]+'), replacementString: ' '),
+                          ...?widget.inputFormatters,
+                        ]
+                      : widget.inputFormatters,
                   autocorrect: widget.autocorrect && !widget.password,
                   enableSuggestions: !widget.password,
                   enableIMEPersonalizedLearning: !widget.password,

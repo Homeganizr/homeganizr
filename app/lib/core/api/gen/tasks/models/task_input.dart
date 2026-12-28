@@ -6,12 +6,13 @@ import '../../schedule/models/miss_policy.dart';
 import '../../schedule/models/task_schedule.dart';
 import '../../schedule/models/time_of_day.dart';
 import 'task_notes.dart';
+import 'task_step_input.dart';
 import 'task_title.dart';
 
 part 'task_input.freezed.dart';
 part 'task_input.g.dart';
 
-/// A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy, place_ids and item_ids left out are, when creating, the default of the schedule's kind, no place and no items; an edit that leaves them out keeps the stored policy, the task's places and its items. An empty place_ids takes the task away from its places, and an empty item_ids removes its items.
+/// A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy, place_ids, steps and item_ids left out are, when creating, the default of the schedule's kind, no place, no steps and no items; an edit that leaves them out keeps the stored policy, the task's places, its steps and its items. An empty place_ids takes the task away from its places, an empty steps removes its steps, and an empty item_ids removes its items.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const TaskInput({
@@ -50,6 +51,9 @@ class const TaskInput({
 
   /// The places the task is done at, at most 10, in the order to show them: the id of each, any current place of the household except Home, at any depth, from the list of places (the list_places tool, which gives each place's id and the place that holds it). A place and a place inside it can both be named. The list replaces the whole set; an empty one takes the task away from every place. Left out when creating, the task is at no place. Left out when editing, the task keeps the places it has at that moment, wherever they were moved: leave it out unless the places are to change. An id sent twice counts once, where it was first. More than 10 different places are refused with 422 and code too_many_task_places; Home, a deleted or an unknown id with 422 and code place_not_found.
   @JsonKey(name: "place_ids", disallowNullValue: true, includeIfNull: false) final List<String>? placeIds,
+
+  /// The task's steps, at most 20, in the order to show them: each a short line of text. The list replaces all the task's steps; an empty one removes them. Left out when creating, the task has no steps. Left out when editing, the task keeps the steps it has at that moment: leave it out unless the steps are to change. When editing, send the id of each step that stays, with its text: it keeps its tick. A step sent without its id is new, and not ticked. More than 20 steps are refused with 422 and code too_many_task_steps; an empty or too long text with 422 and code invalid_task_step. Ticks are not changed here: use setStepTicked.
+  @JsonKey(disallowNullValue: true, includeIfNull: false) final List<TaskStepInput>? steps,
 
   /// The items the task needs, at most 20: the id of each, from the search_things tool (by name) or the list_items tool (the items of a place). The list replaces the whole set; an empty one removes every item. Left out when creating, the task names no item. Left out when editing, the task keeps the items it has at that moment: leave it out unless the items are to change. The order does not matter and an id sent twice counts once. More than 20 different items are refused with 422 and code too_many_task_items; a deleted or an unknown item with 422 and code item_not_found. Naming an item changes nothing about the item.
   @JsonKey(name: "item_ids", disallowNullValue: true, includeIfNull: false) final List<String>? itemIds,

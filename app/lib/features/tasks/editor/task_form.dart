@@ -23,6 +23,7 @@ enum EditorField {
   rule,
   person,
   places,
+  steps,
   items,
 }
 
@@ -45,9 +46,23 @@ class TaskForm extends ChangeNotifier {
   late final title = TextEditingController(text: _typed.title);
   late final notes = TextEditingController(text: _typed.notes);
 
+  /// The line that adds a step.
+  final newStep = TextEditingController();
+  int _newSteps = 0;
+
+  /// The steps as they are now, not as the screen last drew them.
+  List<DraftStep> get steps => _typed.steps;
+
+  /// The step that the note at the steps is about. Null: it is about all of them.
+  String? get wrongStep => _wrongStep;
+  String? _wrongStep;
+
   /// The member changed the places here. Until then the form shows those that the server has, and the save says nothing
   /// about them.
   bool get placesChosen => !_typed.hasPlacesOf(_base);
+
+  /// The member changed the steps. Until then, the save says nothing about them.
+  bool get stepsChosen => !_typed.hasStepsOf(_base);
 
   /// The member changed which items the task needs. Until then, the save says nothing about them.
   bool get itemsChosen => !_typed.hasItemsOf(_base);
@@ -112,6 +127,39 @@ class TaskForm extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Puts what is in the line [newStep] after the other steps, and empties the line. False: there is nothing in it, or the
+  /// task has as many steps as it can.
+  bool addStep() {
+    final text = newStep.text.trim();
+    if (text.isEmpty || steps.length >= taskStepsLimit) return false;
+    newStep.clear();
+    _setSteps([...steps, (key: 'added.${_newSteps++}', id: null, text: text)]);
+    return true;
+  }
+
+  void writeStep(String key, String text) =>
+      _setSteps([for (final step in steps) step.key == key ? (key: key, id: step.id, text: text) : step]);
+
+  void removeStep(String key) => _setSteps([
+    for (final step in steps)
+      if (step.key != key) step,
+  ]);
+
+  /// [keys] are those of all the steps.
+  void orderSteps(List<String> keys) => _setSteps([for (final key in keys) ...steps.where((step) => step.key == key)]);
+
+  void _setSteps(List<DraftStep> steps) {
+    _typed = _typed.copyWith(steps: steps);
+    problem.changed(EditorField.steps);
+    notifyListeners();
+  }
+
+  /// Says [words] at a step, or at all of them.
+  void showStepProblem(String words, [String? key]) {
+    _wrongStep = key;
+    problem.show(words, EditorField.steps);
+  }
+
   /// Nothing changes when the item is there already, or when the task holds as many as it can.
   void addItem(LocatedItem item, {required int limit}) {
     final ids = _typed.itemIds;
@@ -145,6 +193,7 @@ class TaskForm extends ChangeNotifier {
     saving.dispose();
     title.dispose();
     notes.dispose();
+    newStep.dispose();
     super.dispose();
   }
 }
@@ -187,6 +236,7 @@ Set<EditorField> _answers(Draft before, Draft now) {
     },
     if (before.assigneeId != now.assigneeId) EditorField.person,
     if (!before.hasPlacesOf(now)) EditorField.places,
+    if (!before.hasStepsOf(now)) EditorField.steps,
     if (!before.hasItemsOf(now)) EditorField.items,
   };
 }

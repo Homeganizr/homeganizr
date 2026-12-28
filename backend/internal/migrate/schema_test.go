@@ -2,6 +2,7 @@ package migrate_test
 
 import (
 	"database/sql"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -81,13 +82,14 @@ func migrated(t *testing.T) (ownerDB, appDB *sql.DB) {
 // rows, nor change the schema that holds them to that.
 func TestTheApplicationRoleCannotDeleteWhatIsKeptNorChangeTheSchema(t *testing.T) {
 	_, app := migrated(t)
-	for _, table := range []string{"household", "members", "credentials", "agent_tokens", "places", "items", "tasks", "task_items", "task_places"} {
+	for _, table := range []string{"household", "members", "credentials", "agent_tokens", "places", "items", "tasks", "task_items", "task_places", "task_steps"} {
 		refused(t, app, insufficientPrivilege, "", "DELETE FROM "+table)
 	}
-	for _, table := range []string{"devices", "sessions", "password_resets", "invites", "occurrences", "pictures", "picture_erasures"} {
+	for _, table := range []string{"devices", "sessions", "password_resets", "invites", "occurrences", "pictures", "picture_erasures", "step_ticks"} {
 		exec(t, app, "DELETE FROM "+table)
 	}
 	refused(t, app, insufficientPrivilege, "", "UPDATE pictures SET width = 1")
+	refused(t, app, insufficientPrivilege, "", "UPDATE step_ticks SET created_at = now()")
 	for _, statement := range []string{
 		"TRUNCATE tasks CASCADE",
 		"CREATE TABLE planted (id int)",
@@ -183,4 +185,57 @@ func TestACurrentLinkIsBetweenACurrentTaskAndACurrentPlace(t *testing.T) {
 	refused(t, app, foreignKeyViolation, "task_places_place_id_fkey", link(plants, shelf))
 	refused(t, app, foreignKeyViolation, "task_places_place_id_fkey",
 		`UPDATE task_places SET deleted_at = NULL, deleted_by = NULL WHERE task_id = '`+plants+`' AND place_id = '`+shelf+`'`)
+}
+
+func TestAStepIsOfACurrentTaskAndATickIsOfAnOpenOccurrence(t *testing.T) {
+	db, app := migrated(t)
+	const (
+		open  = "0193a000-0000-7000-8000-000000000011"
+		done  = "0193a000-0000-7000-8000-000000000012"
+		other = "0193a000-0000-7000-8000-000000000013"
+		wipe  = "0193a000-0000-7000-8000-000000000021"
+		sweep = "0193a000-0000-7000-8000-000000000022"
+		water = "0193a000-0000-7000-8000-000000000023"
+	)
+	occurrence := func(id, task, state string) string {
+		acted := "NULL, NULL"
+		if state == "done" {
+			acted = "'2026-12-09', now()"
+		}
+		return `INSERT INTO occurrences (id, task_id, state, due, acted_on, acted_at, created_at)
+			VALUES ('` + id + `', '` + task + `', '` + state + `', '2026-12-09', ` + acted + `, now())`
+	}
+	step := func(id, task, text string) string {
+		return `INSERT INTO task_steps (id, task_id, text, position, created_at) VALUES ('` + id + `', '` + task + `', '` + text + `', 0, now())`
+	}
+	tick := func(occurrence, step, task string) string {
+		return `INSERT INTO step_ticks (occurrence_id, step_id, task_id, created_at) VALUES ('` + occurrence + `', '` + step + `', '` + task + `', now())`
+	}
+	exec(t, db, occurrence(done, bins, "done"), occurrence(open, bins, "open"), occurrence(other, plants, "open"))
+
+	exec(t, app, step(wipe, bins, "Wipe"), step(sweep, bins, strings.Repeat("é", 120)), step(water, plants, "Water"), tick(open, wipe, bins))
+	refused(t, app, checkViolation, "task_steps_text_check", `UPDATE task_steps SET text = ''`)
+	refused(t, app, checkViolation, "task_steps_text_check", `UPDATE task_steps SET text = repeat('a', 121)`)
+	refused(t, app, checkViolation, "task_steps_position_check", `UPDATE task_steps SET position = -1`)
+	refused(t, app, checkViolation, "task_steps_deleted_by_shape", `UPDATE task_steps SET deleted_by = '`+owner+`'`)
+	refused(t, app, checkViolation, "task_steps_deleted_at_check", `UPDATE task_steps SET deleted_at = 'infinity'`)
+	refused(t, app, uniqueViolation, "step_ticks_pkey", tick(open, wipe, bins))
+	refused(t, app, foreignKeyViolation, "step_ticks_occurrence_fkey", tick(done, wipe, bins))
+	refused(t, app, foreignKeyViolation, "step_ticks_step_fkey", tick(open, water, bins))
+	refused(t, app, foreignKeyViolation, "step_ticks_occurrence_fkey", tick(other, wipe, bins))
+
+	exec(t, app, `UPDATE task_steps SET deleted_at = now() WHERE id = '`+sweep+`'`)
+	refused(t, app, foreignKeyViolation, "step_ticks_step_fkey", tick(open, sweep, bins))
+
+	exec(t, app,
+		`UPDATE task_steps SET deleted_at = now() WHERE task_id = '`+bins+`' AND deleted_at IS NULL`,
+		`UPDATE tasks SET deleted_at = now() WHERE id = '`+bins+`'`)
+	refused(t, app, foreignKeyViolation, "task_steps_task_id_fkey", step("0193a000-0000-7000-8000-000000000024", bins, "Late"))
+	refused(t, app, foreignKeyViolation, "task_steps_task_id_fkey", `UPDATE task_steps SET deleted_at = NULL WHERE id = '`+wipe+`'`)
+
+	// The ticks of an occurrence that is taken away go with it.
+	exec(t, app, `DELETE FROM occurrences WHERE id = '`+open+`'`)
+	var ticks int
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT count(*) FROM step_ticks`).Scan(&ticks))
+	assert.Zero(t, ticks)
 }

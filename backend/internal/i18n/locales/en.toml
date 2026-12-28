@@ -841,6 +841,22 @@ other = "A task can have 10 places at most. Remove some and save again."
 description = "Task editor: an item chosen for the task no longer exists, for example another member deleted it a moment ago. The task was not saved."
 other = "One of these items doesn't exist anymore. Remove it and save again."
 
+[error.too_many_task_steps.limit]
+description = "Task editor: more than 20 steps were written for the task, the most it can have. The task was not saved."
+other = "A task can have 20 steps at most. Remove some and save again."
+
+[error.invalid_task_step.blank]
+description = "Task editor: the text of a step of the task is empty or only spaces. The task was not saved."
+other = "A step can't be empty. Write it or remove it."
+
+[error.invalid_task_step.too_long]
+description = "Task editor: the text of a step of the task is longer than 120 characters (counted once the spaces around it are removed). The task was not saved."
+other = "A step can't be longer than 120 characters."
+
+[error.invalid_task_step.characters]
+description = "Task editor: the text of a step of the task holds invisible control characters (such as a line break or a tab), usually pasted by accident. The task was not saved."
+other = "One of the steps has invisible characters that can't be used. Type it again."
+
 [error.too_many_task_items.limit]
 description = "Task editor: more than 20 items were chosen for the task, the most it can have. The task was not saved."
 other = "A task can have 20 items at most. Remove some and save again."

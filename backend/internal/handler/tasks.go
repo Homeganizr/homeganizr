@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -29,6 +30,7 @@ type Tasks interface {
 	Complete(ctx context.Context, occurrenceID uuid.UUID) (service.Following, error)
 	Discard(ctx context.Context, occurrenceID uuid.UUID) (service.Following, error)
 	Undo(ctx context.Context, occurrenceID uuid.UUID) error
+	SetStepTicked(ctx context.Context, occurrenceID, stepID uuid.UUID, ticked bool) error
 	ListTasks(ctx context.Context) (service.TaskList, error)
 	Pause(ctx context.Context, id uuid.UUID) (service.SavedTask, error)
 	Resume(ctx context.Context, id uuid.UUID) (service.SavedTask, error)
@@ -48,6 +50,8 @@ const (
 	codeInvalidNotes       = "invalid_notes"
 	codeMemberNotFound     = "member_not_found"
 	codeTooManyTaskPlaces  = "too_many_task_places"
+	codeInvalidTaskStep    = "invalid_task_step"
+	codeTooManyTaskSteps   = "too_many_task_steps"
 	codeTooManyTaskItems   = "too_many_task_items"
 	codeTooManyTasks       = "too_many_tasks"
 	codeTaskNotFound       = "task_not_found"
@@ -102,7 +106,7 @@ func (h *Handler) GetTask(ctx context.Context, req gen.GetTaskRequestObject) (ge
 	task, err := h.tasks.Get(ctx, req.TaskId)
 	switch {
 	case err == nil:
-		out, err := taskToAPI(task.Task, task.Items)
+		out, err := taskToAPI(task.Task, task.Items, task.Open)
 		if err != nil {
 			return nil, err
 		}
@@ -113,7 +117,7 @@ func (h *Handler) GetTask(ctx context.Context, req gen.GetTaskRequestObject) (ge
 		return gen.GetTask200JSONResponse{
 			Id: out.Id, Title: out.Title, Notes: out.Notes, Schedule: out.Schedule,
 			TimeOfDay: out.TimeOfDay, MissPolicy: out.MissPolicy, Paused: out.Paused,
-			AssigneeId: out.AssigneeId, Places: out.Places, Items: out.Items, DoneBefore: done,
+			AssigneeId: out.AssigneeId, Places: out.Places, OpenOccurrenceId: out.OpenOccurrenceId, Steps: out.Steps, Items: out.Items, DoneBefore: done,
 		}, nil
 	case errors.Is(err, service.ErrTaskNotFound):
 		return gen.GetTask404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
@@ -128,7 +132,7 @@ func (h *Handler) CreateTask(ctx context.Context, req gen.CreateTaskRequestObjec
 	}
 	task, err := h.tasks.Create(ctx, in)
 	if err == nil {
-		out, err := taskToAPI(task.Task, task.Items)
+		out, err := taskToAPI(task.Task, task.Items, task.Open)
 		if err != nil {
 			return nil, err
 		}
@@ -161,7 +165,7 @@ func (h *Handler) UpdateTask(ctx context.Context, req gen.UpdateTaskRequestObjec
 	}
 	task, err := h.tasks.Update(ctx, req.TaskId, in)
 	if err == nil {
-		out, err := taskToAPI(task.Task, task.Items)
+		out, err := taskToAPI(task.Task, task.Items, task.Open)
 		if err != nil {
 			return nil, err
 		}
@@ -240,6 +244,25 @@ func (h *Handler) UndoOccurrence(ctx context.Context, req gen.UndoOccurrenceRequ
 	return nil, err
 }
 
+func (h *Handler) SetStepTicked(ctx context.Context, req gen.SetStepTickedRequestObject) (gen.SetStepTickedResponseObject, error) {
+	if req.Body == nil {
+		return gen.SetStepTicked400JSONResponse(undecodableBody(ctx)), nil
+	}
+	err := h.tasks.SetStepTicked(ctx, req.OccurrenceId, req.StepId, req.Body.Ticked)
+	var tooMany *service.TooManyError
+	switch {
+	case err == nil:
+		return gen.SetStepTicked204Response{}, nil
+	case errors.Is(err, service.ErrOccurrenceNotFound):
+		return gen.SetStepTicked404JSONResponse{OccurrenceNotFoundJSONResponse: gen.OccurrenceNotFoundJSONResponse(refuse(ctx, occurrenceNotFound()))}, nil
+	case errors.Is(err, service.ErrOccurrenceNotOpen):
+		return gen.SetStepTicked409JSONResponse{OccurrenceNotOpenJSONResponse: gen.OccurrenceNotOpenJSONResponse(refuse(ctx, occurrenceNotOpen()))}, nil
+	case errors.As(err, &tooMany):
+		return gen.SetStepTicked429JSONResponse{TooManyRequestsJSONResponse: tooManyTaskWrites(ctx, tooMany)}, nil
+	}
+	return nil, err
+}
+
 func (h *Handler) ListTasks(ctx context.Context, _ gen.ListTasksRequestObject) (gen.ListTasksResponseObject, error) {
 	list, err := h.tasks.ListTasks(ctx)
 	if errors.Is(err, service.ErrTasksBusy) {
@@ -257,7 +280,7 @@ func (h *Handler) ListTasks(ctx context.Context, _ gen.ListTasksRequestObject) (
 func (h *Handler) PauseTask(ctx context.Context, req gen.PauseTaskRequestObject) (gen.PauseTaskResponseObject, error) {
 	task, err := h.tasks.Pause(ctx, req.TaskId)
 	if err == nil {
-		out, err := taskToAPI(task.Task, task.Items)
+		out, err := taskToAPI(task.Task, task.Items, task.Open)
 		if err != nil {
 			return nil, err
 		}
@@ -285,7 +308,7 @@ func (h *Handler) PauseTask(ctx context.Context, req gen.PauseTaskRequestObject)
 func (h *Handler) ResumeTask(ctx context.Context, req gen.ResumeTaskRequestObject) (gen.ResumeTaskResponseObject, error) {
 	task, err := h.tasks.Resume(ctx, req.TaskId)
 	if err == nil {
-		out, err := taskToAPI(task.Task, task.Items)
+		out, err := taskToAPI(task.Task, task.Items, task.Open)
 		if err != nil {
 			return nil, err
 		}
@@ -348,6 +371,17 @@ func taskRefusal(err error) (refusal, bool) {
 	if r, ok := timeOfDayRefusal(err, "/time_of_day"); ok {
 		return r, true
 	}
+	var step *service.StepTextError
+	if errors.As(err, &step) {
+		id := i18n.ErrorInvalidTaskStepCharacters
+		switch {
+		case errors.Is(step.Reason, service.ErrStepBlank):
+			id = i18n.ErrorInvalidTaskStepBlank
+		case errors.Is(step.Reason, service.ErrStepTooLong):
+			id = i18n.ErrorInvalidTaskStepTooLong
+		}
+		return unprocessable(codeInvalidTaskStep, fmt.Sprintf("/steps/%d/text", step.Index), id)
+	}
 	switch {
 	case errors.Is(err, service.ErrTitleBlank):
 		return unprocessable(codeInvalidTitle, "/title", i18n.ErrorInvalidTitleBlank)
@@ -365,6 +399,8 @@ func taskRefusal(err error) (refusal, bool) {
 		return unprocessable(codePlaceNotFound, "/place_ids", i18n.ErrorTaskPlaceNotFound)
 	case errors.Is(err, service.ErrTooManyTaskPlaces):
 		return unprocessable(codeTooManyTaskPlaces, "/place_ids", i18n.ErrorTooManyTaskPlaces)
+	case errors.Is(err, service.ErrTooManyTaskSteps):
+		return unprocessable(codeTooManyTaskSteps, "/steps", i18n.ErrorTooManyTaskSteps)
 	case errors.Is(err, service.ErrTooManyTaskItems):
 		return unprocessable(codeTooManyTaskItems, "/item_ids", i18n.ErrorTooManyTaskItems)
 	case errors.Is(err, service.ErrTaskItemNotFound):
@@ -448,6 +484,13 @@ func taskInputFromAPI(body *gen.TaskInput) (service.TaskInput, bool) {
 		AssigneeID: body.AssigneeId,
 		PlaceIDs:   body.PlaceIds,
 		ItemIDs:    body.ItemIds,
+	}
+	if body.Steps != nil {
+		steps := make([]service.StepInput, len(*body.Steps))
+		for i, step := range *body.Steps {
+			steps[i] = service.StepInput{ID: step.Id, Text: step.Text}
+		}
+		in.Steps = &steps
 	}
 	if body.MissPolicy != nil {
 		in.Policy = missPolicyFromAPI(*body.MissPolicy)
@@ -624,7 +667,7 @@ var errNotOneOff = errors.New("the task's schedule is not one-off")
 func savedTaskToAPI(t gen.Task, showsOnNowFrom schedule.Date) gen.SavedTask {
 	out := gen.SavedTask{
 		Id: t.Id, Title: t.Title, Notes: t.Notes, Schedule: t.Schedule, TimeOfDay: t.TimeOfDay, MissPolicy: t.MissPolicy,
-		Paused: t.Paused, AssigneeId: t.AssigneeId, Places: t.Places, Items: t.Items,
+		Paused: t.Paused, AssigneeId: t.AssigneeId, Places: t.Places, OpenOccurrenceId: t.OpenOccurrenceId, Steps: t.Steps, Items: t.Items,
 	}
 	if !showsOnNowFrom.IsZero() {
 		d := dateToAPI(showsOnNowFrom)
@@ -633,7 +676,9 @@ func savedTaskToAPI(t gen.Task, showsOnNowFrom schedule.Date) gen.SavedTask {
 	return out
 }
 
-func taskToAPI(t store.Task, items []service.LocatedItem) (gen.Task, error) {
+// taskToAPI is a task, with the items it names and its open occurrence (the
+// nil id when it has none).
+func taskToAPI(t store.Task, items []service.LocatedItem, open uuid.UUID) (gen.Task, error) {
 	sch, err := taskScheduleToAPI(t.Schedule)
 	if err != nil {
 		return gen.Task{}, err
@@ -641,7 +686,10 @@ func taskToAPI(t store.Task, items []service.LocatedItem) (gen.Task, error) {
 	out := gen.Task{
 		Id: t.ID, Title: t.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(t.TimeOfDay),
 		MissPolicy: missPolicyToAPI(t.Policy), Paused: t.Paused, AssigneeId: t.AssigneeID, Places: taskPlacesToAPI(t.Places),
-		Items: locatedItemsToAPI(items),
+		Steps: taskStepsToAPI(t.Steps), Items: locatedItemsToAPI(items),
+	}
+	if open != uuid.Nil {
+		out.OpenOccurrenceId = &open
 	}
 	if t.Notes != "" {
 		notes := t.Notes
@@ -666,7 +714,7 @@ func nowEntriesToAPI(ctx context.Context, list []store.NowOccurrence) []gen.NowE
 		}
 		e := gen.NowEntry{
 			OccurrenceId: o.ID, TaskId: o.Task.ID, Title: o.Task.Title, Schedule: sch,
-			TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay), Places: taskPlacesToAPI(o.Task.Places),
+			TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay), Places: taskPlacesToAPI(o.Task.Places), Steps: taskStepsToAPI(o.Task.Steps),
 		}
 		if !o.Due.IsZero() {
 			d := dateToAPI(o.Due)
@@ -707,7 +755,7 @@ func upcomingTasksToAPI(ctx context.Context, list []store.NowOccurrence) ([]gen.
 		}
 		t := gen.UpcomingTask{
 			Id: o.Task.ID, Title: o.Task.Title, Schedule: sch,
-			TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay), Places: taskPlacesToAPI(o.Task.Places),
+			TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay), Places: taskPlacesToAPI(o.Task.Places), Steps: taskStepsToAPI(o.Task.Steps),
 		}
 		if o.Assignee != nil {
 			m := memberToAPI(*o.Assignee)
@@ -768,7 +816,7 @@ func runningTasksToAPI(ctx context.Context, list []service.RunningTask) []gen.Ru
 		}
 		t := gen.RunningTask{
 			Id: r.Task.ID, Title: r.Task.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(r.Task.TimeOfDay), Next: nextToAPI(r.Next),
-			Assignee: listedAssignee(r.ListedTask), Places: taskPlacesToAPI(r.Task.Places),
+			Assignee: listedAssignee(r.ListedTask), Places: taskPlacesToAPI(r.Task.Places), Steps: taskStepsToAPI(r.Task.Steps),
 		}
 		if (r.Next == service.NextDate || r.Next == service.NextDeadline) && !r.Date.IsZero() {
 			d := dateToAPI(r.Date)
@@ -791,7 +839,10 @@ func pausedTasksToAPI(ctx context.Context, list []store.ListedTask) []gen.Paused
 				slog.String(observability.KeyTaskID, l.Task.ID.String()), observability.Err(err))
 			continue
 		}
-		out = append(out, gen.PausedTask{Id: l.Task.ID, Title: l.Task.Title, Schedule: sch, Assignee: listedAssignee(l), Places: taskPlacesToAPI(l.Task.Places)})
+		out = append(out, gen.PausedTask{
+			Id: l.Task.ID, Title: l.Task.Title, Schedule: sch, Assignee: listedAssignee(l),
+			Places: taskPlacesToAPI(l.Task.Places), Steps: taskStepsToAPI(l.Task.Steps),
+		})
 	}
 	return out
 }
@@ -809,6 +860,15 @@ func taskPlacesToAPI(places []store.TaskPlace) []gen.TaskPlace {
 	out := make([]gen.TaskPlace, len(places))
 	for i, p := range places {
 		out[i] = gen.TaskPlace{Id: p.ID, Name: p.Name, RoomId: p.RoomID}
+	}
+	return out
+}
+
+// taskStepsToAPI is the steps of a task, in their order; never nil.
+func taskStepsToAPI(steps []store.TaskStep) []gen.TaskStep {
+	out := make([]gen.TaskStep, len(steps))
+	for i, s := range steps {
+		out[i] = gen.TaskStep{Id: s.ID, Text: s.Text, Ticked: s.Ticked}
 	}
 	return out
 }

@@ -263,6 +263,54 @@ FROM above a JOIN places h ON h.id = a.parent_id
 WHERE h.parent_id IS NULL AND h.deleted_at IS NULL
 ORDER BY a.position, a.link_id;
 
+-- name: RemoveTaskSteps :exec
+-- Takes the task's steps away, but for those kept (an empty array, not NULL,
+-- keeps none).
+UPDATE task_steps SET deleted_at = @at::timestamptz, deleted_by = @actor::uuid
+WHERE task_id = @task_id AND deleted_at IS NULL AND id <> ALL (@kept::uuid[]);
+
+-- name: PutTaskSteps :execrows
+-- Gives the task these steps, each at its position in the list (from 0): one
+-- that it has takes its new text and position, and keeps its ticks. The two
+-- arrays are read side by side, as in RecordClosedOccurrences. The id of a
+-- step of another task, or of one taken away, changes nothing.
+INSERT INTO task_steps (id, task_id, text, position, created_at)
+SELECT s.id, @task_id::uuid, s.text, (s.ord - 1)::integer, @at::timestamptz
+FROM ROWS FROM (unnest(@ids::uuid[]), unnest(@texts::text[])) WITH ORDINALITY AS s (id, text, ord)
+ON CONFLICT (id) DO UPDATE SET text = EXCLUDED.text, position = EXCLUDED.position
+WHERE task_steps.task_id = EXCLUDED.task_id AND task_steps.deleted_at IS NULL;
+
+-- name: ListStepsOfTasks :many
+-- The steps of the tasks, each task's in their order, and whether each is
+-- ticked for the task's open occurrence: never when none is open. The ticks of
+-- an occurrence that ended are not read.
+SELECT s.task_id, s.id, s.text, (k.step_id IS NOT NULL)::boolean AS ticked
+FROM task_steps s
+JOIN tasks t ON t.id = s.task_id AND t.deleted_at IS NULL
+LEFT JOIN occurrences o ON o.task_id = s.task_id AND o.state = 'open'
+LEFT JOIN step_ticks k ON k.occurrence_id = o.id AND k.step_id = s.id
+WHERE s.task_id = ANY (@task_ids::uuid[]) AND s.deleted_at IS NULL
+ORDER BY s.task_id, s.position, s.id;
+
+-- name: TickStep :exec
+INSERT INTO step_ticks (occurrence_id, step_id, task_id, created_at)
+VALUES (@occurrence_id, @step_id, @task_id, @at)
+ON CONFLICT (occurrence_id, step_id) DO NOTHING;
+
+-- name: UntickStep :exec
+DELETE FROM step_ticks WHERE occurrence_id = @occurrence_id AND step_id = @step_id;
+
+-- name: CopyStepTicks :exec
+-- Ticks for one occurrence the current steps that are ticked for another of
+-- the same task.
+INSERT INTO step_ticks (occurrence_id, step_id, task_id, created_at)
+SELECT n.id, k.step_id, k.task_id, k.created_at
+FROM step_ticks k
+JOIN task_steps s ON s.id = k.step_id AND s.deleted_at IS NULL
+JOIN occurrences n ON n.id = @to_id AND n.task_id = k.task_id
+WHERE k.occurrence_id = @from_id
+ON CONFLICT (occurrence_id, step_id) DO NOTHING;
+
 -- name: HoldItemsToName :many
 -- Those of the items that are current, held until the transaction ends in the
 -- order of their ids. FOR SHARE and not KEY SHARE: a deletion only updates
@@ -296,7 +344,7 @@ WHERE l.item_id = $1 AND l.deleted_at IS NULL AND i.deleted_at IS NULL AND t.del
         OR EXISTS (SELECT 1 FROM occurrences o WHERE o.task_id = t.id AND o.state = 'open'));
 
 -- What follows takes a member who is removed off the tasks and occurrences
--- that name them, and off the links to places and items they took away, deleted ones
+-- that name them, and off the links to places and items and the steps they took away, deleted ones
 -- included (MemberRepository.Delete).
 
 -- name: LockTasksOfMember :many
@@ -310,6 +358,9 @@ UPDATE tasks SET deleted_by = NULL WHERE deleted_by = @member_id::uuid;
 
 -- name: ClearTaskPlacesDeleter :exec
 UPDATE task_places SET deleted_by = NULL WHERE deleted_by = @member_id::uuid;
+
+-- name: ClearTaskStepsDeleter :exec
+UPDATE task_steps SET deleted_by = NULL WHERE deleted_by = @member_id::uuid;
 
 -- name: ClearTaskItemsDeleter :exec
 UPDATE task_items SET deleted_by = NULL WHERE deleted_by = @member_id::uuid;

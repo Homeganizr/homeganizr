@@ -13,6 +13,7 @@ import '../../shell/shell.dart';
 import 'next_words.dart';
 import 'place_chips.dart';
 import 'schedule_words.dart';
+import 'step_chip.dart';
 
 /// The running tasks of All tasks, with the keys that sort them.
 class RunningTasks extends ConsumerWidget {
@@ -69,6 +70,7 @@ class RunningTasks extends ConsumerWidget {
             },
             assignee: task.assignee,
             places: task.places,
+            steps: task.steps,
           ),
       ],
     );
@@ -221,6 +223,7 @@ class _Row extends StatelessWidget {
     this.paused = false,
     this.assignee,
     required this.places,
+    this.steps = const [],
   });
 
   final String id;
@@ -235,6 +238,9 @@ class _Row extends StatelessWidget {
   final bool paused;
   final HouseholdMember? assignee;
   final List<TaskPlace> places;
+
+  /// Those of a running task, with the ticks of its open occurrence.
+  final List<TaskStep> steps;
 
   String get _address => '/tasks/$id';
 
@@ -270,6 +276,7 @@ class _Row extends StatelessWidget {
     final chips = [
       if (assignee case final member?) ArcadeChip.person(member.name, color: member.colour.mark),
       ...placeChips(places),
+      ...stepChip(texts, steps),
     ];
     final edit = Padding(
       padding: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),

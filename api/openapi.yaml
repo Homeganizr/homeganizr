@@ -2500,7 +2500,9 @@ paths:
         depth, a room or a shelf inside one). A task at several places is still
         one task: doing it once does it for all of them. The
         list_places tool (the list of places) gives every place with its id and
-        the place that holds it, so its path from Home. It can also name the
+        the place that holds it, so its path from Home. It can have steps
+        (steps, at most 20, in order): short lines to tick while doing it. It
+        can also name the
         items it needs (item_ids, at most 20): the search_things tool finds an
         item's id by its name, and list_items gives the items of a place.
         Naming an item never changes it, and neither does doing, discarding
@@ -2572,7 +2574,9 @@ paths:
       description: >-
         Returns a task's definition, as the task editor shows it: its title,
         notes, schedule, time of day, miss policy, the member it is given to,
-        its places (places, each with the room containing it), the items
+        its places (places, each with the room containing it), its steps
+        (steps, in order, each with whether it is ticked for the open
+        occurrence, whose id is open_occurrence_id), the items
         it names (items, each with its path from Home, how many there are, the
         minimum to keep and its expiry date), whether it is paused, and the three most recent completions
         (if any). A deleted task is not found. Needs a signed-in member; any
@@ -2605,21 +2609,25 @@ paths:
         Replaces a task's definition with the one sent. The fields listed in
         TaskInput describe what to send. An after-completion schedule uses
         firstDue when editing (lastDone is refused). Leaving out notes, time_of_day
-        or assignee_id removes that value. miss_policy, the task's places and
-        the items it names keep their stored value when left out.
+        or assignee_id removes that value. miss_policy, the task's places, its
+        steps and the items it names keep their stored value when left out.
         Send place_ids only to change the places: the list sent replaces the
         whole set and its order, so to add one, send the ids of the task's
         places (getTask) and the new one; an empty list removes them all. Each
         is any place of the household except Home, at any
         depth; the list_places tool (the list of places) gives every place
         with its id and the place that holds it, so its path from Home.
+        Send steps only to change the steps: the list sent replaces them all,
+        in its order, so to add, rename, move or remove one, send every step
+        that stays with its id (getTask); an empty list removes them all. A
+        step that keeps its id keeps its tick, also when the schedule changes.
         Send item_ids only to change the items: the list sent replaces the
         whole set, so to add one, send the ids of the task's items (getTask)
         and the new one; an empty list removes them all. The search_things
         tool finds an item's id by its name, and list_items gives the items of
         a place.
         The last save wins. Changing only the
-        title, notes, time of day, member, places or items leaves the task where it is
+        title, notes, time of day, member, places, steps or items leaves the task where it is
         on Now. A new time only moves it within its day's order. Any time of
         day is accepted, regardless of the current hour. Changing the miss
         policy applies at once to the occurrence on Now: it keeps its date,
@@ -2871,6 +2879,52 @@ paths:
           $ref: "#/components/responses/OccurrenceNotOpen"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/occurrences/{occurrenceId}/steps/{stepId}:
+    parameters:
+      - $ref: "#/components/parameters/OccurrenceId"
+      - $ref: "#/components/parameters/StepId"
+    put:
+      operationId: setStepTicked
+      summary: Tick or untick a step of a task
+      description: >-
+        Ticks a step of a task for its open occurrence (ticked true), or takes
+        the tick away (ticked false). getTask gives the steps with their ids,
+        and the open occurrence (open_occurrence_id). Setting it as it already
+        is changes nothing. Ticks change nothing else: ticking the last step
+        does not mark the task done (use completeOccurrence), and the task can
+        be marked done with any of them ticked, or none. The next occurrence
+        starts with none ticked. A step that is not one of the occurrence's
+        task gets the answer of an unknown occurrence (404). Any signed-in
+        member may do it. Every connection of the household receives a
+        tasks.changed message when something changed. Limited per member
+        (every change to tasks counts together).
+      tags: [tasks]
+      x-mcp-group: tasks
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StepTick"
+      responses:
+        "204":
+          description: The step is as asked.
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/OccurrenceNotFound"
+        "409":
+          $ref: "#/components/responses/OccurrenceNotOpen"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/occurrences/{occurrenceId}/discard:
     parameters:
       - $ref: "#/components/parameters/OccurrenceId"
@@ -2924,7 +2978,7 @@ paths:
       summary: Undo marking an occurrence done or discarding it
       description: >-
         Brings an occurrence that was just marked done or discarded back to
-        Now, as it was. For a task that repeats after completion, the next
+        Now, as it was, with the steps that were ticked. For a task that repeats after completion, the next
         occurrence that action set is taken away again, leaving no trace.
         Accepted for a short time after that action (10 seconds by default),
         from any signed-in member of the household. When the action set a
@@ -3011,6 +3065,14 @@ components:
       in: path
       required: true
       description: The id of a task of the household.
+      schema:
+        type: string
+        format: uuid
+    StepId:
+      name: stepId
+      in: path
+      required: true
+      description: The id of a step of the task, as getTask gives it (steps).
       schema:
         type: string
         format: uuid
@@ -3303,7 +3365,9 @@ components:
         member_not_found (assignee_id is not a member of the household),
         too_many_task_places (place_ids names more than 10 different places),
         place_not_found (an id in place_ids is Home, or is not a current place
-        of the household), too_many_task_items (item_ids names more than 20 different
+        of the household), too_many_task_steps (steps has more than 20 steps),
+        invalid_task_step (the text of a step, the one the field points at,
+        breaks the rules, see TaskStepText), too_many_task_items (item_ids names more than 20 different
         items) or item_not_found (an id in item_ids is not a current item of
         the household; a deleted item gets the same answer). The
         message says why, in the request's language. The field is named in the
@@ -4135,6 +4199,60 @@ components:
           description: >-
             The room that is, or that contains, the place: a place directly
             under Home.
+    TaskStep:
+      type: object
+      description: One step of a task, and whether it is ticked.
+      required: [id, text, ticked]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: >-
+            Use it to tick or untick the step (setStepTicked), and to keep the
+            step when the task's steps are changed (updateTask).
+        text:
+          type: string
+          example: Put a new bag in the bin
+        ticked:
+          type: boolean
+          description: >-
+            Whether it is ticked for the task's open occurrence. Each
+            occurrence starts with no step ticked. False while the task has no
+            open occurrence.
+    StepTick:
+      type: object
+      additionalProperties: false
+      required: [ticked]
+      properties:
+        ticked:
+          type: boolean
+          description: True to tick the step, false to take the tick away.
+    TaskStepInput:
+      type: object
+      description: One step of a task, as a member sets it.
+      additionalProperties: false
+      required: [text]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: >-
+            When editing, the id of the step of the task that this is (from
+            getTask): it keeps its tick, also with a new text or place in the
+            list. Leave it out for a new step. An id that is not, or is no
+            longer, one of the task's steps makes a new step, and so does one
+            sent a second time.
+        text:
+          $ref: "#/components/schemas/TaskStepText"
+    TaskStepText:
+      type: string
+      description: >-
+        What the step says, on one line. It follows the rules of TaskTitle: 1
+        to 120 characters once cleaned. Otherwise it is refused with 422 and
+        code invalid_task_step, the message telling which rule. A step cannot
+        be empty.
+      maxLength: 2000
+      example: Put a new bag in the bin
     Place:
       type: object
       description: >-
@@ -4838,7 +4956,7 @@ components:
     NowEntry:
       type: object
       description: An open occurrence on Now, with what its row shows.
-      required: [occurrence_id, task_id, title, schedule, places]
+      required: [occurrence_id, task_id, title, schedule, places, steps]
       properties:
         occurrence_id:
           type: string
@@ -4876,6 +4994,14 @@ components:
           maxItems: 10
           items:
             $ref: "#/components/schemas/TaskPlace"
+        steps:
+          type: array
+          description: >-
+            The task's steps, in the order the member chose, each with whether
+            it is ticked for the open occurrence. Empty when it has none.
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/TaskStep"
     Upcoming:
       type: object
       description: >-
@@ -4918,7 +5044,7 @@ components:
       description: >-
         A task that has at least one entry in Upcoming, with what its rows
         show. Sent once, however many dates it is on.
-      required: [id, title, schedule, places]
+      required: [id, title, schedule, places, steps]
       properties:
         id:
           type: string
@@ -4945,6 +5071,14 @@ components:
           maxItems: 10
           items:
             $ref: "#/components/schemas/TaskPlace"
+        steps:
+          type: array
+          description: >-
+            The task's steps, in the order the member chose, each with whether
+            it is ticked for the open occurrence. Empty when it has none.
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/TaskStep"
     UpcomingDay:
       type: object
       description: One date of the window and what is planned on it.
@@ -4968,7 +5102,9 @@ components:
         One task on one date of Upcoming. It is either the task's open
         occurrence (actionable true, with its occurrence_id) or a projection of
         a calendar task's rule (actionable false). The task's title, schedule,
-        time of day, assignee and places are in tasks, under task_id.
+        time of day, assignee, places and steps are in tasks, under task_id;
+        the ticks of the steps are those of the open occurrence, never of a
+        projection.
       required: [task_id, actionable, deadline]
       properties:
         task_id:
@@ -5027,7 +5163,7 @@ components:
       description: >-
         A task with something to do, with what its row shows and when it is
         next.
-      required: [id, title, schedule, places, next]
+      required: [id, title, schedule, places, steps, next]
       properties:
         id:
           type: string
@@ -5054,6 +5190,14 @@ components:
           maxItems: 10
           items:
             $ref: "#/components/schemas/TaskPlace"
+        steps:
+          type: array
+          description: >-
+            The task's steps, in the order the member chose, each with whether
+            it is ticked for the open occurrence. Empty when it has none.
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/TaskStep"
         next:
           $ref: "#/components/schemas/TaskNext"
         next_date:
@@ -5080,7 +5224,7 @@ components:
       description: >-
         A paused task, with what its row shows. Nothing about when or by whom
         it was paused.
-      required: [id, title, schedule, places]
+      required: [id, title, schedule, places, steps]
       properties:
         id:
           type: string
@@ -5101,10 +5245,18 @@ components:
           maxItems: 10
           items:
             $ref: "#/components/schemas/TaskPlace"
+        steps:
+          type: array
+          description: >-
+            The task's steps, in the order the member chose. None is ticked: a
+            paused task has nothing open. Empty when it has none.
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/TaskStep"
     Task:
       type: object
       description: A task's definition, as the task editor shows it.
-      required: [id, title, schedule, miss_policy, paused, places, items]
+      required: [id, title, schedule, miss_policy, paused, places, steps, items]
       properties:
         id:
           type: string
@@ -5130,6 +5282,13 @@ components:
           description: >-
             True while the task is paused (see pauseTask and resumeTask). Only
             a repeating task can be.
+        open_occurrence_id:
+          type: string
+          format: uuid
+          description: >-
+            The task's open occurrence, the one its steps are ticked for: use
+            it to tick or untick a step. Absent when the task has nothing
+            open: it is paused, was done, or has ended.
         assignee_id:
           type: string
           format: uuid
@@ -5142,6 +5301,14 @@ components:
           maxItems: 10
           items:
             $ref: "#/components/schemas/TaskPlace"
+        steps:
+          type: array
+          description: >-
+            The task's steps, in the order the member chose, each with whether
+            it is ticked for the open occurrence. Empty when it has none.
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/TaskStep"
         items:
           type: array
           description: >-
@@ -5202,11 +5369,12 @@ components:
       description: >-
         A task's definition, to create a task or to replace one. Of the fields
         below, notes, time_of_day and assignee_id left out are empty: no
-        notes, no time, nobody. miss_policy, place_ids and item_ids left out
-        are, when creating, the default of the schedule's kind, no place and
-        no items; an edit that leaves them out keeps the stored policy, the
-        task's places and its items. An empty place_ids takes the task away
-        from its places, and an empty item_ids removes its items.
+        notes, no time, nobody. miss_policy, place_ids, steps and item_ids
+        left out are, when creating, the default of the schedule's kind, no
+        place, no steps and no items; an edit that leaves them out keeps the
+        stored policy, the task's places, its steps and its items. An empty
+        place_ids takes the task away from its places, an empty steps removes
+        its steps, and an empty item_ids removes its items.
       additionalProperties: false
       required: [title, schedule]
       properties:
@@ -5269,6 +5437,22 @@ components:
           items:
             type: string
             format: uuid
+        steps:
+          type: array
+          description: >-
+            The task's steps, at most 20, in the order to show them: each a
+            short line of text. The list replaces all the task's steps; an
+            empty one removes them. Left out when creating, the task has no
+            steps. Left out when editing, the task keeps the steps it has at
+            that moment: leave it out unless the steps are to change. When
+            editing, send the id of each step that stays, with its text: it
+            keeps its tick. A step sent without its id is new, and not ticked.
+            More than 20 steps are refused with 422 and code
+            too_many_task_steps; an empty or too long text with 422 and code
+            invalid_task_step. Ticks are not changed here: use setStepTicked.
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/TaskStepInput"
         item_ids:
           type: array
           description: >-

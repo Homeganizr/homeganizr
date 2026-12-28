@@ -11,9 +11,7 @@ import '../../../design/design.dart';
 import '../items/row_focus.dart';
 import 'add_place_form.dart';
 import 'place_orders.dart';
-import 'place_rules.dart';
 import 'place_writes.dart';
-import 'sortable_list.dart';
 
 /// The places inside [parent] with all that belongs to them: the note about an order that was not saved, and the form
 /// that adds a place. The tree of Things and the page of a place both have it.
@@ -36,7 +34,7 @@ class PlaceList extends ConsumerStatefulWidget {
 
   /// Its [SortableList]s get these two.
   final Widget Function(
-    void Function(Place place, PlaceMove move) onMove,
+    void Function(Place place, RowMove move) onMove,
     void Function(List<String> seen, String moved, String target) onDrop,
   )
   list;
@@ -79,20 +77,10 @@ class _PlaceListState extends ConsumerState<PlaceList> {
     if (_reads >= 2) setState(() => _problem = null);
   }
 
-  void _move(Place place, PlaceMove move) {
+  void _move(Place place, RowMove move) {
     final parentId = place.parentId!;
-    final ids = _idsIn(parentId);
-    final from = ids.indexOf(place.id);
-    if (from < 0) return;
-    final last = ids.length - 1;
-    final to = switch (move) {
-      PlaceMove.up => from - 1,
-      PlaceMove.down => from + 1,
-      PlaceMove.first => 0,
-      PlaceMove.last => last,
-    }.clamp(0, last);
-    if (to == from) return;
-    _send(parentId, ids..insert(to, ids.removeAt(from)), place.id);
+    final next = keyOrder(_idsIn(parentId), place.id, move);
+    if (next != null) _send(parentId, next, place.id);
   }
 
   void _drop(List<String> seen, String moved, String target) {

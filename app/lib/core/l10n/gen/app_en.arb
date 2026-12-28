@@ -1315,6 +1315,79 @@
   "@screensEditorItemsFull": {
     "description": "screens.editor.itemsFull"
   },
+  "screensEditorSteps": "Steps",
+  "@screensEditorSteps": {
+    "description": "screens.editor.steps"
+  },
+  "screensEditorStepsAddLabel": "Add a step",
+  "@screensEditorStepsAddLabel": {
+    "description": "screens.editor.stepsAddLabel"
+  },
+  "screensEditorStepsName": "Step {position}",
+  "@screensEditorStepsName": {
+    "description": "screens.editor.stepsName",
+    "placeholders": {
+      "position": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorStepsHandleHelp": "Press the up or down arrow to move this step among the others. Home and End move it to the first or last position. A pointer can drag it.",
+  "@screensEditorStepsHandleHelp": {
+    "description": "screens.editor.stepsHandleHelp"
+  },
+  "screensEditorStepsRemoveName": "Remove {name}",
+  "@screensEditorStepsRemoveName": {
+    "description": "screens.editor.stepsRemoveName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorStepsAdded": "{name} is in the steps.",
+  "@screensEditorStepsAdded": {
+    "description": "screens.editor.stepsAdded",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorStepsRemoved": "{name} is no longer a step.",
+  "@screensEditorStepsRemoved": {
+    "description": "screens.editor.stepsRemoved",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensEditorStepsFull": "A task holds 20 steps at most. Remove one to add another.",
+  "@screensEditorStepsFull": {
+    "description": "screens.editor.stepsFull"
+  },
+  "screensEditorStepsNoteEmpty": "Write this step, or remove it.",
+  "@screensEditorStepsNoteEmpty": {
+    "description": "screens.editor.stepsNoteEmpty"
+  },
+  "screensEditorStepsNoteLong": "A step can have 120 characters at most. Make this one shorter.",
+  "@screensEditorStepsNoteLong": {
+    "description": "screens.editor.stepsNoteLong"
+  },
+  "screensEditorStepsTickFailed": "The tick could not be saved. Try again in a moment.",
+  "@screensEditorStepsTickFailed": {
+    "description": "screens.editor.stepsTickFailed"
+  },
+  "screensEditorStepsDoneName": "Done: {name}",
+  "@screensEditorStepsDoneName": {
+    "description": "screens.editor.stepsDoneName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "screensSignInTitle": "Sign in",
   "@screensSignInTitle": {
     "description": "screens.signIn.title"
@@ -1714,6 +1787,18 @@
   "chipNoPlace": "No place",
   "@chipNoPlace": {
     "description": "chip.noPlace"
+  },
+  "chipSteps": "Steps ticked: {ticked} of {total}",
+  "@chipSteps": {
+    "description": "chip.steps",
+    "placeholders": {
+      "ticked": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
   },
   "taskCardDoneLabel": "Done: {title}",
   "@taskCardDoneLabel": {
@@ -2714,6 +2799,10 @@
   "agentsToolsRemoveItemPicture": "Remove the picture of an item",
   "@agentsToolsRemoveItemPicture": {
     "description": "agents.tools.remove_item_picture"
+  },
+  "agentsToolsSetStepTicked": "Tick a step of a task",
+  "@agentsToolsSetStepTicked": {
+    "description": "agents.tools.set_step_ticked"
   },
   "agentsLimitsTitle": "What agents may do",
   "@agentsLimitsTitle": {

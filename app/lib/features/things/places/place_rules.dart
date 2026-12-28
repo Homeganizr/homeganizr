@@ -39,18 +39,3 @@ PlaceTree withOrder(PlaceTree places, String parent, List<String> ids) {
   final home = places.home;
   return home == null ? places : PlaceTree([...walk(home)]);
 }
-
-/// The order after a drop, or null when it changes nothing.
-///
-/// The direction comes from the order that the member saw during the drag ([seen]): a place dragged down goes after the
-/// one it was dropped on, and one dragged up goes before it. That is done to the list as it is now ([latest]). A place
-/// that is gone has nowhere to go.
-List<String>? dropOrder(List<String> seen, List<String> latest, String moved, String target) {
-  final from = seen.indexOf(moved);
-  final to = seen.indexOf(target);
-  if (from < 0 || to < 0 || moved == target) return null;
-  if (!latest.contains(moved) || !latest.contains(target)) return null;
-  final next = latest.where((id) => id != moved).toList();
-  next.insert(next.indexOf(target) + (to > from ? 1 : 0), moved);
-  return next.indexOf(moved) == latest.indexOf(moved) ? null : next;
-}

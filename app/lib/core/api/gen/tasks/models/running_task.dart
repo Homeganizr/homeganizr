@@ -5,6 +5,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import '../../items/models/task_next.dart';
 import '../../now/models/household_member.dart';
 import '../../now/models/task_place.dart';
+import '../../now/models/task_step.dart';
 import '../../schedule/models/task_schedule.dart';
 import '../../schedule/models/time_of_day.dart';
 
@@ -38,6 +39,9 @@ class const RunningTask({
   /// The places the task is done at, in the order the member chose them. Empty when it is at none; a deleted place is never here.
   @JsonKey(required: true, disallowNullValue: true) required final List<TaskPlace> places,
 
+  /// The task's steps, in the order the member chose, each with whether it is ticked for the open occurrence. Empty when it has none.
+  @JsonKey(required: true, disallowNullValue: true) required final List<TaskStep> steps,
+
   /// When a running task is next. today: it is on Now for today. on_list_now: it is on Now from an earlier day (no date is given, and nothing says since when). date: its next date is after today, in next_date. deadline: a one-off task whose deadline, in next_date, is after today. any_time: a one-off task with no date.
   @JsonKey(required: true, disallowNullValue: true, fromJson: RunningTask._read_next, toJson: RunningTask._write_next)
   required final TaskNext next,
@@ -55,6 +59,7 @@ class const RunningTask({
     "time_of_day",
     "assignee",
     "places",
+    "steps",
     "next",
     "next_date",
   };

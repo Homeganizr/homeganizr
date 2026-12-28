@@ -27,14 +27,14 @@ $PausedTaskCopyWith<PausedTask> get copyWith => _$PausedTaskCopyWithImpl<PausedT
 @override
 bool operator ==(Object other) {
   final _this = this as PausedTask;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PausedTask&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.schedule, _this.schedule) || other.schedule == _this.schedule)&&(identical(other.assignee, _this.assignee) || other.assignee == _this.assignee)&&const DeepCollectionEquality().equals(other.places, _this.places)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PausedTask&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.schedule, _this.schedule) || other.schedule == _this.schedule)&&(identical(other.assignee, _this.assignee) || other.assignee == _this.assignee)&&const DeepCollectionEquality().equals(other.places, _this.places)&&const DeepCollectionEquality().equals(other.steps, _this.steps)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as PausedTask;
-  return Object.hash(runtimeType,_this.id,_this.title,_this.schedule,_this.assignee,const DeepCollectionEquality().hash(_this.places),const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.id,_this.title,_this.schedule,_this.assignee,const DeepCollectionEquality().hash(_this.places),const DeepCollectionEquality().hash(_this.steps),const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 
@@ -46,7 +46,7 @@ abstract mixin class $PausedTaskCopyWith<$Res>  {
   factory $PausedTaskCopyWith(PausedTask value, $Res Function(PausedTask) _then) = _$PausedTaskCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(required: true, disallowNullValue: true) TaskSchedule schedule,@JsonKey(disallowNullValue: true, includeIfNull: false) HouseholdMember? assignee,@JsonKey(required: true, disallowNullValue: true) List<TaskPlace> places,@JsonKey(readValue: PausedTask._extras, fromJson: PausedTask._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(required: true, disallowNullValue: true) TaskSchedule schedule,@JsonKey(disallowNullValue: true, includeIfNull: false) HouseholdMember? assignee,@JsonKey(required: true, disallowNullValue: true) List<TaskPlace> places,@JsonKey(required: true, disallowNullValue: true) List<TaskStep> steps,@JsonKey(readValue: PausedTask._extras, fromJson: PausedTask._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -63,14 +63,15 @@ class _$PausedTaskCopyWithImpl<$Res>
 
 /// Create a copy of PausedTask
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? title = null,Object? schedule = null,Object? assignee = freezed,Object? places = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? title = null,Object? schedule = null,Object? assignee = freezed,Object? places = null,Object? steps = null,Object? additionalProperties = null,}) {
   return _then(PausedTask(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,schedule: null == schedule ? _self.schedule : schedule // ignore: cast_nullable_to_non_nullable
 as TaskSchedule,assignee: freezed == assignee ? _self.assignee : assignee // ignore: cast_nullable_to_non_nullable
 as HouseholdMember?,places: null == places ? _self.places : places // ignore: cast_nullable_to_non_nullable
-as List<TaskPlace>,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as List<TaskPlace>,steps: null == steps ? _self.steps : steps // ignore: cast_nullable_to_non_nullable
+as List<TaskStep>,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }

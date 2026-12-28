@@ -101,6 +101,22 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Hall, Attic')), findsOneWidget);
   });
 
+  screenTest('a row says how many of its steps are ticked, and nothing when it has none', (core) async {
+    core.server.handlers[_now] = (_) => json(
+      200,
+      sent.now(
+        dueToday: [
+          sent.entry('Clean', steps: [sent.step('Hoover', ticked: true), sent.step('Mop'), sent.step('Dust')]),
+          sent.entry('Bins'),
+        ],
+      ),
+    );
+    await home.openList(core, '/now', me: member());
+    expect(textIn('Clean', '1/3'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Steps ticked: 1 of 3')), findsOneWidget);
+    expect(find.textContaining(RegExp(r'\d/\d')), findsOneWidget);
+  });
+
   screenTest('each Done control is a checkbox with the title of its task in its name', (core) async {
     core.server.handlers[_now] = (_) => json(200, _sample);
     await home.openList(core, '/now', me: member());

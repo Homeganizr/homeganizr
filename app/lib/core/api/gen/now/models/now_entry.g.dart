@@ -15,6 +15,7 @@ NowEntry _$NowEntryFromJson(Map<String, dynamic> json) {
       'title',
       'schedule',
       'places',
+      'steps',
     ],
     disallowNullValues: const [
       'occurrence_id',
@@ -24,6 +25,7 @@ NowEntry _$NowEntryFromJson(Map<String, dynamic> json) {
       'date',
       'assignee',
       'places',
+      'steps',
     ],
   );
   return NowEntry(
@@ -41,6 +43,9 @@ NowEntry _$NowEntryFromJson(Map<String, dynamic> json) {
     places: (json['places'] as List<dynamic>)
         .map((e) => TaskPlace.fromJson(e as Map<String, dynamic>))
         .toList(),
+    steps: (json['steps'] as List<dynamic>)
+        .map((e) => TaskStep.fromJson(e as Map<String, dynamic>))
+        .toList(),
     additionalProperties: NowEntry._extras(json, 'additionalProperties') == null
         ? const {}
         : NowEntry._readExtras(NowEntry._extras(json, 'additionalProperties')),
@@ -57,4 +62,5 @@ Map<String, dynamic> _$NowEntryToJson(NowEntry instance) => <String, dynamic>{
     'time_of_day': NowEntry._write_timeOfDay($value),
   'assignee': ?instance.assignee?.toJson(),
   'places': instance.places.map((e) => e.toJson()).toList(),
+  'steps': instance.steps.map((e) => e.toJson()).toList(),
 };

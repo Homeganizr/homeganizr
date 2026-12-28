@@ -1031,6 +1031,52 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screensEditorItemsFull => 'Una tarea puede tener 20 cosas como máximo. Quita una para elegir otra.';
 
   @override
+  String get screensEditorSteps => 'Pasos';
+
+  @override
+  String get screensEditorStepsAddLabel => 'Añadir un paso';
+
+  @override
+  String screensEditorStepsName({required String position}) {
+    return 'Paso $position';
+  }
+
+  @override
+  String get screensEditorStepsHandleHelp => 'Pulsa la flecha arriba o abajo para mover este paso entre los demás. Inicio y Fin lo llevan a la primera o a la última posición. También puedes arrastrarlo.';
+
+  @override
+  String screensEditorStepsRemoveName({required String name}) {
+    return 'Quitar $name';
+  }
+
+  @override
+  String screensEditorStepsAdded({required String name}) {
+    return 'Paso añadido: $name.';
+  }
+
+  @override
+  String screensEditorStepsRemoved({required String name}) {
+    return 'Paso quitado: $name.';
+  }
+
+  @override
+  String get screensEditorStepsFull => 'Una tarea puede tener 20 pasos como máximo. Quita uno para añadir otro.';
+
+  @override
+  String get screensEditorStepsNoteEmpty => 'Escribe este paso o quítalo.';
+
+  @override
+  String get screensEditorStepsNoteLong => 'Un paso puede tener 120 caracteres como máximo. Acorta este.';
+
+  @override
+  String get screensEditorStepsTickFailed => 'No se pudo guardar la marca. Inténtalo de nuevo en un momento.';
+
+  @override
+  String screensEditorStepsDoneName({required String name}) {
+    return 'Hecho: $name';
+  }
+
+  @override
   String get screensSignInTitle => 'Iniciar sesión';
 
   @override
@@ -1314,6 +1360,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chipNoPlace => 'Sin lugar';
+
+  @override
+  String chipSteps({required String ticked, required String total}) {
+    return 'Pasos marcados: $ticked de $total';
+  }
 
   @override
   String taskCardDoneLabel({required String title}) {
@@ -1983,6 +2034,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get agentsToolsRemoveItemPicture => 'Quitar la foto de una cosa';
+
+  @override
+  String get agentsToolsSetStepTicked => 'Marcar un paso de una tarea';
 
   @override
   String get agentsLimitsTitle => 'Lo que pueden hacer los agentes';

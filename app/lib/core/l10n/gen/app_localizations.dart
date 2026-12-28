@@ -1619,6 +1619,78 @@ abstract class AppLocalizations {
   /// **'A task holds 20 items at most. Remove one to choose another.'**
   String get screensEditorItemsFull;
 
+  /// screens.editor.steps
+  ///
+  /// In en, this message translates to:
+  /// **'Steps'**
+  String get screensEditorSteps;
+
+  /// screens.editor.stepsAddLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Add a step'**
+  String get screensEditorStepsAddLabel;
+
+  /// screens.editor.stepsName
+  ///
+  /// In en, this message translates to:
+  /// **'Step {position}'**
+  String screensEditorStepsName({required String position});
+
+  /// screens.editor.stepsHandleHelp
+  ///
+  /// In en, this message translates to:
+  /// **'Press the up or down arrow to move this step among the others. Home and End move it to the first or last position. A pointer can drag it.'**
+  String get screensEditorStepsHandleHelp;
+
+  /// screens.editor.stepsRemoveName
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String screensEditorStepsRemoveName({required String name});
+
+  /// screens.editor.stepsAdded
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is in the steps.'**
+  String screensEditorStepsAdded({required String name});
+
+  /// screens.editor.stepsRemoved
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is no longer a step.'**
+  String screensEditorStepsRemoved({required String name});
+
+  /// screens.editor.stepsFull
+  ///
+  /// In en, this message translates to:
+  /// **'A task holds 20 steps at most. Remove one to add another.'**
+  String get screensEditorStepsFull;
+
+  /// screens.editor.stepsNoteEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'Write this step, or remove it.'**
+  String get screensEditorStepsNoteEmpty;
+
+  /// screens.editor.stepsNoteLong
+  ///
+  /// In en, this message translates to:
+  /// **'A step can have 120 characters at most. Make this one shorter.'**
+  String get screensEditorStepsNoteLong;
+
+  /// screens.editor.stepsTickFailed
+  ///
+  /// In en, this message translates to:
+  /// **'The tick could not be saved. Try again in a moment.'**
+  String get screensEditorStepsTickFailed;
+
+  /// screens.editor.stepsDoneName
+  ///
+  /// In en, this message translates to:
+  /// **'Done: {name}'**
+  String screensEditorStepsDoneName({required String name});
+
   /// screens.signIn.title
   ///
   /// In en, this message translates to:
@@ -2164,6 +2236,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No place'**
   String get chipNoPlace;
+
+  /// chip.steps
+  ///
+  /// In en, this message translates to:
+  /// **'Steps ticked: {ticked} of {total}'**
+  String chipSteps({required String ticked, required String total});
 
   /// taskCard.doneLabel
   ///
@@ -3358,6 +3436,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove the picture of an item'**
   String get agentsToolsRemoveItemPicture;
+
+  /// agents.tools.set_step_ticked
+  ///
+  /// In en, this message translates to:
+  /// **'Tick a step of a task'**
+  String get agentsToolsSetStepTicked;
 
   /// agents.limits.title
   ///

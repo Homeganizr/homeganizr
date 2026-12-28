@@ -32,6 +32,7 @@ var (
 	ErrAssigneeNotFound   = errors.New("the task's member is not a member of the household")
 	ErrTaskPlaceNotFound  = errors.New("the task names a place that is not a place of the household it can be at")
 	ErrTooManyTaskPlaces  = errors.New("the task names more places than a task can")
+	ErrTooManyTaskSteps   = errors.New("the task has more steps than a task can")
 	ErrTaskItemNotFound   = errors.New("the task names an item that is not an item of the household")
 	ErrTooManyTaskItems   = errors.New("the task names more items than a task can")
 	ErrTooManyTasks       = errors.New("the household already has the most tasks with something to do it can have")
@@ -48,6 +49,8 @@ const (
 	MaxOpenTasks = 1000
 	// MaxTaskPlaces is the most places a task can be at.
 	MaxTaskPlaces = 10
+	// MaxTaskSteps is the most steps a task can have.
+	MaxTaskSteps = 20
 	// MaxTaskItems is the most items a task can name.
 	MaxTaskItems = 20
 	// DefaultUndoWindow is how long after it was completed or discarded an
@@ -56,6 +59,8 @@ const (
 	DefaultUndoWindow = 10 * time.Second
 	// maxTitleChars is the longest task title, in characters.
 	maxTitleChars = 120
+	// maxStepChars is the longest text of a step, in characters.
+	maxStepChars = 120
 	// maxNotesChars is the longest task notes, in characters.
 	maxNotesChars = 2000
 )
@@ -76,9 +81,21 @@ type TaskInput struct {
 	// Home. nil is no place for a new task, and leaves an edited one at the
 	// places it has.
 	PlaceIDs *[]uuid.UUID
+	// Steps are its steps, in their order. nil is no step for a new task, and
+	// leaves an edited one with the steps it has.
+	Steps *[]StepInput
 	// ItemIDs are the items it names, in place of any it named. nil is no item
 	// for a new task, and leaves an edited one with the items it has.
 	ItemIDs *[]uuid.UUID
+}
+
+// StepInput is one step as a member gives it.
+type StepInput struct {
+	// ID is the step it was: it keeps its ticks. nil for a new one. So is the
+	// id of anything but a current step of the task, and one given a second
+	// time: another member may have taken the step away meanwhile.
+	ID   *uuid.UUID
+	Text string
 }
 
 // Now is what the household has to do now: its day, and the open
@@ -287,7 +304,10 @@ func byCreation(a, b store.NowOccurrence) int {
 type TaskDetail struct {
 	store.Task
 	// Items are the items it names, by name.
-	Items      []LocatedItem
+	Items []LocatedItem
+	// Open is its open occurrence, which its steps are ticked for; the nil id
+	// when none is open.
+	Open       uuid.UUID
 	DoneBefore []store.TaskCompletion
 }
 
@@ -310,6 +330,9 @@ func (s *TaskService) Get(ctx context.Context, id uuid.UUID) (TaskDetail, error)
 		if detail.Items, err = s.itemsOf(ctx, id); err != nil {
 			return err
 		}
+		if detail.Open, err = s.openID(ctx, id); err != nil {
+			return err
+		}
 		detail.DoneBefore, err = s.Occurrences.ListCompletions(ctx, id)
 		return err
 	})
@@ -323,8 +346,19 @@ func (s *TaskService) Get(ctx context.Context, id uuid.UUID) (TaskDetail, error)
 type SavedTask struct {
 	store.Task
 	// Items are the items it names, by name.
-	Items          []LocatedItem
+	Items []LocatedItem
+	// Open is its open occurrence, as TaskDetail's.
+	Open           uuid.UUID
 	ShowsOnNowFrom schedule.Date
+}
+
+// openID is the id of the task's open occurrence; the nil id when it has none.
+func (s *TaskService) openID(ctx context.Context, task uuid.UUID) (uuid.UUID, error) {
+	open, err := s.openOf(ctx, task)
+	if err != nil || open == nil {
+		return uuid.Nil, err
+	}
+	return open.ID, nil
 }
 
 // showsOnNowFrom is SavedTask.ShowsOnNowFrom for task t whose open
@@ -343,7 +377,9 @@ func showsOnNowFrom(t store.Task, open *schedule.Occurrence, today schedule.Date
 // member or place that is not the household's (ErrAssigneeNotFound,
 // ErrTaskPlaceNotFound), more than MaxTaskPlaces places
 // (ErrTooManyTaskPlaces), more than MaxTaskItems items (ErrTooManyTaskItems)
-// or one that is not the household's (ErrTaskItemNotFound), and a household
+// or one that is not the household's (ErrTaskItemNotFound), more than
+// MaxTaskSteps steps (ErrTooManyTaskSteps) or one whose text breaks the rules
+// (*StepTextError), and a household
 // that has MaxOpenTasks open tasks already (ErrTooManyTasks).
 func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, error) {
 	id, ok := auth.From(ctx)
@@ -362,6 +398,10 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, erro
 		return SavedTask{}, err
 	}
 	items, err := cleanTaskItems(in.ItemIDs)
+	if err != nil {
+		return SavedTask{}, err
+	}
+	steps, err := cleanTaskSteps(in.Steps)
 	if err != nil {
 		return SavedTask{}, err
 	}
@@ -413,10 +453,16 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, erro
 		if task.Items, err = s.nameItems(ctx, task.ID, items, id.MemberID, now); err != nil {
 			return err
 		}
+		if err := s.setSteps(ctx, task.ID, steps, id.MemberID, now); err != nil {
+			return err
+		}
+		if task.Steps, err = s.Tasks.StepsOf(ctx, task.ID); err != nil {
+			return err
+		}
 		if res.Open == nil { // Create always opens one
 			return errNothingOpened
 		}
-		task.ShowsOnNowFrom = showsOnNowFrom(task.Task, res.Open, today)
+		task.Open, task.ShowsOnNowFrom = occurrenceID, showsOnNowFrom(task.Task, res.Open, today)
 		_, err = s.Occurrences.Open(ctx, occurrenceID, task.ID, res.Open.Due, now)
 		return err
 	})
@@ -457,7 +503,9 @@ var errUnstoredClosure = errors.New("the scheduling engine closed an open occurr
 // with its one exception for the interval or end date of a task that repeats
 // after completion). A different miss policy applies at once to the open
 // occurrence. A zero Policy keeps the task's own, and so do its places
-// without PlaceIDs and its items without ItemIDs, as they are under the lock. Opening one where none was open counts against MaxOpenTasks. A task that is not the household's is
+// without PlaceIDs, its items without ItemIDs and its steps without Steps, as
+// they are under the lock. A step that stays keeps its tick, also when the
+// change of schedule replaces the open occurrence. Opening one where none was open counts against MaxOpenTasks. A task that is not the household's is
 // ErrTaskNotFound; the other refusals are Create's.
 func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput) (SavedTask, error) {
 	id, ok := auth.From(ctx)
@@ -476,6 +524,10 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 		return SavedTask{}, err
 	}
 	items, err := cleanTaskItems(in.ItemIDs)
+	if err != nil {
+		return SavedTask{}, err
+	}
+	steps, err := cleanTaskSteps(in.Steps)
 	if err != nil {
 		return SavedTask{}, err
 	}
@@ -544,6 +596,9 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 		if task.Items, err = s.nameItems(ctx, taskID, items, member, now); err != nil {
 			return err
 		}
+		if err := s.setSteps(ctx, taskID, steps, member, now); err != nil {
+			return err
+		}
 		next, err := s.record(ctx, taskID, stored, res, now, &member)
 		if err != nil {
 			return err
@@ -552,9 +607,17 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 			if stored == nil || next.ID != stored.ID {
 				opened = next.ID
 			}
-			task.ShowsOnNowFrom = showsOnNowFrom(task.Task, &schedule.Occurrence{Due: next.Due}, today)
+			if opened != uuid.Nil && stored != nil {
+				// The same work, on another day: what was ticked stays ticked.
+				if err := s.Occurrences.CopyTicks(ctx, stored.ID, next.ID); err != nil {
+					return err
+				}
+			}
+			task.Open, task.ShowsOnNowFrom = next.ID, showsOnNowFrom(task.Task, &schedule.Occurrence{Due: next.Due}, today)
 		}
-		return nil
+		// Read now: the ticks are those of the occurrence that is open after all this.
+		task.Steps, err = s.Tasks.StepsOf(ctx, taskID)
+		return err
 	})
 	if err != nil {
 		return SavedTask{}, err
@@ -677,8 +740,62 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 	return next, nil
 }
 
+// SetStepTicked ticks a step of a task for its open occurrence, or takes the
+// tick away; as it is already, nothing changes (nil error). Ticks change
+// nothing else: the last one does not complete the occurrence, and it can be
+// completed with none. An occurrence that is not the household's, and a step
+// that is not a current one of the same task, are ErrOccurrenceNotFound; an
+// occurrence that is not open (any more) is ErrOccurrenceNotOpen.
+func (s *TaskService) SetStepTicked(ctx context.Context, occurrenceID, stepID uuid.UUID, ticked bool) error {
+	id, ok := auth.From(ctx)
+	if !ok {
+		return errNotSignedIn
+	}
+	if err := s.allow(id.MemberID); err != nil {
+		return err
+	}
+	var taskID uuid.UUID
+	var changed bool
+	err := s.Tx.Do(ctx, func(ctx context.Context) error {
+		task, occ, err := s.lockOccurrence(ctx, occurrenceID)
+		if errors.Is(err, errTaskDeleted) {
+			return ErrOccurrenceNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := s.holdActor(ctx, id); err != nil {
+			return err
+		}
+		taskID = task.ID
+		if occ.State != schedule.Open {
+			return ErrOccurrenceNotOpen
+		}
+		steps, err := s.Tasks.StepsOf(ctx, taskID)
+		if err != nil {
+			return err
+		}
+		at := slices.IndexFunc(steps, func(step store.TaskStep) bool { return step.ID == stepID })
+		if at < 0 {
+			return ErrOccurrenceNotFound
+		}
+		if steps[at].Ticked == ticked {
+			return nil
+		}
+		changed = true
+		return s.Occurrences.SetTicked(ctx, occ, stepID, ticked, s.now())
+	})
+	if err != nil || !changed {
+		return err
+	}
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "step of a task ticked or unticked",
+		slog.String(observability.KeyOccurrenceID, occurrenceID.String()), slog.String(observability.KeyTaskID, taskID.String()))
+	s.publish(ctx)
+	return nil
+}
+
 // Undo brings a done or discarded occurrence back to open and clears its
-// recorded action, when the action is at most UndoWindow old and its task
+// recorded action, with the ticks its steps had, when the action is at most UndoWindow old and its task
 // has been neither paused nor deleted since. When that
 // action set a next occurrence (a task that repeats after completion), the
 // undo takes it back too, in the same transaction: it is deleted outright,
@@ -988,6 +1105,77 @@ func (s *TaskService) putAt(ctx context.Context, task uuid.UUID, places *[]uuid.
 		}
 	}
 	return s.Tasks.PlacesOf(ctx, task)
+}
+
+// StepTextError is a step whose text is refused: the one at Index of those
+// sent, for Reason (ErrStepBlank, ErrStepTooLong or ErrStepUnusable).
+type StepTextError struct {
+	Index  int
+	Reason error
+}
+
+func (e *StepTextError) Error() string { return fmt.Sprintf("step %d: %v", e.Index, e.Reason) }
+func (e *StepTextError) Unwrap() error { return e.Reason }
+
+// Why the text of a step is refused (StepTextError).
+var (
+	ErrStepBlank    = errors.New("the text is empty once trimmed, or shows no visible character")
+	ErrStepTooLong  = errors.New("the text is longer than 120 characters")
+	ErrStepUnusable = errors.New("the text holds control, separator or invisible formatting characters")
+)
+
+// cleanTaskSteps is the steps sent, in their order, with their texts cleaned as
+// a title is; nil when none were sent. More than MaxTaskSteps is
+// ErrTooManyTaskSteps, and a text that breaks the rules a *StepTextError.
+func cleanTaskSteps(sent *[]StepInput) (*[]StepInput, error) {
+	if sent == nil {
+		return nil, nil
+	}
+	if len(*sent) > MaxTaskSteps {
+		return nil, ErrTooManyTaskSteps
+	}
+	steps := slices.Clone(*sent)
+	for i := range steps {
+		text, problem := cleanLine(steps[i].Text, maxStepChars)
+		switch problem {
+		case lineBlank:
+			return nil, &StepTextError{Index: i, Reason: ErrStepBlank}
+		case lineTooLong:
+			return nil, &StepTextError{Index: i, Reason: ErrStepTooLong}
+		case lineUnusable:
+			return nil, &StepTextError{Index: i, Reason: ErrStepUnusable}
+		}
+		steps[i].Text = text
+	}
+	return &steps, nil
+}
+
+// setSteps makes steps those of the task, or leaves those it has when steps is
+// nil. The caller holds the rows of the task and the member.
+func (s *TaskService) setSteps(ctx context.Context, task uuid.UUID, steps *[]StepInput, member uuid.UUID, now time.Time) error {
+	if steps == nil {
+		return nil
+	}
+	has, err := s.Tasks.StepsOf(ctx, task)
+	if err != nil {
+		return err
+	}
+	kept := make(map[uuid.UUID]bool, len(has)) // whether the step may still be claimed
+	for _, step := range has {
+		kept[step.ID] = true
+	}
+	put := make([]store.TaskStep, len(*steps))
+	for i, step := range *steps {
+		put[i].Text = step.Text
+		if step.ID != nil && kept[*step.ID] {
+			put[i].ID, kept[*step.ID] = *step.ID, false
+			continue
+		}
+		if put[i].ID, err = uuid.NewV7(); err != nil {
+			return fmt.Errorf("step id: %w", err)
+		}
+	}
+	return s.Tasks.SetSteps(ctx, task, put, member, now)
 }
 
 // TaskItems reads the items a task names, in the caller's transaction.

@@ -27,14 +27,14 @@ $NowEntryCopyWith<NowEntry> get copyWith => _$NowEntryCopyWithImpl<NowEntry>(thi
 @override
 bool operator ==(Object other) {
   final _this = this as NowEntry;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is NowEntry&&(identical(other.occurrenceId, _this.occurrenceId) || other.occurrenceId == _this.occurrenceId)&&(identical(other.taskId, _this.taskId) || other.taskId == _this.taskId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.schedule, _this.schedule) || other.schedule == _this.schedule)&&(identical(other.date, _this.date) || other.date == _this.date)&&(identical(other.timeOfDay, _this.timeOfDay) || other.timeOfDay == _this.timeOfDay)&&(identical(other.assignee, _this.assignee) || other.assignee == _this.assignee)&&const DeepCollectionEquality().equals(other.places, _this.places)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is NowEntry&&(identical(other.occurrenceId, _this.occurrenceId) || other.occurrenceId == _this.occurrenceId)&&(identical(other.taskId, _this.taskId) || other.taskId == _this.taskId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.schedule, _this.schedule) || other.schedule == _this.schedule)&&(identical(other.date, _this.date) || other.date == _this.date)&&(identical(other.timeOfDay, _this.timeOfDay) || other.timeOfDay == _this.timeOfDay)&&(identical(other.assignee, _this.assignee) || other.assignee == _this.assignee)&&const DeepCollectionEquality().equals(other.places, _this.places)&&const DeepCollectionEquality().equals(other.steps, _this.steps)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as NowEntry;
-  return Object.hash(runtimeType,_this.occurrenceId,_this.taskId,_this.title,_this.schedule,_this.date,_this.timeOfDay,_this.assignee,const DeepCollectionEquality().hash(_this.places),const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.occurrenceId,_this.taskId,_this.title,_this.schedule,_this.date,_this.timeOfDay,_this.assignee,const DeepCollectionEquality().hash(_this.places),const DeepCollectionEquality().hash(_this.steps),const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 
@@ -46,7 +46,7 @@ abstract mixin class $NowEntryCopyWith<$Res>  {
   factory $NowEntryCopyWith(NowEntry value, $Res Function(NowEntry) _then) = _$NowEntryCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: "occurrence_id", required: true, disallowNullValue: true) String occurrenceId,@JsonKey(name: "task_id", required: true, disallowNullValue: true) String taskId,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(required: true, disallowNullValue: true) TaskSchedule schedule,@JsonKey(disallowNullValue: true, includeIfNull: false) String? date,@JsonKey(name: "time_of_day", explicitJsonNullWhenNonNullField: true, fromJson: NowEntry._read_timeOfDay, toJson: NowEntry._write_timeOfDay) TimeOfDay? timeOfDay,@JsonKey(disallowNullValue: true, includeIfNull: false) HouseholdMember? assignee,@JsonKey(required: true, disallowNullValue: true) List<TaskPlace> places,@JsonKey(readValue: NowEntry._extras, fromJson: NowEntry._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(name: "occurrence_id", required: true, disallowNullValue: true) String occurrenceId,@JsonKey(name: "task_id", required: true, disallowNullValue: true) String taskId,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(required: true, disallowNullValue: true) TaskSchedule schedule,@JsonKey(disallowNullValue: true, includeIfNull: false) String? date,@JsonKey(name: "time_of_day", explicitJsonNullWhenNonNullField: true, fromJson: NowEntry._read_timeOfDay, toJson: NowEntry._write_timeOfDay) TimeOfDay? timeOfDay,@JsonKey(disallowNullValue: true, includeIfNull: false) HouseholdMember? assignee,@JsonKey(required: true, disallowNullValue: true) List<TaskPlace> places,@JsonKey(required: true, disallowNullValue: true) List<TaskStep> steps,@JsonKey(readValue: NowEntry._extras, fromJson: NowEntry._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -63,7 +63,7 @@ class _$NowEntryCopyWithImpl<$Res>
 
 /// Create a copy of NowEntry
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? occurrenceId = null,Object? taskId = null,Object? title = null,Object? schedule = null,Object? date = freezed,Object? timeOfDay = freezed,Object? assignee = freezed,Object? places = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? occurrenceId = null,Object? taskId = null,Object? title = null,Object? schedule = null,Object? date = freezed,Object? timeOfDay = freezed,Object? assignee = freezed,Object? places = null,Object? steps = null,Object? additionalProperties = null,}) {
   return _then(NowEntry(
 occurrenceId: null == occurrenceId ? _self.occurrenceId : occurrenceId // ignore: cast_nullable_to_non_nullable
 as String,taskId: null == taskId ? _self.taskId : taskId // ignore: cast_nullable_to_non_nullable
@@ -73,7 +73,8 @@ as TaskSchedule,date: freezed == date ? _self.date : date // ignore: cast_nullab
 as String?,timeOfDay: freezed == timeOfDay ? _self.timeOfDay : timeOfDay // ignore: cast_nullable_to_non_nullable
 as TimeOfDay?,assignee: freezed == assignee ? _self.assignee : assignee // ignore: cast_nullable_to_non_nullable
 as HouseholdMember?,places: null == places ? _self.places : places // ignore: cast_nullable_to_non_nullable
-as List<TaskPlace>,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as List<TaskPlace>,steps: null == steps ? _self.steps : steps // ignore: cast_nullable_to_non_nullable
+as List<TaskStep>,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }

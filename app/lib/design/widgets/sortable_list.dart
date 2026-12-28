@@ -3,22 +3,56 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../../core/api/gen/homeganizr_api.dart';
-import '../../../core/l10n/l10n.dart';
-import '../../../design/design.dart';
+import '../theme.dart';
+import '../tokens.dart';
+import 'list_row.dart';
 
-/// Where a key of the handle takes a place.
-enum PlaceMove { up, down, first, last }
+/// Where a key of the handle takes a row.
+enum RowMove { up, down, first, last }
 
-/// The places inside one place. Each is dragged by its handle, or moved with the keys of the handle, among the others
-/// of this list only.
+/// The order after a key of the handle of [moved], or null when it changes nothing.
+List<String>? keyOrder(List<String> ids, String moved, RowMove move) {
+  final from = ids.indexOf(moved);
+  if (from < 0) return null;
+  final last = ids.length - 1;
+  final to = switch (move) {
+    RowMove.up => from - 1,
+    RowMove.down => from + 1,
+    RowMove.first => 0,
+    RowMove.last => last,
+  }.clamp(0, last);
+  if (to == from) return null;
+  final next = [...ids]..removeAt(from);
+  return next..insert(to, moved);
+}
+
+/// The order after a drop, or null when it changes nothing.
+///
+/// The direction comes from the order that the member saw during the drag ([seen]): a row dragged down goes after the
+/// one it was dropped on, and one dragged up goes before it. That is done to the list as it is now ([latest]). A row
+/// that is gone has nowhere to go.
+List<String>? dropOrder(List<String> seen, List<String> latest, String moved, String target) {
+  final from = seen.indexOf(moved);
+  final to = seen.indexOf(target);
+  if (from < 0 || to < 0 || moved == target) return null;
+  if (!latest.contains(moved) || !latest.contains(target)) return null;
+  final next = latest.where((id) => id != moved).toList();
+  next.insert(next.indexOf(target) + (to > from ? 1 : 0), moved);
+  return next.indexOf(moved) == latest.indexOf(moved) ? null : next;
+}
+
+/// Rows that the member puts in order. Each is dragged by its handle, or moved with the keys of the handle, among the
+/// others of this list only.
 ///
 /// The handle takes a finger at once, so that a drag does not scroll the page. A finger anywhere else on the row
 /// scrolls.
-class SortableList extends StatefulWidget {
+class SortableList<T> extends StatefulWidget {
   const SortableList({
     super.key,
-    required this.places,
+    required this.items,
+    required this.idOf,
+    required this.handleLabel,
+    required this.handleHint,
     required this.onMove,
     required this.onDrop,
     required this.row,
@@ -26,24 +60,31 @@ class SortableList extends StatefulWidget {
   });
 
   /// In the order to show.
-  final List<Place> places;
-  final void Function(Place place, PlaceMove move) onMove;
+  final List<T> items;
+  final String Function(T item) idOf;
+
+  /// "Move Garage".
+  final String Function(T item) handleLabel;
+
+  /// How to use the handle, for a screen reader.
+  final String handleHint;
+  final void Function(T item, RowMove move) onMove;
 
   /// A row was dropped on the spot of another one. [seen] is the order that the member saw during the drag: a change
   /// from elsewhere does not move the rows under the pointer.
   final void Function(List<String> seen, String moved, String target) onDrop;
 
-  /// The row of a place, with the handle that this list gives it. [lifted]: it is being dragged.
-  final Widget Function(Place place, Widget handle, {required bool lifted}) row;
+  /// The row of an item, with the handle that this list gives it. [lifted]: it is being dragged.
+  final Widget Function(T item, Widget handle, {required bool lifted}) row;
 
-  /// Drawn under the row of a place, and moved with it.
-  final Widget? Function(Place place)? below;
+  /// Drawn under the row of an item, and moved with it.
+  final Widget? Function(T item)? below;
 
   @override
-  State<SortableList> createState() => _SortableListState();
+  State<SortableList<T>> createState() => _SortableListState<T>();
 }
 
-class _SortableListState extends State<SortableList> {
+class _SortableListState<T> extends State<SortableList<T>> {
   /// How far the pointer goes before a press is a drag.
   static const _slop = 4.0;
 
@@ -62,17 +103,19 @@ class _SortableListState extends State<SortableList> {
   EdgeDraggingAutoScroller? _scroller;
   ScrollPosition? _page;
 
-  List<Place> get _shown => switch (_seen) {
-    final seen? => [for (final id in seen) ...widget.places.where((place) => place.id == id)],
-    null => widget.places,
+  String _id(T item) => widget.idOf(item);
+
+  List<T> get _shown => switch (_seen) {
+    final seen? => [for (final id in seen) ...widget.items.where((item) => _id(item) == id)],
+    null => widget.items,
   };
 
   RenderBox get _box => _pile.currentContext!.findRenderObject()! as RenderBox;
 
   @override
-  void didUpdateWidget(SortableList old) {
+  void didUpdateWidget(SortableList<T> old) {
     super.didUpdateWidget(old);
-    if (_held != null && !widget.places.any((place) => place.id == _held)) _end();
+    if (_held != null && !widget.items.any((item) => _id(item) == _held)) _end();
   }
 
   @override
@@ -96,7 +139,7 @@ class _SortableListState extends State<SortableList> {
     _at = event.position;
     if (_seen == null) {
       if ((_box.globalToLocal(_at) - _from).distance < _slop) return;
-      _seen = [for (final place in widget.places) place.id];
+      _seen = [for (final item in widget.items) _id(item)];
       HardwareKeyboard.instance.addHandler(_onKey);
       final page = Scrollable.of(context);
       _page = page.position..addListener(_follow);
@@ -117,10 +160,10 @@ class _SortableListState extends State<SortableList> {
 
   /// The spot whose middle is closest to the middle of the lifted row.
   int _nearest() {
-    final places = _shown;
+    final items = _shown;
     final spots = _spots();
-    final own = places.indexWhere((place) => place.id == _held);
-    if (own < 0 || spots.length != places.length) return own;
+    final own = items.indexWhere((item) => _id(item) == _held);
+    if (own < 0 || spots.length != items.length) return own;
     final middle = spots[own].center.dy + _moved;
     var nearest = own;
     for (final (at, spot) in spots.indexed) {
@@ -143,7 +186,8 @@ class _SortableListState extends State<SortableList> {
     if (event.pointer != _pointer) return;
     final seen = _seen;
     final moved = _held;
-    final target = seen == null ? null : _shown.elementAtOrNull(_spot)?.id;
+    final onto = seen == null ? null : _shown.elementAtOrNull(_spot);
+    final target = onto == null ? null : _id(onto);
     setState(_end);
     if (moved != null && target != null && target != moved) widget.onDrop(seen!, moved, target);
   }
@@ -180,9 +224,9 @@ class _SortableListState extends State<SortableList> {
 
   @override
   Widget build(BuildContext context) {
-    final places = _shown;
-    if (places.isEmpty) return const SizedBox.shrink();
-    final lifted = _seen == null ? -1 : places.indexWhere((place) => place.id == _held);
+    final items = _shown;
+    if (items.isEmpty) return const SizedBox.shrink();
+    final lifted = _seen == null ? -1 : items.indexWhere((item) => _id(item) == _held);
     final room = lifted < 0 ? 0.0 : (_spots().elementAtOrNull(lifted)?.height ?? 0) + ArcadeSpace.s2;
     return Semantics(
       container: true,
@@ -192,9 +236,9 @@ class _SortableListState extends State<SortableList> {
         key: _pile,
         onTop: lifted,
         children: [
-          for (final (at, place) in places.indexed)
+          for (final (at, item) in items.indexed)
             Semantics(
-              key: ValueKey(place.id),
+              key: ValueKey(_id(item)),
               container: true,
               explicitChildNodes: true,
               role: SemanticsRole.listItem,
@@ -210,8 +254,8 @@ class _SortableListState extends State<SortableList> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    widget.row(place, _handle(place), lifted: at == lifted),
-                    ?widget.below?.call(place),
+                    widget.row(item, _handle(item), lifted: at == lifted),
+                    ?widget.below?.call(item),
                   ],
                 ),
               ),
@@ -221,8 +265,8 @@ class _SortableListState extends State<SortableList> {
     );
   }
 
-  Widget _handle(Place place) => Listener(
-    onPointerDown: (event) => _onDown(place.id, event),
+  Widget _handle(T item) => Listener(
+    onPointerDown: (event) => _onDown(_id(item), event),
     onPointerMove: _onMove,
     onPointerUp: _onUp,
     onPointerCancel: _onCancel,
@@ -242,12 +286,12 @@ class _SortableListState extends State<SortableList> {
         ),
       },
       child: HandleKey(
-        id: place.id,
-        label: context.l10n.placesHandleName(name: place.name),
-        hint: context.l10n.placesHandleHelp,
-        held: _held == place.id,
-        onMove: (step) => widget.onMove(place, step < 0 ? PlaceMove.up : PlaceMove.down),
-        onMoveToEnd: (step) => widget.onMove(place, step < 0 ? PlaceMove.first : PlaceMove.last),
+        id: _id(item),
+        label: widget.handleLabel(item),
+        hint: widget.handleHint,
+        held: _held == _id(item),
+        onMove: (step) => widget.onMove(item, step < 0 ? RowMove.up : RowMove.down),
+        onMoveToEnd: (step) => widget.onMove(item, step < 0 ? RowMove.first : RowMove.last),
       ),
     ),
   );

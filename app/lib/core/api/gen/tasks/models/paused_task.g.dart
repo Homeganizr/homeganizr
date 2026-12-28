@@ -9,8 +9,15 @@ part of 'paused_task.dart';
 PausedTask _$PausedTaskFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['id', 'title', 'schedule', 'places'],
-    disallowNullValues: const ['id', 'title', 'schedule', 'assignee', 'places'],
+    requiredKeys: const ['id', 'title', 'schedule', 'places', 'steps'],
+    disallowNullValues: const [
+      'id',
+      'title',
+      'schedule',
+      'assignee',
+      'places',
+      'steps',
+    ],
   );
   return PausedTask(
     id: json['id'] as String,
@@ -21,6 +28,9 @@ PausedTask _$PausedTaskFromJson(Map<String, dynamic> json) {
         : HouseholdMember.fromJson(json['assignee'] as Map<String, dynamic>),
     places: (json['places'] as List<dynamic>)
         .map((e) => TaskPlace.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    steps: (json['steps'] as List<dynamic>)
+        .map((e) => TaskStep.fromJson(e as Map<String, dynamic>))
         .toList(),
     additionalProperties:
         PausedTask._extras(json, 'additionalProperties') == null
@@ -38,4 +48,5 @@ Map<String, dynamic> _$PausedTaskToJson(PausedTask instance) =>
       'schedule': instance.schedule.toJson(),
       'assignee': ?instance.assignee?.toJson(),
       'places': instance.places.map((e) => e.toJson()).toList(),
+      'steps': instance.steps.map((e) => e.toJson()).toList(),
     };

@@ -34,6 +34,7 @@ class _House {
   final Map<String, Object?> schedule;
   final gone = <String>{};
   String? next;
+  List<Object?> steps = const [];
   Map<String, List<String>> groups = {
     'today': ['T'],
     'open': ['A', 'B', 'C'],
@@ -52,7 +53,7 @@ class _House {
   Map<String, Object?> now({String today = '2026-12-02'}) {
     List<Object?> rows(String group) => [
       for (final name in groups[group]!)
-        if (!gone.contains(name)) sent.entry(name, schedule: schedule, date: '2026-12-02'),
+        if (!gone.contains(name)) sent.entry(name, schedule: schedule, date: '2026-12-02', steps: steps),
     ];
     return sent.now(today: today, dueToday: rows('today'), stillOpen: rows('open'), anyTime: rows('any'));
   }
@@ -137,6 +138,21 @@ void main() {
       expect(linksIn(core.tester, byId('section.open')), ['A', 'B', 'C']);
     });
   }
+
+  screenTest('a row that waits does not say which steps were left; Undo brings the ticks back', (core) async {
+    final house = _House(core)..steps = [sent.step('Hoover', ticked: true), sent.step('Mop')];
+    await home.openList(core, '/now', me: member());
+    final count = find.descendant(of: byId('row.o-B'), matching: find.text('1/2'));
+    expect(count, findsOneWidget);
+    await press(core, check('B'));
+    expect(undo('B'), findsOneWidget);
+    expect(count, findsNothing);
+    await core.wait(const Duration(seconds: 1));
+    await press(core, undo('B'));
+    await core.wait();
+    expect(house.count('B', 'undo'), 1);
+    expect(count, findsOneWidget);
+  });
 
   screenTest('with the keyboard: Space on the check, Enter on Undo', (core) async {
     final house = _House(core);

@@ -40,6 +40,7 @@ Map<String, Object?> saved({bool paused = false, String? showsFrom}) => {
   'miss_policy': 'staysUntilHandled',
   'paused': paused,
   'places': const <Object?>[],
+  'steps': const <Object?>[],
   'items': const <Object?>[],
   'shows_on_now_from': ?showsFrom,
 };

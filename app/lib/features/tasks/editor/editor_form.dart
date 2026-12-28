@@ -15,6 +15,7 @@ import 'places_field.dart';
 import 'plain_words_box.dart';
 import 'schedule_fields.dart';
 import 'schedule_preview_query.dart';
+import 'steps_panel.dart';
 import 'task_draft.dart';
 import 'task_form.dart';
 
@@ -84,12 +85,7 @@ class EditorForm extends ConsumerWidget {
                   // A schedule that this build cannot show is not to be edited. The box in plain words says it all the same.
                   if (draft.kept == null) _Section('when', 2, texts.screensEditorWhenPanel, const ScheduleFields()),
                   if (draft.hasDay) _Section('policy', 3, texts.screensEditorPolicyPanel, const _Policy()),
-                  _Section(
-                    'who',
-                    who,
-                    texts.screensEditorWhoPanel,
-                    _Who(members: members, places: places, items: task?.items ?? const []),
-                  ),
+                  _Section('who', who, texts.screensEditorWhoPanel, _Who(members: members, places: places, task: task)),
                 ],
               ),
             ),
@@ -225,13 +221,13 @@ class _Policy extends StatelessWidget {
 }
 
 class _Who extends StatelessWidget {
-  const _Who({required this.members, required this.places, required this.items});
+  const _Who({required this.members, required this.places, required this.task});
 
   final List<ListedMember> members;
   final PlaceTree places;
 
-  /// The items of the task as it was last read.
-  final List<LocatedItem> items;
+  /// The task as it was last read. Null for a new one.
+  final TaskDetail? task;
 
   @override
   Widget build(BuildContext context) {
@@ -280,7 +276,7 @@ class _Who extends StatelessWidget {
       children: [
         ItemsField(
           ids: draft.itemIds,
-          saved: this.items,
+          saved: task?.items ?? const [],
           known: form.knownItems,
           places: this.places,
           start: draft.placeIds.firstOrNull,
@@ -294,6 +290,13 @@ class _Who extends StatelessWidget {
         FieldNote('items', scope.problem(context, EditorField.items)),
       ],
     );
-    return FormStack(children: [person, places, items]);
+    return FormStack(
+      children: [
+        person,
+        places,
+        items,
+        TaskSteps(task: task),
+      ],
+    );
   }
 }

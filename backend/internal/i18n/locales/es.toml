@@ -860,6 +860,18 @@ other = "Una tarea puede tener 10 lugares como máximo. Quita algunos y vuelve a
 [error.item_not_found.task_item]
 other = "Una de estas cosas ya no existe. Quítala y vuelve a guardar."
 
+[error.too_many_task_steps.limit]
+other = "Una tarea puede tener 20 pasos como máximo. Quita algunos y vuelve a guardar."
+
+[error.invalid_task_step.blank]
+other = "Un paso no puede estar vacío. Escríbelo o quítalo."
+
+[error.invalid_task_step.too_long]
+other = "Un paso no puede tener más de 120 caracteres."
+
+[error.invalid_task_step.characters]
+other = "Uno de los pasos tiene caracteres invisibles que no se pueden usar. Vuelve a escribirlo."
+
 [error.too_many_task_items.limit]
 other = "Una tarea puede tener 20 cosas como máximo. Quita algunas y vuelve a guardar."
 

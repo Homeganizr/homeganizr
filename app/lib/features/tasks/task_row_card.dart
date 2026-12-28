@@ -8,6 +8,7 @@ import '../../design/design.dart';
 import '../../shell/shell.dart';
 import 'place_chips.dart';
 import 'row_focus.dart';
+import 'step_chip.dart';
 import 'task_actions.dart';
 import 'task_row.dart';
 import 'undo_window.dart';
@@ -105,6 +106,8 @@ class TaskRowCard extends ConsumerWidget {
       chips: [
         if (row.assignee case final member?) ArcadeChip.person(member.name, color: member.colour.mark),
         ...placeChips(row.places),
+        // Not in the undo time: what was left of a task that is done is nobody's concern.
+        if (waiting == null) ...stepChip(texts, row.steps),
       ],
     );
     // The column is there without a note too, so that the card stays the same widget when one comes.

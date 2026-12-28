@@ -31,6 +31,7 @@ const _allowed = {
   'lib/features/things/item_form.dart -> lib/features/tasks/thing_tasks.dart',
   'lib/features/things/place_screen.dart -> lib/features/tasks/place_tasks.dart',
   'lib/features/tasks/editor/places_field.dart -> lib/features/things/items/row_focus.dart',
+  'lib/features/tasks/editor/steps_field.dart -> lib/features/things/items/row_focus.dart',
   // The rules for a password are the same at sign-in and in House.
   'lib/features/house/password_again.dart -> lib/features/auth/password.dart',
 };

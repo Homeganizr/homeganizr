@@ -6,6 +6,7 @@ import '../../schedule/models/task_schedule.dart';
 import '../../schedule/models/time_of_day.dart';
 import 'household_member.dart';
 import 'task_place.dart';
+import 'task_step.dart';
 
 part 'now_entry.freezed.dart';
 part 'now_entry.g.dart';
@@ -43,6 +44,9 @@ class const NowEntry({
   /// The places the task is done at, in the order the member chose them. Empty when it is at none; a deleted place is never here.
   @JsonKey(required: true, disallowNullValue: true) required final List<TaskPlace> places,
 
+  /// The task's steps, in the order the member chose, each with whether it is ticked for the open occurrence. Empty when it has none.
+  @JsonKey(required: true, disallowNullValue: true) required final List<TaskStep> steps,
+
   @JsonKey(readValue: NowEntry._extras, fromJson: NowEntry._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$NowEntry {
@@ -55,6 +59,7 @@ class const NowEntry({
     "time_of_day",
     "assignee",
     "places",
+    "steps",
   };
 
   factory NowEntry.fromJson(Map<String, Object?> json) => _$NowEntryFromJson(json);

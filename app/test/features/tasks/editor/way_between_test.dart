@@ -13,9 +13,16 @@ const _onUpcoming = 'link.task.2026-12-12/$taskId';
 Future<GoRouter> _open(Core core, String address) async {
   var isThere = true;
   final now = {...sent.entry('Mow'), 'task_id': taskId};
-  final listed = {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff, 'next': 'any_time', 'places': <Object?>[]};
+  final listed = {
+    'id': taskId,
+    'title': 'Mow',
+    'schedule': sent.oneOff,
+    'next': 'any_time',
+    'places': <Object?>[],
+    'steps': const <Object?>[],
+  };
   final onDay = {
-    'task': {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff, 'places': <Object?>[]},
+    'task': {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff, 'places': <Object?>[], 'steps': const <Object?>[]},
     'entry': {'task_id': taskId, 'occurrence_id': 'o-Mow', 'actionable': true, 'deadline': false},
   };
   core.server.handlers.addAll({
@@ -203,6 +210,7 @@ void main() {
           'title': 'Mow',
           'schedule': sent.oneOff,
           'next': 'any_time',
+          'steps': const <Object?>[],
           'places': [sent.place('Garage', id: 'garage')],
         },
       ],

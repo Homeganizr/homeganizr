@@ -41,6 +41,7 @@ void main() {
         'title': title,
         'schedule': tasks.oneOff,
         'next': 'any_time',
+        'steps': const <Object?>[],
         'places': [for (final id in places) tasks.place(id)],
       };
       core.server.handlers[listPlaces] = (_) => json(200, house);

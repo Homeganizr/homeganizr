@@ -44,6 +44,10 @@ type memTasks struct {
 	deleted int
 	// placed holds the places each task is at, in order.
 	placed map[uuid.UUID][]uuid.UUID
+	// steps holds the current steps of each task, in order; ticks those ticked
+	// for each occurrence.
+	steps map[uuid.UUID][]store.TaskStep
+	ticks map[uuid.UUID]map[uuid.UUID]bool
 	// removed holds the deleted tasks, which no method returns, and by whom.
 	removed map[uuid.UUID]uuid.UUID
 	// things are the current items; named holds those each task names.
@@ -57,6 +61,7 @@ func newMemTasks() *memTasks {
 	return &memTasks{
 		tasks: map[uuid.UUID]store.Task{}, occurrences: map[uuid.UUID]store.Occurrence{},
 		things: map[uuid.UUID]bool{}, placed: map[uuid.UUID][]uuid.UUID{}, named: map[uuid.UUID][]uuid.UUID{},
+		steps: map[uuid.UUID][]store.TaskStep{}, ticks: map[uuid.UUID]map[uuid.UUID]bool{},
 		members: map[uuid.UUID]bool{}, rooms: map[uuid.UUID]bool{}, removed: map[uuid.UUID]uuid.UUID{},
 	}
 }
@@ -126,10 +131,11 @@ func (m *memTasks) OfTask(_ context.Context, task uuid.UUID) ([]service.LocatedI
 	return out, nil
 }
 
-func (m *memTasks) ListPaused(context.Context) ([]store.ListedTask, error) {
+func (m *memTasks) ListPaused(ctx context.Context) ([]store.ListedTask, error) {
 	var out []store.ListedTask
 	for id, t := range m.tasks {
 		if _, gone := m.removed[id]; t.Paused && !gone {
+			t.Steps = m.stepsOf(ctx, id)
 			out = append(out, store.ListedTask{Task: t})
 		}
 	}
@@ -174,13 +180,32 @@ func (m *memTasks) Create(_ context.Context, id uuid.UUID, f store.TaskFields, a
 	return t, nil
 }
 
-func (m *memTasks) Get(_ context.Context, id uuid.UUID) (store.Task, error) {
+func (m *memTasks) Get(ctx context.Context, id uuid.UUID) (store.Task, error) {
 	t, ok := m.tasks[id]
 	if _, gone := m.removed[id]; !ok || gone {
 		return store.Task{}, store.ErrNotFound
 	}
-	t.Places = m.placesOf(id)
+	t.Places, t.Steps = m.placesOf(id), m.stepsOf(ctx, id)
 	return t, nil
+}
+
+// stepsOf is the task's steps, ticked as its open occurrence has them.
+func (m *memTasks) stepsOf(ctx context.Context, id uuid.UUID) []store.TaskStep {
+	open, _ := memOccurrences{m}.GetOpen(ctx, id)
+	steps := slices.Clone(m.steps[id])
+	for i := range steps {
+		steps[i].Ticked = m.ticks[open.ID][steps[i].ID]
+	}
+	return steps
+}
+
+func (m *memTasks) StepsOf(ctx context.Context, id uuid.UUID) ([]store.TaskStep, error) {
+	return m.stepsOf(ctx, id), nil
+}
+
+func (m *memTasks) SetSteps(_ context.Context, id uuid.UUID, steps []store.TaskStep, _ uuid.UUID, _ time.Time) error {
+	m.steps[id] = slices.Clone(steps)
+	return nil
 }
 
 func (m *memTasks) placesOf(id uuid.UUID) []store.TaskPlace {
@@ -210,7 +235,7 @@ func (m *memTasks) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task, 
 		m.waited()
 	}
 	t, err := m.Get(ctx, id)
-	t.Places = nil // as the repository: the places are not read
+	t.Places, t.Steps = nil, nil // as the repository: they are not read
 	return t, err
 }
 
@@ -225,7 +250,7 @@ func (m *memTasks) Update(_ context.Context, id uuid.UUID, f store.TaskFields, a
 	t.Title, t.Notes, t.Schedule, t.Policy, t.AssigneeID, t.UpdatedAt = f.Title, f.Notes, f.Schedule, f.Policy, f.AssigneeID, at
 	t.TimeOfDay = f.TimeOfDay
 	m.tasks[id] = t
-	t.Places = nil // as the repository
+	t.Places, t.Steps = nil, nil // as the repository
 	return t, nil
 }
 
@@ -276,6 +301,7 @@ func (m memOccurrences) DeleteNext(_ context.Context, id uuid.UUID) error {
 		return store.ErrOccurrenceNotOpen
 	}
 	delete(m.occurrences, id)
+	delete(m.ticks, id)
 	m.deleted++
 	return nil
 }
@@ -353,11 +379,29 @@ func (m memOccurrences) Reopen(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-func (m memOccurrences) ListOpen(context.Context) ([]store.NowOccurrence, error) {
+func (m memOccurrences) SetTicked(_ context.Context, o store.Occurrence, step uuid.UUID, ticked bool, _ time.Time) error {
+	if m.ticks[o.ID] == nil {
+		m.ticks[o.ID] = map[uuid.UUID]bool{}
+	}
+	m.ticks[o.ID][step] = ticked
+	return nil
+}
+
+func (m memOccurrences) CopyTicks(_ context.Context, from, to uuid.UUID) error {
+	current := m.occurrences[to].TaskID
+	m.ticks[to] = map[uuid.UUID]bool{}
+	for _, step := range m.steps[current] {
+		m.ticks[to][step.ID] = m.ticks[from][step.ID]
+	}
+	return nil
+}
+
+func (m memOccurrences) ListOpen(ctx context.Context) ([]store.NowOccurrence, error) {
 	var out []store.NowOccurrence
 	for _, o := range m.occurrences {
 		t := m.tasks[o.TaskID]
 		if _, gone := m.removed[o.TaskID]; o.State == schedule.Open && !t.Paused && !gone {
+			t.Steps = m.stepsOf(ctx, o.TaskID)
 			out = append(out, store.NowOccurrence{ID: o.ID, Due: o.Due, Task: t})
 		}
 	}

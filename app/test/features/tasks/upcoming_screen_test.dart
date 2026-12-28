@@ -114,6 +114,21 @@ void main() {
     );
   });
 
+  screenTest('only the open occurrence says how many steps are ticked', (core) async {
+    final steps = [sent.step('Hoover', ticked: true), sent.step('Mop')];
+    core.server.handlers[_upcoming] = (_) => json(
+      200,
+      sent.upcoming({
+        '2026-12-03': [sent.upcomingEntry('Clean', steps: steps)],
+        '2026-12-10': [sent.upcomingEntry('Clean', steps: steps, plain: true)],
+      }),
+    );
+    await home.openList(core, '/upcoming', me: member());
+    expect(textIn('2026-12-03/t-Clean', '1/2'), findsOneWidget);
+    expect(byId('row.2026-12-10/t-Clean'), findsOneWidget);
+    expect(textIn('2026-12-10/t-Clean', '1/2'), findsNothing);
+  });
+
   for (final language in ['fr', 'es']) {
     for (final size in const [Size(320, 2600), Size(1000, 2000)]) {
       screenTest('its words have room in "$language" at ${size.width.toInt()}px', size: size, (core) async {
