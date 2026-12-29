@@ -266,6 +266,10 @@ Map<String, List<int>> makeIcons() {
     '$_android/drawable/ic_launcher_background.xml': utf8.encode(_fadeShape(icon.sky!)),
     '$_android/drawable/ic_launcher_foreground.xml': utf8.encode(_adaptiveLayer(foreground)),
     '$_android/drawable/ic_launcher_monochrome.xml': utf8.encode(_adaptiveLayer(tinted)),
+    // Android draws the shape alone, in one colour.
+    '$_android/drawable/ic_notification.xml': utf8.encode(
+      _vector(tinted, dp: 24, view: tinted.size, scale: 1, x: 0, y: 0),
+    ),
     '$_android/drawable/launch_icon.xml': utf8.encode(
       _vector(foreground, dp: _launchSize, view: foreground.size, scale: 1, x: 0, y: 0),
     ),

@@ -2207,6 +2207,132 @@ abstract class AppLocalizations {
   /// **'The time format could not be saved. Try again.'**
   String get timeFormatFailed;
 
+  /// reminders.title
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get remindersTitle;
+
+  /// reminders.note
+  ///
+  /// In en, this message translates to:
+  /// **'What this device reminds you of. Your own choice, and it stays on this device.'**
+  String get remindersNote;
+
+  /// reminders.tasks
+  ///
+  /// In en, this message translates to:
+  /// **'A task at its time'**
+  String get remindersTasks;
+
+  /// reminders.tasksNote
+  ///
+  /// In en, this message translates to:
+  /// **'For each task with a time of day.'**
+  String get remindersTasksNote;
+
+  /// reminders.morning
+  ///
+  /// In en, this message translates to:
+  /// **'Morning summary'**
+  String get remindersMorning;
+
+  /// reminders.morningNote
+  ///
+  /// In en, this message translates to:
+  /// **'Once a day, the tasks of today. Nothing on a day without any.'**
+  String get remindersMorningNote;
+
+  /// reminders.things
+  ///
+  /// In en, this message translates to:
+  /// **'Things to look at'**
+  String get remindersThings;
+
+  /// reminders.thingsNote
+  ///
+  /// In en, this message translates to:
+  /// **'Once a day, when “Running low” or “Expiring soon” has something in it.'**
+  String get remindersThingsNote;
+
+  /// reminders.hour
+  ///
+  /// In en, this message translates to:
+  /// **'At'**
+  String get remindersHour;
+
+  /// reminders.hourLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Hour of the daily notifications'**
+  String get remindersHourLabel;
+
+  /// reminders.whose
+  ///
+  /// In en, this message translates to:
+  /// **'Whose tasks'**
+  String get remindersWhose;
+
+  /// reminders.mineAndNobodys
+  ///
+  /// In en, this message translates to:
+  /// **'Mine and nobody\'s'**
+  String get remindersMineAndNobodys;
+
+  /// reminders.mine
+  ///
+  /// In en, this message translates to:
+  /// **'Only mine'**
+  String get remindersMine;
+
+  /// reminders.everyones
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone\'s'**
+  String get remindersEveryones;
+
+  /// reminders.limit
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders follow what this device last read from the server, up to 7 days ahead.'**
+  String get remindersLimit;
+
+  /// reminders.notAllowed
+  ///
+  /// In en, this message translates to:
+  /// **'This device does not let Homeganizr notify you. To allow it, open the settings of the device, then Homeganizr, then Notifications.'**
+  String get remindersNotAllowed;
+
+  /// reminders.summaryTitle
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} task for today} other{{count} tasks for today}}'**
+  String remindersSummaryTitle({required int count});
+
+  /// reminders.summaryMore
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{names} and {count} more} other{{names} and {count} more}}'**
+  String remindersSummaryMore({required int count, required String names});
+
+  /// reminders.thingsLow
+  ///
+  /// In en, this message translates to:
+  /// **'“Running low” has something in it.'**
+  String get remindersThingsLow;
+
+  /// reminders.thingsExpiring
+  ///
+  /// In en, this message translates to:
+  /// **'“Expiring soon” has something in it.'**
+  String get remindersThingsExpiring;
+
+  /// reminders.thingsBoth
+  ///
+  /// In en, this message translates to:
+  /// **'“Running low” and “Expiring soon” have something in them.'**
+  String get remindersThingsBoth;
+
   /// language.title
   ///
   /// In en, this message translates to:

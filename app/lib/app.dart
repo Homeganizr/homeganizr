@@ -7,6 +7,7 @@ import 'core/build_flags.dart';
 import 'core/l10n/l10n.dart';
 import 'core/l10n/language.dart';
 import 'core/live/live.dart';
+import 'core/reminders/reminders.dart';
 import 'core/routing/router.dart';
 import 'design/design.dart';
 import 'shell/route_change.dart';
@@ -28,7 +29,8 @@ class HomeganizrApp extends ConsumerWidget {
     if (!opensOnComponentSheet) {
       ref
         ..watch(minimumVersionProvider)
-        ..watch(liveUpdatesProvider);
+        ..watch(liveUpdatesProvider)
+        ..watch(remindersProvider);
     }
     final router = ref.watch(routerProvider);
     return MaterialApp.router(

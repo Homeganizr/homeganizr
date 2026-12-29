@@ -22,3 +22,5 @@ flutter build web --no-pub --release --no-web-resources-cdn "--dart-define=HOMEG
 cd build/web
 rm -rf flutter_service_worker.js .last_build_id canvaskit/skwasm* canvaskit/wimp* canvaskit/webparagraph
 find . \( -name '*.map' -o -path './canvaskit/*' -name '*.symbols' \) -type f -exec rm -f {} +
+# The package of the phone's notifications brings a service worker of its own.
+rm -rf assets/packages/flutter_local_notifications_web

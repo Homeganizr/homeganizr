@@ -1768,6 +1768,103 @@
   "@timeFormatFailed": {
     "description": "timeFormat.failed"
   },
+  "remindersTitle": "Notifications",
+  "@remindersTitle": {
+    "description": "reminders.title"
+  },
+  "remindersNote": "What this device reminds you of. Your own choice, and it stays on this device.",
+  "@remindersNote": {
+    "description": "reminders.note"
+  },
+  "remindersTasks": "A task at its time",
+  "@remindersTasks": {
+    "description": "reminders.tasks"
+  },
+  "remindersTasksNote": "For each task with a time of day.",
+  "@remindersTasksNote": {
+    "description": "reminders.tasksNote"
+  },
+  "remindersMorning": "Morning summary",
+  "@remindersMorning": {
+    "description": "reminders.morning"
+  },
+  "remindersMorningNote": "Once a day, the tasks of today. Nothing on a day without any.",
+  "@remindersMorningNote": {
+    "description": "reminders.morningNote"
+  },
+  "remindersThings": "Things to look at",
+  "@remindersThings": {
+    "description": "reminders.things"
+  },
+  "remindersThingsNote": "Once a day, when “Running low” or “Expiring soon” has something in it.",
+  "@remindersThingsNote": {
+    "description": "reminders.thingsNote"
+  },
+  "remindersHour": "At",
+  "@remindersHour": {
+    "description": "reminders.hour"
+  },
+  "remindersHourLabel": "Hour of the daily notifications",
+  "@remindersHourLabel": {
+    "description": "reminders.hourLabel"
+  },
+  "remindersWhose": "Whose tasks",
+  "@remindersWhose": {
+    "description": "reminders.whose"
+  },
+  "remindersMineAndNobodys": "Mine and nobody's",
+  "@remindersMineAndNobodys": {
+    "description": "reminders.mineAndNobodys"
+  },
+  "remindersMine": "Only mine",
+  "@remindersMine": {
+    "description": "reminders.mine"
+  },
+  "remindersEveryones": "Everyone's",
+  "@remindersEveryones": {
+    "description": "reminders.everyones"
+  },
+  "remindersLimit": "Reminders follow what this device last read from the server, up to 7 days ahead.",
+  "@remindersLimit": {
+    "description": "reminders.limit"
+  },
+  "remindersNotAllowed": "This device does not let Homeganizr notify you. To allow it, open the settings of the device, then Homeganizr, then Notifications.",
+  "@remindersNotAllowed": {
+    "description": "reminders.notAllowed"
+  },
+  "remindersSummaryTitle": "{count, plural, one{{count} task for today} other{{count} tasks for today}}",
+  "@remindersSummaryTitle": {
+    "description": "reminders.summaryTitle",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "remindersSummaryMore": "{count, plural, one{{names} and {count} more} other{{names} and {count} more}}",
+  "@remindersSummaryMore": {
+    "description": "reminders.summaryMore",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "remindersThingsLow": "“Running low” has something in it.",
+  "@remindersThingsLow": {
+    "description": "reminders.thingsLow"
+  },
+  "remindersThingsExpiring": "“Expiring soon” has something in it.",
+  "@remindersThingsExpiring": {
+    "description": "reminders.thingsExpiring"
+  },
+  "remindersThingsBoth": "“Running low” and “Expiring soon” have something in them.",
+  "@remindersThingsBoth": {
+    "description": "reminders.thingsBoth"
+  },
   "languageTitle": "Language",
   "@languageTitle": {
     "description": "language.title"

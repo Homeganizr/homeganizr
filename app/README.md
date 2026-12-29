@@ -47,7 +47,7 @@ The browser tests are in `e2e/`, at the root of the repository. They run against
 ```
 lib/
   main.dart, app.dart
-  core/        api, session, live, query, form, routing, household, format, device, l10n. No screens.
+  core/        api, session, live, query, form, routing, household, format, device, reminders, l10n. No screens.
   design/      tokens, theme and shared widgets, one file for each
   shell/       the frame, the menu, the not-found screen, and helpers that need both core/ and design/
   features/<area>/   auth, tasks, things, house, components_sheet
@@ -206,10 +206,31 @@ Every address stands alone: the router keeps no history. So each inner screen sa
 - `scanCameraProvider` (`features/things/scan/`) makes the camera of the scan screen, and is null in a browser. A test replaces it.
 - Some packages leave a private file behind: a photo, a shared label. `deleteLeftFiles()` deletes them at the start. When you add a package that writes files, add the pattern of their names to `features/things/left_files_other.dart`.
 
+### Notifications
+
+The app plans the notifications on the device itself (`core/reminders/`). The server sends none, and there is no push service. `reminderDeviceProvider` is null in a browser: nothing is read for notifications there, and the House screen shows no setting. A test puts a `FakeDevice` in its place (`test/core/reminders/support.dart`).
+
+```mermaid
+flowchart LR
+  choices["The member's choices<br/>(reminder_choices.dart)"] --> plan
+  reads["Now, Upcoming, the two lists<br/>(reminder_reads.dart)"] --> plan["planReminders<br/>(reminder_plan.dart)"]
+  plan --> schedule["ReminderSchedule<br/>(reminder_schedule.dart)"]
+  schedule --> system["iOS or Android<br/>(reminders_other.dart)"]
+```
+
+- **When.** `remindersProvider` plans again after each fresh read and each change of a choice, the language or the time format. It reads only what the switches need. `BackgroundRefresh` does the same in an isolate of its own while the app is away. It asks the system for a turn every 4 hours at most. Android gives it when the phone has a network. iOS decides alone, and gives none to an app that the member closed by hand. The Simulator never runs it.
+- **How far.** `planReminders` plans today and the 6 days after it. iOS keeps 64 waiting notifications for an app, so `ReminderSchedule` keeps the 60 nearest.
+- **What.** A plan names only what is still to do on a day that has not passed. Put no late, missed or overdue task in it, and no count of them. What was sent once is not sent again on that day, also when its time moves.
+- **The end of a session** takes back everything that waits or is shown. "Sign out", another member and another server also delete the choices. After a session that ended by itself, the choices wait for the same member.
+- **The time** is a moment of the household's time zone (`HouseholdClock.momentOf`). Android can deliver some minutes later, because the app does not ask for exact alarms.
+- The name `com.usehomeganizr.app.reminders` of the refresh is in `reminders_other.dart`, `AppDelegate.swift` and `Info.plist`.
+
 ### Permissions and private data
 
+- The system asks the member to allow notifications when they turn on the first switch, and never at the start. Android also gives the app four permissions without a question: to start after a restart of the phone, to vibrate, to stay awake for the refresh, and to see whether there is a network. iOS lets it refresh in the background (`fetch`). There is no push entitlement.
+- The device keeps the choices, the id of the member and the address of the server in the app's preferences, and the times of what was sent. No title goes there. The texts of the notifications that wait are with iOS itself, and on Android in private preferences of the package, until they are sent or taken back. On Android they are private on the lock screen; an iPhone follows its own setting "Show Previews".
 - The app asks for the camera, and on iOS also for the photos and the local network, where a household's server often is. iOS shows the reasons in `ios/Runner/<language>.lproj/InfoPlist.strings`. `Info.plist` holds the English ones again.
-- The `camera` package adds the microphone, the storage and the state of the network to Android. `AndroidManifest.xml` takes them out, and iOS has no reason text for the microphone, so always open a camera with `enableAudio: false`.
+- The `camera` package adds the microphone and the storage to Android. `AndroidManifest.xml` takes them out, and iOS has no reason text for the microphone, so always open a camera with `enableAudio: false`.
 - The session lives in the Keychain and in the Android Keystore. Android puts nothing of the app in a backup or on another device (`res/xml/`). A backup of an iPhone holds the preferences, with no secret in them, and no other device can read the item of the Keychain.
 - **The app switcher** shows the launch screen in place of the app on iOS (`SceneDelegate.swift`). Android keeps no picture of a screen while a secret can be read on it: a widget that shows one has a `SecretOnScreen` (`design/base/secret_on_screen.dart`), as `PasswordField` does. Before Android 13 this also stops a screenshot of that screen. Copy a secret with `copySecret`: it stays off the preview of the clipboard and off other devices.
 - `test/tool/phone_projects_test.dart` checks all this in the project files. A native package can add a permission by itself. The CI job `app-android` compares the merged manifest with a list (`.github/scripts/android-permissions.mjs`).
@@ -314,6 +335,7 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `button.picker.item.<id>`, `button.picker.more` | The item choice: an item, and "Show more". Its other names are those of the place choice |
 | `dialog.delete`, `button.delete.keep`, `button.delete.confirm` | A confirmation and its keys |
 | `section.<id>` | A part of a screen, under its own heading |
+| `toggle.reminders.tasks`, `.morning` and `.things`, `select.reminders.hour`, `choice.reminders.whose`, `note.reminders` | The notifications on the House screen of a phone: the three switches, the hour, whose tasks, and the note when the system does not allow them |
 | `heading.<id>` (`heading.page` is the title of the screen), `note.<id>`, `loading.<id>` | A heading, the place of a note, a loading line |
 
 In Playwright: `page.locator('[flt-semantics-identifier="button.save"]')`. In a widget test: `find.bySemanticsIdentifier('button.save')`.

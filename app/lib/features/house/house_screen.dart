@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/l10n/l10n.dart';
+import '../../core/reminders/reminders.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
@@ -14,6 +15,7 @@ import 'devices_panel.dart';
 import 'household_panel.dart';
 import 'language_panel.dart';
 import 'members_panel.dart';
+import 'notifications_panel.dart';
 import 'time_format_panel.dart';
 
 /// House: who lives here and how the house works, in numbered panels. It ends with who is signed in and "Sign out",
@@ -25,6 +27,7 @@ class HouseScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = context.l10n;
     final session = ref.watch(sessionProvider);
+    final reminders = ref.watch(reminderDeviceProvider);
     return ShellPage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -44,6 +47,12 @@ class HouseScreen extends ConsumerWidget {
                   PageSection(id: 'time-format', label: texts.timeFormatTitle, child: const TimeFormatPanel(number: 4)),
                   PageSection(id: 'agents', label: texts.agentsTitle, child: const AgentsPanel(number: 5)),
                   PageSection(id: 'devices', label: texts.devicesTitle, child: const DevicesPanel(number: 6)),
+                  if (reminders != null)
+                    PageSection(
+                      id: 'notifications',
+                      label: texts.remindersTitle,
+                      child: NotificationsPanel(number: 7, device: reminders),
+                    ),
                 ],
               ),
             ),

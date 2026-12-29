@@ -27,7 +27,7 @@ void main() {
     }
   });
 
-  test('Android gets the internet and the camera, and gives back what a package adds', () {
+  test('Android gets the internet, the camera and what notifications need, and gives back what a package adds', () {
     final manifest = _android('AndroidManifest.xml');
     final asked = RegExp(r'<uses-permission android:name="android\.permission\.(\w+)"( tools:node="remove")?');
     expect(
@@ -35,10 +35,16 @@ void main() {
       {
         'INTERNET': true,
         'CAMERA': true,
+        'POST_NOTIFICATIONS': true,
+        'RECEIVE_BOOT_COMPLETED': true,
+        'VIBRATE': true,
+        'WAKE_LOCK': true,
+        'ACCESS_NETWORK_STATE': true,
+        'FOREGROUND_SERVICE': false,
+        'FOREGROUND_SERVICE_SHORT_SERVICE': false,
         'RECORD_AUDIO': false,
         'WRITE_EXTERNAL_STORAGE': false,
         'READ_EXTERNAL_STORAGE': false,
-        'ACCESS_NETWORK_STATE': false,
       },
     );
     expect(manifest, isNot(contains('android:required="true"')));
@@ -68,6 +74,26 @@ void main() {
       expect(_ios('Runner.xcodeproj/project.pbxproj'), contains('path = $language.lproj/InfoPlist.strings'));
     }
     expect(seen, hasLength(9));
+  });
+
+  test('iOS wakes the app for its own refresh alone, and nothing asks for pushes', () {
+    final info = _ios('Runner/Info.plist');
+    List<String> listed(String key) => [
+      for (final match in RegExp(
+        '<string>(.+)</string>',
+      ).allMatches(info.split('<key>$key</key>')[1].split('</array>')[0]))
+        match[1]!,
+    ];
+    const refresh = 'com.usehomeganizr.app.reminders';
+    expect(listed('UIBackgroundModes'), ['fetch']);
+    expect(listed('BGTaskSchedulerPermittedIdentifiers'), [refresh]);
+    expect(_ios('Runner/AppDelegate.swift'), contains('"$refresh"'));
+    expect(File('lib/core/reminders/reminders_other.dart').readAsStringSync(), contains("'$refresh'"));
+
+    for (final file in Directory('ios/Runner').listSync().whereType<File>()) {
+      if (file.path.endsWith('.entitlements')) expect(file.readAsStringSync(), isNot(contains('aps-environment')));
+    }
+    expect(File('pubspec.lock').readAsStringSync(), isNot(contains('firebase')));
   });
 
   test('the iOS project names no team', () {
