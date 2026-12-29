@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../api/gen/homeganizr_api.dart';
+import '../device/device.dart';
 import '../query/query.dart';
 import 'reminder_plan.dart';
 
@@ -12,9 +13,10 @@ Future<ReminderTasks> readReminderTasks(HomeganizrApi api, {CancelToken? cancel}
   return (now: now, upcoming: await api.now.getUpcoming(cancelToken: cancel));
 }
 
-Future<ReminderThings> readReminderThings(HomeganizrApi api, {CancelToken? cancel}) async {
+/// [now] is the time at which the read starts.
+Future<ReminderThings> readReminderThings(HomeganizrApi api, {required DateTime now, CancelToken? cancel}) async {
   final expiring = await api.items.listExpiringItems(cancelToken: cancel);
-  return (expiring: expiring, low: await api.items.listLowItems(cancelToken: cancel));
+  return (at: now, expiring: expiring, low: await api.items.listLowItems(cancelToken: cancel));
 }
 
 /// The tasks to remind of. Their own read, not the one of a screen: a screen drops its answer when it closes.
@@ -40,5 +42,6 @@ class ThingsToRemind extends _$ThingsToRemind with Query<ReminderThings> {
   );
 
   @override
-  Future<ReminderThings> read(HomeganizrApi api, CancelToken cancel) => readReminderThings(api, cancel: cancel);
+  Future<ReminderThings> read(HomeganizrApi api, CancelToken cancel) =>
+      readReminderThings(api, now: ref.read(deviceTimeProvider).now(), cancel: cancel);
 }

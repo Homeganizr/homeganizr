@@ -40,17 +40,24 @@ class ReminderSchedule {
 
   Future<void> _put(ReminderPlan plan, bool Function() isLast) async {
     final now = _now();
-    bool speaksFor(int id) => plan.kinds.contains(Reminder.kindOf(id));
     final waiting = await _device.waiting();
     final shown = await _device.shown();
     final note = ReminderNote.read(await _device.note());
     final sent = note.sent;
+    // The app and the refresh in the background share the note alone. What one of them read before the other did would
+    // take away what is new since. A clock that was put back does not count.
+    final readAt = note.readAt;
+    final isOld = readAt != null && !readAt.isAfter(now) && (plan.things?.readAt.isBefore(readAt) ?? false);
+    final isAboutThings = plan.kinds.contains(ReminderKind.things) && !isOld;
+    bool speaksFor(int id) => switch (Reminder.kindOf(id)) {
+      ReminderKind.things => isAboutThings,
+      final kind => plan.kinds.contains(kind),
+    };
     bool hasCome(int id) => sent[id]?.isAfter(now) == false;
     // A task moved to a later time, or a summary to a later hour, is not said a second time. What still waits was not
     // said: Android can take a while after the time.
     bool isSaid(int id) => hasCome(id) && !waiting.containsKey(id);
 
-    final isAboutThings = plan.kinds.contains(ReminderKind.things);
     final (:told, :news) = isAboutThings ? await _look(plan.things, note, now) : (told: note.told, news: null);
     // The last one about things stays, on its way or shown, as long as something it spoke of is on a list.
     final lastOfThings = told.isEmpty ? null : _lastOfThings({...shown, ...waiting.keys.where(hasCome)}, sent, now);
@@ -94,6 +101,7 @@ class ReminderSchedule {
             if (!at.isAfter(now) && now.difference(at) < _remembered || others.contains(id)) id: at,
           for (final one in chosen) one.id: one.at,
         },
+        readAt: isAboutThings ? plan.things?.readAt : note.readAt,
         told: told,
         next: !isAboutThings
             ? note.next
@@ -114,9 +122,9 @@ class ReminderSchedule {
   Future<({Set<String> told, Reminder? news})> _look(FoundThings? found, ReminderNote note, DateTime now) async {
     if (found == null) return (told: const <String>{}, news: null);
     // A device that may not notify has said nothing.
-    var told = await _device.isAllowed() ? note.toldAt(now) : note.told;
-    // What has left the lists is new when it comes back.
-    if (found.isWhole) told = told.intersection(found.all);
+    final spoken = await _device.isAllowed() ? note.toldAt(now) : note.told;
+    // What has left a list is new when it comes back.
+    final told = {...spoken}..removeWhere(found.hasLeft);
     bool isNew(String id) => !told.contains(id);
     if (!found.all.any(isNew)) return (told: told, news: null);
     // At most one on a day.

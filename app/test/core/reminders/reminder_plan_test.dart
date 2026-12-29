@@ -41,6 +41,7 @@ ReminderPlan _plan(
 );
 
 ReminderThings _things({bool low = false, bool expiring = false}) => (
+  at: _seven,
   low: LowItems.fromJson(items.low([if (low) items.located('Bulbs', quantity: 1, minimum: 3)])),
   expiring: ExpiringItems.fromJson(
     items.expiring([if (expiring) items.located('Milk', expires: '2026-12-03')], today: '2026-12-02'),
@@ -250,9 +251,9 @@ void main() {
   group('things to look at', () {
     test('hold identifiers alone, and tell when the server had more', () {
       final found = _plan(thingsOn, things: _things(low: true, expiring: true)).things!;
-      expect((found.low.length, found.expiring.length, found.isWhole), (1, 1, true));
-      final more = (low: LowItems.fromJson(items.low([], more: true)), expiring: _things().expiring);
-      expect(_plan(thingsOn, things: more).things!.isWhole, isFalse);
+      expect((found.low.length, found.expiring.length, found.moreLow, found.moreExpiring), (1, 1, false, false));
+      final more = (at: _seven, low: LowItems.fromJson(items.low([], more: true)), expiring: _things().expiring);
+      expect(_plan(thingsOn, things: more).things!.moreLow, isTrue);
     });
 
     test('name a list and no thing, at the hour of each day', () {

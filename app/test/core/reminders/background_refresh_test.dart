@@ -97,10 +97,10 @@ void main() {
     core,
     refresh,
   ) async {
-    device.kept = const ReminderNote(told: {'bulbs'}).write();
+    device.kept = const ReminderNote(told: {'low bulbs'}).write();
     disk = _kept(signedIn: false);
     await refresh();
-    expect(ReminderNote.read(device.kept).told, {'bulbs'});
+    expect(ReminderNote.read(device.kept).told, {'low bulbs'});
     disk = null;
     await refresh();
     expect(device.kept, isNull);

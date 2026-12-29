@@ -17,8 +17,8 @@ const _named = 3;
 /// What the phone last read of the tasks.
 typedef ReminderTasks = ({Now now, Upcoming upcoming});
 
-/// What the phone last read of the things.
-typedef ReminderThings = ({ExpiringItems expiring, LowItems low});
+/// What the phone last read of the things, and when that read started.
+typedef ReminderThings = ({DateTime at, ExpiringItems expiring, LowItems low});
 
 /// What to remind a member of.
 @immutable
@@ -35,22 +35,38 @@ class ReminderPlan {
   final FoundThings? things;
 }
 
-/// What "Running low" and "Expiring soon" hold, by identifier. A plan cannot tell whether any of it is new:
+/// What "Running low" and "Expiring soon" hold: a mark for each item on each list, with its identifier. A plan cannot tell whether any of it is new:
 /// `ReminderSchedule` knows what this device has said.
 @immutable
 class FoundThings {
-  const FoundThings({required this.low, required this.expiring, required this.isWhole, required this.remindersFor});
+  FoundThings({
+    required this.readAt,
+    required Iterable<String> low,
+    required Iterable<String> expiring,
+    required this.remindersFor,
+    this.moreLow = false,
+    this.moreExpiring = false,
+  }) : low = {for (final id in low) '$_low$id'},
+       expiring = {for (final id in expiring) '$_expiring$id'};
 
+  static const _low = 'low ';
+  static const _expiring = 'expiring ';
+
+  final DateTime readAt;
   final Set<String> low;
   final Set<String> expiring;
 
-  /// False when the server had more than it sends at once. What is not here may then be on a list all the same.
-  final bool isWhole;
+  /// Whether the server had more than it sends at once. What is not here may then be on that list all the same.
+  final bool moreLow;
+  final bool moreExpiring;
 
   /// The notification that names these lists, on each planned day. Only one of them is ever used.
   final List<Reminder> Function({required bool low, required bool expiring}) remindersFor;
 
   Set<String> get all => {...low, ...expiring};
+
+  /// Whether the item of a [mark] has left the list that the mark names.
+  bool hasLeft(String mark) => !all.contains(mark) && !(mark.startsWith(_low) ? moreLow : moreExpiring);
 }
 
 typedef _Due = ({String task, String title, String? time, String? assignee, List<TaskPlace> places});
@@ -147,9 +163,11 @@ ReminderPlan planReminders({
     reminders: reminders,
     things: choices.things && things != null
         ? FoundThings(
-            low: {for (final item in things.low.items) item.id},
-            expiring: {for (final item in things.expiring.items) item.id},
-            isWhole: !things.low.more && !things.expiring.more,
+            readAt: things.at,
+            low: things.low.items.map((item) => item.id),
+            expiring: things.expiring.items.map((item) => item.id),
+            moreLow: things.low.more,
+            moreExpiring: things.expiring.more,
             remindersFor: thingsOn,
           )
         : null,

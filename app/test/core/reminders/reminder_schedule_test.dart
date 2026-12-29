@@ -25,9 +25,10 @@ ReminderPlan _plan(List<Reminder> reminders, {Set<ReminderKind>? kinds}) =>
 ReminderPlan _found({
   Set<String> low = const {},
   Set<String> expiring = const {},
-  bool isWhole = true,
+  bool more = false,
   int hour = 8,
   List<Reminder> others = const [],
+  required DateTime readAt,
   DateTime? today,
 }) {
   final first = today ?? DateTime.utc(2026, 12, 2);
@@ -37,7 +38,8 @@ ReminderPlan _found({
     things: FoundThings(
       low: low,
       expiring: expiring,
-      isWhole: isWhole,
+      moreLow: more,
+      readAt: readAt,
       remindersFor: ({required low, required expiring}) => [
         for (var day = 0; day < 7; day++)
           Reminder(
@@ -184,8 +186,8 @@ void main() {
       '',
       '[]',
       '{"a":1}',
-      '{"sent":{"1":"b"},"told":[],"next":null}',
-      '{"sent":{},"told":[1],"next":null}',
+      '{"sent":{"1":"b"},"read_at":null,"told":[],"next":null}',
+      '{"sent":{},"read_at":null,"told":[1],"next":null}',
     ]) {
       device
         ..kept = broken
@@ -209,13 +211,15 @@ void main() {
     Future<void> read({
       Set<String> low = const {},
       Set<String> expiring = const {},
-      bool isWhole = true,
+      bool more = false,
       int hour = 8,
+      DateTime? readAt,
     }) => schedule.put(
       _found(
         low: low,
         expiring: expiring,
-        isWhole: isWhole,
+        more: more,
+        readAt: readAt ?? now,
         hour: hour,
         today: DateTime.utc(now.year, now.month, now.day),
       ),
@@ -262,17 +266,44 @@ void main() {
       expect(waits(), [(3, 8, 'low')]);
     });
 
-    test('do not come for one that leaves before the hour, nor for one that goes from a list to the other', () async {
+    test('do not come for one that leaves before the hour', () async {
       await read(low: {'bulbs'});
       await read();
       expect(waits(), isEmpty);
       await read(low: {'bulbs'});
       goTo(2);
-      await read(expiring: {'bulbs'});
-      expect(waits(), isEmpty);
       expect(device.visible, hasLength(1));
       await read();
       expect(device.visible, isEmpty);
+    });
+
+    test('count each list on its own', () async {
+      await read(expiring: {'milk'});
+      goTo(2);
+      await read(expiring: {'milk'}, low: {'milk'});
+      expect(waits(), [(3, 8, 'low')]);
+      goTo(3);
+      await read(expiring: {'milk'});
+      await read(expiring: {'milk'}, low: {'milk'});
+      expect(waits(), [(4, 8, 'low')]);
+    });
+
+    test('are left alone by an older read, unless the clock was put back', () async {
+      final old = now;
+      await read(low: {'bulbs'});
+      now = DateTime.utc(2026, 12, 2, 7);
+      // The refresh in the background.
+      await ReminderSchedule(device, () => now).put(_found(low: {'bulbs', 'soap'}, readAt: now));
+      await read(low: {'bulbs'}, readAt: old);
+      expect(waits(), [(2, 8, 'low')]);
+      goTo(2);
+      await read(low: {'bulbs'}, readAt: old);
+      expect(device.visible, hasLength(1));
+      await read(low: {'bulbs', 'soap'});
+      expect(waits(), isEmpty);
+      now = DateTime.utc(2026, 12, 1, 9);
+      await read(low: {'bulbs', 'new'});
+      expect(waits(), isNotEmpty);
     });
 
     test('that the system shows late are left alone, also when something new is there already', () async {
@@ -306,7 +337,7 @@ void main() {
       expect(waits(), [(3, 8, 'low')]);
 
       final many = [for (var i = 1; i <= 60; i++) _one('$i', hours: 5)];
-      await schedule.put(_found(low: {'bulbs'}, others: many));
+      await schedule.put(_found(low: {'bulbs'}, others: many, readAt: now));
       expect(waits().where((one) => one.$3 == 'low'), isEmpty);
       device.allowed = true;
       goTo(4);
@@ -315,10 +346,10 @@ void main() {
     });
 
     test('of a list that is longer than the answer are not forgotten', () async {
-      await read(low: {'bulbs', 'soap'}, isWhole: false);
+      await read(low: {'bulbs', 'soap'}, more: true);
       goTo(2);
-      await read(low: {'soap'}, isWhole: false);
-      await read(low: {'bulbs', 'soap'}, isWhole: false);
+      await read(low: {'soap'}, more: true);
+      await read(low: {'bulbs', 'soap'}, more: true);
       expect(waits(), isEmpty);
     });
 
@@ -326,7 +357,7 @@ void main() {
       await read(low: {'bulbs'});
       goTo(2);
       await schedule.put(_plan(const [], kinds: const {ReminderKind.task}));
-      await ReminderSchedule(device, () => now).put(_found(low: {'bulbs'}));
+      await ReminderSchedule(device, () => now).put(_found(low: {'bulbs'}, readAt: now));
       expect(waits(), isEmpty);
       await schedule.put(_plan(const []));
       expect(device.kept, isNot(contains('bulbs')));

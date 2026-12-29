@@ -91,7 +91,7 @@ class BackgroundRefresh {
         clock: HouseholdClock(me.household.timeZone, _container.read(zoneOffsetProvider)),
         now: _container.read(deviceTimeProvider).now(),
         tasks: choices.tasks || choices.daily ? await readReminderTasks(api) : null,
-        things: choices.things ? await readReminderThings(api) : null,
+        things: choices.things ? await readReminderThings(api, now: _container.read(deviceTimeProvider).now()) : null,
       );
     } on ServerMessage catch (refusal) {
       if (refusal.code == 'not_signed_in') await _takeBack();
