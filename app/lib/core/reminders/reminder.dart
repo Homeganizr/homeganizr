@@ -71,8 +71,12 @@ abstract interface class ReminderDevice {
   Future<String?> note();
   Future<void> keepNote(String? text);
 
-  /// Whether the system wakes the app now and then to read again.
-  Future<void> refreshInBackground({required bool on});
+  /// Has the system wake the app now and then to read again. Once is enough: another call changes nothing.
+  Future<void> refreshInBackground();
+
+  /// Ends [refreshInBackground]. Only the refresh itself may ask for it, when it has nothing left to do: Android stops a
+  /// refresh that runs, and that one could then not take back what it has planned.
+  Future<void> endRefreshInBackground();
 }
 
 /// The mark of a [reminder] that waits: see [ReminderDevice.waiting].

@@ -132,10 +132,9 @@ class PhoneReminders implements ReminderDevice {
       text == null ? SharedPreferencesAsync().remove(_note) : SharedPreferencesAsync().setString(_note, text);
 
   @override
-  Future<void> refreshInBackground({required bool on}) async {
+  Future<void> refreshInBackground() async {
     final work = Workmanager();
     await work.initialize(refreshRemindersInBackground);
-    if (!on) return work.cancelByUniqueName(_refresh);
     // Android keeps the pace by itself. iOS takes it as the earliest moment, and decides alone.
     const pace = Duration(hours: 4);
     await work.registerPeriodicTask(
@@ -147,21 +146,33 @@ class PhoneReminders implements ReminderDevice {
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     );
   }
+
+  @override
+  Future<void> endRefreshInBackground() => Workmanager().cancelByUniqueName(_refresh);
 }
 
 /// Where the system starts the app without a window: another isolate, which shares nothing with the app but the disk.
 @pragma('vm:entry-point')
-void refreshRemindersInBackground() => Workmanager().executeTask((_, _) async {
-  // iOS gives 30 seconds.
-  await _refreshOnce().timeout(const Duration(seconds: 25), onTimeout: () {});
-  return true;
-});
-
-Future<void> _refreshOnce() async {
-  final container = ProviderContainer(retry: (_, _) => null, overrides: await readDeviceToRefresh());
-  try {
-    await BackgroundRefresh(container, PhoneReminders(), keptNow: () => readNow(KeptReminders.key)).run();
-  } finally {
-    container.dispose();
-  }
+void refreshRemindersInBackground() {
+  BackgroundRefresh? refresh;
+  Workmanager().executeTask(
+    (_, _) async {
+      final container = ProviderContainer(retry: (_, _) => null, overrides: await readDeviceToRefresh());
+      final running = refresh = BackgroundRefresh(
+        container,
+        PhoneReminders(),
+        keptNow: () => readNow(KeptReminders.key),
+        seenNow: () => readNow(KeptReminders.seenKey),
+      );
+      try {
+        // iOS gives 30 seconds.
+        await running.run().timeout(const Duration(seconds: 25), onTimeout: running.stop);
+      } finally {
+        container.dispose();
+      }
+      return true;
+    },
+    // Android, for instance when the network goes away.
+    onTaskStopped: (_, _) async => refresh?.stop(),
+  );
 }

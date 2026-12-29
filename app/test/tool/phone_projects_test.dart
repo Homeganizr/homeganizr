@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/core/reminders/reminder.dart';
 import 'package:homeganizr/design/tokens.dart';
 
 String _android(String path) => File('android/app/src/main/$path').readAsStringSync();
@@ -49,6 +50,22 @@ void main() {
     );
     expect(manifest, isNot(contains('android:required="true"')));
     expect(manifest, contains('android:usesCleartextTraffic="false"'));
+  });
+
+  test('after a restart of an Android phone, a notification whose time has passed is dropped, not shown', () {
+    final manifest = _android('AndroidManifest.xml');
+    expect(manifest, contains('android:name=".RemindersBootReceiver"'));
+    expect(manifest, isNot(contains('ScheduledNotificationBootReceiver')));
+    // It reads the moment from the first line of what `markOf` writes.
+    final at = DateTime.utc(2026, 12, 2);
+    final mark = markOf(Reminder(id: 1, at: at, channel: '', title: 't', body: 'b', opens: '/now'));
+    expect(int.parse(mark.split('\n').first), at.millisecondsSinceEpoch);
+  });
+
+  test('a release for Android keeps the icon of the notifications, which only the Dart code names', () {
+    expect(_android('res/raw/keep.xml'), contains('tools:keep="@drawable/ic_notification"'));
+    expect(File('android/app/src/main/res/drawable/ic_notification.xml').existsSync(), isTrue);
+    expect(File('lib/core/reminders/reminders_other.dart').readAsStringSync(), contains("'ic_notification'"));
   });
 
   test('iOS explains the camera, the photos and the local network, and nothing else, in the three languages', () {

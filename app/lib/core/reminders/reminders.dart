@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenableS
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../device/device.dart';
+import '../device/window.dart';
 import '../format/format.dart';
 import '../household/household_clock.dart';
 import '../l10n/l10n.dart';
@@ -32,7 +33,7 @@ ReminderDevice? reminderDevice(Ref ref) => null;
 /// - Every fresh read, and every change of the choices, the language or the time format, plans them again. The queries
 ///   read when the app comes to the front, after a live event and when the day turns.
 /// - A session that ends takes all of them back. After "Sign out", with another server and with another member, the
-///   choices go too.
+///   choices go too. A refresh in the background finds nothing wanted then, and ends itself.
 /// - Without an answer from the server, what was planned stays.
 @Riverpod(keepAlive: true)
 void reminders(Ref ref) {
@@ -47,12 +48,13 @@ void reminders(Ref ref) {
         .onError((error, _) => reportError(error!, 'reminders')),
   );
 
-  bool? refreshes;
-  void refresh({required bool on}) {
-    if (refreshes == on) return;
-    refreshes = on;
-    unawaited(device.refreshInBackground(on: on).onError((error, _) => reportError(error!, 'reminders')));
+  /// The refresh in the background ends some days after the member last had the app in front.
+  void seen() {
+    if (!ref.read(reminderSettingsProvider).any) return;
+    storage.write(KeptReminders.seenKey, '${time.now().millisecondsSinceEpoch}');
   }
+
+  ref.onDispose(ref.read(watchWindowProvider)(seen));
 
   ProviderSubscription<Object?>? tasks;
   ProviderSubscription<Object?>? things;
@@ -98,7 +100,10 @@ void reminders(Ref ref) {
       things?.close();
       things = null;
     }
-    refresh(on: choices.any);
+    if (choices.any) {
+      seen();
+      unawaited(device.refreshInBackground().onError((error, _) => reportError(error!, 'reminders')));
+    }
     plan();
   }
 
@@ -116,7 +121,9 @@ void reminders(Ref ref) {
       SignedIn(:final me) => me.member.id != kept.member,
     };
     if (foreign) {
-      storage.remove(KeptReminders.key);
+      storage
+        ..remove(KeptReminders.key)
+        ..remove(KeptReminders.seenKey);
       ref.invalidate(reminderSettingsProvider);
     }
     if (foreign || session is SignedOut || session is NotSetUp) {
@@ -128,7 +135,6 @@ void reminders(Ref ref) {
         );
       }
       unawaited(schedule.clear());
-      refresh(on: false);
     }
     if (session is! SignedIn) return;
     if (!foreign && kept != null && !kept.signedIn) ref.read(reminderSettingsProvider.notifier).change(kept.choices);

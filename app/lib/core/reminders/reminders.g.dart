@@ -64,7 +64,7 @@ String _$reminderDeviceHash() => r'37a41af34c42c27e7c3284ed5f8625380ecccd03';
 /// - Every fresh read, and every change of the choices, the language or the time format, plans them again. The queries
 ///   read when the app comes to the front, after a live event and when the day turns.
 /// - A session that ends takes all of them back. After "Sign out", with another server and with another member, the
-///   choices go too.
+///   choices go too. A refresh in the background finds nothing wanted then, and ends itself.
 /// - Without an answer from the server, what was planned stays.
 
 @ProviderFor(reminders)
@@ -76,7 +76,7 @@ final remindersProvider = RemindersProvider._();
 /// - Every fresh read, and every change of the choices, the language or the time format, plans them again. The queries
 ///   read when the app comes to the front, after a live event and when the day turns.
 /// - A session that ends takes all of them back. After "Sign out", with another server and with another member, the
-///   choices go too.
+///   choices go too. A refresh in the background finds nothing wanted then, and ends itself.
 /// - Without an answer from the server, what was planned stays.
 
 final class RemindersProvider extends $FunctionalProvider<void, void, void>
@@ -87,7 +87,7 @@ final class RemindersProvider extends $FunctionalProvider<void, void, void>
   /// - Every fresh read, and every change of the choices, the language or the time format, plans them again. The queries
   ///   read when the app comes to the front, after a live event and when the day turns.
   /// - A session that ends takes all of them back. After "Sign out", with another server and with another member, the
-  ///   choices go too.
+  ///   choices go too. A refresh in the background finds nothing wanted then, and ends itself.
   /// - Without an answer from the server, what was planned stays.
   RemindersProvider._()
     : super(
@@ -122,4 +122,4 @@ final class RemindersProvider extends $FunctionalProvider<void, void, void>
   }
 }
 
-String _$remindersHash() => r'142bd07576e5910285e23b055e1cae3354e796af';
+String _$remindersHash() => r'2c3cc92513dead9dc6455f4fde271e8e6a38e8a8';

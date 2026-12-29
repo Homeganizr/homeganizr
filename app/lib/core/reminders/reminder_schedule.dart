@@ -42,8 +42,9 @@ class ReminderSchedule {
     bool speaksFor(int id) => plan.kinds.contains(Reminder.kindOf(id));
     final waiting = await _device.waiting();
     final sent = _read(await _device.note());
-    // A task moved to a later time, or a summary to a later hour, is not said a second time.
-    bool isSaid(int id) => sent[id]?.isAfter(now) == false;
+    // A task moved to a later time, or a summary to a later hour, is not said a second time. What still waits was not
+    // said: Android can take a while after the time.
+    bool isSaid(int id) => sent[id]?.isAfter(now) == false && !waiting.containsKey(id);
     final others = [
       for (final id in waiting.keys)
         if (!speaksFor(id)) id,
@@ -57,17 +58,21 @@ class ReminderSchedule {
     };
     wanted.removeWhere((id, _) => !wanted.keys.take(most - others.length).contains(id));
 
-    final current = {for (final one in plan.reminders) one.id};
+    final chosen = wanted.values.toList();
+
+    final current = {for (final one in plan.reminders) one.id: one};
     for (final id in await _device.shown()) {
-      if (speaksFor(id) && !current.contains(id)) await _device.cancel(id);
+      if (speaksFor(id) && !current.containsKey(id)) await _device.cancel(id);
     }
     for (final MapEntry(key: id, value: mark) in waiting.entries) {
       if (!speaksFor(id)) continue;
-      final kept = wanted[id];
-      if (kept == null) {
-        await _device.cancel(id);
-      } else if (mark == markOf(kept)) {
+      final next = wanted[id] ?? current[id];
+      final isSame = next != null && mark == markOf(next);
+      if (isSame && (wanted.containsKey(id) || !next.at.isAfter(now))) {
+        // Its time has come, and the system is about to show it: it stays too.
         wanted.remove(id);
+      } else if (!wanted.containsKey(id)) {
+        await _device.cancel(id);
       }
     }
     if (!isLast()) return;
@@ -76,13 +81,13 @@ class ReminderSchedule {
       _write({
         for (final MapEntry(key: id, value: at) in sent.entries)
           if (!at.isAfter(now) && now.difference(at) < _remembered || others.contains(id)) id: at,
-        for (final one in plan.reminders)
-          if (one.at.isAfter(now) && !isSaid(one.id)) one.id: one.at,
+        for (final one in chosen) one.id: one.at,
       }),
     );
     for (final reminder in wanted.values) {
       if (!isLast()) return;
-      await _device.schedule(reminder);
+      // The system refuses a time that has passed, and planning takes a moment.
+      if (reminder.at.isAfter(_now())) await _device.schedule(reminder);
     }
   }
 

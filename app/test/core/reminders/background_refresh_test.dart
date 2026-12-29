@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/reminders/background_refresh.dart';
 import 'package:homeganizr/core/reminders/reminder.dart';
@@ -23,6 +25,8 @@ void main() {
 
   /// What the disk holds.
   String? disk;
+  DateTime? seen;
+  late BackgroundRefresh work;
 
   /// A phone where "Old" waits since the last read.
   void refreshTest(String name, Future<void> Function(Core core, Future<void> Function() refresh) body) =>
@@ -30,6 +34,7 @@ void main() {
         core.sleep(DateTime.utc(2026, 12, 2, 6).difference(core.time.now()));
         device = FakeDevice();
         disk = _kept();
+        seen = core.time.now();
         await device.schedule(
           Reminder(
             id: Reminder.idOf(ReminderKind.task, 'Old'),
@@ -43,7 +48,12 @@ void main() {
         core.server.handlers[_me] = (_) => json(200, member());
         core.server.handlers[_now] = (_) => json(200, now(dueToday: [entry('Bins', time: '20:00')]));
         core.server.handlers['GET /api/v1/upcoming'] = (_) => json(200, upcoming(const {}));
-        final work = BackgroundRefresh(core.container, device, keptNow: () async => disk);
+        work = BackgroundRefresh(
+          core.container,
+          device,
+          keptNow: () async => disk,
+          seenNow: () async => seen == null ? null : '${seen!.millisecondsSinceEpoch}',
+        );
         await body(core, () => core.done(work.run()));
       }, overrides: [zoneOffsetOverride(const Duration(hours: 1))]);
 
@@ -72,6 +82,7 @@ void main() {
       await refresh();
       expect(device.scheduled, isEmpty);
       expect(core.server.requests, isEmpty);
+      expect(device.log.last, 'refresh off');
     });
   }
 
@@ -100,6 +111,52 @@ void main() {
     };
     await refresh();
     expect(device.scheduled, isEmpty);
+  });
+
+  refreshTest('stopped by the system before it plans, after a sign-out, it leaves nothing', (core, refresh) async {
+    final held = Held();
+    core.server.handlers[_now] = held.call;
+    final running = work.run();
+    await core.wait();
+    disk = null;
+    await device.cancelAll();
+    await core.done(work.stop());
+    held.answer(json(200, now(dueToday: [entry('Bins', time: '20:00')])));
+    await core.done(running);
+    expect(device.scheduled, isEmpty);
+  });
+
+  refreshTest('stopped by the system while it plans, after a sign-out, it leaves nothing', (core, refresh) async {
+    core.server.handlers[_now] = (_) => json(
+      200,
+      now(
+        dueToday: [
+          entry('Bins', time: '20:00'),
+          entry('Pills', time: '21:00'),
+        ],
+      ),
+    );
+    Future<void>? stopped;
+    device.onSchedule = () {
+      if (stopped != null) return;
+      // The sign-out takes everything back between the first notification and the second.
+      disk = null;
+      device.scheduled.clear();
+      stopped = work.stop();
+    };
+    unawaited(work.run());
+    await core.wait();
+    await core.done(stopped!);
+    expect(device.scheduled, isEmpty);
+  });
+
+  refreshTest('it reads no more a week after the app was last in front, and what waits stays', (core, refresh) async {
+    core.sleep(const Duration(days: 7, minutes: 1));
+    await refresh();
+    seen = null;
+    await refresh();
+    expect(core.server.requests, isEmpty);
+    expect(device.titles, ['Old']);
   });
 
   refreshTest('a choice changed in the app meanwhile is planned', (core, refresh) async {

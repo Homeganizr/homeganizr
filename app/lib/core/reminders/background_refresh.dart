@@ -16,10 +16,14 @@ import 'reminder_schedule.dart';
 
 /// Reads the server once and plans the notifications again, while the app itself may be open, asleep or gone.
 ///
-/// The app can sign out, or change the choices, at any moment meanwhile. So what the disk holds is looked at again after
-/// the plan is in place, and a plan that is not wanted any more is taken back.
+/// The app can sign out, or change the choices, at any moment meanwhile. So what the disk holds is looked at again
+/// before and after the plan is put in place, and a plan that is not wanted any more is taken back.
 class BackgroundRefresh {
-  BackgroundRefresh(this._container, this._device, {required this.keptNow});
+  BackgroundRefresh(this._container, this._device, {required this.keptNow, required this.seenNow});
+
+  /// How long it goes on after the member last had the app in front. Each read counts as a use of the session, so without
+  /// an end a phone that nobody opens would stay signed in.
+  static const patience = Duration(days: 7);
 
   final ProviderContainer _container;
   final ReminderDevice _device;
@@ -27,27 +31,45 @@ class BackgroundRefresh {
   /// What the disk holds of [KeptReminders] at this moment.
   final Future<String?> Function() keptNow;
 
+  /// And of [KeptReminders.seenKey].
+  final Future<String?> Function() seenNow;
+
+  /// What the disk held when the plan was made.
+  String? _planned;
+  bool _isStopped = false;
+
   late final _schedule = ReminderSchedule(_device, _container.read(deviceTimeProvider).now);
 
   Future<void> run() async {
-    // A second time when the member changed the choices meanwhile.
-    for (var tries = 0; tries < 3; tries++) {
-      final text = await keptNow();
-      final plan = await _plan(KeptReminders.read(text));
-      if (plan == null) return;
+    // Again when the member changed the choices meanwhile.
+    for (var tries = 0; tries < 3 && !_isStopped; tries++) {
+      final text = _planned = await keptNow();
+      final kept = KeptReminders.read(text);
+      if (kept == null || !kept.signedIn || !kept.choices.any) {
+        await _schedule.clear();
+        if (await keptNow() != text) continue;
+        return _device.endRefreshInBackground();
+      }
+      final seen = DateTime.fromMillisecondsSinceEpoch(int.tryParse(await seenNow() ?? '') ?? 0);
+      if (_container.read(deviceTimeProvider).now().difference(seen) > patience) return;
+      final plan = await _plan(kept);
+      if (plan == null || _isStopped) return;
+      if (await keptNow() != text) continue;
       await _schedule.put(plan);
       if (await keptNow() == text) return;
     }
-    await _schedule.clear();
+    if (!_isStopped) await _schedule.clear();
+  }
+
+  /// The system ends the refresh now. What it has planned for choices that are gone is taken back first.
+  Future<void> stop() async {
+    _isStopped = true;
+    if (_planned != null && await keptNow() != _planned) await _schedule.clear();
   }
 
   /// Null when nothing is to be planned: everything is taken back then, or stays because the server gave no answer.
-  Future<ReminderPlan?> _plan(KeptReminders? kept) async {
+  Future<ReminderPlan?> _plan(KeptReminders kept) async {
     final origin = _container.read(serverOriginProvider);
-    if (kept == null || !kept.signedIn || !kept.choices.any) {
-      await _schedule.clear();
-      return null;
-    }
     // The phone was not unlocked since it started, so its server cannot be read.
     if (origin == null) return null;
     final choices = kept.choices;

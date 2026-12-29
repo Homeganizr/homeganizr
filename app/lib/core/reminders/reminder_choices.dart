@@ -83,6 +83,9 @@ class KeptReminders {
   /// Where the device keeps them.
   static const key = 'homeganizr.reminders';
 
+  /// Where the device keeps the last time that the app was in front, in milliseconds. It goes with the choices.
+  static const seenKey = 'homeganizr.reminders.seen';
+
   /// Null for nothing, and for what cannot be read.
   static KeptReminders? read(String? text) {
     if (text == null) return null;

@@ -21,6 +21,9 @@ class FakeDevice implements ReminderDevice {
   int asked = 0;
   void Function(String address)? tap;
 
+  /// Called before each notification is planned.
+  void Function()? onSchedule;
+
   /// While set, [waiting] waits for it.
   Completer<void>? slow;
 
@@ -53,6 +56,7 @@ class FakeDevice implements ReminderDevice {
   Future<Set<int>> shown() async => visible.keys.toSet();
   @override
   Future<void> schedule(Reminder reminder) async {
+    onSchedule?.call();
     log.add('schedule');
     scheduled[reminder.id] = reminder;
   }
@@ -76,7 +80,9 @@ class FakeDevice implements ReminderDevice {
   @override
   Future<void> keepNote(String? text) async => kept = text;
   @override
-  Future<void> refreshInBackground({required bool on}) async => log.add('refresh ${on ? 'on' : 'off'}');
+  Future<void> refreshInBackground() async => log.add('refresh on');
+  @override
+  Future<void> endRefreshInBackground() async => log.add('refresh off');
 }
 
 /// The tasks as the phone reads them.

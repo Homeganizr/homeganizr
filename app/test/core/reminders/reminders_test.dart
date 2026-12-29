@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' show SizedBox;
+import 'package:flutter/widgets.dart' show AppLifecycleState, SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/reminders/reminder.dart';
 import 'package:homeganizr/core/reminders/reminder_choices.dart';
@@ -86,7 +86,21 @@ void main() {
     expect(_device.titles.toSet(), {'Things to look at'});
     await _choose(core, const ReminderChoices());
     expect(_device.scheduled, isEmpty);
-    expect(_device.log.lastWhere((line) => line.startsWith('refresh')), 'refresh off');
+  });
+
+  _phoneTest('the device keeps when the app was last in front, for the refresh in the background', (core) async {
+    await openApp(core, '/house', me: member());
+    expect(core.storage.values, isNot(contains(KeptReminders.seenKey)));
+    await _choose(core, _tasksOn);
+    core.sleep(const Duration(hours: 1));
+    core.tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    expect(core.storage.values[KeptReminders.seenKey], '${core.time.now().millisecondsSinceEpoch}');
+    core.tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await core.wait();
   });
 
   _phoneTest('a change that the server tells is planned at once', (core) async {
@@ -131,8 +145,9 @@ void main() {
       expect(_device.scheduled, isEmpty);
       expect(_device.visible, isEmpty);
       expect(_device.kept, isNull);
-      expect(_device.log.lastWhere((line) => line.startsWith('refresh')), 'refresh off');
-      expect(core.storage.values, isNot(contains(KeptReminders.key)));
+      expect(core.storage.values.keys, isNot(contains(startsWith(KeptReminders.key))));
+      // A refresh that runs has to see it and to take back what it plans. So nothing stops it here.
+      expect(_device.log, isNot(contains('refresh off')));
     });
 
     _phoneTest('when the session has ended by itself; the choices wait for the same member', (core) async {

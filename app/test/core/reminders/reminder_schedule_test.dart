@@ -86,6 +86,31 @@ void main() {
     expect(device.visible, hasLength(1));
   });
 
+  test('one that the system shows late is left alone, unless it is gone from the plan', () async {
+    await schedule.put(_plan([_one('a'), _one('done')]));
+    now = _start.add(const Duration(hours: 1, minutes: 3));
+    await schedule.put(_plan([_one('a')]));
+    expect(device.titles, ['a']);
+    // Moved before it was shown: it was not said yet.
+    await schedule.put(_plan([_one('a', hours: 6)]));
+    expect(device.scheduled.values.single.at, _start.add(const Duration(hours: 6)));
+  });
+
+  test('one that the limit left out was not said', () async {
+    final all = [for (var i = 1; i <= 61; i++) _one('$i', hours: i)];
+    await schedule.put(_plan(all));
+    now = _start.add(const Duration(hours: 61, minutes: 1));
+    device.arrive(now);
+    await schedule.put(_plan([_one('61', hours: 70)]));
+    expect(device.titles, ['61']);
+  });
+
+  test('a time that comes while the plan is put in place does not stop the others', () async {
+    device.onSchedule = () => now = _start.add(const Duration(hours: 2));
+    await schedule.put(_plan([_one('a'), _one('b', hours: 2), _one('c', hours: 3)]));
+    expect(device.titles, ['a', 'c']);
+  });
+
   test('one that is shown goes away with its task, and stays otherwise', () async {
     await schedule.put(_plan([_one('done'), _one('open')]));
     now = _start.add(const Duration(hours: 2));
