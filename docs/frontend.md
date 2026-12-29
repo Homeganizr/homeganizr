@@ -99,6 +99,18 @@ What members see is in [[places]]; the database side is in [[tenancy#Places and 
 - An open item reads again on `tasks.changed` and when the household's day turns, since its "Tasks" panel shows next dates. An open task reads again on `items.changed` and `places.changed`.
 - A task opened from an item, or an item opened from a task, keeps the way back to where it was opened from. Chosen items not yet saved are read one request each on a live event.
 
+## Reminders on a phone or a tablet
+
+The notifications of [[product#Notifications]] are planned on the device, in `app/lib/core/reminders/`. Nothing on the server knows them.
+
+- **Packages.** `flutter_local_notifications` shows and schedules them; `workmanager` runs the background refresh. Neither needs a key of a cloud service, and the app has no push entitlement.
+- **What it reads.** The operations the screens already use: Now, Upcoming and the two item lists. There is no operation of its own.
+- **The plan.** Today and the next 6 days, at most the 60 nearest notifications (an iPhone keeps 64). Each fresh read while the app is open, each return to the front and each background refresh replaces the plan.
+- **The background refresh.** Android: about every 4 hours when there is a network; a notification can then come late, up to about an hour. iOS: the `fetch` background mode with one task identifier, at most every 4 hours and when the system decides. It stops 7 days after the app was last opened ([[tenancy#How long a session lasts, and how many]]).
+- **Android.** The app declares `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `VIBRATE`, `WAKE_LOCK` and `ACCESS_NETWORK_STATE`, with no exact alarm and no foreground service. After a restart of the phone, notifications whose time has passed are dropped before any is shown. The release build keeps the notification icon.
+- **The choices** are kept on the device, for one member on one server. Signing out, another server or another member deletes them; every planned notification is cancelled whenever the session ends, and a background refresh running at that moment takes its own plan back.
+- **The web build** has none of this and shows no panel.
+
 ## An app too old for the server
 
 What members see is in [[product#Live updates]]; the server's side is in [[architecture#HTTP server rules]].
