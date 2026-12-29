@@ -11,6 +11,7 @@ import '../base/mouse_scroll.dart';
 import '../base/pressable.dart';
 import '../theme.dart';
 import '../tokens.dart';
+import 'chip.dart';
 import 'choice_keys.dart';
 import 'type.dart';
 
@@ -21,6 +22,7 @@ class SegmentedOption {
     this.label, {
     this.semanticLabel,
     this.example,
+    this.mark,
     this.disabled = false,
     this.maxWidth = double.infinity,
     this.preview,
@@ -36,6 +38,9 @@ class SegmentedOption {
 
   /// A short example under the label.
   final String? example;
+
+  /// The colour that the option stands for, as a small square before the label.
+  final MemberColor? mark;
   final bool disabled;
 
   /// For a name that may be long. A longer [label] is cut with an ellipsis: the mouse and the keyboard focus show it
@@ -272,6 +277,20 @@ class _SegmentedControlState extends State<SegmentedControl> {
                   child: ArcadeText(option.label, style: style, maxLines: 1),
                 )
               : ArcadeText(option.label, style: style, textAlign: TextAlign.center);
+          final mark = option.mark;
+          final marked = mark == null
+              ? label
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    Opacity(
+                      opacity: option.disabled ? 0.4 : 1,
+                      child: ColoredBox(color: mark.of(colors), child: const SizedBox.square(dimension: 14)),
+                    ),
+                    Flexible(child: label),
+                  ],
+                );
           final EdgeInsets padding;
           if (widget.look == SegmentedLook.days) {
             padding = EdgeInsets.zero;
@@ -295,7 +314,7 @@ class _SegmentedControlState extends State<SegmentedControl> {
               widthFactor: withExamples || widget.look == SegmentedLook.fill ? null : 1,
               heightFactor: 1,
               child: option.example == null
-                  ? label
+                  ? marked
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       spacing: 3,

@@ -78,6 +78,15 @@
   "@shellSignOutFailed": {
     "description": "shell.signOutFailed"
   },
+  "shellMe": "Me, {name}",
+  "@shellMe": {
+    "description": "shell.me",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "filtersWho": "Who",
   "@filtersWho": {
     "description": "filters.who"
@@ -715,9 +724,25 @@
   "@screensHouseSub": {
     "description": "screens.house.sub"
   },
-  "screensHouseSignedIn": "Signed in as b{name}b",
-  "@screensHouseSignedIn": {
-    "description": "screens.house.signedIn",
+  "screensHouseOwn": "Your own settings are in meMeme.",
+  "@screensHouseOwn": {
+    "description": "screens.house.own"
+  },
+  "screensMeTitle": "Me",
+  "@screensMeTitle": {
+    "description": "screens.me.title"
+  },
+  "screensMeEyebrow": "Your account",
+  "@screensMeEyebrow": {
+    "description": "screens.me.eyebrow"
+  },
+  "screensMeSub": "Your name, how you sign in and how the app works for you. What everyone shares is in houseHousehouse.",
+  "@screensMeSub": {
+    "description": "screens.me.sub"
+  },
+  "screensMeSignedIn": "Signed in as b{name}b",
+  "@screensMeSignedIn": {
+    "description": "screens.me.signedIn",
     "placeholders": {
       "name": {
         "type": "String"
@@ -1707,6 +1732,42 @@
   "screensResetUnavailable": "We couldn’t save your password right now. Try again in a moment.",
   "@screensResetUnavailable": {
     "description": "screens.reset.unavailable"
+  },
+  "screensConfirmEmailTitle": "Confirm your new email",
+  "@screensConfirmEmailTitle": {
+    "description": "screens.confirmEmail.title"
+  },
+  "screensConfirmEmailIntro": "From then on, you sign in to Homeganizr with this address.",
+  "@screensConfirmEmailIntro": {
+    "description": "screens.confirmEmail.intro"
+  },
+  "screensConfirmEmailPasswordHint": "Type the password of your account to confirm it is you.",
+  "@screensConfirmEmailPasswordHint": {
+    "description": "screens.confirmEmail.passwordHint"
+  },
+  "screensConfirmEmailSubmit": "Use this email",
+  "@screensConfirmEmailSubmit": {
+    "description": "screens.confirmEmail.submit"
+  },
+  "screensConfirmEmailDoneTitle": "Your email is changed",
+  "@screensConfirmEmailDoneTitle": {
+    "description": "screens.confirmEmail.doneTitle"
+  },
+  "screensConfirmEmailDone": "Sign in with the new address from now on. Your devices stay signed in.",
+  "@screensConfirmEmailDone": {
+    "description": "screens.confirmEmail.done"
+  },
+  "screensConfirmEmailOpenMe": "Open Homeganizr",
+  "@screensConfirmEmailOpenMe": {
+    "description": "screens.confirmEmail.openMe"
+  },
+  "screensConfirmEmailUnusable": "A link works once, for a short time, and only until a newer one is asked for. You can ask for another one in Me, under Email.",
+  "@screensConfirmEmailUnusable": {
+    "description": "screens.confirmEmail.unusable"
+  },
+  "screensConfirmEmailUnavailable": "We couldn't change your email right now. Try again in a moment.",
+  "@screensConfirmEmailUnavailable": {
+    "description": "screens.confirmEmail.unavailable"
   },
   "screensThingsTitle": "Things",
   "@screensThingsTitle": {
@@ -2877,6 +2938,10 @@
   "@agentsToolsUpdateMe": {
     "description": "agents.tools.update_me"
   },
+  "agentsToolsUpdateMyProfile": "Change your name and colour",
+  "@agentsToolsUpdateMyProfile": {
+    "description": "agents.tools.update_my_profile"
+  },
   "agentsToolsUpdateTask": "Change a task",
   "@agentsToolsUpdateTask": {
     "description": "agents.tools.update_task"
@@ -3267,7 +3332,7 @@
   "@agentsOnceDoneSaid": {
     "description": "agents.once.doneSaid"
   },
-  "agentsLimitsIn": "The household's limits on what agents may do are in the Household panel.",
+  "agentsLimitsIn": "The household's limits on what agents may do are in houseHousehouse.",
   "@agentsLimitsIn": {
     "description": "agents.limitsIn"
   },
@@ -4323,5 +4388,139 @@
   "scanClose": "Close",
   "@scanClose": {
     "description": "scan.close"
+  },
+  "profileTitle": "Profile",
+  "@profileTitle": {
+    "description": "profile.title"
+  },
+  "profileNote": "How everyone in the household sees you.",
+  "@profileNote": {
+    "description": "profile.note"
+  },
+  "profileColourLegend": "Colour",
+  "@profileColourLegend": {
+    "description": "profile.colourLegend"
+  },
+  "profileColoursMagenta": "Magenta",
+  "@profileColoursMagenta": {
+    "description": "profile.colours.magenta"
+  },
+  "profileColoursYellow": "Yellow",
+  "@profileColoursYellow": {
+    "description": "profile.colours.yellow"
+  },
+  "profileColoursLime": "Lime",
+  "@profileColoursLime": {
+    "description": "profile.colours.lime"
+  },
+  "profileColoursViolet": "Violet",
+  "@profileColoursViolet": {
+    "description": "profile.colours.violet"
+  },
+  "profileColoursSky": "Sky blue",
+  "@profileColoursSky": {
+    "description": "profile.colours.sky"
+  },
+  "profileColourNote": "You can't choose a colour that another member has.",
+  "@profileColourNote": {
+    "description": "profile.colourNote"
+  },
+  "profileSaveKey": "Save",
+  "@profileSaveKey": {
+    "description": "profile.saveKey"
+  },
+  "profileSaved": "Profile saved.",
+  "@profileSaved": {
+    "description": "profile.saved"
+  },
+  "profileFailed": "That could not be saved. Try again in a moment.",
+  "@profileFailed": {
+    "description": "profile.failed"
+  },
+  "emailTitle": "Email",
+  "@emailTitle": {
+    "description": "email.title"
+  },
+  "emailCurrent": "You sign in with b{email}b.",
+  "@emailCurrent": {
+    "description": "email.current",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "emailLoading": "Checking for a change that waits…",
+  "@emailLoading": {
+    "description": "email.loading"
+  },
+  "emailLoadFailed": "We could not check whether a change of email is waiting.",
+  "@emailLoadFailed": {
+    "description": "email.loadFailed"
+  },
+  "emailWaiting": "Waiting for confirmation at b{email}b.",
+  "@emailWaiting": {
+    "description": "email.waiting",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "emailWaitingNote": "Check the mailbox of the new address and open the link there. Until then you sign in as before.",
+  "@emailWaitingNote": {
+    "description": "email.waitingNote"
+  },
+  "emailCancelKey": "Cancel the change",
+  "@emailCancelKey": {
+    "description": "email.cancelKey"
+  },
+  "emailCancelled": "The change of email is cancelled.",
+  "@emailCancelled": {
+    "description": "email.cancelled"
+  },
+  "emailNewLabel": "New email",
+  "@emailNewLabel": {
+    "description": "email.newLabel"
+  },
+  "emailNewHint": "We will send a link to this address. Your email changes when the link is used.",
+  "@emailNewHint": {
+    "description": "email.newHint"
+  },
+  "emailPasswordHint": "Asked again because your email is how you sign in.",
+  "@emailPasswordHint": {
+    "description": "email.passwordHint"
+  },
+  "emailSendKey": "Send the link",
+  "@emailSendKey": {
+    "description": "email.sendKey"
+  },
+  "emailFailed": "That did not work. Try again in a moment.",
+  "@emailFailed": {
+    "description": "email.failed"
+  },
+  "passwordTitle": "Password",
+  "@passwordTitle": {
+    "description": "password.title"
+  },
+  "passwordNote": "This device stays signed in. Every other device is signed out and has to use the new password.",
+  "@passwordNote": {
+    "description": "password.note"
+  },
+  "passwordCurrentLabel": "Current password",
+  "@passwordCurrentLabel": {
+    "description": "password.currentLabel"
+  },
+  "passwordSaveKey": "Change password",
+  "@passwordSaveKey": {
+    "description": "password.saveKey"
+  },
+  "passwordChanged": "Your password is changed. Every other device is signed out.",
+  "@passwordChanged": {
+    "description": "password.changed"
+  },
+  "passwordFailed": "That could not be saved. Try again in a moment.",
+  "@passwordFailed": {
+    "description": "password.failed"
   }
 }

@@ -6,6 +6,9 @@ import 'way_back.dart';
 
 const newTaskPath = '/tasks/new';
 
+/// The member's own screen. It is no entry of the menu: the key with their initial opens it.
+const mePath = '/me';
+
 /// Every "Add task" key goes through here.
 void goToNewTask(BuildContext context) => openEditor(context, newTaskPath);
 

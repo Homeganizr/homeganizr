@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
+
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
@@ -13,9 +15,10 @@ import (
 var ErrWrongPassword = errors.New("the password is not the signed-in member's")
 
 // ConfirmPassword asks the signed-in member for their own current password
-// again (docs/product.md, "Devices", "The password, asked again"). Two
-// operations ask for it, because each opens a way into the household that
-// outlasts the session: creating an agent token and inviting a member. It
+// again (docs/product.md, "Devices", "The password, asked again"). The
+// operations that ask for it open a way into the household that outlasts the
+// session (creating an agent token, inviting a member) or change how the
+// member signs in (OwnAccountService). It
 // returns nil for the right password, ErrWrongPassword for another one, and a
 // *TooManyError while the device waits.
 //
@@ -39,9 +42,24 @@ var ErrWrongPassword = errors.New("the password is not the signed-in member's")
 // runs it before any effect of its own and before the transaction whose
 // final check covers the whole operation.
 func (s *AccountService) ConfirmPassword(ctx context.Context, password string) error {
+	_, err := s.confirmPassword(ctx, password)
+	return err
+}
+
+// confirmedPassword is what a right password was checked against: a change
+// that depends on it holds the credential to the same verifier in its own
+// transaction (CredentialRepository.HoldVerifier).
+type confirmedPassword struct {
+	credential store.Credential
+	deviceID   uuid.UUID
+}
+
+// confirmPassword is ConfirmPassword, and says what the password was checked
+// against.
+func (s *AccountService) confirmPassword(ctx context.Context, password string) (confirmedPassword, error) {
 	id, ok := auth.From(ctx)
 	if !ok || id.SessionKey == nil {
-		return errNotSignedIn
+		return confirmedPassword{}, errNotSignedIn
 	}
 	now := s.now()
 	var (
@@ -69,16 +87,42 @@ func (s *AccountService) ConfirmPassword(ctx context.Context, password string) e
 	if errors.Is(err, store.ErrNotFound) {
 		// The member or their device was removed while this request was on its
 		// way, and the session with them.
-		return auth.ErrNotSignedIn
+		return confirmedPassword{}, auth.ErrNotSignedIn
 	}
 	if err != nil {
-		return err
+		return confirmedPassword{}, err
 	}
 
 	right, err := s.checkDevicePassword(ctx, dev.ID, password, cred)
 	if err == nil && !right {
-		return ErrWrongPassword
+		return confirmedPassword{}, ErrWrongPassword
 	}
 	s.settleDevice(ctx, dev, counted, err == nil)
-	return err
+	if err != nil {
+		return confirmedPassword{}, err
+	}
+	return confirmedPassword{credential: cred, deviceID: dev.ID}, nil
+}
+
+// confirmAsAtSignIn checks the password of the member cred belongs to for a
+// request that has no session (OwnAccountService.ConfirmEmailChange): nil for
+// the right one, ErrWrongPassword for another. The try is counted as an
+// ordinary one at signing in with cred's email (SignIn), in the same counts and
+// with the same pauses, so it is no other place to guess a password.
+func (s *AccountService) confirmAsAtSignIn(ctx context.Context, cred store.Credential, password string, client Client) error {
+	try, err := s.countTry(ctx, LimitSignIn, s.signInLimits(client, cred.Email), s.now())
+	if err != nil {
+		return err
+	}
+	right, err := s.checkPassword(ctx, password, cred, true, client)
+	if err != nil {
+		// Never compared: given back as SignIn does.
+		try.giveBack(ctx, triesPair, triesEmail)
+		return err
+	}
+	if !right {
+		return ErrWrongPassword
+	}
+	try.right(ctx)
+	return nil
 }

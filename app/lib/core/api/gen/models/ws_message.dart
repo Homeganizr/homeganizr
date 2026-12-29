@@ -6,6 +6,7 @@ import '../session/models/me.dart';
 import 'ws_agent_settings_changed_type.dart';
 import 'ws_agent_tokens_changed_type.dart';
 import 'ws_devices_changed_type.dart';
+import 'ws_email_change_changed_type.dart';
 import 'ws_hello_type.dart';
 import 'ws_household_changed_type.dart';
 import 'ws_invites_changed_type.dart';
@@ -47,6 +48,8 @@ sealed class WSMessage {
         return WSAgentTokensChanged.fromJson(json);
       case "WSDevicesChanged":
         return WSDevicesChanged.fromJson(json);
+      case "WSEmailChangeChanged":
+        return WSEmailChangeChanged.fromJson(json);
       case "hello":
         return WSHello.fromJson(json);
       case "me.updated":
@@ -71,6 +74,8 @@ sealed class WSMessage {
         return WSAgentTokensChanged.fromJson(json);
       case "devices.changed":
         return WSDevicesChanged.fromJson(json);
+      case "email_change.changed":
+        return WSEmailChangeChanged.fromJson(json);
       default:
         if (json["type"] is! String) {
           throw ArgumentError("Expected a string discriminator: type");
@@ -100,7 +105,7 @@ sealed class WSMessage {
   /// Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, the list of tasks, an open task, and an open item, which lists the tasks that name it. Pausing, resuming and deleting a task send it too.
   const factory WSMessage.asWSTasksChanged() = WSTasksChanged;
 
-  /// Sent to every connection of the household when its members changed (a person joined with an invite, or a member was removed), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers.
+  /// Sent to every connection of the household when its members changed (a person joined with an invite, a member was removed, or one changed their name or colour), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers.
   const factory WSMessage.asWSMembersChanged() = WSMembersChanged;
 
   /// Sent to every connection of the household's owner when the waiting invites changed (one was added, sent again, withdrawn or used to join). A signal only, carrying nothing: the browser reads the invites again with listInvites.
@@ -117,6 +122,9 @@ sealed class WSMessage {
 
   /// Sent to every connection of one member when their devices changed (one signed in, signed out, was removed or was forgotten), the one that caused it included. A signal only, carrying nothing: the browser reads them again with listDevices.
   const factory WSMessage.asWSDevicesChanged() = WSDevicesChanged;
+
+  /// Sent to every connection of one member when their waiting change of email changed (asked for, cancelled or confirmed), the one that caused it included. A new password ends the change too, but also every connection of the member, which then reads everything again. A signal only, carrying nothing: the browser reads it again with getMyEmailChange.
+  const factory WSMessage.asWSEmailChangeChanged() = WSEmailChangeChanged;
 
   Map<String, Object?> toJson();
 }
@@ -252,7 +260,7 @@ class const WSTasksChanged() with _$WSTasksChanged implements WSMessage {
   Map<String, Object?> toJson() => {..._$WSTasksChangedToJson(this), "type": "tasks.changed"};
 }
 
-/// Sent to every connection of the household when its members changed (a person joined with an invite, or a member was removed), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers.
+/// Sent to every connection of the household when its members changed (a person joined with an invite, a member was removed, or one changed their name or colour), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const WSMembersChanged() with _$WSMembersChanged implements WSMessage {
@@ -364,6 +372,25 @@ class const WSDevicesChanged() with _$WSDevicesChanged implements WSMessage {
   @JsonKey(includeFromJson: false, includeToJson: false)
   WSDevicesChangedType get type => WSDevicesChangedType.devicesChanged;
   Map<String, Object?> toJson() => {..._$WSDevicesChangedToJson(this), "type": "devices.changed"};
+}
+
+/// Sent to every connection of one member when their waiting change of email changed (asked for, cancelled or confirmed), the one that caused it included. A new password ends the change too, but also every connection of the member, which then reads everything again. A signal only, carrying nothing: the browser reads it again with getMyEmailChange.
+@Freezed(fromJson: false, toJson: false)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+class const WSEmailChangeChanged() with _$WSEmailChangeChanged implements WSMessage {
+  factory WSEmailChangeChanged.fromJson(Map<String, Object?> json) {
+    if (!json.containsKey("type") || json["type"] != "email_change.changed") {
+      throw ArgumentError("Invalid discriminator: type");
+    }
+    return _$WSEmailChangeChangedFromJson({
+      for (final entry in json.entries)
+        if (!const <String>{"type"}.contains(entry.key)) entry.key: entry.value,
+    });
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  WSEmailChangeChangedType get type => WSEmailChangeChangedType.emailChangeChanged;
+  Map<String, Object?> toJson() => {..._$WSEmailChangeChangedToJson(this), "type": "email_change.changed"};
 }
 
 Object? _freezeUnknownJson(Object? value) => switch (value) {

@@ -116,3 +116,12 @@ WSDevicesChanged _$WSDevicesChangedFromJson(Map<String, dynamic> json) {
 
 Map<String, dynamic> _$WSDevicesChangedToJson(WSDevicesChanged instance) =>
     <String, dynamic>{};
+
+WSEmailChangeChanged _$WSEmailChangeChangedFromJson(Map<String, dynamic> json) {
+  $checkKeys(json, allowedKeys: const []);
+  return WSEmailChangeChanged();
+}
+
+Map<String, dynamic> _$WSEmailChangeChangedToJson(
+  WSEmailChangeChanged instance,
+) => <String, dynamic>{};

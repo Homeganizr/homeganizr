@@ -22,7 +22,7 @@ async function read<T>(address: URL): Promise<T> {
  *
  * The link holds a secret: no error here shows it.
  */
-export async function linkFromMail(recipient: string, path: "/join" | "/reset-password") {
+export async function linkFromMail(recipient: string, path: "/join" | "/reset-password" | "/confirm-email") {
   const search = new URL("/api/v1/search", mailpit);
   search.searchParams.set("query", `to:${recipient}`);
   const seen = new Set<string>();

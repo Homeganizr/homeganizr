@@ -1,17 +1,14 @@
-import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:homeganizr/core/session/before_sign_out.dart';
-import 'package:homeganizr/core/session/not_saved.dart';
 import 'package:homeganizr/design/design.dart';
 
+import '../agents_entries.dart' as agents;
+import '../frame_entries.dart';
 import '../support.dart';
-import 'agents_entries.dart' as agents;
-import 'frame_entries.dart';
 import 'members_entries.dart' as members;
 
-const _parts = ['members', 'household', 'language', 'time-format', 'agents', 'devices'];
+const _parts = ['members', 'household'];
 
 /// The names of the panels, from the top.
 List<String> panels(WidgetTester tester) {
@@ -28,95 +25,50 @@ void _fill(Core core, String name) {
     'GET /api/v1/members': [members.listed('sam', name, owner: true), members.listed('noor', name)],
     'GET /api/v1/invites': [members.invite('kim', name, deliveryFailed: true)],
     'GET /api/v1/agent-settings': agents.limits(off: ['delete_task']),
-    'GET /api/v1/agent-tokens': [
-      agents.token(name, lastUsed: '2030-12-02'),
-      agents.token('$name 2', state: 'revoked', revoked: '2030-12-03'),
-    ],
-    'GET /api/v1/devices': [
-      for (final (id, current) in [('here', true), ('there', false)])
-        {
-          'id': id,
-          'browser': 'firefox',
-          'system': 'mac',
-          'current': current,
-          'signed_in': current,
-          'last_used_at': '2030-12-02T12:00:00Z',
-        },
-    ],
   };
   for (final MapEntry(key: request, value: answer) in lists.entries) {
     core.server.handlers[request] = (_) => json(200, answer);
   }
 }
 
-/// Something of a feature that must reach the server before the session ends.
-class _Job extends BeforeSignOut {
-  Completer<bool>? _sending = Completer();
-
-  void answer() {
-    _sending!.complete(true);
-    _sending = null;
-  }
-
-  @override
-  NotSaved get kind => NotSaved.count;
-
-  @override
-  Future<bool>? send() => _sending?.future;
-}
-
 void main() {
   setUpAll(loadFonts);
 
-  screenTest('House shows its six panels in order, and who is signed in at the foot', (core) async {
+  screenTest('House shows who lives here and the household, and nothing that is the member\'s alone', (core) async {
     await openApp(core, '/house', me: me());
-    expect(panels(core.tester), ['Members', 'Household', 'Language', 'Time format', 'Agents', 'Devices']);
-    for (final number in ['01', '02', '03', '04', '05', '06']) {
-      expect(find.text(number), findsOneWidget);
+    expect(panels(core.tester), ['Members', 'Household']);
+    expect(find.text('01'), findsOneWidget);
+    expect(find.text('02'), findsOneWidget);
+    expect(find.text('03'), findsNothing);
+    for (final id in ['language', 'time-format', 'agents', 'devices', 'notifications']) {
+      expect(byId('section.$id'), findsNothing);
     }
-    expect(find.textContaining('Signed in as Sam', findRichText: true), findsOneWidget);
+    expect(byId('button.house.sign-out'), findsNothing);
   }, size: phone);
 
-  screenTest('the line under the title leads to Things', (core) async {
-    final router = await openApp(core, '/house', me: me());
-    final link = byId('link.house.things');
-    expect(core.tester.getSemantics(link).linkUrl, Uri.parse('/things'));
-    await core.tester.tap(link);
-    await core.wait();
-    expect(addressOf(router), '/things');
+  for (final screen in ['things', 'me']) {
+    screenTest('the line under the title leads to /$screen', (core) async {
+      final router = await openApp(core, '/house', me: me());
+      final link = byId('link.house.$screen');
+      expect(core.tester.getSemantics(link).linkUrl, Uri.parse('/$screen'));
+      await core.tester.tap(link);
+      await core.wait();
+      expect(addressOf(router), '/$screen');
+    });
+  }
+
+  for (final panel in ['language', 'time-format', 'agents', 'devices', 'notifications']) {
+    screenTest('the old address of the panel $panel leads to Me', (core) async {
+      final router = await openApp(core, '/house#$panel', me: me());
+      expect(addressOf(router), '/me#$panel');
+      expect(byId('section.profile'), findsOneWidget);
+    }, size: phone);
+  }
+
+  screenTest('another part of the address stays on House', (core) async {
+    final router = await openApp(core, '/house#members', me: me());
+    expect(addressOf(router), '/house#members');
   });
-
-  screenTest('two presses on Sign out send one request, and the key is busy meanwhile', (core) async {
-    final held = Held();
-    core.server.handlers['DELETE /api/v1/session'] = held.call;
-    await openApp(core, '/house', me: me());
-    final key = byId('button.house.sign-out');
-    await core.tester.ensureVisible(key);
-    await core.tester.pump();
-    await core.tester.tap(key);
-    await core.tester.tap(key);
-    await core.wait();
-    expect(core.server.count('DELETE /api/v1/session'), 1);
-    expect(core.tester.getSemantics(key).flagsCollection.isEnabled, Tristate.isFalse);
-    held.answer(noContent());
-    await core.wait();
-    expect(key, findsNothing);
-  }, size: phone);
-
-  screenTest('Sign out at the foot sends what waits first, as the key of the rail does', (core) async {
-    core.server.handlers['DELETE /api/v1/session'] = (_) => noContent();
-    await openApp(core, '/house', me: me());
-    final job = _Job();
-    core.container.read(signOutJobsProvider).add(job);
-    await core.tester.ensureVisible(byId('button.house.sign-out'));
-    await core.tester.pump();
-    await core.tester.tap(byId('button.house.sign-out'));
-    await core.wait();
-    expect(core.server.count('DELETE /api/v1/session'), 0);
-    job.answer();
-    await core.wait();
-    expect(core.server.count('DELETE /api/v1/session'), 1);
-  }, size: phone);
 
   for (final size in [phone, computer]) {
     for (final language in ['en', 'fr', 'es']) {
@@ -129,22 +81,16 @@ void main() {
             '/house',
             me: me(name: name, language: language, timeZone: 'America/Argentina/ComodRivadavia'),
           );
-          // Everything that opens, and the note of an empty form for a token.
-          for (final id in ['time-zone.change', 'agents.tools', 'token.tools', 'token.create']) {
+          for (final id in ['time-zone.change', 'agents.tools']) {
             await core.tester.tap(byId('button.$id'));
             await core.wait();
           }
-          expect(byId('toggle.token.tool.get_now'), findsOneWidget);
           expect(byId('toggle.agents.tool.get_now'), findsOneWidget);
           expect(byId('select.time-zone'), findsOneWidget);
-          for (final id in ['row.invite.kim', 'row.token.id-$name', 'row.device.there']) {
-            expect(byId(id), findsOneWidget);
-          }
+          expect(byId('row.invite.kim'), findsOneWidget);
           for (final id in _parts) {
             expectWordsApart(core.tester, within: byId('section.$id'));
           }
-          final foot = core.tester.getRect(byId('button.house.sign-out'));
-          expect(foot.right, lessThanOrEqualTo(size.width - 16));
           await core.tester.tap(byId('button.member.remove.noor'));
           await core.wait();
           final dialog = find.byType(ArcadeDialog);

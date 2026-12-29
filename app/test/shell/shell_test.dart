@@ -197,9 +197,10 @@ void main() {
   group('the keyboard', () {
     screenTest('its order on a computer: skip link, head, page, menu', (core) async {
       await openApp(core, _plainPage, me: member());
-      expect(await stops(core.tester, 9), [
+      expect(await stops(core.tester, 10), [
         'link.skip',
         'link.logo',
+        'link.me',
         'button.sign-out',
         'link.not-found.now',
         for (final key in ['now', 'upcoming', 'tasks', 'things', 'house']) 'link.nav.$key',
@@ -208,10 +209,11 @@ void main() {
 
     screenTest('its order on a phone', size: phone, (core) async {
       await openApp(core, _plainPage, me: member());
-      expect(await stops(core.tester, 8), [
+      expect(await stops(core.tester, 9), [
         'link.skip',
         'link.logo',
         'link.nav.house',
+        'link.me',
         'link.not-found.now',
         for (final key in ['now', 'upcoming', 'tasks', 'things']) 'link.nav.$key',
       ]);
@@ -311,7 +313,7 @@ void main() {
       await core.wait();
       expect(focused(core.tester), 'heading.page');
       // From there Tab goes on into the page.
-      expect(await stops(core.tester, 1), ['link.house.things']);
+      expect(await stops(core.tester, 2), ['link.house.things', 'link.house.me']);
       // Another filter is not another screen.
       router.go('/upcoming');
       await core.wait();

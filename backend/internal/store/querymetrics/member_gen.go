@@ -26,6 +26,13 @@ func NewMemberRepository(next store.MemberRepository, reg prometheus.Registerer)
 	return &MemberRepository{next: next, c: collectorsFor(reg)}
 }
 
+func (r *MemberRepository) Advance(ctx context.Context, id uuid.UUID, at time.Time) error {
+	start := time.Now()
+	err := r.next.Advance(ctx, id, at)
+	r.c.observe("member", "Advance", start, err)
+	return err
+}
+
 func (r *MemberRepository) Create(ctx context.Context, m store.NewMember) (store.Member, error) {
 	start := time.Now()
 	r0, err := r.next.Create(ctx, m)
@@ -87,4 +94,11 @@ func (r *MemberRepository) UpdatePreferences(ctx context.Context, id uuid.UUID, 
 	r0, err := r.next.UpdatePreferences(ctx, id, p, at)
 	r.c.observe("member", "UpdatePreferences", start, err)
 	return r0, err
+}
+
+func (r *MemberRepository) UpdateProfile(ctx context.Context, id uuid.UUID, p store.MemberProfile, at time.Time) error {
+	start := time.Now()
+	err := r.next.UpdateProfile(ctx, id, p, at)
+	r.c.observe("member", "UpdateProfile", start, err)
+	return err
 }

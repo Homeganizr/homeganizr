@@ -630,7 +630,7 @@ description = "Sign-in screen: after too many wrong tries for one email from one
 other = "Too many tries. Wait a little and try again."
 
 [error.wrong_password.again]
-description = "Create-agent-token form and invite form on the House screen: the password typed again, to confirm it is really the member, is not theirs. Shown at the password field; nothing was created or sent, and the member stays signed in. Never blaming."
+description = "Create-agent-token form on the Me screen and invite form on the House screen: the password typed again, to confirm it is really the member, is not theirs. Shown at the password field; nothing was created or sent, and the member stays signed in. Never blaming."
 other = "That password isn't right. Check it and try again."
 
 [error.password_too_short.creation]
@@ -1292,6 +1292,68 @@ other = "Join the household"
 ["mail.invite_existing_account.body"]
 description = "Body of the email sent instead of an invite when the address already has a Homeganizr account (an account belongs to one household). It has no link. {{.Inviter}} is the owner's sign-in email address (the email never carries a name or any other text the owner typed). Blank lines separate paragraphs."
 other = "Hello,\n\n{{.Inviter}} invited you to join their household on Homeganizr. This email address already has a Homeganizr account, and an account belongs to one household, so there is nothing to do. Nothing has changed.\n\nIf you weren't expecting this email, you can ignore it."
+
+["error.colour_taken.other_member"]
+description = "Me screen, Profile panel: the colour the member picked for themselves belongs to another member. Normally the screen shows it as taken; this is for a colour taken a moment ago. Nothing changed."
+other = "Someone else has that colour. Pick another one."
+
+["error.email_unchanged.same"]
+description = "Me screen, Email panel: the new email typed is the one the member already has. Shown at the email field; nothing was sent."
+other = "That's already your email."
+
+["error.email_change.link_unusable"]
+description = "Confirm-your-new-email screen, opened from an email: the link cannot be used. The same text whatever the reason (unknown, already used, replaced by a newer request, cancelled, too old, or the address can no longer be used), so it says nothing about which. The way on is to ask again on the Me screen."
+other = "This link can't be used any more. You can ask for a new one on the Me screen."
+
+["error.account_mail.unavailable"]
+description = "Me screen, Email and Password panels, and the confirm-your-new-email screen: the change could not be accepted right now because many emails are waiting to go out. Nothing changed."
+other = "We couldn't do that right now. Nothing changed. Wait a little and try again."
+
+["error.too_many_requests.account_changes"]
+description = "Me screen, Email and Password panels: the member changed their password, or asked to change their email, many times in a short while. Nothing changed. It works again later."
+other = "Too many changes in a short time. Nothing changed. Try again later."
+
+["mail.password_changed.subject"]
+description = "Subject of the email that tells a member their password was changed while they were signed in. Sent in the member's saved language to their address."
+other = "Your Homeganizr password was changed"
+
+["mail.password_changed.body"]
+description = "Body of that email. It has no link. \"Forgot your password?\" is the text on the sign-in screen, word for word as in the app. Blank lines separate paragraphs."
+other = "Hello,\n\nThe password of your Homeganizr account was changed. Every other device was signed out.\n\nIf it was you, there's nothing to do. If it wasn't, open Homeganizr, choose \"Forgot your password?\" on the sign-in screen and set a new password."
+
+["mail.email_change_asked.subject"]
+description = "Subject of the note sent to a member's current address when a change of their email was asked for. Sent in the member's saved language."
+other = "A new email was asked for your Homeganizr account"
+
+["mail.email_change_asked.body"]
+description = "Body of that note. Nothing has changed yet: the change needs the link sent to the new address. It never says which address was asked for. It has no link. \"Me\" is the name of the app's screen for the member. Blank lines separate paragraphs."
+other = "Hello,\n\nSomeone who typed your password asked to use another email address for your Homeganizr account. Nothing has changed yet: the new address has to be confirmed first.\n\nIf it was you, there's nothing to do here. If it wasn't, change your password now, on the Me screen of Homeganizr: that also stops the change."
+
+["mail.email_confirm.subject"]
+description = "Subject of the email with the link that confirms a member's new email address. Sent to the new address, in the member's saved language."
+other = "Confirm your new email for Homeganizr"
+
+["mail.email_confirm.body_hours"]
+description = "Body of the email that confirms a new address, above the link, when the link lasts a whole number of hours. {{.Count}} is how many hours the link lasts (1 by default). It names nobody and carries no text anyone typed: the person who reads it may be a stranger. Blank lines separate paragraphs."
+one = "Hello,\n\nThis address was given as the new email of a Homeganizr account. Open the link to confirm it. The link works once and expires in {{.Count}} hour.\n\nIf you didn't ask for it, you can ignore this email: nothing changes."
+other = "Hello,\n\nThis address was given as the new email of a Homeganizr account. Open the link to confirm it. The link works once and expires in {{.Count}} hours.\n\nIf you didn't ask for it, you can ignore this email: nothing changes."
+
+["mail.email_confirm.body_minutes"]
+description = "The same body when the operator made the link last a time that is not a whole number of hours. {{.Count}} is how many minutes the link lasts."
+one = "Hello,\n\nThis address was given as the new email of a Homeganizr account. Open the link to confirm it. The link works once and expires in {{.Count}} minute.\n\nIf you didn't ask for it, you can ignore this email: nothing changes."
+other = "Hello,\n\nThis address was given as the new email of a Homeganizr account. Open the link to confirm it. The link works once and expires in {{.Count}} minutes.\n\nIf you didn't ask for it, you can ignore this email: nothing changes."
+
+["mail.email_confirm.link"]
+description = "That email: the text of the link that confirms the address."
+other = "Confirm this email"
+
+["mail.email_changed.subject"]
+description = "Subject of the note sent to a member's earlier address once their email was changed. Sent in the member's saved language."
+other = "The email of your Homeganizr account was changed"
+
+["mail.email_changed.body"]
+description = "Body of that note. It never says what the new address is. It has no link. This address can no longer sign in or get a password link, so the only help is on a device that is still signed in, or from the person who runs the server. \"Me\" is the name of the app's screen for the member. Blank lines separate paragraphs."
+other = "Hello,\n\nYour Homeganizr account now uses another email address. This one no longer signs in.\n\nIf it was you, there's nothing to do. If it wasn't, change your password now, on the Me screen of a device where you're still signed in, and tell the person who runs your household's server."
 
 ["error.invalid_token.refused"]
 description = "Answer of the MCP endpoint to an AI agent whose access token does not work: unknown, mistyped, expired, revoked, or its member left the household. The same answer whichever it is. The agent's user sees it in their AI tool, not in Homeganizr."

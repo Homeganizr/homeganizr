@@ -54,6 +54,13 @@ func (r *CredentialRepository) HoldVerifier(ctx context.Context, memberID uuid.U
 	return err
 }
 
+func (r *CredentialRepository) SetEmail(ctx context.Context, memberID uuid.UUID, email string, at time.Time) error {
+	start := time.Now()
+	err := r.next.SetEmail(ctx, memberID, email, at)
+	r.c.observe("credential", "SetEmail", start, err)
+	return err
+}
+
 func (r *CredentialRepository) SetPassword(ctx context.Context, memberID uuid.UUID, passwordHash string, at time.Time) error {
 	start := time.Now()
 	err := r.next.SetPassword(ctx, memberID, passwordHash, at)

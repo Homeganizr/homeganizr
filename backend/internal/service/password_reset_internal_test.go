@@ -92,6 +92,10 @@ func (resetRecipient) FindByEmail(context.Context, string) (store.Credential, er
 	return store.Credential{MemberID: resetMember, Email: "ada@example.com", PasswordHash: "$argon2id$x"}, nil
 }
 
+func (r resetRecipient) GetByMember(ctx context.Context, _ uuid.UUID) (store.Credential, error) {
+	return r.FindByEmail(ctx, "")
+}
+
 type resetMembers struct{ store.MemberRepository }
 
 func (resetMembers) Get(context.Context, uuid.UUID) (store.Member, error) {

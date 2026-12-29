@@ -2,7 +2,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import '../../members/models/password_again.dart';
+import '../../session/models/password_again.dart';
 import 'agent_access.dart';
 import 'agent_token_name.dart';
 import 'agent_tool_name.dart';
@@ -14,7 +14,7 @@ part 'create_agent_token_request.g.dart';
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const CreateAgentTokenRequest({
-  /// The acting member's own current password, asked again because the operation opens a way into the household that outlasts the session. 1 to 256 characters as sent. Never stored, never logged.
+  /// The acting member's own current password, asked again because the operation opens a way into the household that outlasts the session, or changes how the member signs in. 1 to 256 characters as sent. Never stored, never logged.
   @JsonKey(
     required: true,
     fromJson: CreateAgentTokenRequest._read_password,

@@ -519,73 +519,100 @@ func (s *DeviceService) SignOutOthers(ctx context.Context) (SignedOutOthers, err
 	if err != nil {
 		return SignedOutOthers{}, err
 	}
-	var (
-		grant     deviceGrant
-		ended     []store.EndedSession
-		remaining time.Duration
-	)
+	var out keptDevice
 	// The session making the request is ended and replaced here, and found
 	// ended by someone else below: this work is its own check, so it is not
 	// held to the session being on at its end (it no longer is).
 	err = a.Tx.Do(auth.WithoutSessionGuard(ctx), func(ctx context.Context) error {
-		grant, ended, remaining = deviceGrant{}, nil, 0 // a retried transaction starts afresh
-		if err := a.Members.HoldExclusive(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
-			return auth.ErrNotSignedIn
-		} else if err != nil {
-			return err
-		}
-		asking, err := a.Sessions.Get(ctx, id.SessionKey)
-		if errors.Is(err, store.ErrNotFound) {
-			return auth.ErrNotSignedIn
-		} else if err != nil {
-			return err
-		}
-		if asking.MemberID != id.MemberID || sessionOver(asking.CreatedAt, asking.ExpiresAt, now) {
-			return auth.ErrNotSignedIn
-		}
-		known, err := a.Devices.Get(ctx, asking.DeviceID)
-		if errors.Is(err, store.ErrNotFound) {
-			return auth.ErrNotSignedIn
-		} else if err != nil {
-			return err
-		}
-		// Takes every device of the member, the asking one included, FOR UPDATE
-		// before any session is deleted below: the password check holds that
-		// device and then waits on this session, so the device must be taken
-		// first. The rotation in startSessionBorn finds its row already held.
-		if err := a.Devices.RemoveAllBut(ctx, id.MemberID, known.ID, now); err != nil {
-			return err
-		}
-		if ended, err = a.Sessions.DeleteAllOf(ctx, id.MemberID); err != nil {
-			return err
-		}
-		// The session making the request was ended by someone else since it
-		// was identified (signed out, its device removed): nothing is left to
-		// sign in again, and nothing is changed.
-		if !slices.ContainsFunc(ended, func(e store.EndedSession) bool { return bytes.Equal(e.TokenHash, id.SessionKey) }) {
-			return auth.ErrNotSignedIn
-		}
-		if grant, err = a.startSessionBorn(ctx, id.MemberID, tokenHash, now, asking.CreatedAt, &known, false); errors.Is(err, store.ErrNotFound) {
-			return auth.ErrNotSignedIn
-		} else if err != nil {
-			return err
-		}
-		remaining = sessionEnd(asking.CreatedAt, now).Sub(now)
-		return nil
+		var err error
+		out, err = a.keepOnlyThisDevice(ctx, id, tokenHash, now, false)
+		return err
 	})
 	if err != nil {
 		return SignedOutOthers{}, err
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member signed out everywhere else",
-		slog.String(observability.KeyMemberID, id.MemberID.String()), slog.String(observability.KeyDeviceID, grant.deviceID.String()),
-		slog.Int(observability.KeyCount, len(ended)))
-	// The devices cookie of the answer; the windows are told once it is written.
-	device.Set(ctx, grant.markers)
+		slog.String(observability.KeyMemberID, id.MemberID.String()), slog.String(observability.KeyDeviceID, out.grant.deviceID.String()),
+		slog.Int(observability.KeyCount, len(out.ended)))
+	a.onlyThisDeviceKept(ctx, id.MemberID, out)
+	return SignedOutOthers{Token: token, Remaining: out.remaining}, nil
+}
+
+// keptDevice is what keepOnlyThisDevice did.
+type keptDevice struct {
+	grant     deviceGrant
+	ended     []store.EndedSession
+	remaining time.Duration // how long the new session lasts
+}
+
+// keepOnlyThisDevice ends every session of the member and forgets every
+// device but the one of the session making the request, which gets a new
+// session (tokenHash) and a new marker, inside a transaction that is not held
+// to that session (auth.WithoutSessionGuard): it is its own check. passwordGiven
+// says that the member's password was right for this request: the new session
+// then starts now and the device's count of wrong tries starts again, as at a
+// sign-in. Otherwise it takes the start of the one it replaces, and the count
+// stays. auth.ErrNotSignedIn when the session was ended meanwhile.
+func (s *AccountService) keepOnlyThisDevice(ctx context.Context, id auth.Identity, tokenHash []byte, now time.Time, passwordGiven bool) (keptDevice, error) {
+	if err := s.Members.HoldExclusive(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
+		return keptDevice{}, auth.ErrNotSignedIn
+	} else if err != nil {
+		return keptDevice{}, err
+	}
+	asking, err := s.Sessions.Get(ctx, id.SessionKey)
+	if errors.Is(err, store.ErrNotFound) {
+		return keptDevice{}, auth.ErrNotSignedIn
+	} else if err != nil {
+		return keptDevice{}, err
+	}
+	if asking.MemberID != id.MemberID || sessionOver(asking.CreatedAt, asking.ExpiresAt, now) {
+		return keptDevice{}, auth.ErrNotSignedIn
+	}
+	known, err := s.Devices.Get(ctx, asking.DeviceID)
+	if errors.Is(err, store.ErrNotFound) {
+		return keptDevice{}, auth.ErrNotSignedIn
+	} else if err != nil {
+		return keptDevice{}, err
+	}
+	// Takes every device of the member, the asking one included, FOR UPDATE
+	// before any session is deleted below: the password check holds that
+	// device and then waits on this session, so the device must be taken
+	// first. The rotation in startSessionBorn finds its row already held.
+	if err := s.Devices.RemoveAllBut(ctx, id.MemberID, known.ID, now); err != nil {
+		return keptDevice{}, err
+	}
+	var out keptDevice
+	if out.ended, err = s.Sessions.DeleteAllOf(ctx, id.MemberID); err != nil {
+		return keptDevice{}, err
+	}
+	// The session making the request was ended by someone else since it
+	// was identified (signed out, its device removed): nothing is left to
+	// sign in again, and nothing is changed.
+	if !slices.ContainsFunc(out.ended, func(e store.EndedSession) bool { return bytes.Equal(e.TokenHash, id.SessionKey) }) {
+		return keptDevice{}, auth.ErrNotSignedIn
+	}
+	born := asking.CreatedAt
+	if passwordGiven {
+		born = now
+	}
+	if out.grant, err = s.startSessionBorn(ctx, id.MemberID, tokenHash, now, born, &known, passwordGiven); errors.Is(err, store.ErrNotFound) {
+		return keptDevice{}, auth.ErrNotSignedIn
+	} else if err != nil {
+		return keptDevice{}, err
+	}
+	out.remaining = sessionEnd(born, now).Sub(now)
+	return out, nil
+}
+
+// onlyThisDeviceKept tells what a committed keepOnlyThisDevice changed: the
+// devices cookie of the answer, then, once the answer is written, the windows
+// of every ended session, this browser's included, and the member's screens.
+func (s *AccountService) onlyThisDeviceKept(ctx context.Context, memberID uuid.UUID, out keptDevice) {
+	device.Set(ctx, out.grant.markers)
 	afterwrite.Do(ctx, func() {
-		for _, e := range ended {
-			a.publish(ctx, events.ToSession(e.MemberID, e.TokenHash), events.Message{Type: events.TypeSessionEnded})
+		for _, e := range out.ended {
+			s.publish(ctx, events.ToSession(e.MemberID, e.TokenHash), events.Message{Type: events.TypeSessionEnded})
 		}
-		a.publish(ctx, events.ToMember(id.MemberID), events.Message{Type: events.TypeDevicesChanged})
+		s.publish(ctx, events.ToMember(memberID), events.Message{Type: events.TypeDevicesChanged})
 	})
-	return SignedOutOthers{Token: token, Remaining: remaining}, nil
 }

@@ -12,7 +12,7 @@ import '../../core/session/session.dart';
 
 part 'settings_writes.g.dart';
 
-/// Saves the household's time zone, and the member's own time format. The language is `Session.chooseLanguage`.
+/// Saves the household's time zone.
 @Riverpod(keepAlive: true)
 SettingsWrites settingsWrites(Ref ref) => SettingsWrites(ref);
 
@@ -40,39 +40,4 @@ class SettingsWrites {
       }
     },
   );
-
-  Future<Outcome<Me>> timeFormat(TimeFormat format) => write(
-    _ref,
-    (api) => api.session.updateMe(body: UpdateMeRequest(timeFormat: format)),
-    after: (me) => me == null ? null : _session.updated(me),
-  );
-}
-
-/// The save of the time format. It belongs to the session, not to the screen: leaving House and coming back shows it
-/// still busy, or why it was refused. [words] are the server's own, if it gave any.
-typedef TimeFormatSaveState = ({bool busy, bool failed, String? words});
-
-@Riverpod(keepAlive: true)
-class TimeFormatSave extends _$TimeFormatSave {
-  static const TimeFormatSaveState _idle = (busy: false, failed: false, words: null);
-
-  @override
-  TimeFormatSaveState build() {
-    ref.watch(sessionNumberProvider);
-    return _idle;
-  }
-
-  /// One press, one request: nothing happens while one is on its way.
-  Future<void> choose(TimeFormat format) async {
-    if (state.busy) return;
-    state = (busy: true, failed: false, words: null);
-    switch (await ref.read(settingsWritesProvider).timeFormat(format)) {
-      case Done():
-        state = _idle;
-      case Refused(:final words):
-        state = (busy: false, failed: true, words: words);
-      // Another session has begun with a state of its own.
-      case Dropped():
-    }
-  }
 }

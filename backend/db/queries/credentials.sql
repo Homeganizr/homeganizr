@@ -28,6 +28,10 @@ FOR SHARE;
 UPDATE credentials SET password_hash = @password_hash::text, updated_at = @at
 WHERE member_id = @member_id AND retired_at IS NULL;
 
+-- name: SetEmail :execrows
+UPDATE credentials SET email = @email, updated_at = @at
+WHERE member_id = @member_id AND retired_at IS NULL;
+
 -- name: RetireCredential :exec
 UPDATE credentials SET retired_at = @at::timestamptz, password_hash = NULL
 WHERE member_id = @member_id AND retired_at IS NULL;

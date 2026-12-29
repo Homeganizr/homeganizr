@@ -22,7 +22,8 @@
     },
     "signOut": "Cerrar sesión",
     "signedInAs": "Sesión de {{name}}",
-    "signOutFailed": "No pudimos cerrar tu sesión, así que sigue abierta. Inténtalo de nuevo en un momento."
+    "signOutFailed": "No pudimos cerrar tu sesión, así que sigue abierta. Inténtalo de nuevo en un momento.",
+    "me": "Yo, {{name}}"
   },
   "filters": {
     "who": "Quién",
@@ -175,6 +176,12 @@
       "title": "Casa",
       "eyebrow": "Miembros y ajustes",
       "sub": "Quién vive aquí y cómo funciona la casa. Las zonas están en <things>Cosas</things>.",
+      "own": "Tus propios ajustes están en <me>Yo</me>."
+    },
+    "me": {
+      "title": "Yo",
+      "eyebrow": "Tu cuenta",
+      "sub": "Tu nombre, cómo inicias sesión y cómo funciona la app para ti. Lo que comparten todos está en <house>Casa</house>.",
       "signedIn": "Sesión de <b>{{name}}</b>"
     },
     "editor": {
@@ -414,6 +421,17 @@
       "unusableIntro": "Un enlace funciona una sola vez, y durante 1 hora. Pide uno nuevo y va en camino.",
       "newLink": "Pedir un enlace nuevo",
       "unavailable": "Ahora mismo no podemos guardar tu contraseña. Inténtalo de nuevo en un momento."
+    },
+    "confirmEmail": {
+      "title": "Confirma tu correo nuevo",
+      "intro": "A partir de entonces, iniciarás sesión en Homeganizr con esta dirección.",
+      "passwordHint": "Escribe la contraseña de tu cuenta para confirmar que eres tú.",
+      "submit": "Usar este correo",
+      "doneTitle": "Tu correo ha cambiado",
+      "done": "A partir de ahora, inicia sesión con la nueva dirección. Tus dispositivos siguen con la sesión iniciada.",
+      "openMe": "Abrir Homeganizr",
+      "unusable": "Un enlace funciona una sola vez, durante poco tiempo, y solo hasta que se pida otro más nuevo. Puedes pedir otro en Yo, en el apartado Correo.",
+      "unavailable": "No hemos podido cambiar tu correo ahora mismo. Inténtalo de nuevo en un momento."
     },
     "things": {
       "title": "Cosas",
@@ -688,6 +706,7 @@
       "undo_occurrence": "Deshacer una tarea completada o descartada",
       "update_item": "Modificar una cosa",
       "update_me": "Cambiar tu idioma y formato de hora",
+      "update_my_profile": "Cambiar tu nombre y tu color",
       "update_task": "Modificar una tarea",
       "set_place_picture": "Añadir una foto a un lugar",
       "remove_place_picture": "Quitar la foto de un lugar",
@@ -779,7 +798,7 @@
       "doneKey": "Hecho",
       "doneSaid": "El token se quitó de esta pantalla."
     },
-    "limitsIn": "Los límites del hogar sobre lo que pueden hacer los agentes están en el panel Hogar."
+    "limitsIn": "Los límites del hogar sobre lo que pueden hacer los agentes están en <house>Casa</house>."
   },
   "household": {
     "title": "Hogar",
@@ -1026,5 +1045,44 @@
     "notALabel": "Esto no es una etiqueta de Homeganizr.",
     "failed": "La cámara no se inició. Cierra esta pantalla e inténtalo de nuevo.",
     "close": "Cerrar"
+  },
+  "profile": {
+    "title": "Perfil",
+    "note": "Cómo te ven todos en el hogar.",
+    "colourLegend": "Color",
+    "colours": {
+      "magenta": "Magenta",
+      "yellow": "Amarillo",
+      "lime": "Verde lima",
+      "violet": "Violeta",
+      "sky": "Azul cielo"
+    },
+    "colourNote": "No puedes elegir el color de otro miembro.",
+    "saveKey": "Guardar",
+    "saved": "Perfil guardado.",
+    "failed": "No se pudo guardar. Inténtalo de nuevo en un momento."
+  },
+  "email": {
+    "title": "Correo",
+    "current": "Inicias sesión con <b>{{email}}</b>.",
+    "loading": "Comprobando si hay un cambio pendiente…",
+    "loadFailed": "No se ha podido comprobar si hay un cambio de correo pendiente.",
+    "waiting": "Esperando la confirmación en <b>{{email}}</b>.",
+    "waitingNote": "Revisa el buzón de la nueva dirección y abre el enlace que ha llegado allí. Hasta entonces inicias sesión como antes.",
+    "cancelKey": "Cancelar el cambio",
+    "cancelled": "El cambio de correo se ha cancelado.",
+    "newLabel": "Correo electrónico nuevo",
+    "newHint": "Enviaremos un enlace a esta dirección. Tu correo cambiará cuando se use el enlace.",
+    "passwordHint": "Te la pedimos de nuevo porque inicias sesión con tu correo.",
+    "sendKey": "Enviar el enlace",
+    "failed": "No ha funcionado. Inténtalo de nuevo en un momento."
+  },
+  "password": {
+    "title": "Contraseña",
+    "note": "Este dispositivo sigue con la sesión iniciada. En todos los demás se cierra la sesión y habrá que usar la contraseña nueva.",
+    "currentLabel": "Contraseña actual",
+    "saveKey": "Guardar",
+    "changed": "Tu contraseña ha cambiado. Se ha cerrado la sesión en todos los demás dispositivos.",
+    "failed": "No se pudo guardar. Inténtalo de nuevo en un momento."
   }
 }

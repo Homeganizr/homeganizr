@@ -203,8 +203,11 @@ func wrongPassword() refusal {
 // fast (code too_many_requests). Both carry Retry-After.
 func tooManyAttempts(ctx context.Context, e *service.TooManyError) gen.TooManyRequestsOrAttemptsJSONResponse {
 	r := refusal{status: http.StatusTooManyRequests, code: codeTooManyRequests, id: i18n.ErrorTooManyRequests}
-	if e.Limit == service.LimitSignIn {
+	switch e.Limit {
+	case service.LimitSignIn:
 		r = refusal{status: http.StatusTooManyRequests, code: codeTooManyAttempts, id: i18n.ErrorTooManyAttempts}
+	case service.LimitPasswordChange, service.LimitEmailChange:
+		r.id = i18n.ErrorTooManyAccountChanges
 	}
 	return gen.TooManyRequestsOrAttemptsJSONResponse{
 		Body:    refuse(ctx, r),

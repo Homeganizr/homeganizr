@@ -34,6 +34,7 @@ type Handler struct {
 	devices    Devices
 	agents     Agents
 	households Households
+	ownAccount OwnAccount
 	// passwordResets is the forgotten password flow; nil answers 503.
 	passwordResets PasswordResets
 }

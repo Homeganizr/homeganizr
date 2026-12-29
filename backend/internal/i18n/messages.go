@@ -394,6 +394,26 @@ const (
 	MailPasswordResetLink        MessageID = "mail.password_reset.link"
 )
 
+// A member's own account: their colour, their password and their email.
+const (
+	ErrorColourTaken            MessageID = "error.colour_taken.other_member"
+	ErrorEmailUnchanged         MessageID = "error.email_unchanged.same"
+	ErrorEmailChangeLink        MessageID = "error.email_change.link_unusable"
+	ErrorAccountMailUnavailable MessageID = "error.account_mail.unavailable"
+	ErrorTooManyAccountChanges  MessageID = "error.too_many_requests.account_changes"
+
+	MailPasswordChangedSubject  MessageID = "mail.password_changed.subject"
+	MailPasswordChangedBody     MessageID = "mail.password_changed.body"
+	MailEmailChangeAskedSubject MessageID = "mail.email_change_asked.subject"
+	MailEmailChangeAskedBody    MessageID = "mail.email_change_asked.body"
+	MailEmailConfirmSubject     MessageID = "mail.email_confirm.subject"
+	MailEmailConfirmBodyHours   MessageID = "mail.email_confirm.body_hours"
+	MailEmailConfirmBodyMinutes MessageID = "mail.email_confirm.body_minutes"
+	MailEmailConfirmLink        MessageID = "mail.email_confirm.link"
+	MailEmailChangedSubject     MessageID = "mail.email_changed.subject"
+	MailEmailChangedBody        MessageID = "mail.email_changed.body"
+)
+
 // Agent access: access tokens, the household's limits, and the agent
 // endpoint's refusals.
 const (

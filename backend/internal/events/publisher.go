@@ -33,8 +33,8 @@ const (
 	// on Now changed; it has no payload: a screen reads Now (and an open
 	// task) again.
 	TypeTasksChanged MessageType = "tasks.changed"
-	// TypeMembersChanged goes to the whole household when a person joined or
-	// a member was removed; it has no payload: a screen reads the members
+	// TypeMembersChanged goes to the whole household when a person joined, a
+	// member was removed or one changed their name or colour; it has no payload: a screen reads the members
 	// again.
 	TypeMembersChanged MessageType = "members.changed"
 	// TypeInvitesChanged goes to the household's owner (a member audience)
@@ -55,12 +55,16 @@ const (
 	// in, signed out, was removed or was forgotten; it has no payload: the
 	// member's screen reads their devices again.
 	TypeDevicesChanged MessageType = "devices.changed"
+	// TypeEmailChangeChanged goes to one member when their waiting change of
+	// email changed; it has no payload: the member's screen reads it again.
+	TypeEmailChangeChanged MessageType = "email_change.changed"
 )
 
 // messageTypes is every MessageType, for the metric's labels.
 var messageTypes = []MessageType{
 	TypeHello, TypeMeUpdated, TypeSessionEnded, TypePlacesChanged, TypeItemsChanged, TypeTasksChanged, TypeMembersChanged, TypeInvitesChanged,
 	TypeHouseholdChanged, TypeAgentSettingsChanged, TypeAgentTokensChanged, TypeDevicesChanged,
+	TypeEmailChangeChanged,
 }
 
 // Message is what is pushed: its type and the changed resource, as the

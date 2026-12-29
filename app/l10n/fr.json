@@ -22,7 +22,8 @@
     },
     "signOut": "Déconnexion",
     "signedInAs": "Session de {{name}}",
-    "signOutFailed": "On n'a pas pu te déconnecter : ta session est toujours ouverte. Réessaie dans un instant."
+    "signOutFailed": "On n'a pas pu te déconnecter : ta session est toujours ouverte. Réessaie dans un instant.",
+    "me": "Moi, {{name}}"
   },
   "filters": {
     "who": "Qui",
@@ -175,6 +176,12 @@
       "title": "Maison",
       "eyebrow": "Membres et réglages",
       "sub": "Qui vit ici et comment la maison fonctionne. Les pièces sont dans <things>Objets</things>.",
+      "own": "Tes propres réglages sont dans <me>Moi</me>."
+    },
+    "me": {
+      "title": "Moi",
+      "eyebrow": "Ton compte",
+      "sub": "Ton nom, ta connexion et l'appli réglée à ta façon. Ce que tout le monde partage est dans <house>Maison</house>.",
       "signedIn": "Session de <b>{{name}}</b>"
     },
     "editor": {
@@ -414,6 +421,17 @@
       "unusableIntro": "Un lien ne fonctionne qu'une fois, et pendant 1 heure. Demande-en un nouveau et il sera bientôt en route.",
       "newLink": "Demander un nouveau lien",
       "unavailable": "Impossible d'enregistrer ton mot de passe pour le moment. Réessaie dans un instant."
+    },
+    "confirmEmail": {
+      "title": "Confirme ta nouvelle adresse",
+      "intro": "Ensuite, tu te connecteras à Homeganizr avec cette adresse.",
+      "passwordHint": "Saisis le mot de passe de ton compte pour confirmer que c'est bien toi.",
+      "submit": "Utiliser cette adresse",
+      "doneTitle": "Ton adresse a changé",
+      "done": "Connecte-toi désormais avec la nouvelle adresse. Tes appareils restent connectés.",
+      "openMe": "Ouvrir Homeganizr",
+      "unusable": "Un lien ne fonctionne qu'une fois, pendant peu de temps, et seulement tant qu'aucun lien plus récent n'a été demandé. Tu peux en demander un autre dans Moi, à la rubrique E-mail.",
+      "unavailable": "Impossible de changer ton adresse e-mail pour le moment. Réessaie dans un instant."
     },
     "things": {
       "title": "Objets",
@@ -688,6 +706,7 @@
       "undo_occurrence": "Annuler une tâche terminée ou écartée",
       "update_item": "Modifier un objet",
       "update_me": "Changer ta langue et ton format de l'heure",
+      "update_my_profile": "Changer ton nom et ta couleur",
       "update_task": "Modifier une tâche",
       "set_place_picture": "Ajouter une photo à un lieu",
       "remove_place_picture": "Retirer la photo d'un lieu",
@@ -779,7 +798,7 @@
       "doneKey": "Fait",
       "doneSaid": "Le jeton a été effacé de cet écran."
     },
-    "limitsIn": "Les limites du foyer sur ce que les agents peuvent faire se trouvent dans le panneau Foyer."
+    "limitsIn": "Les limites du foyer sur ce que les agents peuvent faire se trouvent dans <house>Maison</house>."
   },
   "household": {
     "title": "Foyer",
@@ -1026,5 +1045,44 @@
     "notALabel": "Ce n'est pas une étiquette Homeganizr.",
     "failed": "L'appareil photo n'a pas démarré. Ferme cet écran et réessaie.",
     "close": "Fermer"
+  },
+  "profile": {
+    "title": "Profil",
+    "note": "Comment tout le foyer te voit.",
+    "colourLegend": "Couleur",
+    "colours": {
+      "magenta": "Magenta",
+      "yellow": "Jaune",
+      "lime": "Vert citron",
+      "violet": "Violet",
+      "sky": "Bleu ciel"
+    },
+    "colourNote": "Tu ne peux pas choisir la couleur d'un autre membre.",
+    "saveKey": "Enregistrer",
+    "saved": "Profil enregistré.",
+    "failed": "Impossible d'enregistrer. Réessaie dans un instant."
+  },
+  "email": {
+    "title": "E-mail",
+    "current": "Tu te connectes avec <b>{{email}}</b>.",
+    "loading": "Recherche d'un changement en attente…",
+    "loadFailed": "Impossible de vérifier si un changement d'adresse e-mail est en attente.",
+    "waiting": "En attente de confirmation à l'adresse <b>{{email}}</b>.",
+    "waitingNote": "Regarde dans la boîte de réception de la nouvelle adresse et ouvre le lien qui s'y trouve. D'ici là, tu te connectes comme avant.",
+    "cancelKey": "Annuler le changement",
+    "cancelled": "Le changement d'adresse e-mail est annulé.",
+    "newLabel": "Nouvelle adresse e-mail",
+    "newHint": "Nous enverrons un lien à cette adresse. Ton adresse e-mail changera quand le lien sera utilisé.",
+    "passwordHint": "On te le redemande parce que ton adresse e-mail sert à te connecter.",
+    "sendKey": "Envoyer le lien",
+    "failed": "Ça n'a pas marché. Réessaie dans un instant."
+  },
+  "password": {
+    "title": "Mot de passe",
+    "note": "Cet appareil reste connecté. Tous les autres sont déconnectés et devront utiliser le nouveau mot de passe.",
+    "currentLabel": "Mot de passe actuel",
+    "saveKey": "Enregistrer",
+    "changed": "Ton mot de passe a été changé. Tous les autres appareils sont déconnectés.",
+    "failed": "Impossible d'enregistrer. Réessaie dans un instant."
   }
 }

@@ -18,4 +18,14 @@ class AuthWrites {
     (api) => api.session.requestPasswordReset(body: PasswordResetRequest(email: email)),
     after: (_) {},
   );
+
+  /// Uses the link of a change of email, with the password of the account. It starts and ends no session.
+  Future<Outcome<void>> confirmEmail({required String token, required String password}) => write(
+    _ref,
+    (api) => api.session.confirmEmailChange(
+      body: EmailConfirmation(token: token, password: PasswordAgain(password)),
+    ),
+    after: (_) {},
+    busyWords: true,
+  );
 }

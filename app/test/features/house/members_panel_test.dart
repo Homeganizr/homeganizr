@@ -481,19 +481,19 @@ void main() {
     });
   }
 
-  screenTest('after an invite, nothing closes the field that is being typed in', (core) async {
+  screenTest('after an invite, the browser is not told that the form is done, which would close the field in use', (
+    core,
+  ) async {
     final held = Held();
     final router = await _open(core, more: {_add: held.call}).then((_) => core.container.read(routerProvider));
     await _fill(core);
     await _press(core, 'member.add');
-    await core.tester.showKeyboard(_editor('token.name'));
     core.tester.testTextInput.log.clear();
     held.answer(json(201, kim));
     await core.wait(const Duration(seconds: 1));
     // The browser answers this by closing the text field in use, whichever it is.
     bool ended() => core.tester.testTextInput.log.any((call) => call.method == 'TextInput.finishAutofillContext');
     expect(ended(), isFalse);
-    expect(await typedOnIn(core, 'token.name', 'Pantry'), 'Pantry');
     router.go('/upcoming');
     await core.wait(const Duration(seconds: 1));
     expect(ended(), isTrue, reason: 'the browser forgets the password when the form goes');

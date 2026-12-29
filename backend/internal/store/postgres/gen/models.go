@@ -51,6 +51,14 @@ type Device struct {
 	RemovedBy     *uuid.UUID
 }
 
+type EmailChange struct {
+	MemberID  uuid.UUID
+	TokenHash []byte
+	Email     string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
 type Household struct {
 	OnlyOne              bool
 	TimeZone             string

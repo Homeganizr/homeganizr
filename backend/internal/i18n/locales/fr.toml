@@ -965,6 +965,55 @@ other = "Rejoins le foyer"
 ["mail.invite_existing_account.body"]
 other = "Bonjour,\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Cette adresse e-mail est déjà associée à un compte Homeganizr, et un compte appartient à un seul foyer : tu n'as donc rien à faire. Rien n'a changé.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."
 
+["error.colour_taken.other_member"]
+other = "Quelqu'un d'autre a déjà cette couleur. Choisis-en une autre."
+
+["error.email_unchanged.same"]
+other = "C'est déjà ton adresse e-mail."
+
+["error.email_change.link_unusable"]
+other = "Ce lien n'est plus utilisable. Tu peux en demander un nouveau depuis l'écran Moi."
+
+["error.account_mail.unavailable"]
+other = "Nous n'avons pas pu le faire pour le moment. Rien n'a changé. Attends un peu et réessaie."
+
+["error.too_many_requests.account_changes"]
+other = "Trop de changements en peu de temps. Rien n'a changé. Réessaie plus tard."
+
+["mail.password_changed.subject"]
+other = "Ton mot de passe Homeganizr a été changé"
+
+["mail.password_changed.body"]
+other = "Bonjour,\n\nLe mot de passe de ton compte Homeganizr a été changé. Tous les autres appareils ont été déconnectés.\n\nSi c'était toi, il n'y a rien à faire. Sinon, ouvre Homeganizr, choisis « Mot de passe oublié ? » sur l'écran de connexion puis crée un nouveau mot de passe."
+
+["mail.email_change_asked.subject"]
+other = "Une nouvelle adresse e-mail a été demandée pour ton compte Homeganizr"
+
+["mail.email_change_asked.body"]
+other = "Bonjour,\n\nQuelqu'un qui a saisi ton mot de passe a demandé une autre adresse e-mail pour ton compte Homeganizr. Rien n'a encore changé : la nouvelle adresse doit d'abord être confirmée.\n\nSi c'était toi, il n'y a rien à faire ici. Sinon, change ton mot de passe dès maintenant, sur l'écran Moi de Homeganizr : cela arrête aussi le changement."
+
+["mail.email_confirm.subject"]
+other = "Confirme ta nouvelle adresse e-mail pour Homeganizr"
+
+["mail.email_confirm.body_hours"]
+one = "Bonjour,\n\nCette adresse a été indiquée comme nouvelle adresse e-mail d'un compte Homeganizr. Ouvre le lien pour la confirmer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} heure.\n\nSi tu n'as rien demandé, tu peux ignorer cet e-mail : rien ne change."
+many = "Bonjour,\n\nCette adresse a été indiquée comme nouvelle adresse e-mail d'un compte Homeganizr. Ouvre le lien pour la confirmer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} heures.\n\nSi tu n'as rien demandé, tu peux ignorer cet e-mail : rien ne change."
+other = "Bonjour,\n\nCette adresse a été indiquée comme nouvelle adresse e-mail d'un compte Homeganizr. Ouvre le lien pour la confirmer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} heures.\n\nSi tu n'as rien demandé, tu peux ignorer cet e-mail : rien ne change."
+
+["mail.email_confirm.body_minutes"]
+one = "Bonjour,\n\nCette adresse a été indiquée comme nouvelle adresse e-mail d'un compte Homeganizr. Ouvre le lien pour la confirmer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} minute.\n\nSi tu n'as rien demandé, tu peux ignorer cet e-mail : rien ne change."
+many = "Bonjour,\n\nCette adresse a été indiquée comme nouvelle adresse e-mail d'un compte Homeganizr. Ouvre le lien pour la confirmer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} minutes.\n\nSi tu n'as rien demandé, tu peux ignorer cet e-mail : rien ne change."
+other = "Bonjour,\n\nCette adresse a été indiquée comme nouvelle adresse e-mail d'un compte Homeganizr. Ouvre le lien pour la confirmer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} minutes.\n\nSi tu n'as rien demandé, tu peux ignorer cet e-mail : rien ne change."
+
+["mail.email_confirm.link"]
+other = "Confirmer cette adresse e-mail"
+
+["mail.email_changed.subject"]
+other = "L'adresse e-mail de ton compte Homeganizr a été changée"
+
+["mail.email_changed.body"]
+other = "Bonjour,\n\nTon compte Homeganizr utilise maintenant une autre adresse e-mail. Celle-ci ne permet plus de se connecter.\n\nSi c'était toi, il n'y a rien à faire. Sinon, change ton mot de passe dès maintenant, sur l'écran Moi d'un appareil où tu es encore connecté, et préviens la personne qui gère le serveur de ton foyer."
+
 ["error.invalid_token.refused"]
 other = "Ce jeton d'accès ne fonctionne pas. Crée-en un nouveau dans les réglages de Homeganizr et donne-le à ton agent."
 

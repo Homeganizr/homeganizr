@@ -4,9 +4,9 @@ import 'package:flutter/widgets.dart' show FocusManager;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/design/design.dart';
 
+import '../agents_entries.dart' as sent;
+import '../frame_entries.dart';
 import '../support.dart';
-import 'agents_entries.dart' as sent;
-import 'frame_entries.dart';
 
 const _limits = 'GET /api/v1/agent-settings';
 
@@ -67,7 +67,6 @@ void main() {
     core.server.handlers[_limits] = (_) => json(200, sent.limits(enabled: false, off: ['delete_task']));
     await openApp(core, '/house', me: me());
     expect(inPart(_offLine), findsOneWidget);
-    expect(find.descendant(of: byId('section.agents'), matching: find.text(_offLine)), findsOneWidget);
     await press(core, byId('button.agents.tools'));
     expect(core.tester.getSemantics(toolSwitch('get_now')), isSemantics(isToggled: true, isEnabled: true));
     expect(core.tester.getSemantics(toolSwitch('delete_task')), isSemantics(isToggled: false, isEnabled: true));

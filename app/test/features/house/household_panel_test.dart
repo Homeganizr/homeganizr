@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/device/time_zones.dart';
 
 import '../../core/device/device_zones.dart';
+import '../frame_entries.dart';
 import '../support.dart';
-import 'frame_entries.dart';
 
 void main() {
   setUpAll(loadFonts);

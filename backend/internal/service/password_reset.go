@@ -194,8 +194,17 @@ func (s *PasswordResetService) issue(ctx context.Context, job passwordResetDeliv
 		if err != nil {
 			return err
 		}
-		if err := a.Members.Hold(ctx, cred.MemberID); err != nil {
+		// Exclusively: a change of the member's email or password under way,
+		// which ends their links, takes turns with this.
+		if err := a.Members.HoldExclusive(ctx, cred.MemberID); err != nil {
 			return err
+		}
+		// Read again under the lock: when the member's email changed
+		// meanwhile, no link to their account goes to the earlier address.
+		if cred, err = a.Credentials.GetByMember(ctx, cred.MemberID); err != nil {
+			return err
+		} else if cred.Email != job.email {
+			return store.ErrNotFound
 		}
 		now := a.now()
 		reset = store.PasswordReset{MemberID: cred.MemberID, ExpiresAt: now.Add(s.cfg.Lifetime)}
@@ -267,7 +276,8 @@ func (s *PasswordResetService) message(job passwordResetDelivery, language strin
 
 // Reset uses the link whose token is given to set password as the member's
 // new password: in one transaction it uses the link up (and every other link
-// of the member), writes the new password verifier, ends every session of
+// of the member) and the member's waiting change of email, writes the new
+// password verifier, ends every session of
 // the member and creates the session it returns. The member's access tokens
 // are left as they are, and so are the counts of wrong sign-in tries. Every unusable link
 // (unknown, used, replaced, expired, of a removed member) gets
@@ -343,6 +353,10 @@ func (s *PasswordResetService) Reset(ctx context.Context, token, password string
 			return err
 		}
 		if err := s.resets.DeleteAllOf(ctx, reset.MemberID); err != nil {
+			return err
+		}
+		// A change of email that someone with the old password asked for.
+		if _, err := a.EmailChanges.Delete(ctx, reset.MemberID); err != nil {
 			return err
 		}
 		if err := a.Devices.RemoveAllBut(ctx, reset.MemberID, uuid.Nil, now); err != nil {

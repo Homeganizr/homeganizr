@@ -33,6 +33,16 @@ UPDATE members SET language = coalesce(sqlc.narg(language), language),
 WHERE id = @id AND deleted_at IS NULL
 RETURNING id, name, colour, language, owner, created_at, updated_at, time_format, version;
 
+-- name: UpdateMemberProfile :execrows
+-- The member's own name and colour: each one given (not NULL) is written.
+UPDATE members SET name = coalesce(sqlc.narg(name), name), colour = coalesce(sqlc.narg(colour), colour), updated_at = @updated_at
+WHERE id = @id AND deleted_at IS NULL;
+
+-- name: AdvanceMember :execrows
+-- The member's version goes up (the trigger adds one): something Me shows of
+-- them changed in another table.
+UPDATE members SET updated_at = @updated_at WHERE id = @id AND deleted_at IS NULL;
+
 -- name: ListMembers :many
 -- The oldest first.
 SELECT id, name, colour, language, owner, created_at, updated_at, time_format, version

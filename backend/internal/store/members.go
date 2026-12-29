@@ -33,6 +33,16 @@ type MemberPreferences struct {
 	TimeFormat string // a TimeFormat of the API contract
 }
 
+// MemberProfile is how a member shows to the others, as a change: "" leaves
+// a value as it is.
+type MemberProfile struct {
+	Name   string
+	Colour string // a MemberColour of the API contract
+}
+
+// ErrColourTaken: another member has the colour.
+var ErrColourTaken = errors.New("another member has this colour")
+
 // NewMember is a member to create.
 type NewMember struct {
 	ID        uuid.UUID
@@ -68,6 +78,14 @@ type MemberRepository interface {
 	// UpdatePreferences changes the member's own settings: each one given
 	// (not "") is written, the others keep their value.
 	UpdatePreferences(ctx context.Context, id uuid.UUID, p MemberPreferences, at time.Time) (Member, error)
+	// UpdateProfile changes the member's own name and colour: each one given
+	// (not "") is written. ErrColourTaken when another member has the colour:
+	// the transaction is then over. A change of colour holds Lock first, so
+	// that a join, which takes the first free one, waits.
+	UpdateProfile(ctx context.Context, id uuid.UUID, p MemberProfile, at time.Time) error
+	// Advance makes the member's Version go up, for a change of what Me shows
+	// that is kept elsewhere (their email).
+	Advance(ctx context.Context, id uuid.UUID, at time.Time) error
 	// Hold keeps the member's row from being removed until the transaction
 	// ends, before a write that names them (an occurrence they act on, a
 	// session of theirs). A removal under way is waited for; once it has

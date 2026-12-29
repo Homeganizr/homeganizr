@@ -11,10 +11,10 @@ import '../../../core/form/form_problem.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/session/session.dart';
 import '../../../design/design.dart';
+import '../../../shell/password.dart';
 import '../../../shell/password_controller.dart';
 import '../auth_layout.dart';
 import '../form_note.dart';
-import '../password.dart';
 import 'email_links.dart';
 import 'link_page.dart';
 

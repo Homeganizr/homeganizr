@@ -6,16 +6,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/form/shared_note.dart';
 import '../../core/format/format.dart';
+import '../../core/household/agent_limits.dart';
+import '../../core/household/tool_labels.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
+import '../../shell/agent_section.dart';
+import '../../shell/list_read.dart';
 import '../../shell/shell.dart';
-import 'agent_queries.dart';
-import 'agent_section.dart';
-import 'agent_writes.dart';
-import 'parts/list_read.dart';
-import 'tool_labels.dart';
+import 'agent_limit_writes.dart';
 
 /// What the household lets agents do. The owner has the switches. Everybody else reads the same in plain words, with
 /// nothing that looks like a control.
@@ -89,7 +89,7 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
             label: texts.agentsLimitsMasterSwitch,
             value: settings.enabled,
             note: _note,
-            send: (on) => ref.read(agentWritesProvider).switchAccess(on: on),
+            send: (on) => ref.read(agentLimitWritesProvider).switchAccess(on: on),
             onDone: (on) {
               if (mounted) announce(on ? texts.agentsLimitsAnnounceOn : texts.agentsLimitsAnnounceOff);
             },
@@ -130,7 +130,7 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
                                 value: !off.contains(tool.name),
                                 dimmed: !settings.enabled,
                                 note: _note,
-                                send: (on) => ref.read(agentWritesProvider).switchTool(tool.name, on: on),
+                                send: (on) => ref.read(agentLimitWritesProvider).switchTool(tool.name, on: on),
                                 onDone: (on) {
                                   if (!mounted) return;
                                   final name = toolLabel(texts, tool.name);

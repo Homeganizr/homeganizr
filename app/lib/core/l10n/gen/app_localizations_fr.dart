@@ -66,6 +66,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get shellSignOutFailed => 'On n\'a pas pu te déconnecter : ta session est toujours ouverte. Réessaie dans un instant.';
 
   @override
+  String shellMe({required String name}) {
+    return 'Moi, $name';
+  }
+
+  @override
   String get filtersWho => 'Qui';
 
   @override
@@ -568,7 +573,19 @@ class AppLocalizationsFr extends AppLocalizations {
   String get screensHouseSub => 'Qui vit ici et comment la maison fonctionne. Les pièces sont dans thingsObjetsthings.';
 
   @override
-  String screensHouseSignedIn({required String name}) {
+  String get screensHouseOwn => 'Tes propres réglages sont dans meMoime.';
+
+  @override
+  String get screensMeTitle => 'Moi';
+
+  @override
+  String get screensMeEyebrow => 'Ton compte';
+
+  @override
+  String get screensMeSub => 'Ton nom, ta connexion et l\'appli réglée à ta façon. Ce que tout le monde partage est dans houseMaisonhouse.';
+
+  @override
+  String screensMeSignedIn({required String name}) {
     return 'Session de b$nameb';
   }
 
@@ -1308,6 +1325,33 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get screensResetUnavailable => 'Impossible d\'enregistrer ton mot de passe pour le moment. Réessaie dans un instant.';
+
+  @override
+  String get screensConfirmEmailTitle => 'Confirme ta nouvelle adresse';
+
+  @override
+  String get screensConfirmEmailIntro => 'Ensuite, tu te connecteras à Homeganizr avec cette adresse.';
+
+  @override
+  String get screensConfirmEmailPasswordHint => 'Saisis le mot de passe de ton compte pour confirmer que c\'est bien toi.';
+
+  @override
+  String get screensConfirmEmailSubmit => 'Utiliser cette adresse';
+
+  @override
+  String get screensConfirmEmailDoneTitle => 'Ton adresse a changé';
+
+  @override
+  String get screensConfirmEmailDone => 'Connecte-toi désormais avec la nouvelle adresse. Tes appareils restent connectés.';
+
+  @override
+  String get screensConfirmEmailOpenMe => 'Ouvrir Homeganizr';
+
+  @override
+  String get screensConfirmEmailUnusable => 'Un lien ne fonctionne qu\'une fois, pendant peu de temps, et seulement tant qu\'aucun lien plus récent n\'a été demandé. Tu peux en demander un autre dans Moi, à la rubrique E-mail.';
+
+  @override
+  String get screensConfirmEmailUnavailable => 'Impossible de changer ton adresse e-mail pour le moment. Réessaie dans un instant.';
 
   @override
   String get screensThingsTitle => 'Objets';
@@ -2102,6 +2146,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get agentsToolsUpdateMe => 'Changer ta langue et ton format de l\'heure';
 
   @override
+  String get agentsToolsUpdateMyProfile => 'Changer ton nom et ta couleur';
+
+  @override
   String get agentsToolsUpdateTask => 'Modifier une tâche';
 
   @override
@@ -2380,7 +2427,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get agentsOnceDoneSaid => 'Le jeton a été effacé de cet écran.';
 
   @override
-  String get agentsLimitsIn => 'Les limites du foyer sur ce que les agents peuvent faire se trouvent dans le panneau Foyer.';
+  String get agentsLimitsIn => 'Les limites du foyer sur ce que les agents peuvent faire se trouvent dans houseMaisonhouse.';
 
   @override
   String get householdTitle => 'Foyer';
@@ -3100,4 +3147,101 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get scanClose => 'Fermer';
+
+  @override
+  String get profileTitle => 'Profil';
+
+  @override
+  String get profileNote => 'Comment tout le foyer te voit.';
+
+  @override
+  String get profileColourLegend => 'Couleur';
+
+  @override
+  String get profileColoursMagenta => 'Magenta';
+
+  @override
+  String get profileColoursYellow => 'Jaune';
+
+  @override
+  String get profileColoursLime => 'Vert citron';
+
+  @override
+  String get profileColoursViolet => 'Violet';
+
+  @override
+  String get profileColoursSky => 'Bleu ciel';
+
+  @override
+  String get profileColourNote => 'Tu ne peux pas choisir la couleur d\'un autre membre.';
+
+  @override
+  String get profileSaveKey => 'Enregistrer';
+
+  @override
+  String get profileSaved => 'Profil enregistré.';
+
+  @override
+  String get profileFailed => 'Impossible d\'enregistrer. Réessaie dans un instant.';
+
+  @override
+  String get emailTitle => 'E-mail';
+
+  @override
+  String emailCurrent({required String email}) {
+    return 'Tu te connectes avec b$emailb.';
+  }
+
+  @override
+  String get emailLoading => 'Recherche d\'un changement en attente…';
+
+  @override
+  String get emailLoadFailed => 'Impossible de vérifier si un changement d\'adresse e-mail est en attente.';
+
+  @override
+  String emailWaiting({required String email}) {
+    return 'En attente de confirmation à l\'adresse b$emailb.';
+  }
+
+  @override
+  String get emailWaitingNote => 'Regarde dans la boîte de réception de la nouvelle adresse et ouvre le lien qui s\'y trouve. D\'ici là, tu te connectes comme avant.';
+
+  @override
+  String get emailCancelKey => 'Annuler le changement';
+
+  @override
+  String get emailCancelled => 'Le changement d\'adresse e-mail est annulé.';
+
+  @override
+  String get emailNewLabel => 'Nouvelle adresse e-mail';
+
+  @override
+  String get emailNewHint => 'Nous enverrons un lien à cette adresse. Ton adresse e-mail changera quand le lien sera utilisé.';
+
+  @override
+  String get emailPasswordHint => 'On te le redemande parce que ton adresse e-mail sert à te connecter.';
+
+  @override
+  String get emailSendKey => 'Envoyer le lien';
+
+  @override
+  String get emailFailed => 'Ça n\'a pas marché. Réessaie dans un instant.';
+
+  @override
+  String get passwordTitle => 'Mot de passe';
+
+  @override
+  String get passwordNote => 'Cet appareil reste connecté. Tous les autres sont déconnectés et devront utiliser le nouveau mot de passe.';
+
+  @override
+  String get passwordCurrentLabel => 'Mot de passe actuel';
+
+  @override
+  String get passwordSaveKey => 'Enregistrer';
+
+  @override
+  String get passwordChanged => 'Ton mot de passe a été changé. Tous les autres appareils sont déconnectés.';
+
+  @override
+  String get passwordFailed => 'Impossible d\'enregistrer. Réessaie dans un instant.';
 }

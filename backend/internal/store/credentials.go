@@ -30,4 +30,8 @@ type CredentialRepository interface {
 	// for.
 	HoldVerifier(ctx context.Context, memberID uuid.UUID, passwordHash string) error
 	SetPassword(ctx context.Context, memberID uuid.UUID, passwordHash string, at time.Time) error
+	// SetEmail makes email, in its stored form, the one the member signs in
+	// with. ErrEmailInUse when it belongs to another member: the transaction
+	// is then over.
+	SetEmail(ctx context.Context, memberID uuid.UUID, email string, at time.Time) error
 }

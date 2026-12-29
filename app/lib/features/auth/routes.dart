@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/routing/gates.dart';
 import '../../core/routing/screen_route.dart';
+import 'links/confirm_email_screen.dart';
+import 'links/email_links.dart';
 import 'links/forgot_password_screen.dart';
 import 'links/link_page.dart';
 import 'links/link_screen.dart';
@@ -30,9 +33,9 @@ List<RouteBase> get authRoutes => [
   // address. It never reaches the router: links/email_links.dart takes it off the address first. No redirect for a
   // member either: the screen says that the browser is signed in already.
   for (final page in LinkPage.values)
-    screenRoute(
-      page.path,
-      (context, state) => LinkScreen(page),
-      redirect: (context, state) => state.uri.hasFragment ? state.uri.removeFragment().toString() : null,
-    ),
+    screenRoute(page.path, (context, state) => LinkScreen(page), redirect: _withoutFragment),
+  screenRoute(confirmEmailPath, (context, state) => const ConfirmEmailScreen(), redirect: _withoutFragment),
 ];
+
+String? _withoutFragment(BuildContext context, GoRouterState state) =>
+    state.uri.hasFragment ? state.uri.removeFragment().toString() : null;

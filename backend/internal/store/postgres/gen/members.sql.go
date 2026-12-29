@@ -12,6 +12,25 @@ import (
 	"github.com/google/uuid"
 )
 
+const advanceMember = `-- name: AdvanceMember :execrows
+UPDATE members SET updated_at = $1 WHERE id = $2 AND deleted_at IS NULL
+`
+
+type AdvanceMemberParams struct {
+	UpdatedAt time.Time
+	ID        uuid.UUID
+}
+
+// The member's version goes up (the trigger adds one): something Me shows of
+// them changed in another table.
+func (q *Queries) AdvanceMember(ctx context.Context, arg AdvanceMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, advanceMember, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createMember = `-- name: CreateMember :exec
 INSERT INTO members (id, name, colour, language, owner, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $6)
@@ -296,4 +315,30 @@ func (q *Queries) UpdateMemberPreferences(ctx context.Context, arg UpdateMemberP
 		&i.Version,
 	)
 	return i, err
+}
+
+const updateMemberProfile = `-- name: UpdateMemberProfile :execrows
+UPDATE members SET name = coalesce($1, name), colour = coalesce($2, colour), updated_at = $3
+WHERE id = $4 AND deleted_at IS NULL
+`
+
+type UpdateMemberProfileParams struct {
+	Name      *string
+	Colour    *string
+	UpdatedAt time.Time
+	ID        uuid.UUID
+}
+
+// The member's own name and colour: each one given (not NULL) is written.
+func (q *Queries) UpdateMemberProfile(ctx context.Context, arg UpdateMemberProfileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateMemberProfile,
+		arg.Name,
+		arg.Colour,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

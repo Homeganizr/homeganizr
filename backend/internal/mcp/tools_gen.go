@@ -441,6 +441,17 @@ Changes the signed-in member's own settings: their language, which the member's 
 			Body:        true,
 		},
 		{
+			Name:        "update_my_profile",
+			OperationID: "updateMyProfile",
+			Description: `Change the signed-in member's own name or colour
+
+Changes the name and the colour marker of the signed-in member, and of nobody else: a member's name is theirs alone, the owner of the household included. Send one or both; what is left out keeps its value. getMe says what they are now, and listMembers which colours other members have. A colour another member has is refused. Returns the member and household as getMe does; every connection of the member receives me.updated, and every connection of the household members.changed. Limited per member. The email and the password are never changed here, nor by any agent: the person does that in the app, with their password.`,
+			InputSchema: `{"$defs":{"MemberColour":{"description":"A member's colour marker, unique within the household. Cyan is not one: it is reserved for state and rooms.","enum":["magenta","yellow","lime","violet","sky"],"type":"string"},"UpdateMyProfileRequest":{"additionalProperties":false,"description":"What to change; at least one. What is left out keeps its value.","minProperties":1,"properties":{"colour":{"$ref":"#/$defs/MemberColour"},"name":{"description":"The member's name, by the rule of the setup: surrounding spaces are removed; 1 to 80 characters, with at least one visible one, and no control character, line separator or paragraph separator anywhere. Otherwise refused with 422 and code invalid_name. At most 200 characters as sent.","maxLength":200,"minLength":1,"type":"string"}},"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/UpdateMyProfileRequest"}},"required":["body"],"type":"object"}`,
+			Method:      "PATCH",
+			Path:        "/api/v1/me/profile",
+			Body:        true,
+		},
+		{
 			Name:        "update_task",
 			OperationID: "updateTask",
 			Description: `Edit a task

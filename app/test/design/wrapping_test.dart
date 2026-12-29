@@ -101,6 +101,27 @@ Widget _french(TextEditingController password) {
         onChanged: (_) {},
       ),
       SegmentedControl(
+        id: 'colours',
+        legend: 'Couleur de la personne',
+        options: [
+          for (final color in MemberColor.values)
+            SegmentedOption(color.name, 'Citron vert très lumineux', mark: color, disabled: color == MemberColor.sky),
+        ],
+        value: 'lime',
+        onChanged: (_) {},
+      ),
+      const Align(
+        alignment: Alignment.centerLeft,
+        child: MemberKey(
+          'Marie-Clémentine de la Rochefoucauld',
+          id: 'me',
+          color: MemberColor.lime,
+          label: 'Moi',
+          url: '/me',
+          onPressed: _nothing,
+        ),
+      ),
+      SegmentedControl(
         id: 'fill',
         legend: 'Quand ?',
         look: SegmentedLook.fill,

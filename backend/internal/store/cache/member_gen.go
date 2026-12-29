@@ -12,6 +12,12 @@ import (
 
 var _ store.MemberRepository = (*MemberRepository)(nil)
 
+// Advance passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *MemberRepository) Advance(ctx context.Context, id uuid.UUID, at time.Time) error {
+	return r.next.Advance(ctx, id, at)
+}
+
 // Create passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *MemberRepository) Create(ctx context.Context, m store.NewMember) (store.Member, error) {
@@ -64,4 +70,10 @@ func (r *MemberRepository) Lock(ctx context.Context) error {
 // file to cache it: the generator then leaves it alone.
 func (r *MemberRepository) UpdatePreferences(ctx context.Context, id uuid.UUID, p store.MemberPreferences, at time.Time) (store.Member, error) {
 	return r.next.UpdatePreferences(ctx, id, p, at)
+}
+
+// UpdateProfile passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *MemberRepository) UpdateProfile(ctx context.Context, id uuid.UUID, p store.MemberProfile, at time.Time) error {
+	return r.next.UpdateProfile(ctx, id, p, at)
 }
