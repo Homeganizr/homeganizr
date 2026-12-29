@@ -99,6 +99,15 @@ What members see is in [[places]]; the database side is in [[tenancy#Places and 
 - An open item reads again on `tasks.changed` and when the household's day turns, since its "Tasks" panel shows next dates. An open task reads again on `items.changed` and `places.changed`.
 - A task opened from an item, or an item opened from a task, keeps the way back to where it was opened from. Chosen items not yet saved are read one request each on a live event.
 
+## The Me screen
+
+What belongs to one member is on Me (`/me`), and House keeps the household ([[product#Me]]).
+
+- **The member key** shows the member's initial in their colour: in the top bar on a phone, in the rail on a computer. The rail keeps its own "Sign out".
+- **Panels** are the page sections House used, numbered again on both screens. An address of House with the anchor of a moved panel is sent to Me.
+- **The confirmation page** of an email change is public, like the reset page: the token comes after `#`, is taken before the app starts and is held in memory only.
+- **Live.** `email_change.changed` makes the Email panel read again.
+
 ## Reminders on a phone or a tablet
 
 The notifications of [[product#Notifications]] are planned on the device, in `app/lib/core/reminders/`. Nothing on the server knows them.

@@ -407,7 +407,7 @@ flowchart LR
 
 ### Time format
 
-- **A member's own choice** (owner's decision, 2026-12-07): how a time is written is personal, like the language, while the time zone belongs to the household. Each member chooses **12-hour** ("8:00 PM") or **24-hour** ("20:00") on the House screen, under the language.
+- **A member's own choice** (owner's decision, 2026-12-07): how a time is written is personal, like the language, while the time zone belongs to the household. Each member chooses **12-hour** ("8:00 PM") or **24-hour** ("20:00") on [[#Me]], under the language.
 - Until a member chooses, the format follows their language: 12-hour in English, 24-hour in French and Spanish. Once chosen it stays, whatever the language.
 - It is saved with the account and follows the member to every device, live, as the language does ([[#Live updates]]). Text written by the server, the plain-words sentence included, uses it too.
 
@@ -624,7 +624,7 @@ Members are managed on the House screen (see [[#Screens in v1]]), in its Members
 - **Removing a member** (main orchestrator) asks for confirmation, naming them. It cannot be undone. Their sign-in stops working and their remembered devices are forgotten ([[#Devices]]). Open windows with a live connection go straight to sign-in. A window still connecting returns to sign-in when it rechecks the session ([[#Live updates]]). Their tasks keep going, assigned to nobody. Nothing they did is shown differently, and nothing about past work is listed ([[#Principles]], principle 1). Their email is free again: they can be invited again, as a new member.
 - **Live.** A member who joins or is removed appears on, or leaves, every open House screen and the task editor's person choice without a reload; the owner's list of waiting invites follows too.
 - **Agents.** The member list has a generated MCP tool. Invitations, removals and the first-run setup stay in the app because they control who can sign in or send mail outside the household. A member's agent can read the member list with a token ([[#Agent access]]).
-- **Not in this slice:** changing a member's name or colour. Forgotten passwords are in [[#Forgotten password]]. The owner marker and the household's settings are in [[#The household]].
+- A member changes their own name and colour on [[#Me]]. Forgotten passwords are in [[#Forgotten password]]. The owner marker and the household's settings are in [[#The household]].
 
 ```mermaid
 stateDiagram-v2
@@ -704,7 +704,7 @@ A member who no longer knows their password gets back in by email. Orchestrator'
 - **Choosing the new password.** The link opens a screen that asks for the new password and nothing else, with the same rule as everywhere ([[#Joining and signing in]], "Passwords"), stated before the person types. Saving it signs the member in on that device and opens Now. The old password stops working.
 - **Any other link stops working.** If the member had asked several times, saving a new password with one link ends the others.
 - **Every other device is signed out.** Saving the new password ends every session of that member; open windows elsewhere go to sign-in ([[#Live updates]]). Only the device that used the link is signed in. Every remembered device is forgotten too, and the device that used the link is remembered afresh ([[#Devices]]): whoever knew the old password keeps nothing.
-- **Agent tokens stay** (owner's recommendation). They are separate credentials, not derived from the password. The member sees and revokes them on the House screen ([[#Agent access]]).
+- **Agent tokens stay** (owner's recommendation). They are separate credentials, not derived from the password. The member sees and revokes them on [[#Me]] ([[#Agent access]]).
 - **A link that can't be used.** Unknown, used, replaced or too old: one plain screen, the same for all, "This link can't be used any more.", one line saying that a link works once and for 1 hour, and a key to ask for a new one. As for an invite, the app learns that a link can't be used only when the new password is sent, so the form shows first. 
 - **A browser that is already signed in** never gets the form, whatever the link: the screen says so and offers "Open signed-in account", as for joining by invite. Nothing changes, and the link stays usable after signing out.
 - **Asking again.** A newer link replaces the earlier ones only once the mail server has accepted the new message (owner's rule, as for invites). If that mail fails, the earlier link keeps working until its own hour is over.
@@ -712,7 +712,7 @@ A member who no longer knows their password gets back in by email. Orchestrator'
 - **The sign-in pause** ([[#Joining and signing in]], "Too many wrong tries") is left alone. Asking for a link and using one neither count as sign-in tries nor clear any count: the counts run out on their own. A member who uses a link is signed in by it, so a pause on their email does not hold them up. This also softens the limit stated there: someone whose email is kept paused by a stranger can still get in on a new device by asking for a link. The wait note on the sign-in screen says so and links here.
 - **Agents.** None of this is a tool: it stays in the app, like sign-in ([[#What an agent can do]]).
 - **What remains, stated plainly.** The new-password screen does not say whose account the link is for: the app learns nothing from a link until the password is sent. Someone could mail a person a link to an account of their own; that person would set a password and land in a household that is not theirs. They gain nothing of the person's, and the screen after it is plainly someone else's household. Accepted after the security review.
-- **Not in this slice:** changing a password while signed in, changing the email, and a message telling the member that their password was changed.
+- Changing the password while signed in and changing the email are on [[#Me]]; a password changed there or by a reset link cancels a waiting email change.
 
 ```mermaid
 flowchart TD
@@ -731,7 +731,7 @@ How this is built is in [[tenancy#Password reset]].
 
 ### Devices
 
-A device that has signed in is remembered, so that a stranger who keeps guessing at a member's email cannot keep that member out of a device they already use. The member sees these devices on House and can remove one. Orchestrator's decisions, 2026-12-13, taken while the owner was away and **open to the owner's correction**.
+A device that has signed in is remembered, so that a stranger who keeps guessing at a member's email cannot keep that member out of a device they already use. The member sees these devices on [[#Me]] and can remove one. Orchestrator's decisions, 2026-12-13, taken while the owner was away and **open to the owner's correction**.
 
 - **What is remembered.** Every way of getting signed in (setting up the household, signing in, joining by invite, choosing a new password from a link) remembers the browser or the phone app it happened in, for that member. A browser shared by several people of the household remembers each of them separately, up to five; a sixth takes the place of the one remembered longest ago.
 - **What being remembered gives.** One thing: a remembered device can always try the member's password. None of the waits for wrong tries applies to it ([[#Joining and signing in]], "Too many wrong tries"): not the one for the email, not the ones for the network address or its block, and not the wait when too many sign-ins arrive at once. So whatever anyone does with a member's email from elsewhere, the member still signs in on a device they have used before.
@@ -745,7 +745,7 @@ A device that has signed in is remembered, so that a stranger who keeps guessing
 - **So a member is signed in at most 10 times.** Being signed in always belongs to a device, a device is signed in once, and there are at most 10 devices. There is no second limit beside this one (orchestrator's decision, 2026-12-13).
 - **Signed in for 90 days at most.** Being signed in on a device ends 90 days after that sign-in, however recently the device was used ([[#Joining and signing in]], "Staying signed in"). The device stays in the list as not signed in, and signing in there again is held up by nothing.
 
-**The list** is a panel on House, "Devices", after "Agents"; on a phone or a tablet, "Notifications" follows it ([[#Notifications]]). Each member sees only their own devices; nobody sees another member's, the owner included.
+**The list** is a panel on [[#Me]], "Devices". Each member sees only their own devices; nobody sees another member's, the owner included.
 
 - **One list** for both questions, "where am I signed in" and "which devices are remembered": every device that is signed in is remembered, so they are the same devices.
 - **A line shows** the browser and the system in words ("Firefox on Mac"; "Homeganizr app on iOS" or "Homeganizr app on Android" for the app on a phone or a tablet; "A browser" when the app cannot tell), "This device" on the one being used, whether it is signed in ("Signed in" or "Not signed in"), and the day it was last used ("Last used 12 December", in the member's language). Nothing else: no network address, no place, no exact model.
@@ -852,7 +852,8 @@ How it is built is in [[tenancy#Sessions on a phone or a tablet]] and [[frontend
 | All tasks | Lists the tasks that have something to do, with the schedule in words and the next date, or "On the list now" for one still open from an earlier day. It searches by name, sorts by next date or name, and groups paused tasks in their own section. Built, with its [[#Filters\|filters]] ([[#All tasks]]). |
 | Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, places, items, [[#Steps of a task|steps]]. Restates the schedule in a plain sentence and [[#Next dates in the editor\|previews the next three dates]]. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with [[#Done before\|completion history]], pause and delete ([[#All tasks]]). |
 | Things | The home as a tree of places, with Find and the items kept at Home; a page for each place, a form for each item, the "Expiring soon" and "Running low" lists, and a label to print for a place. See [[places#Screens]]. |
-| House | Manage the household's members, with the owner marked. Rooms are managed on Things. "Household" holds the household's time zone and its limits for agents, changed by the owner and read by everyone ([[#The household]]). Each member also chooses their own language and [[#Time format\|time format]] here. "Agents" holds the member's own tokens ([[#Agent access]]). The last section, "Devices", lists where the member is signed in and the devices remembered for them ([[#Devices]]). The sections come in that order: members, household, language, time format, agents, devices. All six are built; members and invites follow [[#Members and invites]]. |
+| House | Manage the household's members, with the owner marked. Rooms are managed on Things. "Household" holds the household's time zone and its limits for agents, changed by the owner and read by everyone ([[#The household]]). Two lines link to Things and to Me. Members and invites follow [[#Members and invites]]. |
+| Me | What belongs to one member: profile, email, password, language, [[#Time format\|time format]], notifications on a phone or a tablet, devices, agent tokens and sign-out ([[#Me]]). |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
 | Forgot your password | Opened from sign-in: ask for a link by email, then choose a new password from the link ([[#Forgotten password]]). |
 | Your server | Phone app only: the address of the household's server ([[#The app on a phone or a tablet]]). |
@@ -868,7 +869,7 @@ The chosen language applies to screens, the schedule sentence, dates and error m
 
 English is the source language. French and Spanish are offered from the first version.
 
-The language is chosen on the House screen, and on the setup screen for the person who sets the household up. Sign-in follows the device preference and has no language control (owner's decision, 2026-12-05). Each language is named in itself: English, Français, Español. Before sign-in the choice is remembered on the device. A signed-in member's choice is saved with their account and follows them to every device.
+The language is chosen on [[#Me]], and on the setup screen for the person who sets the household up. Sign-in follows the device preference and has no language control (owner's decision, 2026-12-05). Each language is named in itself: English, Français, Español. Before sign-in the choice is remembered on the device. A signed-in member's choice is saved with their account and follows them to every device.
 
 Translated text keeps the product's voice: plain, friendly, informal (French "tu", Spanish "tú"), in Spanish that is understood in every country, and never blaming.
 
@@ -879,7 +880,7 @@ A member can let an agent (an AI assistant or a script) use the household throug
 ### Tokens
 
 - **Creating one asks for the member's password** ([[#Devices]], "The password, asked again"): a token outlasts being signed in, so a copied sign-in alone must not be enough to make one.
-- **A token belongs to one member.** A member creates a personal access token on House, gives it to their agent, and the agent then acts as that member in their household: what it does is attributed to the member and appears live in every open window, exactly as if the member had done it in the app ([[#Live updates]]).
+- **A token belongs to one member.** A member creates a personal access token on [[#Me]], gives it to their agent, and the agent then acts as that member in their household: what it does is attributed to the member and appears live in every open window, exactly as if the member had done it in the app ([[#Live updates]]).
 - **Shown once.** The app shows the token once, right after creating it, with a "Copy" key and the address to give the agent. Only its hash is stored: nobody, the member included, can read it again. A lost token is revoked and replaced.
 - **A name.** Each token has a name chosen by the member ("Kitchen assistant"), 1 to 60 characters, cleaned like a place name. Two tokens may share a name.
 - **Several, with a cap.** A member can have up to 10 active tokens, one per agent. Revoked and expired tokens do not count. An eleventh is refused with a plain line. So that kept tokens do not pile up, a member can create at most 50 in any 30 days; past that the app asks to try again later (orchestrator's decision).
@@ -920,17 +921,35 @@ A member can let an agent (an AI assistant or a script) use the household throug
 ### On House
 
 - The household's limits are in the "Household" panel ([[#The household]]): switches for the owner, the same list read-only for the others.
-- A panel, "Agents", after "Time format". It holds the member's tokens and "New token", and says where the household's limits are.
+- A panel, "Agents", on [[#Me]]. It holds the member's tokens and "New token", and says that the household's limits are on House.
 - The switches and the token's tools are grouped: Reading, Tasks, Things, You. Each tool has a plain name in the member's language ("Complete a task"), not its technical name. One exception: a window left open across an update can meet a tool it has no name for, and shows its technical name until it is refreshed (orchestrator's decision).
 - Not built here: OAuth for hosted agent clients.
 
 An eligible operation ships its MCP tool with its HTTP operation. The contract marks operations reserved for the app.
 
+## Me
+
+What belongs to one member is on a screen of its own, "Me", apart from House (owner's decision, 2026-12-28). House keeps what belongs to the household.
+
+- **Opening it.** A key with the member's initial, in their colour, opens Me (`/me`): in the top bar on a phone, in the rail on a computer. It is not a menu entry. A screen reader hears "Me" and the member's name.
+- **Its panels, in order:** Profile, Email, Password, Language, Time format, [[#Notifications]] (phones and tablets only), [[#Devices]], Agents ([[#Agent access]]), Sign out. An old address of a panel that was on House, such as `/house#devices`, opens the panel on Me. House has a line that links to Me.
+- **Profile.** A member changes their own name (1 to 80 characters, the rule of the setup screen) and their colour. A colour another current member has cannot be picked. The change shows for the other members without a reload. Nobody changes another member's name or colour, the owner included.
+- **Password.** The member types their current password, then the new one. Afterwards this device stays signed in, with a fresh session; every other device is signed out and forgotten; reset links and a waiting email change end; agent tokens stay. A short email says the password was changed. It holds no link. If that email cannot be queued, the change is refused.
+- **Email** (owner's decision: password, then a link to the new address).
+  - The member types their password and the new address. Nothing changes yet. The new address gets a message with a confirmation link, and the current address gets a note that a change was asked for, without the new address in it.
+  - **The link's page asks for the password again** (orchestrator's decision after the security review, 2026-12-28, **open to the owner's correction**). A mistyped address would otherwise give the account to whoever owns that mailbox. The page needs nobody to be signed in and signs nobody in.
+  - When it is confirmed, the email changes, reset links end, sessions stay, and the old address gets a note. The link lasts as long as a reset link and works once.
+  - While a change waits, the panel says so, with the new address and a way to cancel. A new request replaces the earlier one. A password change or a password reset cancels it.
+  - **It says nothing about who is a member.** The answer is the same whether the new address is free, is another member's or has an invite. In the last two cases nothing is sent to it, and the change simply waits until it runs out. Asking for one's own current address is refused plainly.
+- **Wrong passwords** in these forms count like wrong passwords anywhere else ([[#Joining and signing in]], "Too many wrong tries"), with the same wait note.
+- **Agents.** An agent can read and change its member's name and colour. It can never change the password or the email: both need the password typed by the person.
+- Details for developers: [[tenancy#Changing the email]].
+
 ## Notifications
 
 The app on a phone or a tablet can remind a member of tasks (owner's decision, 2026-12-28). The phone schedules the notifications itself, from what it last read from the server. The server sends nothing, and the web app has no notifications and shows no setting for them.
 
-- **Where.** A "Notifications" panel on House, on phones and tablets only. It belongs to this device and this member; the server does not know the choices.
+- **Where.** A "Notifications" panel on [[#Me]], on phones and tablets only. It belongs to this device and this member; the server does not know the choices.
 - **Three switches, all off at first** (owner: the member chooses).
   - **A task at its time.** A task with a [[#Time of day|time of day]] notifies at that time on its day; a task with a deadline, on the deadline day. It shows the title, the time in the member's time format and the task's places. Tapping it opens the task.
   - **Daily summary** (owner's name for it, 2026-12-28). Once a day, at a full hour the member picks (08:00 at first): how many tasks today has, with the first three named. It leaves out tasks whose time is earlier than that hour. Nothing is sent on a day with no task. Tapping it opens Now.

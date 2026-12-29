@@ -18,7 +18,7 @@ Part of [[architecture]]. See [[deployment#Database users]] for operator setup a
 - **No household column.** No table names a household. A request is identified as a member, and a member is a member of the one household.
 - **No row-level security.** The database does not filter rows per request. What protects the data is the sign-in, the owner checks in the services, and the rights of the database role the app uses ([[#Database roles]]).
 - **Deleted rows are kept and marked** ([[product#Principles|deletion rule]]): `deleted_at` and `deleted_by`, `removed_at`, `revoked_at`, `retired_at`. Each query leaves the marked rows out itself, except where it needs the mark: the agent token list and counts, and the removals that clear references. Nothing in the database does it for the query, so a new query that forgets it shows deleted things: reviewers look for this.
-- **Migrations.** The first file, `backend/db/migrations/00001_schema.sql`, holds the schema of the first release; what came before that release was folded into it. Released versions are in use, so a migration file that a release contains is never edited, renamed or removed: every later change is a new file ([[architecture#Stack]]). The second file, `00002_task_items.sql`, adds the items of a task ([[scheduling#The items of a task]]), with the grant on `task_items`. The third, `00003_task_places.sql`, moves a task's place into the table `task_places` ([[scheduling#The places of a task]]). The fourth, `00004_task_steps.sql`, adds `task_steps` and `step_ticks` ([[scheduling#The steps of a task]]); in `step_ticks` the application role may read, insert and delete, since an untick removes the row.
+- **Migrations.** The first file, `backend/db/migrations/00001_schema.sql`, holds the schema of the first release; what came before that release was folded into it. Released versions are in use, so a migration file that a release contains is never edited, renamed or removed: every later change is a new file ([[architecture#Stack]]). The second file, `00002_task_items.sql`, adds the items of a task ([[scheduling#The items of a task]]), with the grant on `task_items`. The third, `00003_task_places.sql`, moves a task's place into the table `task_places` ([[scheduling#The places of a task]]). The fourth, `00004_task_steps.sql`, adds `task_steps` and `step_ticks` ([[scheduling#The steps of a task]]); in `step_ticks` the application role may read, insert and delete, since an untick removes the row. The fifth, `00005_email_changes.sql`, adds `email_changes` ([[#Changing the email]]); its way back drops the table, which loses only the changes that wait.
 - **One instance.** The sign-in limits, the mail queues, the turn of the roll-forward and the live hub are kept in the memory of the process. Run one `serve` process per database.
 - **The transactor.** Repositories reach the database only through one helper. A service calls `tx.Do(ctx, func(ctx) error { ... })`; the helper opens a transaction at READ COMMITTED, whatever the server's default, because the advisory locks taken inside it rely on each statement seeing what was committed before it. It puts the transaction in the context, and commits or rolls back. `DoSnapshot` is a read-only transaction at REPEATABLE READ, for reads that need one view. Repository methods take their queries from the transaction in the context and return an error if there is none. Services never import the database driver, and neither services nor handlers may import `internal/store/postgres` (a lint rule refuses it). A transaction opened for a session ends with a check of that session ([[#Signing out everywhere else]]).
 - PostgreSQL 15 or later is required; `migrate` and `serve` refuse an older server. The pool's search path is `public, pg_temp`, so a temporary table cannot hide a real one.
@@ -49,7 +49,7 @@ flowchart LR
   | Rights | Tables |
   |---|---|
   | Read, insert, update | `household`, `members`, `credentials`, `agent_tokens`, `places`, `items`, `tasks`, `task_items`, `task_places`, `task_steps` |
-  | Read, insert, update, delete | `devices`, `sessions`, `password_resets`, `invites`, `occurrences`, `picture_erasures` |
+  | Read, insert, update, delete | `devices`, `sessions`, `password_resets`, `email_changes`, `invites`, `occurrences`, `picture_erasures` |
   | Read, insert, delete | `pictures` |
 
   It cannot delete a row of the first group. In `devices` and `invites` it could, although a removal there only marks the row: that is left to the code. It cannot change the schema.
@@ -433,6 +433,31 @@ sequenceDiagram
         API-->>Person: 410
     end
 ```
+
+## Changing the name, the password and the email
+
+The member-facing rules are in [[product#Me]]. Every operation here is new; none replaces an earlier one, so an app of an earlier release keeps working.
+
+| Operation | Address | Who | Notes |
+|---|---|---|---|
+| Change own name and colour | `PATCH /api/v1/me/profile` | The member | 422 `invalid_name`, 409 `colour_taken`. 20 a minute per member, burst of 10, in memory like the other per-member limits. |
+| Change the password | `PUT /api/v1/me/password` | The member, with the current password | `wrong_password`, `password_too_short`. 10 an hour per member. |
+| See, ask for, cancel an email change | `GET`, `POST`, `DELETE /api/v1/me/email-change` | The member; asking needs the password | 422 `email_unchanged`, `invalid_email`. |
+| Confirm an email change | `POST /api/v1/email-confirmations` | Public, with `token` and `password` | 410 `email_change_link_unusable` for every reason the link cannot be used. |
+
+- **The password change** gives this device a new session with a new absolute start, ends the member's other sessions, forgets their other devices, and ends their reset links and a waiting email change, as a reset does ([[#Password reset]]). Agent tokens stay. It is refused with 503 `unavailable` when the notice mail cannot be queued.
+- **Wrong passwords** use the counts that exist: the device's count when signed in ([[#Remembered devices]]), and the sign-in counts on the confirmation page ([[#Sign-in limits]]). There is no second set.
+
+### Changing the email
+
+- **Storage.** `email_changes` holds at most one row for a member: the new address and the hash of the link's token, never the token. A new request replaces the row. The sweep deletes rows whose link is over (`swept_email_changes`).
+- **The link** follows the pattern of [[#Password reset]]: a random token, sent by mail, carried after `#` to a public screen, valid for `password-resets.lifetime` (`HOMEGANIZR_PASSWORD_RESETS_LIFETIME`), used once.
+- **The link alone changes nothing.** The confirmation also takes the account's password, counted as a sign-in try. Otherwise a mistyped address would hand the account to the owner of that mailbox.
+- **Confirming** checks the address again in the same transaction, under the unique rules of [[#The stored form of an email]] and of invites. Then the email changes, the member's reset links end and their sessions stay. Every reason it cannot be used gives the same answer.
+- **Nothing about membership leaks.** A request for an address that is a member's or has an invite, even an expired one, gets the same answer and writes the same single log line as any other; no mail goes to that address, and the row waits until it runs out.
+- **Limits**, counted with the sign-in limits ([[#Where the counts live]]): requests, 5 an hour and 20 a day per member, 1 a minute per mailbox (tags after a plus sign count as one mailbox), 20 an hour and 30 a day for the household; tries at a link, 20 an hour per address, 200 an hour per IPv6 /48 and 10 an hour per link. Past one, 429 `too_many_requests` or `too_many_attempts`.
+- **Mail**, through the queue of the reset mail ([[#Password reset]]), in the member's language: password changed; to the current address, a change was asked for, without the new address; to the new address, the confirmation link; to the old address, the email was changed. Only the confirmation holds a link.
+- **Live.** `email_change.changed` tells the member's open windows that a change waits, was cancelled or was confirmed ([[live-updates#Real-time events]]).
 
 ## Members and invites
 
