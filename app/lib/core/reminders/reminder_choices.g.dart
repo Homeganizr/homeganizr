@@ -44,7 +44,7 @@ final class ReminderSettingsProvider
   }
 }
 
-String _$reminderSettingsHash() => r'b6027a7dbf2abe95fe7dee7ea1f4c403f92f6986';
+String _$reminderSettingsHash() => r'1dfc80e867b1517554e884f4ee4fc20fc465e5fb';
 
 /// The choices of the member who is signed in. The server does not know them.
 
