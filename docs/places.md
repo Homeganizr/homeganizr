@@ -80,7 +80,7 @@ Boxes are places, rounded boxes are items.
 
 - A list of the items whose expiry date is in the next 7 days or has passed, nearest first (orchestrator's decision on the 7 days). "Today" is the household's day, and an open list follows when the day turns.
 - A date is said plainly: "Expires 28 Dec", "Expires today, 23 Dec", "Expired 3 Dec".
-- It is in the app only. There is no email. On a phone or a tablet, a member can turn on a daily notification that says a list holds something ([[product#Notifications]]).
+- It is in the app only. There is no email. On a phone or a tablet, a member can turn on a notification that comes when something new enters a list ([[product#Notifications]]).
 - **No blame.** A passed date is a fact about the item. The list never says who added or placed it, and counts nothing about people ([[product#Principles]]).
 
 ## Running low
