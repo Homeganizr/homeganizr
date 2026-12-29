@@ -1347,6 +1347,87 @@ class AppLocalizationsFr extends AppLocalizations {
   String get timeFormatFailed => 'Impossible d\'enregistrer le format de l\'heure. Réessaie.';
 
   @override
+  String get remindersTitle => 'Notifications';
+
+  @override
+  String get remindersNote => 'Ce que cet appareil te rappelle. C\'est ton choix, et il reste sur cet appareil.';
+
+  @override
+  String get remindersTasks => 'Chaque tâche à son heure';
+
+  @override
+  String get remindersTasksNote => 'Pour chaque tâche qui a une heure.';
+
+  @override
+  String get remindersMorning => 'Résumé du matin';
+
+  @override
+  String get remindersMorningNote => 'Une fois par jour, les tâches du jour. Rien les jours sans tâche.';
+
+  @override
+  String get remindersThings => 'Objets à surveiller';
+
+  @override
+  String get remindersThingsNote => 'Une fois par jour, quand il y a quelque chose dans « Bientôt épuisés » ou « Bientôt périmés ».';
+
+  @override
+  String get remindersHour => 'À';
+
+  @override
+  String get remindersHourLabel => 'Heure des notifications quotidiennes';
+
+  @override
+  String get remindersWhose => 'Tâches de qui';
+
+  @override
+  String get remindersMineAndNobodys => 'Moi et non attribuées';
+
+  @override
+  String get remindersMine => 'Moi seulement';
+
+  @override
+  String get remindersEveryones => 'Tout le monde';
+
+  @override
+  String get remindersLimit => 'Les rappels suivent la dernière lecture du serveur par cet appareil, jusqu\'à 7 jours à l\'avance.';
+
+  @override
+  String get remindersNotAllowed => 'Cet appareil n\'autorise pas Homeganizr à t\'envoyer des notifications. Pour les autoriser, ouvre les réglages de l\'appareil, puis Homeganizr, puis Notifications.';
+
+  @override
+  String remindersSummaryTitle({required int count}) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      many: '$count de tâches pour aujourd\'hui',
+      other: '$count tâches pour aujourd\'hui',
+      one: '$count tâche pour aujourd\'hui',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String remindersSummaryMore({required int count, required String names}) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      many: '$names et $count d\'autres',
+      other: '$names et $count autres',
+      one: '$names et $count autre',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get remindersThingsLow => 'Il y a quelque chose dans « Bientôt épuisés ».';
+
+  @override
+  String get remindersThingsExpiring => 'Il y a quelque chose dans « Bientôt périmés ».';
+
+  @override
+  String get remindersThingsBoth => 'Il y a quelque chose dans « Bientôt épuisés » et « Bientôt périmés ».';
+
+  @override
   String get languageTitle => 'Langue';
 
   @override

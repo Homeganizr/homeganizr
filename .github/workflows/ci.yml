@@ -339,11 +339,13 @@ jobs:
       # One processor type is enough to know that it builds, and what the packages ask for.
       - run: mise run app:android --only android-arm64
       - name: No package brought a permission along
-        # The merged manifest is what a phone reads. The last of the three belongs to Android's own library.
+        # The merged manifest is what a phone reads. The last one belongs to Android's own library.
         run: >-
           node .github/scripts/android-permissions.mjs
           app/build/app/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
-          android.permission.CAMERA android.permission.INTERNET com.usehomeganizr.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+          android.permission.ACCESS_NETWORK_STATE android.permission.CAMERA android.permission.INTERNET
+          android.permission.POST_NOTIFICATIONS android.permission.RECEIVE_BOOT_COMPLETED
+          android.permission.VIBRATE android.permission.WAKE_LOCK com.usehomeganizr.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
 
   ci:
     # THE REQUIRED CHECK. The job id is the check name: keep it `ci`, with no `name:` override, and never skip it.

@@ -23,10 +23,31 @@ class HouseholdClock {
     final midnight = wallMidnight.subtract(offset);
     if (_offsetOf(timeZone, midnight) == offset) return midnight;
 
-    // The clocks change before that midnight. Find the second at which they do: no zone changes twice in one day. A
-    // change that comes after the first midnight, as when the clocks go back over it, was answered above.
-    var before = now.millisecondsSinceEpoch;
-    var after = midnight.millisecondsSinceEpoch;
+    // The clocks change before that midnight.
+    final change = _changeBetween(now, midnight, offset);
+    final changed = wallMidnight.subtract(_offsetOf(timeZone, change) ?? offset);
+    return changed.isAfter(change) ? changed : change;
+  }
+
+  /// The moment of a [time] (`20:00`) on a [day], as the server orders a day: a time that the clocks jump over is the
+  /// moment of the jump, and one that comes twice is its first pass. Null when the device does not know the zone.
+  DateTime? momentOf(String day, String time) {
+    final wall = DateTime.parse('${day}T$time:00Z');
+    final before = _offsetOf(timeZone, wall.subtract(const Duration(days: 1)));
+    final after = _offsetOf(timeZone, wall.add(const Duration(days: 1)));
+    if (before == null || after == null) return null;
+    final early = wall.subtract(before);
+    if (_offsetOf(timeZone, early) == before) return early;
+    final late = wall.subtract(after);
+    if (_offsetOf(timeZone, late) == after) return late;
+    return _changeBetween(late, early, before);
+  }
+
+  /// The moment at which the clocks leave [offset], between [from], where they have it, and [to], where they do not. It
+  /// finds one change: no zone changes twice in one day.
+  DateTime _changeBetween(DateTime from, DateTime to, Duration offset) {
+    var before = from.millisecondsSinceEpoch;
+    var after = to.millisecondsSinceEpoch;
     while (after - before > 1) {
       final middle = (before + after) ~/ 2;
       if (_offsetOf(timeZone, _utc(middle)) == offset) {
@@ -35,9 +56,7 @@ class HouseholdClock {
         after = middle;
       }
     }
-    final change = _utc(after);
-    final changed = wallMidnight.subtract(_offsetOf(timeZone, change) ?? offset);
-    return changed.isAfter(change) ? changed : change;
+    return _utc(after);
   }
 
   static DateTime _utc(int milliseconds) => DateTime.fromMillisecondsSinceEpoch(milliseconds, isUtc: true);

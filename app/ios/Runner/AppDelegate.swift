@@ -1,5 +1,7 @@
 import Flutter
 import UIKit
+import UserNotifications
+import workmanager_apple
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -7,6 +9,13 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // The plugin of the notifications hears of a tap through the app.
+    UNUserNotificationCenter.current().delegate = self
+    // The refresh of the notifications (lib/core/reminders/reminders_other.dart). iOS wants to know it before the start
+    // is over. It runs in an engine of its own, which needs the plugins too.
+    WorkmanagerPlugin.setPluginRegistrantCallback { GeneratedPluginRegistrant.register(with: $0) }
+    WorkmanagerPlugin.registerPeriodicTask(
+      withIdentifier: "com.usehomeganizr.app.reminders", earliestBeginInSeconds: NSNumber(value: 4 * 60 * 60))
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

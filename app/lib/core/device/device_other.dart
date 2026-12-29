@@ -39,6 +39,12 @@ Future<void> storeNow(String key, String value) async {
   await _stored?.setString(key, value);
 }
 
+/// Ends when everything asked for until now is stored, or was refused.
+Future<void> storedUntilNow() => _written;
+
+/// What the disk holds at this moment. The app and its refresh in the background each have their own [_kept].
+Future<String?> readNow(String key) => SharedPreferencesAsync().getString(key);
+
 /// One after the other. A phone that refuses keeps the value until the app stops.
 Future<void> _store(Future<void> Function(SharedPreferencesAsync stored) work) {
   final stored = _stored;

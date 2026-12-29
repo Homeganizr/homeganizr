@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/core/reminders/reminder.dart';
 import 'package:homeganizr/design/tokens.dart';
 
 String _android(String path) => File('android/app/src/main/$path').readAsStringSync();
@@ -27,7 +28,7 @@ void main() {
     }
   });
 
-  test('Android gets the internet and the camera, and gives back what a package adds', () {
+  test('Android gets the internet, the camera and what notifications need, and gives back what a package adds', () {
     final manifest = _android('AndroidManifest.xml');
     final asked = RegExp(r'<uses-permission android:name="android\.permission\.(\w+)"( tools:node="remove")?');
     expect(
@@ -35,14 +36,36 @@ void main() {
       {
         'INTERNET': true,
         'CAMERA': true,
+        'POST_NOTIFICATIONS': true,
+        'RECEIVE_BOOT_COMPLETED': true,
+        'VIBRATE': true,
+        'WAKE_LOCK': true,
+        'ACCESS_NETWORK_STATE': true,
+        'FOREGROUND_SERVICE': false,
+        'FOREGROUND_SERVICE_SHORT_SERVICE': false,
         'RECORD_AUDIO': false,
         'WRITE_EXTERNAL_STORAGE': false,
         'READ_EXTERNAL_STORAGE': false,
-        'ACCESS_NETWORK_STATE': false,
       },
     );
     expect(manifest, isNot(contains('android:required="true"')));
     expect(manifest, contains('android:usesCleartextTraffic="false"'));
+  });
+
+  test('after a restart of an Android phone, a notification whose time has passed is dropped, not shown', () {
+    final manifest = _android('AndroidManifest.xml');
+    expect(manifest, contains('android:name=".RemindersBootReceiver"'));
+    expect(manifest, isNot(contains('ScheduledNotificationBootReceiver')));
+    // It reads the moment from the first line of what `markOf` writes.
+    final at = DateTime.utc(2026, 12, 2);
+    final mark = markOf(Reminder(id: 1, at: at, channel: '', title: 't', body: 'b', opens: '/now'));
+    expect(int.parse(mark.split('\n').first), at.millisecondsSinceEpoch);
+  });
+
+  test('a release for Android keeps the icon of the notifications, which only the Dart code names', () {
+    expect(_android('res/raw/keep.xml'), contains('tools:keep="@drawable/ic_notification"'));
+    expect(File('android/app/src/main/res/drawable/ic_notification.xml').existsSync(), isTrue);
+    expect(File('lib/core/reminders/reminders_other.dart').readAsStringSync(), contains("'ic_notification'"));
   });
 
   test('iOS explains the camera, the photos and the local network, and nothing else, in the three languages', () {
@@ -68,6 +91,26 @@ void main() {
       expect(_ios('Runner.xcodeproj/project.pbxproj'), contains('path = $language.lproj/InfoPlist.strings'));
     }
     expect(seen, hasLength(9));
+  });
+
+  test('iOS wakes the app for its own refresh alone, and nothing asks for pushes', () {
+    final info = _ios('Runner/Info.plist');
+    List<String> listed(String key) => [
+      for (final match in RegExp(
+        '<string>(.+)</string>',
+      ).allMatches(info.split('<key>$key</key>')[1].split('</array>')[0]))
+        match[1]!,
+    ];
+    const refresh = 'com.usehomeganizr.app.reminders';
+    expect(listed('UIBackgroundModes'), ['fetch']);
+    expect(listed('BGTaskSchedulerPermittedIdentifiers'), [refresh]);
+    expect(_ios('Runner/AppDelegate.swift'), contains('"$refresh"'));
+    expect(File('lib/core/reminders/reminders_other.dart').readAsStringSync(), contains("'$refresh'"));
+
+    for (final file in Directory('ios/Runner').listSync().whereType<File>()) {
+      if (file.path.endsWith('.entitlements')) expect(file.readAsStringSync(), isNot(contains('aps-environment')));
+    }
+    expect(File('pubspec.lock').readAsStringSync(), isNot(contains('firebase')));
   });
 
   test('the iOS project names no team', () {

@@ -54,6 +54,26 @@ void main() {
     });
   });
 
+  group('the moment of a time in the household', () {
+    String? at(HouseholdClock clock, String day, String time) => clock.momentOf(day, time)?.toUtc().toIso8601String();
+
+    test('does not depend on the zone of the device', () {
+      expect(at(_zone(1), '2026-12-02', '20:00'), '2026-12-02T19:00:00.000Z');
+      expect(at(_zone(-5), '2026-12-02', '20:00'), '2026-12-03T01:00:00.000Z');
+      expect(at(HouseholdClock('Mars/Base', (_, _) => null), '2026-12-02', '20:00'), isNull);
+    });
+
+    test('follows a clock change: a time that is skipped is the change, one that comes twice is the first', () {
+      final spring = _zone(1, '2026-03-29T01:00:00Z', 2);
+      expect(at(spring, '2026-03-29', '01:30'), '2026-03-29T00:30:00.000Z');
+      expect(at(spring, '2026-03-29', '02:30'), '2026-03-29T01:00:00.000Z');
+      expect(at(spring, '2026-03-29', '03:00'), '2026-03-29T01:00:00.000Z');
+      final autumn = _zone(2, '2026-10-25T01:00:00Z', 1);
+      expect(at(autumn, '2026-10-25', '02:30'), '2026-10-25T00:30:00.000Z');
+      expect(at(autumn, '2026-10-25', '03:00'), '2026-10-25T02:00:00.000Z');
+    });
+  });
+
   coreTest("the server's clock goes on from its last answer, whatever the device says", (core) async {
     final clock = core.container.read(serverClockProvider);
     expect(clock.now(), core.time.now().toUtc());

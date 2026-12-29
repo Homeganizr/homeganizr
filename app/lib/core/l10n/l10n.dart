@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'gen/app_localizations.dart';
 
-export 'gen/app_localizations.dart' show AppLocalizations;
+export 'gen/app_localizations.dart' show AppLocalizations, lookupAppLocalizations;
 export 'rich_text.dart';
 
 extension L10nContext on BuildContext {

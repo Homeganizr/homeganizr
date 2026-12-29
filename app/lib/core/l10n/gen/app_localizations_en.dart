@@ -1325,6 +1325,85 @@ class AppLocalizationsEn extends AppLocalizations {
   String get timeFormatFailed => 'The time format could not be saved. Try again.';
 
   @override
+  String get remindersTitle => 'Notifications';
+
+  @override
+  String get remindersNote => 'What this device reminds you of. Your own choice, and it stays on this device.';
+
+  @override
+  String get remindersTasks => 'A task at its time';
+
+  @override
+  String get remindersTasksNote => 'For each task with a time of day.';
+
+  @override
+  String get remindersMorning => 'Morning summary';
+
+  @override
+  String get remindersMorningNote => 'Once a day, the tasks of today. Nothing on a day without any.';
+
+  @override
+  String get remindersThings => 'Things to look at';
+
+  @override
+  String get remindersThingsNote => 'Once a day, when “Running low” or “Expiring soon” has something in it.';
+
+  @override
+  String get remindersHour => 'At';
+
+  @override
+  String get remindersHourLabel => 'Hour of the daily notifications';
+
+  @override
+  String get remindersWhose => 'Whose tasks';
+
+  @override
+  String get remindersMineAndNobodys => 'Mine and nobody\'s';
+
+  @override
+  String get remindersMine => 'Only mine';
+
+  @override
+  String get remindersEveryones => 'Everyone\'s';
+
+  @override
+  String get remindersLimit => 'Reminders follow what this device last read from the server, up to 7 days ahead.';
+
+  @override
+  String get remindersNotAllowed => 'This device does not let Homeganizr notify you. To allow it, open the settings of the device, then Homeganizr, then Notifications.';
+
+  @override
+  String remindersSummaryTitle({required int count}) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tasks for today',
+      one: '$count task for today',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String remindersSummaryMore({required int count, required String names}) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$names and $count more',
+      one: '$names and $count more',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get remindersThingsLow => '“Running low” has something in it.';
+
+  @override
+  String get remindersThingsExpiring => '“Expiring soon” has something in it.';
+
+  @override
+  String get remindersThingsBoth => '“Running low” and “Expiring soon” have something in them.';
+
+  @override
   String get languageTitle => 'Language';
 
   @override
