@@ -135,6 +135,8 @@ type AccountDeps struct {
 	Places store.PlaceRepository
 	// PasswordResets is swept with the rest.
 	PasswordResets store.PasswordResetRepository
+	// EmailChanges is swept with the rest, and ended by a new password.
+	EmailChanges store.EmailChangeRepository
 	// Devices remembers the browsers that signed in (devices.go).
 	Devices   store.DeviceRepository
 	Tx        Transactor

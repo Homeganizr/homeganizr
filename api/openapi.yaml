@@ -378,6 +378,287 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/NotSignedIn"
+  /api/v1/me/profile:
+    patch:
+      operationId: updateMyProfile
+      summary: Change the signed-in member's own name or colour
+      description: >-
+        Changes the name and the colour marker of the signed-in member, and of
+        nobody else: a member's name is theirs alone, the owner of the
+        household included. Send one or both; what is left out keeps its value.
+        getMe says what they are now, and listMembers which colours other
+        members have. A colour another member has is refused. Returns the
+        member and household as getMe does; every connection of the member
+        receives me.updated, and every connection of the household
+        members.changed. Limited per member. The email and the password are
+        never changed here, nor by any agent: the person does that in the app,
+        with their password.
+      tags: [session]
+      x-mcp-group: you
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMyProfileRequest"
+      responses:
+        "200":
+          description: The member and their household, after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "409":
+          description: >-
+            Another member has this colour (code colour_taken). Nothing is
+            changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The name cannot be used (code invalid_name, by the rule of the
+            setup). Nothing is changed. The message is translated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/MembersBusy"
+  /api/v1/me/password:
+    put:
+      operationId: changeMyPassword
+      x-same-origin: true
+      summary: Change the signed-in member's password
+      description: >-
+        Asks for the member's current password and sets a new one. The device
+        making the request stays signed in, with a new session and a new
+        marker, so that nothing it held before still works. Everything else is
+        as after a reset link: every other session of the member ends
+        (their windows receive session.ended), every other device is
+        forgotten, and the member's waiting reset links and change of email
+        stop working. Agent tokens are left as they are. A short email tells
+        the member that their password was changed; it holds no link. Wrong
+        current passwords are counted like those of createAgentToken, on the
+        device. A member changes their password at most 10 times an hour (code
+        too_many_requests).
+      tags: [session]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeMyPasswordRequest"
+      responses:
+        "204":
+          description: >-
+            The password is changed. The session cookie and the devices cookie
+            are set to the new values.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          description: >-
+            The browser says the request comes from another site or origin
+            (code cross_origin). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The current password is not the member's (code wrong_password), or
+            the new one is shorter than 10 characters (code
+            password_too_short). Nothing is changed, and the member stays
+            signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsOrAttempts"
+        "503":
+          $ref: "#/components/responses/AccountMailUnavailable"
+  /api/v1/me/email-change:
+    get:
+      operationId: getMyEmailChange
+      summary: Get the member's waiting change of email
+      description: >-
+        Returns the change of email the signed-in member asked for and that
+        waits for its link to be opened, if there is one. One whose link ran
+        out is no longer waiting. Nobody sees another member's.
+      tags: [session]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The waiting change, or none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailChangeState"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+    post:
+      operationId: requestMyEmailChange
+      x-same-origin: true
+      summary: Ask to change the signed-in member's email
+      description: >-
+        Asks for the member's password and the new address. The email does not
+        change yet: a message with a link goes to the new address, and a note
+        without one to the current address. The email changes when the link is
+        opened (confirmEmailChange). The link works once, as long as a password
+        reset link. A new request replaces the earlier one, whose link stops
+        working at once. The answer is the same whether or not the new address
+        can be used: one that belongs to another member, or that has a waiting
+        invite, is sent nothing, and the answer does not say so. Wrong
+        passwords are counted like those of createAgentToken, on the device. A
+        member asks at most 5 times an hour and 20 times in 24 hours (code
+        too_many_requests).
+      tags: [session]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestMyEmailChangeRequest"
+      responses:
+        "202":
+          description: >-
+            Accepted. The change now waits, whatever the address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailChange"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          description: >-
+            The browser says the request comes from another site or origin
+            (code cross_origin). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The password is not the member's (code wrong_password), the new
+            email is not written as an email address (code invalid_email), or
+            it is the one the member has already (code email_unchanged).
+            Nothing is changed or sent, and the member stays signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsOrAttempts"
+        "503":
+          $ref: "#/components/responses/AccountMailUnavailable"
+    delete:
+      operationId: cancelMyEmailChange
+      summary: Cancel the member's waiting change of email
+      description: >-
+        The waiting change ends and its link stops working. Nothing happens
+        when none waits.
+      tags: [session]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: No change of email waits any more.
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+  /api/v1/email-confirmations:
+    post:
+      operationId: confirmEmailChange
+      x-same-origin: true
+      x-ignore-session: true
+      summary: Confirm a change of email with its link
+      description: >-
+        Public. The page opened by the link submits the link's opaque token,
+        in the request body only. The member's email becomes the address the
+        link was sent to, their waiting password reset links stop working, and
+        a note goes to the earlier address. Sessions, devices and agent tokens
+        stay. It neither needs a session, nor reads, starts or ends one.
+        Whether the address can still be used is checked again in the same
+        transaction: an address that meanwhile belongs to another member or
+        has a waiting invite is refused like any unusable link, and nothing
+        changes. Attempts are limited per network address, per IPv6 network
+        block and per link, as for resetPassword.
+      tags: [session]
+      x-mcp: false
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailConfirmation"
+      responses:
+        "204":
+          description: The email is changed. Nobody is signed in by it.
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            The browser says the request comes from another site or origin
+            (code cross_origin). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: >-
+            The link cannot be used (code email_change_link_unusable):
+            unknown, used, replaced, cancelled or too old, or its address can
+            no longer be used. One translated message for every reason.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/AccountMailUnavailable"
   /api/v1/schedule/preview:
     post:
       operationId: previewSchedule
@@ -3423,6 +3704,16 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    AccountMailUnavailable:
+      description: >-
+        The request cannot be taken right now (code unavailable): too many
+        emails wait to be sent, the server is shutting down, or other requests
+        are changing who belongs to the household. Nothing was changed: try
+        again shortly.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     MembersBusy:
       description: >-
         Other requests are adding people to the household, and this one could
@@ -3494,7 +3785,8 @@ components:
       format: password
       description: >-
         The acting member's own current password, asked again because the
-        operation opens a way into the household that outlasts the session.
+        operation opens a way into the household that outlasts the session,
+        or changes how the member signs in.
         1 to 256 characters as sent. Never stored, never logged.
       minLength: 1
       maxLength: 256
@@ -3533,6 +3825,7 @@ components:
         - $ref: "#/components/schemas/WSAgentSettingsChanged"
         - $ref: "#/components/schemas/WSAgentTokensChanged"
         - $ref: "#/components/schemas/WSDevicesChanged"
+        - $ref: "#/components/schemas/WSEmailChangeChanged"
       discriminator:
         propertyName: type
         mapping:
@@ -3548,6 +3841,7 @@ components:
           agent_settings.changed: "#/components/schemas/WSAgentSettingsChanged"
           agent_tokens.changed: "#/components/schemas/WSAgentTokensChanged"
           devices.changed: "#/components/schemas/WSDevicesChanged"
+          email_change.changed: "#/components/schemas/WSEmailChangeChanged"
     WSHello:
       type: object
       description: >-
@@ -3641,8 +3935,8 @@ components:
       type: object
       description: >-
         Sent to every connection of the household when its members changed (a
-        person joined with an invite, or a member was removed), the one that
-        caused it included. A signal only, carrying nothing: the browser reads
+        person joined with an invite, a member was removed, or one changed
+        their name or colour), the one that caused it included. A signal only, carrying nothing: the browser reads
         the members again with listMembers.
       additionalProperties: false
       required: [type]
@@ -3716,6 +4010,19 @@ components:
         type:
           type: string
           enum: [devices.changed]
+    WSEmailChangeChanged:
+      type: object
+      description: >-
+        Sent to every connection of one member when their waiting change of
+        email changed (asked for, cancelled, confirmed or ended by a new
+        password), the one that caused it included. A signal only, carrying
+        nothing: the browser reads it again with getMyEmailChange.
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [email_change.changed]
     Schedule:
       description: >-
         When a task happens. Exactly one kind: once, repeating a set time after
@@ -4125,6 +4432,84 @@ components:
           description: >-
             The member's choice of time format. Once chosen it stays, whatever
             the language.
+    UpdateMyProfileRequest:
+      type: object
+      description: What to change; at least one. What is left out keeps its value.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          description: >-
+            The member's name, by the rule of the setup: surrounding spaces are
+            removed; 1 to 80 characters, with at least one visible one, and no
+            control character, line separator or paragraph separator anywhere.
+            Otherwise refused with 422 and code invalid_name. At most 200
+            characters as sent.
+          minLength: 1
+          maxLength: 200
+        colour:
+          $ref: "#/components/schemas/MemberColour"
+    ChangeMyPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [password, new_password]
+      properties:
+        password:
+          $ref: "#/components/schemas/PasswordAgain"
+        new_password:
+          type: string
+          format: password
+          description: >-
+            The new password: at least 10 characters, counted as characters
+            and not bytes, with no other rule. A shorter one is refused with
+            422 and code password_too_short.
+          minLength: 1
+          maxLength: 256
+    RequestMyEmailChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [password, email]
+      properties:
+        password:
+          $ref: "#/components/schemas/PasswordAgain"
+        email:
+          type: string
+          description: >-
+            The new address, in any spelling: the server keeps its one stored
+            form.
+          minLength: 1
+          maxLength: 254
+    EmailChange:
+      type: object
+      description: A change of email that waits for its link to be opened.
+      required: [email, expires_at]
+      properties:
+        email:
+          type: string
+          description: The new address, in the form the server keeps.
+        expires_at:
+          type: string
+          format: date-time
+          description: When the link stops working.
+    EmailChangeState:
+      type: object
+      properties:
+        waiting:
+          allOf:
+            - $ref: "#/components/schemas/EmailChange"
+          description: The change that waits; left out when none does.
+    EmailConfirmation:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          format: password
+          description: Opaque single-use token from the confirmation link.
+          minLength: 1
+          maxLength: 256
     Me:
       type: object
       required: [member, household, version]

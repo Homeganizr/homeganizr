@@ -11,7 +11,7 @@ import 'places.dart';
 import 'shell_part.dart';
 import 'sign_out.dart';
 
-/// The menu of a phone: the screens of tasks and Things. House is in [MenuTop].
+/// The menu of a phone: the screens of tasks and Things. House and Me are in [MenuTop].
 class MenuBar extends StatelessWidget {
   const MenuBar({super.key, required this.here});
 
@@ -64,7 +64,7 @@ class _PlaceKey extends StatelessWidget {
   }
 }
 
-/// The bar at the top of a phone's page: the name of the app, House, and whose session it is.
+/// The bar at the top of a phone's page: the name of the app, House, and the key that opens Me.
 class MenuTop extends ConsumerWidget {
   const MenuTop({super.key, required this.here});
 
@@ -110,12 +110,7 @@ class MenuTop extends ConsumerWidget {
                 onPressed: () => context.go(house.path),
               ),
             ),
-            if (me != null)
-              Semantics(
-                container: true,
-                label: context.l10n.shellSignedInAs(name: me.member.name),
-                child: MemberMark(me.member.name, color: me.member.colour.mark, size: 32),
-              ),
+            if (me != null) _MeKey(name: me.member.name, color: me.member.colour.mark, here: here),
           ],
         ),
       ),
@@ -193,7 +188,7 @@ class MenuRail extends ConsumerWidget {
                         order: 1.5,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: _Who(name: me.member.name, color: me.member.colour.mark),
+                          child: _Who(name: me.member.name, color: me.member.colour.mark, here: here),
                         ),
                       ),
                     SizedBox(height: ArcadeSpace.s6 + safe.bottom),
@@ -253,12 +248,33 @@ class _LogoLink extends StatelessWidget {
   }
 }
 
-/// Whose session it is, and "Sign out".
-class _Who extends ConsumerWidget {
-  const _Who({required this.name, required this.color});
+/// The key that opens Me: the member's initial in their colour.
+class _MeKey extends StatelessWidget {
+  const _MeKey({required this.name, required this.color, required this.here});
 
   final String name;
   final MemberColor color;
+  final Uri here;
+
+  @override
+  Widget build(BuildContext context) => MemberKey(
+    name,
+    id: 'me',
+    color: color,
+    label: context.l10n.shellMe(name: name),
+    url: mePath,
+    current: here.path == mePath,
+    onPressed: () => context.go(mePath),
+  );
+}
+
+/// Whose session it is, with the key that opens Me, and "Sign out".
+class _Who extends ConsumerWidget {
+  const _Who({required this.name, required this.color, required this.here});
+
+  final String name;
+  final MemberColor color;
+  final Uri here;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -268,7 +284,7 @@ class _Who extends ConsumerWidget {
     return Row(
       spacing: 10,
       children: [
-        MemberMark(name, color: color, size: 32),
+        _MeKey(name: name, color: color, here: here),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

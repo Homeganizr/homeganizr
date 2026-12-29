@@ -356,6 +356,25 @@ func (q *Queries) RetireCredential(ctx context.Context, arg RetireCredentialPara
 	return err
 }
 
+const setEmail = `-- name: SetEmail :execrows
+UPDATE credentials SET email = $1, updated_at = $2
+WHERE member_id = $3 AND retired_at IS NULL
+`
+
+type SetEmailParams struct {
+	Email    string
+	At       time.Time
+	MemberID uuid.UUID
+}
+
+func (q *Queries) SetEmail(ctx context.Context, arg SetEmailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setEmail, arg.Email, arg.At, arg.MemberID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setPassword = `-- name: SetPassword :execrows
 UPDATE credentials SET password_hash = $1::text, updated_at = $2
 WHERE member_id = $3 AND retired_at IS NULL

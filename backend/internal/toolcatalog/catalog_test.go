@@ -52,7 +52,8 @@ func TestTheContractsClassification(t *testing.T) {
 	assert.True(t, toolcatalog.Public("get_health"))
 	_, ok = toolcatalog.Lookup("get_health")
 	assert.False(t, ok, "a public tool is not one a token is given")
-	for _, kept := range []string{"sign_in", "create_agent_token", "update_agent_settings", "create_invite", "remove_member"} {
+	for _, kept := range []string{"sign_in", "create_agent_token", "update_agent_settings", "create_invite", "remove_member",
+		"change_my_password", "request_my_email_change", "get_my_email_change", "cancel_my_email_change", "confirm_email_change"} {
 		_, ok := toolcatalog.Lookup(kept)
 		assert.False(t, ok, "%s is kept off MCP", kept)
 		assert.False(t, toolcatalog.Public(kept))

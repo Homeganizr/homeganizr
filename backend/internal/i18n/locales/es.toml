@@ -967,6 +967,55 @@ other = "Únete al hogar"
 ["mail.invite_existing_account.body"]
 other = "Hola,\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Esta dirección de correo ya tiene una cuenta de Homeganizr, y una cuenta pertenece a un solo hogar, así que no tienes nada que hacer. No ha cambiado nada.\n\nSi no esperabas este correo, puedes ignorarlo."
 
+["error.colour_taken.other_member"]
+other = "Otra persona ya tiene ese color. Elige otro."
+
+["error.email_unchanged.same"]
+other = "Ese ya es tu correo."
+
+["error.email_change.link_unusable"]
+other = "Este enlace ya no se puede usar. Puedes pedir uno nuevo en la pantalla Yo."
+
+["error.account_mail.unavailable"]
+other = "No hemos podido hacerlo en este momento. No ha cambiado nada. Espera un poco y vuelve a intentarlo."
+
+["error.too_many_requests.account_changes"]
+other = "Demasiados cambios en poco tiempo. No ha cambiado nada. Inténtalo más tarde."
+
+["mail.password_changed.subject"]
+other = "Se cambió tu contraseña de Homeganizr"
+
+["mail.password_changed.body"]
+other = "Hola,\n\nSe cambió la contraseña de tu cuenta de Homeganizr. Se cerró la sesión en todos los demás dispositivos.\n\nSi fuiste tú, no tienes que hacer nada. Si no, abre Homeganizr, elige «¿Olvidaste tu contraseña?» en la pantalla de inicio de sesión y elige una contraseña nueva."
+
+["mail.email_change_asked.subject"]
+other = "Se pidió un correo nuevo para tu cuenta de Homeganizr"
+
+["mail.email_change_asked.body"]
+other = "Hola,\n\nAlguien que escribió tu contraseña pidió usar otra dirección de correo para tu cuenta de Homeganizr. Todavía no ha cambiado nada: primero hay que confirmar la dirección nueva.\n\nSi fuiste tú, no tienes que hacer nada aquí. Si no, cambia tu contraseña ahora, en la pantalla Yo de Homeganizr: eso también detiene el cambio."
+
+["mail.email_confirm.subject"]
+other = "Confirma tu correo nuevo para Homeganizr"
+
+["mail.email_confirm.body_hours"]
+one = "Hola,\n\nEsta dirección se indicó como el correo nuevo de una cuenta de Homeganizr. Abre el enlace para confirmarla. El enlace funciona una sola vez y caduca en {{.Count}} hora.\n\nSi no lo pediste, puedes ignorar este correo: no cambia nada."
+many = "Hola,\n\nEsta dirección se indicó como el correo nuevo de una cuenta de Homeganizr. Abre el enlace para confirmarla. El enlace funciona una sola vez y caduca en {{.Count}} horas.\n\nSi no lo pediste, puedes ignorar este correo: no cambia nada."
+other = "Hola,\n\nEsta dirección se indicó como el correo nuevo de una cuenta de Homeganizr. Abre el enlace para confirmarla. El enlace funciona una sola vez y caduca en {{.Count}} horas.\n\nSi no lo pediste, puedes ignorar este correo: no cambia nada."
+
+["mail.email_confirm.body_minutes"]
+one = "Hola,\n\nEsta dirección se indicó como el correo nuevo de una cuenta de Homeganizr. Abre el enlace para confirmarla. El enlace funciona una sola vez y caduca en {{.Count}} minuto.\n\nSi no lo pediste, puedes ignorar este correo: no cambia nada."
+many = "Hola,\n\nEsta dirección se indicó como el correo nuevo de una cuenta de Homeganizr. Abre el enlace para confirmarla. El enlace funciona una sola vez y caduca en {{.Count}} minutos.\n\nSi no lo pediste, puedes ignorar este correo: no cambia nada."
+other = "Hola,\n\nEsta dirección se indicó como el correo nuevo de una cuenta de Homeganizr. Abre el enlace para confirmarla. El enlace funciona una sola vez y caduca en {{.Count}} minutos.\n\nSi no lo pediste, puedes ignorar este correo: no cambia nada."
+
+["mail.email_confirm.link"]
+other = "Confirmar este correo"
+
+["mail.email_changed.subject"]
+other = "Se cambió el correo de tu cuenta de Homeganizr"
+
+["mail.email_changed.body"]
+other = "Hola,\n\nTu cuenta de Homeganizr ahora usa otra dirección de correo. Con esta ya no se puede iniciar sesión.\n\nSi fuiste tú, no tienes que hacer nada. Si no, cambia tu contraseña ahora, en la pantalla Yo de un dispositivo donde sigas con la sesión abierta, y avisa a la persona que administra el servidor de tu hogar."
+
 ["error.invalid_token.refused"]
 other = "Este token de acceso no funciona. Crea uno nuevo en los ajustes de Homeganizr y dáselo a tu agente."
 

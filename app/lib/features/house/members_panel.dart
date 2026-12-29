@@ -7,6 +7,7 @@ import '../../core/api/gen/homeganizr_api.dart' show Invite, ListedMember;
 import '../../core/device/server_clock.dart';
 import '../../core/form/form_problem.dart';
 import '../../core/form/shared_note.dart';
+import '../../core/household/day_label.dart';
 import '../../core/household/member_color.dart';
 import '../../core/household/members.dart';
 import '../../core/l10n/l10n.dart';
@@ -15,12 +16,11 @@ import '../../core/query/query.dart';
 import '../../core/query/write.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
+import '../../shell/list_read.dart';
 import '../../shell/shell.dart';
 import 'add_member_form.dart';
 import 'invites_query.dart';
 import 'member_writes.dart';
-import 'parts/day_label.dart';
-import 'parts/list_read.dart';
 
 /// The keys of the rows. Their nodes are kept by row and key.
 enum _Key { remove, resend, withdraw }

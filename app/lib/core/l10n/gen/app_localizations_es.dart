@@ -66,6 +66,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shellSignOutFailed => 'No pudimos cerrar tu sesión, así que sigue abierta. Inténtalo de nuevo en un momento.';
 
   @override
+  String shellMe({required String name}) {
+    return 'Yo, $name';
+  }
+
+  @override
   String get filtersWho => 'Quién';
 
   @override
@@ -568,7 +573,19 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screensHouseSub => 'Quién vive aquí y cómo funciona la casa. Las zonas están en thingsCosasthings.';
 
   @override
-  String screensHouseSignedIn({required String name}) {
+  String get screensHouseOwn => 'Tus propios ajustes están en meYome.';
+
+  @override
+  String get screensMeTitle => 'Yo';
+
+  @override
+  String get screensMeEyebrow => 'Tu cuenta';
+
+  @override
+  String get screensMeSub => 'Tu nombre, cómo inicias sesión y cómo funciona la app para ti. Lo que comparten todos está en houseCasahouse.';
+
+  @override
+  String screensMeSignedIn({required String name}) {
     return 'Sesión de b$nameb';
   }
 
@@ -1308,6 +1325,30 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get screensResetUnavailable => 'Ahora mismo no podemos guardar tu contraseña. Inténtalo de nuevo en un momento.';
+
+  @override
+  String get screensConfirmEmailTitle => 'Confirma tu correo nuevo';
+
+  @override
+  String get screensConfirmEmailIntro => 'A partir de entonces, iniciarás sesión en Homeganizr con esta dirección.';
+
+  @override
+  String get screensConfirmEmailSubmit => 'Usar este correo';
+
+  @override
+  String get screensConfirmEmailDoneTitle => 'Tu correo ha cambiado';
+
+  @override
+  String get screensConfirmEmailDone => 'A partir de ahora, inicia sesión con la nueva dirección. Tus dispositivos siguen con la sesión iniciada.';
+
+  @override
+  String get screensConfirmEmailOpenMe => 'Abrir Homeganizr';
+
+  @override
+  String get screensConfirmEmailUnusable => 'Un enlace funciona una sola vez, durante poco tiempo, y solo hasta que se pida otro más nuevo. Puedes pedir otro en Yo, en el apartado Correo.';
+
+  @override
+  String get screensConfirmEmailUnavailable => 'No hemos podido cambiar tu correo ahora mismo. Inténtalo de nuevo en un momento.';
 
   @override
   String get screensThingsTitle => 'Cosas';
@@ -2102,6 +2143,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get agentsToolsUpdateMe => 'Cambiar tu idioma y formato de hora';
 
   @override
+  String get agentsToolsUpdateMyProfile => 'Cambiar tu nombre y tu color';
+
+  @override
   String get agentsToolsUpdateTask => 'Modificar una tarea';
 
   @override
@@ -2380,7 +2424,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get agentsOnceDoneSaid => 'El token se quitó de esta pantalla.';
 
   @override
-  String get agentsLimitsIn => 'Los límites del hogar sobre lo que pueden hacer los agentes están en el panel Hogar.';
+  String get agentsLimitsIn => 'Los límites del hogar sobre lo que pueden hacer los agentes están en houseCasahouse.';
 
   @override
   String get householdTitle => 'Hogar';
@@ -3100,4 +3144,101 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get scanClose => 'Cerrar';
+
+  @override
+  String get profileTitle => 'Perfil';
+
+  @override
+  String get profileNote => 'Cómo te ven todos en el hogar.';
+
+  @override
+  String get profileColourLegend => 'Color';
+
+  @override
+  String get profileColoursMagenta => 'Magenta';
+
+  @override
+  String get profileColoursYellow => 'Amarillo';
+
+  @override
+  String get profileColoursLime => 'Verde lima';
+
+  @override
+  String get profileColoursViolet => 'Violeta';
+
+  @override
+  String get profileColoursSky => 'Azul cielo';
+
+  @override
+  String get profileColourNote => 'No puedes elegir el color de otro miembro.';
+
+  @override
+  String get profileSaveKey => 'Guardar';
+
+  @override
+  String get profileSaved => 'Perfil guardado.';
+
+  @override
+  String get profileFailed => 'No se pudo guardar. Inténtalo de nuevo en un momento.';
+
+  @override
+  String get emailTitle => 'Correo';
+
+  @override
+  String emailCurrent({required String email}) {
+    return 'Inicias sesión con b$emailb.';
+  }
+
+  @override
+  String get emailLoading => 'Comprobando si hay un cambio pendiente…';
+
+  @override
+  String get emailLoadFailed => 'No se ha podido comprobar si hay un cambio de correo pendiente.';
+
+  @override
+  String emailWaiting({required String email}) {
+    return 'Esperando la confirmación en b$emailb.';
+  }
+
+  @override
+  String get emailWaitingNote => 'Revisa el buzón de la nueva dirección y abre el enlace que ha llegado allí. Hasta entonces inicias sesión como antes.';
+
+  @override
+  String get emailCancelKey => 'Cancelar el cambio';
+
+  @override
+  String get emailCancelled => 'El cambio de correo se ha cancelado.';
+
+  @override
+  String get emailNewLabel => 'Correo electrónico nuevo';
+
+  @override
+  String get emailNewHint => 'Enviaremos un enlace a esta dirección. Tu correo cambiará cuando se use el enlace.';
+
+  @override
+  String get emailPasswordHint => 'Te la pedimos de nuevo porque inicias sesión con tu correo.';
+
+  @override
+  String get emailSendKey => 'Enviar el enlace';
+
+  @override
+  String get emailFailed => 'No ha funcionado. Inténtalo de nuevo en un momento.';
+
+  @override
+  String get passwordTitle => 'Contraseña';
+
+  @override
+  String get passwordNote => 'Este dispositivo sigue con la sesión iniciada. En todos los demás se cierra la sesión y habrá que usar la contraseña nueva.';
+
+  @override
+  String get passwordCurrentLabel => 'Contraseña actual';
+
+  @override
+  String get passwordSaveKey => 'Guardar';
+
+  @override
+  String get passwordChanged => 'Tu contraseña ha cambiado. Se ha cerrado la sesión en todos los demás dispositivos.';
+
+  @override
+  String get passwordFailed => 'No se pudo guardar. Inténtalo de nuevo en un momento.';
 }

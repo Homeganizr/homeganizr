@@ -9,6 +9,7 @@ const _allowed = {
   'lib/core/routing/router.dart -> lib/features/auth/routes.dart',
   'lib/core/routing/router.dart -> lib/features/components_sheet/routes.dart',
   'lib/core/routing/router.dart -> lib/features/house/routes.dart',
+  'lib/core/routing/router.dart -> lib/features/me/routes.dart',
   'lib/core/routing/router.dart -> lib/features/tasks/routes.dart',
   'lib/core/routing/router.dart -> lib/features/things/routes.dart',
   'lib/core/routing/router.dart -> lib/shell/not_found_screen.dart',
@@ -32,8 +33,6 @@ const _allowed = {
   'lib/features/things/place_screen.dart -> lib/features/tasks/place_tasks.dart',
   'lib/features/tasks/editor/places_field.dart -> lib/features/things/items/row_focus.dart',
   'lib/features/tasks/editor/steps_field.dart -> lib/features/things/items/row_focus.dart',
-  // The rules for a password are the same at sign-in and in House.
-  'lib/features/house/password_again.dart -> lib/features/auth/password.dart',
 };
 
 final _import = RegExp(r'''^(?:import|export|part)\s+['"]([^'"]+)['"]''', multiLine: true);

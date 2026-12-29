@@ -13,4 +13,7 @@ enum LiveEvent {
   agentSettings,
   agentTokens,
   devices,
+
+  /// The member asked for a change of their email, cancelled it, or their email changed.
+  emailChange,
 }

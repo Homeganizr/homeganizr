@@ -66,3 +66,15 @@ func (r *CredentialRepository) SetPassword(ctx context.Context, memberID uuid.UU
 	}
 	return changedOne(q.SetPassword(ctx, gen.SetPasswordParams{MemberID: memberID, PasswordHash: passwordHash, At: at}))
 }
+
+func (r *CredentialRepository) SetEmail(ctx context.Context, memberID uuid.UUID, email string, at time.Time) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := q.SetEmail(ctx, gen.SetEmailParams{MemberID: memberID, Email: email, At: at})
+	if uniqueViolation(err, credentialsEmailKey) {
+		return store.ErrEmailInUse
+	}
+	return changedOne(n, err)
+}

@@ -134,3 +134,12 @@ type AgentTokenRepository struct {
 func NewAgentTokenRepository(next store.AgentTokenRepository) *AgentTokenRepository {
 	return &AgentTokenRepository{next: next}
 }
+
+// EmailChangeRepository wraps a store.EmailChangeRepository.
+type EmailChangeRepository struct {
+	next store.EmailChangeRepository
+}
+
+func NewEmailChangeRepository(next store.EmailChangeRepository) *EmailChangeRepository {
+	return &EmailChangeRepository{next: next}
+}

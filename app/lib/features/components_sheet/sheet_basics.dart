@@ -422,14 +422,14 @@ List<Spec> basicSpecs(BuildContext context, double width) => [
       ),
     ],
   ),
-  const Spec(
+  Spec(
     id: 'chips',
     title: 'Chips',
     note:
         'Chips are information, not controls, so they lie flat. People carry a coloured initial block; rooms carry a '
         'cyan outline.',
     children: [
-      Specimen(
+      const Specimen(
         child: Wrap(
           spacing: 14,
           runSpacing: 14,
@@ -446,6 +446,34 @@ List<Spec> basicSpecs(BuildContext context, double width) => [
             ArcadeChip.count('2/5', said: 'Steps ticked: 2 of 5'),
             ArcadeChip.none('Nobody'),
             ArcadeChip.none('No place'),
+          ],
+        ),
+      ),
+      const Sub('Member key · leads to Me'),
+      Specimen(
+        onPage: true,
+        child: States(
+          children: [
+            for (final (state, preview, current) in const [
+              (rest, null, false),
+              (hover, PreviewState.hover, false),
+              (pressed, PreviewState.pressed, false),
+              (selected, null, true),
+              (focus, PreviewState.focus, false),
+            ])
+              (
+                state,
+                MemberKey(
+                  'Sam',
+                  id: 'member-key.${state.toLowerCase()}',
+                  color: MemberColor.yellow,
+                  label: 'Me, Sam',
+                  url: '/me',
+                  current: current,
+                  preview: preview,
+                  onPressed: () {},
+                ),
+              ),
           ],
         ),
       ),

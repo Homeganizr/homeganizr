@@ -36,6 +36,12 @@ func (r *CredentialRepository) HoldVerifier(ctx context.Context, memberID uuid.U
 	return r.next.HoldVerifier(ctx, memberID, passwordHash)
 }
 
+// SetEmail passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *CredentialRepository) SetEmail(ctx context.Context, memberID uuid.UUID, email string, at time.Time) error {
+	return r.next.SetEmail(ctx, memberID, email, at)
+}
+
 // SetPassword passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *CredentialRepository) SetPassword(ctx context.Context, memberID uuid.UUID, passwordHash string, at time.Time) error {

@@ -22,7 +22,8 @@
     },
     "signOut": "Sign out",
     "signedInAs": "Signed in as {{name}}",
-    "signOutFailed": "We couldn't sign you out, so you're still signed in. Try again in a moment."
+    "signOutFailed": "We couldn't sign you out, so you're still signed in. Try again in a moment.",
+    "me": "Me, {{name}}"
   },
   "filters": {
     "who": "Who",
@@ -160,6 +161,12 @@
       "title": "House",
       "eyebrow": "Members and settings",
       "sub": "Who lives here and how the house works. Rooms are in <things>Things</things>.",
+      "own": "Your own settings are in <me>Me</me>."
+    },
+    "me": {
+      "title": "Me",
+      "eyebrow": "Your account",
+      "sub": "Your name, how you sign in and how the app works for you. What everyone shares is in <house>House</house>.",
       "signedIn": "Signed in as <b>{{name}}</b>"
     },
     "editor": {
@@ -392,6 +399,16 @@
       "unusableIntro": "A link works once, and for 1 hour. Ask for a new one and it will be on its way.",
       "newLink": "Ask for a new link",
       "unavailable": "We couldn’t save your password right now. Try again in a moment."
+    },
+    "confirmEmail": {
+      "title": "Confirm your new email",
+      "intro": "From then on, you sign in to Homeganizr with this address.",
+      "submit": "Use this email",
+      "doneTitle": "Your email is changed",
+      "done": "Sign in with the new address from now on. Your devices stay signed in.",
+      "openMe": "Open Homeganizr",
+      "unusable": "A link works once, for a short time, and only until a newer one is asked for. You can ask for another one in Me, under Email.",
+      "unavailable": "We couldn't change your email right now. Try again in a moment."
     },
     "things": {
       "title": "Things",
@@ -664,6 +681,7 @@
       "undo_occurrence": "Undo a completed or discarded task",
       "update_item": "Change an item",
       "update_me": "Change your language and time format",
+      "update_my_profile": "Change your name and colour",
       "update_task": "Change a task",
       "set_place_picture": "Give a place a picture",
       "remove_place_picture": "Remove the picture of a place",
@@ -753,7 +771,7 @@
       "doneKey": "Done",
       "doneSaid": "The token has been cleared from this screen."
     },
-    "limitsIn": "The household's limits on what agents may do are in the Household panel."
+    "limitsIn": "The household's limits on what agents may do are in <house>House</house>."
   },
   "household": {
     "title": "Household",
@@ -999,5 +1017,44 @@
     "notALabel": "This is not a Homeganizr label.",
     "failed": "The camera did not start. Close this screen and try again.",
     "close": "Close"
+  },
+  "profile": {
+    "title": "Profile",
+    "note": "How everyone in the household sees you.",
+    "colourLegend": "Colour",
+    "colours": {
+      "magenta": "Magenta",
+      "yellow": "Yellow",
+      "lime": "Lime",
+      "violet": "Violet",
+      "sky": "Sky blue"
+    },
+    "colourNote": "You can't choose a colour that another member has.",
+    "saveKey": "Save",
+    "saved": "Profile saved.",
+    "failed": "That could not be saved. Try again in a moment."
+  },
+  "email": {
+    "title": "Email",
+    "current": "You sign in with <b>{{email}}</b>.",
+    "loading": "Checking for a change that waits…",
+    "loadFailed": "We could not check whether a change of email is waiting.",
+    "waiting": "Waiting for confirmation at <b>{{email}}</b>.",
+    "waitingNote": "Check the mailbox of the new address and open the link there. Until then you sign in as before.",
+    "cancelKey": "Cancel the change",
+    "cancelled": "The change of email is cancelled.",
+    "newLabel": "New email",
+    "newHint": "We will send a link to this address. Your email changes when the link is used.",
+    "passwordHint": "Asked again because your email is how you sign in.",
+    "sendKey": "Send the link",
+    "failed": "That did not work. Try again in a moment."
+  },
+  "password": {
+    "title": "Password",
+    "note": "This device stays signed in. Every other device is signed out and has to use the new password.",
+    "currentLabel": "Current password",
+    "saveKey": "Change password",
+    "changed": "Your password is changed. Every other device is signed out.",
+    "failed": "That could not be saved. Try again in a moment."
   }
 }

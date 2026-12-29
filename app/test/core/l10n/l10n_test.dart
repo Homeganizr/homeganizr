@@ -20,7 +20,7 @@ void main() {
   });
 
   test('tags become spans, and a name that looks like a tag stays a name', () {
-    final spans = richText(of('en').screensHouseSignedIn(name: '<b>Ada</b>'), {
+    final spans = richText(of('en').screensMeSignedIn(name: '<b>Ada</b>'), {
       'b': (children) => TextSpan(
         style: const TextStyle(fontWeight: FontWeight.w700),
         children: children,

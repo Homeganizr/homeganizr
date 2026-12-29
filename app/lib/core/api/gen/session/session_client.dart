@@ -5,13 +5,19 @@ import 'dart:convert' as convert;
 import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
 import 'models/accept_invite_request.dart' as models show AcceptInviteRequest;
+import 'models/change_my_password_request.dart' as models show ChangeMyPasswordRequest;
 import 'models/devices.dart' as models show Devices;
+import 'models/email_change.dart' as models show EmailChange;
+import 'models/email_change_state.dart' as models show EmailChangeState;
+import 'models/email_confirmation.dart' as models show EmailConfirmation;
 import 'models/me.dart' as models show Me;
 import 'models/password_reset_completion.dart' as models show PasswordResetCompletion;
 import 'models/password_reset_request.dart' as models show PasswordResetRequest;
+import 'models/request_my_email_change_request.dart' as models show RequestMyEmailChangeRequest;
 import 'models/setup_request.dart' as models show SetupRequest;
 import 'models/sign_in_request.dart' as models show SignInRequest;
 import 'models/update_me_request.dart' as models show UpdateMeRequest;
+import 'models/update_my_profile_request.dart' as models show UpdateMyProfileRequest;
 
 class SessionClient {
   SessionClient(this._transport);
@@ -247,6 +253,244 @@ class SessionClient {
       cancelToken: cancelToken,
     );
     return models.Me.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Change the signed-in member's own name or colour
+  ///
+  /// Changes the name and the colour marker of the signed-in member, and of nobody else: a member's name is theirs alone, the owner of the household included. Send one or both; what is left out keeps its value. getMe says what they are now, and listMembers which colours other members have. A colour another member has is refused. Returns the member and household as getMe does; every connection of the member receives me.updated, and every connection of the household members.changed. Limited per member. The email and the password are never changed here, nor by any agent: the person does that in the app, with their password.
+  Future<models.Me> updateMyProfile({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.UpdateMyProfileRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "PATCH",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/me/profile",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.Me.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Change the signed-in member's password
+  ///
+  /// Asks for the member's current password and sets a new one. The device making the request stays signed in, with a new session and a new marker, so that nothing it held before still works. Everything else is as after a reset link: every other session of the member ends (their windows receive session.ended), every other device is forgotten, and the member's waiting reset links and change of email stop working. Agent tokens are left as they are. A short email tells the member that their password was changed; it holds no link. Wrong current passwords are counted like those of createAgentToken, on the device. A member changes their password at most 10 times an hour (code too_many_requests).
+  Future<void> changeMyPassword({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.ChangeMyPasswordRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "PUT",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/me/password",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Get the member's waiting change of email
+  ///
+  /// Returns the change of email the signed-in member asked for and that waits for its link to be opened, if there is one. One whose link ran out is no longer waiting. Nobody sees another member's.
+  Future<models.EmailChangeState> getMyEmailChange({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/me/email-change",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.EmailChangeState.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Ask to change the signed-in member's email
+  ///
+  /// Asks for the member's password and the new address. The email does not change yet: a message with a link goes to the new address, and a note without one to the current address. The email changes when the link is opened (confirmEmailChange). The link works once, as long as a password reset link. A new request replaces the earlier one, whose link stops working at once. The answer is the same whether or not the new address can be used: one that belongs to another member, or that has a waiting invite, is sent nothing, and the answer does not say so. Wrong passwords are counted like those of createAgentToken, on the device. A member asks at most 5 times an hour and 20 times in 24 hours (code too_many_requests).
+  Future<models.EmailChange> requestMyEmailChange({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.RequestMyEmailChangeRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 202),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/me/email-change",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.EmailChange.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Cancel the member's waiting change of email
+  ///
+  /// The waiting change ends and its link stops working. Nothing happens when none waits.
+  Future<void> cancelMyEmailChange({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>("/api/v1/me/email-change", options: _options, cancelToken: cancelToken);
+  }
+
+  /// Confirm a change of email with its link
+  ///
+  /// Public. The page opened by the link submits the link's opaque token, in the request body only. The member's email becomes the address the link was sent to, their waiting password reset links stop working, and a note goes to the earlier address. Sessions, devices and agent tokens stay. It neither needs a session, nor reads, starts or ends one. Whether the address can still be used is checked again in the same transaction: an address that meanwhile belongs to another member or has a waiting invite is refused like any unusable link, and nothing changes. Attempts are limited per network address, per IPv6 network block and per link, as for resetPassword.
+  Future<void> confirmEmailChange({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.EmailConfirmation body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/email-confirmations",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
   }
 
   /// Join a household with an invite link

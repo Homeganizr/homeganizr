@@ -9,10 +9,10 @@ import '../../core/form/trim_spaces.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../design/design.dart';
+import '../../shell/password_again.dart';
 import '../../shell/password_controller.dart';
 import '../../shell/shell.dart';
 import 'member_writes.dart';
-import 'password_again.dart';
 
 enum AddMemberField { name, email, password }
 

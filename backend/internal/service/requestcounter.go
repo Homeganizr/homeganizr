@@ -23,6 +23,7 @@ const (
 	perLink      = "link"
 	perMailbox   = "mailbox"
 	perHousehold = "household"
+	perMember    = "member"
 )
 
 // requestLimit allows max requests within window, which starts at the first

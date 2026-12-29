@@ -111,4 +111,4 @@ final class LiveUpdatesProvider extends $FunctionalProvider<void, void, void>
   }
 }
 
-String _$liveUpdatesHash() => r'6e1ecc27b82eb45ff9c4959445956d30c4ca368c';
+String _$liveUpdatesHash() => r'a847a87835335dabd184d4e524a856d12a7edf8c';

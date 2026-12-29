@@ -66,11 +66,11 @@ for (const viewport of sizes) {
       await expect(page).toHaveURL("/now");
 
       if (viewport === phone) {
-        // The menu of a phone has no key for it: House does.
-        await press(page, "link.nav.house");
-        await expect(page).toHaveURL("/house");
-        await scrollTo(page, "button.house.sign-out");
-        await press(page, "button.house.sign-out");
+        // The menu of a phone has no key for it: Me does.
+        await press(page, "link.me");
+        await expect(page).toHaveURL("/me");
+        await scrollTo(page, "button.me.sign-out");
+        await press(page, "button.me.sign-out");
       } else {
         await press(page, "button.sign-out");
       }

@@ -56,6 +56,34 @@ void main() {
     );
   });
 
+  testWidgets('a colour stands beside its name, and says nothing of its own', (tester) async {
+    await pumpDesign(
+      tester,
+      SegmentedControl(
+        id: 'colour',
+        legend: 'Colour',
+        value: 'lime',
+        options: const [
+          SegmentedOption('lime', 'Lime', mark: MemberColor.lime),
+          SegmentedOption('sky', 'Sky blue', mark: MemberColor.sky),
+        ],
+        onChanged: (_) {},
+      ),
+    );
+    expect(tester.getSemantics(byId('choice.colour.sky')), isSemantics(label: 'Sky blue', isChecked: false));
+    final painted = [
+      for (final box in tester.widgetList<DecoratedBox>(
+        find.descendant(of: byId('choice.colour.sky'), matching: find.byType(DecoratedBox)),
+      ))
+        if (box.decoration case BoxDecoration(:final color?)) color,
+      for (final box in tester.widgetList<ColoredBox>(
+        find.descendant(of: byId('choice.colour.sky'), matching: find.byType(ColoredBox)),
+      ))
+        box.color,
+    ];
+    expect(painted, contains(MemberColor.sky.of(colors)));
+  });
+
   testWidgets('a busy one keeps its choice and does nothing', (tester) async {
     final chosen = <String>[];
     await pumpDesign(tester, who(chosen, busy: true));

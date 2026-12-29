@@ -66,6 +66,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shellSignOutFailed => 'We couldn\'t sign you out, so you\'re still signed in. Try again in a moment.';
 
   @override
+  String shellMe({required String name}) {
+    return 'Me, $name';
+  }
+
+  @override
   String get filtersWho => 'Who';
 
   @override
@@ -553,7 +558,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screensHouseSub => 'Who lives here and how the house works. Rooms are in thingsThingsthings.';
 
   @override
-  String screensHouseSignedIn({required String name}) {
+  String get screensHouseOwn => 'Your own settings are in meMeme.';
+
+  @override
+  String get screensMeTitle => 'Me';
+
+  @override
+  String get screensMeEyebrow => 'Your account';
+
+  @override
+  String get screensMeSub => 'Your name, how you sign in and how the app works for you. What everyone shares is in houseHousehouse.';
+
+  @override
+  String screensMeSignedIn({required String name}) {
     return 'Signed in as b$nameb';
   }
 
@@ -1286,6 +1303,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get screensResetUnavailable => 'We couldn’t save your password right now. Try again in a moment.';
+
+  @override
+  String get screensConfirmEmailTitle => 'Confirm your new email';
+
+  @override
+  String get screensConfirmEmailIntro => 'From then on, you sign in to Homeganizr with this address.';
+
+  @override
+  String get screensConfirmEmailSubmit => 'Use this email';
+
+  @override
+  String get screensConfirmEmailDoneTitle => 'Your email is changed';
+
+  @override
+  String get screensConfirmEmailDone => 'Sign in with the new address from now on. Your devices stay signed in.';
+
+  @override
+  String get screensConfirmEmailOpenMe => 'Open Homeganizr';
+
+  @override
+  String get screensConfirmEmailUnusable => 'A link works once, for a short time, and only until a newer one is asked for. You can ask for another one in Me, under Email.';
+
+  @override
+  String get screensConfirmEmailUnavailable => 'We couldn\'t change your email right now. Try again in a moment.';
 
   @override
   String get screensThingsTitle => 'Things';
@@ -2078,6 +2119,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentsToolsUpdateMe => 'Change your language and time format';
 
   @override
+  String get agentsToolsUpdateMyProfile => 'Change your name and colour';
+
+  @override
   String get agentsToolsUpdateTask => 'Change a task';
 
   @override
@@ -2354,7 +2398,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentsOnceDoneSaid => 'The token has been cleared from this screen.';
 
   @override
-  String get agentsLimitsIn => 'The household\'s limits on what agents may do are in the Household panel.';
+  String get agentsLimitsIn => 'The household\'s limits on what agents may do are in houseHousehouse.';
 
   @override
   String get householdTitle => 'Household';
@@ -3073,4 +3117,101 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scanClose => 'Close';
+
+  @override
+  String get profileTitle => 'Profile';
+
+  @override
+  String get profileNote => 'How everyone in the household sees you.';
+
+  @override
+  String get profileColourLegend => 'Colour';
+
+  @override
+  String get profileColoursMagenta => 'Magenta';
+
+  @override
+  String get profileColoursYellow => 'Yellow';
+
+  @override
+  String get profileColoursLime => 'Lime';
+
+  @override
+  String get profileColoursViolet => 'Violet';
+
+  @override
+  String get profileColoursSky => 'Sky blue';
+
+  @override
+  String get profileColourNote => 'You can\'t choose a colour that another member has.';
+
+  @override
+  String get profileSaveKey => 'Save';
+
+  @override
+  String get profileSaved => 'Profile saved.';
+
+  @override
+  String get profileFailed => 'That could not be saved. Try again in a moment.';
+
+  @override
+  String get emailTitle => 'Email';
+
+  @override
+  String emailCurrent({required String email}) {
+    return 'You sign in with b$emailb.';
+  }
+
+  @override
+  String get emailLoading => 'Checking for a change that waits…';
+
+  @override
+  String get emailLoadFailed => 'We could not check whether a change of email is waiting.';
+
+  @override
+  String emailWaiting({required String email}) {
+    return 'Waiting for confirmation at b$emailb.';
+  }
+
+  @override
+  String get emailWaitingNote => 'Check the mailbox of the new address and open the link there. Until then you sign in as before.';
+
+  @override
+  String get emailCancelKey => 'Cancel the change';
+
+  @override
+  String get emailCancelled => 'The change of email is cancelled.';
+
+  @override
+  String get emailNewLabel => 'New email';
+
+  @override
+  String get emailNewHint => 'We will send a link to this address. Your email changes when the link is used.';
+
+  @override
+  String get emailPasswordHint => 'Asked again because your email is how you sign in.';
+
+  @override
+  String get emailSendKey => 'Send the link';
+
+  @override
+  String get emailFailed => 'That did not work. Try again in a moment.';
+
+  @override
+  String get passwordTitle => 'Password';
+
+  @override
+  String get passwordNote => 'This device stays signed in. Every other device is signed out and has to use the new password.';
+
+  @override
+  String get passwordCurrentLabel => 'Current password';
+
+  @override
+  String get passwordSaveKey => 'Change password';
+
+  @override
+  String get passwordChanged => 'Your password is changed. Every other device is signed out.';
+
+  @override
+  String get passwordFailed => 'That could not be saved. Try again in a moment.';
 }

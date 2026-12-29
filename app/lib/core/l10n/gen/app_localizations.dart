@@ -197,6 +197,12 @@ abstract class AppLocalizations {
   /// **'We couldn\'t sign you out, so you\'re still signed in. Try again in a moment.'**
   String get shellSignOutFailed;
 
+  /// shell.me
+  ///
+  /// In en, this message translates to:
+  /// **'Me, {name}'**
+  String shellMe({required String name});
+
   /// filters.who
   ///
   /// In en, this message translates to:
@@ -863,11 +869,35 @@ abstract class AppLocalizations {
   /// **'Who lives here and how the house works. Rooms are in thingsThingsthings.'**
   String get screensHouseSub;
 
-  /// screens.house.signedIn
+  /// screens.house.own
+  ///
+  /// In en, this message translates to:
+  /// **'Your own settings are in meMeme.'**
+  String get screensHouseOwn;
+
+  /// screens.me.title
+  ///
+  /// In en, this message translates to:
+  /// **'Me'**
+  String get screensMeTitle;
+
+  /// screens.me.eyebrow
+  ///
+  /// In en, this message translates to:
+  /// **'Your account'**
+  String get screensMeEyebrow;
+
+  /// screens.me.sub
+  ///
+  /// In en, this message translates to:
+  /// **'Your name, how you sign in and how the app works for you. What everyone shares is in houseHousehouse.'**
+  String get screensMeSub;
+
+  /// screens.me.signedIn
   ///
   /// In en, this message translates to:
   /// **'Signed in as b{name}b'**
-  String screensHouseSignedIn({required String name});
+  String screensMeSignedIn({required String name});
 
   /// screens.editor.back
   ///
@@ -2140,6 +2170,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'We couldn’t save your password right now. Try again in a moment.'**
   String get screensResetUnavailable;
+
+  /// screens.confirmEmail.title
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your new email'**
+  String get screensConfirmEmailTitle;
+
+  /// screens.confirmEmail.intro
+  ///
+  /// In en, this message translates to:
+  /// **'From then on, you sign in to Homeganizr with this address.'**
+  String get screensConfirmEmailIntro;
+
+  /// screens.confirmEmail.submit
+  ///
+  /// In en, this message translates to:
+  /// **'Use this email'**
+  String get screensConfirmEmailSubmit;
+
+  /// screens.confirmEmail.doneTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Your email is changed'**
+  String get screensConfirmEmailDoneTitle;
+
+  /// screens.confirmEmail.done
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with the new address from now on. Your devices stay signed in.'**
+  String get screensConfirmEmailDone;
+
+  /// screens.confirmEmail.openMe
+  ///
+  /// In en, this message translates to:
+  /// **'Open Homeganizr'**
+  String get screensConfirmEmailOpenMe;
+
+  /// screens.confirmEmail.unusable
+  ///
+  /// In en, this message translates to:
+  /// **'A link works once, for a short time, and only until a newer one is asked for. You can ask for another one in Me, under Email.'**
+  String get screensConfirmEmailUnusable;
+
+  /// screens.confirmEmail.unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t change your email right now. Try again in a moment.'**
+  String get screensConfirmEmailUnavailable;
 
   /// screens.things.title
   ///
@@ -3533,6 +3611,12 @@ abstract class AppLocalizations {
   /// **'Change your language and time format'**
   String get agentsToolsUpdateMe;
 
+  /// agents.tools.update_my_profile
+  ///
+  /// In en, this message translates to:
+  /// **'Change your name and colour'**
+  String get agentsToolsUpdateMyProfile;
+
   /// agents.tools.update_task
   ///
   /// In en, this message translates to:
@@ -4004,7 +4088,7 @@ abstract class AppLocalizations {
   /// agents.limitsIn
   ///
   /// In en, this message translates to:
-  /// **'The household\'s limits on what agents may do are in the Household panel.'**
+  /// **'The household\'s limits on what agents may do are in houseHousehouse.'**
   String get agentsLimitsIn;
 
   /// household.title
@@ -5278,6 +5362,192 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Close'**
   String get scanClose;
+
+  /// profile.title
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get profileTitle;
+
+  /// profile.note
+  ///
+  /// In en, this message translates to:
+  /// **'How everyone in the household sees you.'**
+  String get profileNote;
+
+  /// profile.colourLegend
+  ///
+  /// In en, this message translates to:
+  /// **'Colour'**
+  String get profileColourLegend;
+
+  /// profile.colours.magenta
+  ///
+  /// In en, this message translates to:
+  /// **'Magenta'**
+  String get profileColoursMagenta;
+
+  /// profile.colours.yellow
+  ///
+  /// In en, this message translates to:
+  /// **'Yellow'**
+  String get profileColoursYellow;
+
+  /// profile.colours.lime
+  ///
+  /// In en, this message translates to:
+  /// **'Lime'**
+  String get profileColoursLime;
+
+  /// profile.colours.violet
+  ///
+  /// In en, this message translates to:
+  /// **'Violet'**
+  String get profileColoursViolet;
+
+  /// profile.colours.sky
+  ///
+  /// In en, this message translates to:
+  /// **'Sky blue'**
+  String get profileColoursSky;
+
+  /// profile.colourNote
+  ///
+  /// In en, this message translates to:
+  /// **'You can\'t choose a colour that another member has.'**
+  String get profileColourNote;
+
+  /// profile.saveKey
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get profileSaveKey;
+
+  /// profile.saved
+  ///
+  /// In en, this message translates to:
+  /// **'Profile saved.'**
+  String get profileSaved;
+
+  /// profile.failed
+  ///
+  /// In en, this message translates to:
+  /// **'That could not be saved. Try again in a moment.'**
+  String get profileFailed;
+
+  /// email.title
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get emailTitle;
+
+  /// email.current
+  ///
+  /// In en, this message translates to:
+  /// **'You sign in with b{email}b.'**
+  String emailCurrent({required String email});
+
+  /// email.loading
+  ///
+  /// In en, this message translates to:
+  /// **'Checking for a change that waits…'**
+  String get emailLoading;
+
+  /// email.loadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'We could not check whether a change of email is waiting.'**
+  String get emailLoadFailed;
+
+  /// email.waiting
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for confirmation at b{email}b.'**
+  String emailWaiting({required String email});
+
+  /// email.waitingNote
+  ///
+  /// In en, this message translates to:
+  /// **'Check the mailbox of the new address and open the link there. Until then you sign in as before.'**
+  String get emailWaitingNote;
+
+  /// email.cancelKey
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the change'**
+  String get emailCancelKey;
+
+  /// email.cancelled
+  ///
+  /// In en, this message translates to:
+  /// **'The change of email is cancelled.'**
+  String get emailCancelled;
+
+  /// email.newLabel
+  ///
+  /// In en, this message translates to:
+  /// **'New email'**
+  String get emailNewLabel;
+
+  /// email.newHint
+  ///
+  /// In en, this message translates to:
+  /// **'We will send a link to this address. Your email changes when the link is used.'**
+  String get emailNewHint;
+
+  /// email.passwordHint
+  ///
+  /// In en, this message translates to:
+  /// **'Asked again because your email is how you sign in.'**
+  String get emailPasswordHint;
+
+  /// email.sendKey
+  ///
+  /// In en, this message translates to:
+  /// **'Send the link'**
+  String get emailSendKey;
+
+  /// email.failed
+  ///
+  /// In en, this message translates to:
+  /// **'That did not work. Try again in a moment.'**
+  String get emailFailed;
+
+  /// password.title
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get passwordTitle;
+
+  /// password.note
+  ///
+  /// In en, this message translates to:
+  /// **'This device stays signed in. Every other device is signed out and has to use the new password.'**
+  String get passwordNote;
+
+  /// password.currentLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Current password'**
+  String get passwordCurrentLabel;
+
+  /// password.saveKey
+  ///
+  /// In en, this message translates to:
+  /// **'Change password'**
+  String get passwordSaveKey;
+
+  /// password.changed
+  ///
+  /// In en, this message translates to:
+  /// **'Your password is changed. Every other device is signed out.'**
+  String get passwordChanged;
+
+  /// password.failed
+  ///
+  /// In en, this message translates to:
+  /// **'That could not be saved. Try again in a moment.'**
+  String get passwordFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

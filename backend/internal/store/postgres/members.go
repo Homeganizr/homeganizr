@@ -99,6 +99,31 @@ func (r *MemberRepository) UpdatePreferences(ctx context.Context, id uuid.UUID, 
 	return memberFromRow(gen.GetMemberRow(m)), nil
 }
 
+// membersColourKey is the unique index on the members' colours.
+const membersColourKey = "members_colour_key"
+
+func (r *MemberRepository) UpdateProfile(ctx context.Context, id uuid.UUID, p store.MemberProfile, at time.Time) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := q.UpdateMemberProfile(ctx, gen.UpdateMemberProfileParams{
+		ID: id, Name: optionalText(p.Name), Colour: optionalText(p.Colour), UpdatedAt: at,
+	})
+	if uniqueViolation(err, membersColourKey) {
+		return store.ErrColourTaken
+	}
+	return changedOne(n, err)
+}
+
+func (r *MemberRepository) Advance(ctx context.Context, id uuid.UUID, at time.Time) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	return changedOne(q.AdvanceMember(ctx, gen.AdvanceMemberParams{ID: id, UpdatedAt: at}))
+}
+
 func (r *MemberRepository) Hold(ctx context.Context, id uuid.UUID) error {
 	q, err := queries(ctx)
 	if err != nil {
@@ -144,6 +169,7 @@ func (r *MemberRepository) Delete(ctx context.Context, id, actor uuid.UUID, at t
 		},
 		func() error { _, err := q.DeleteSessionsOfMember(ctx, id); return err },
 		func() error { return q.DeletePasswordResetsOfMember(ctx, id) },
+		func() error { _, err := q.DeleteEmailChange(ctx, id); return err },
 		func() error {
 			return q.RevokeAgentTokensOfMember(ctx, gen.RevokeAgentTokensOfMemberParams{At: at, Actor: actor, MemberID: id})
 		},

@@ -13,18 +13,19 @@ const (
 	keySweptSessions = "swept_sessions"
 	keySweptResets   = "swept_password_resets"
 	keySweptDevices  = "swept_devices"
+	keySweptChanges  = "swept_email_changes"
 )
 
 // SweepResult is what one sweep deleted.
 type SweepResult struct {
-	Sessions, PasswordResets, Devices int64
+	Sessions, PasswordResets, EmailChanges, Devices int64
 }
 
 // sweepBatch is how many rows are deleted at once at most: fewer means that
 // none is left.
 const sweepBatch = 1000
 
-// Sweep deletes expired sessions and password reset links, and the devices
+// Sweep deletes expired sessions, password reset links and changes of email, and the devices
 // unused for DeviceLifetime. Rows that another transaction holds are passed
 // over, so the sweep never waits; a later run deletes any that are left.
 func (s *AccountService) Sweep(ctx context.Context) (r SweepResult, err error) {
@@ -33,6 +34,9 @@ func (s *AccountService) Sweep(ctx context.Context) (r SweepResult, err error) {
 		return SweepResult{}, err
 	}
 	if r.PasswordResets, err = s.sweepInBatches(ctx, now, s.PasswordResets.DeleteExpired); err != nil {
+		return SweepResult{}, err
+	}
+	if r.EmailChanges, err = s.sweepInBatches(ctx, now, s.EmailChanges.DeleteExpired); err != nil {
 		return SweepResult{}, err
 	}
 	if r.Devices, err = s.sweepInBatches(ctx, now.Add(-DeviceLifetime), s.Devices.DeleteStale); err != nil {
@@ -99,10 +103,11 @@ func (w Sweeper) sweepOnce(ctx context.Context) {
 		log.LogAttrs(ctx, slog.LevelError, "sweeping expired sessions failed", observability.Err(err))
 	default:
 		level := slog.LevelDebug
-		if r.Sessions+r.PasswordResets+r.Devices > 0 {
+		if r.Sessions+r.PasswordResets+r.EmailChanges+r.Devices > 0 {
 			level = slog.LevelInfo
 		}
 		log.LogAttrs(ctx, level, "expired sessions swept",
-			slog.Int64(keySweptSessions, r.Sessions), slog.Int64(keySweptResets, r.PasswordResets), slog.Int64(keySweptDevices, r.Devices))
+			slog.Int64(keySweptSessions, r.Sessions), slog.Int64(keySweptResets, r.PasswordResets),
+			slog.Int64(keySweptChanges, r.EmailChanges), slog.Int64(keySweptDevices, r.Devices))
 	}
 }

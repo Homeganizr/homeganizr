@@ -47,6 +47,7 @@ func generatedTools() []Tool {
 		{Name: "set_place_picture", Group: "things", ReadOnly: false},
 		{Name: "update_item", Group: "things", ReadOnly: false},
 		{Name: "update_me", Group: "you", ReadOnly: false},
+		{Name: "update_my_profile", Group: "you", ReadOnly: false},
 	}
 }
 

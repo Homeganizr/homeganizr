@@ -10,7 +10,8 @@ part 'email_links.g.dart';
 /// The pages that a link in an email opens, with a secret token after "#".
 const joinPath = '/join';
 const resetPasswordPath = '/reset-password';
-const _paths = {joinPath, resetPasswordPath};
+const confirmEmailPath = '/confirm-email';
+const _paths = {joinPath, resetPasswordPath, confirmEmailPath};
 
 /// The links from emails that this page holds, in memory only.
 ///

@@ -6,6 +6,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../features/auth/routes.dart';
 import '../../features/components_sheet/routes.dart';
 import '../../features/house/routes.dart';
+import '../../features/me/routes.dart';
 import '../../features/tasks/routes.dart';
 import '../../features/things/routes.dart';
 import '../../shell/not_found_screen.dart';
@@ -35,7 +36,7 @@ GoRouter router(Ref ref) {
             key: state.pageKey,
             child: SessionGate(child: child),
           ),
-          routes: [...tasksRoutes, ...thingsRoutes, ...houseRoutes],
+          routes: [...tasksRoutes, ...thingsRoutes, ...houseRoutes, ...meRoutes],
         ),
       ],
     ],

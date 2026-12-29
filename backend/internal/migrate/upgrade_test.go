@@ -157,7 +157,7 @@ const (
 
 // A database migrated by an earlier release ends with the schema a new one
 // gets, its rows kept, and the app can use what is new in it. Going one step
-// back takes the steps away, and another gives each task the first of its
+// back takes the changes of email away, the next the steps, and another gives each task the first of its
 // places again.
 func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 	file := func(name string) *fstest.MapFile {
@@ -227,6 +227,8 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 				`UPDATE task_places SET position = 1 WHERE task_id = '`+atRoom+`'`,
 				`INSERT INTO task_places (id, task_id, place_id, position, created_at) VALUES (gen_random_uuid(), '`+atRoom+`', '`+shelf+`', 0, now())`)
 			run(t, url, migrate.Down)
+			assert.Equal(t, []string{"t"}, rows(t, db, `SELECT CASE WHEN to_regclass('email_changes') IS NULL THEN 't' ELSE 'f' END`))
+			run(t, url, migrate.Down)
 			assert.Equal(t, []string{"gone"}, rows(t, db, `SELECT CASE WHEN to_regclass('task_steps') IS NULL AND to_regclass('step_ticks') IS NULL
 				AND NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname IN ('task_steps_of_a_current_task', 'step_ticks_on_an_open_occurrence'))
 				THEN 'gone' ELSE 'left' END`))
@@ -242,4 +244,47 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 			run(t, url, migrate.CheckEmpty)
 		})
 	}
+}
+
+// The latest release had every migration but the one that lets a change of
+// email wait. An upgrade keeps its members and how they sign in, the app can
+// store such a change, and one step back is that release's schema again.
+func TestADatabaseOfTheLatestReleaseUpgrades(t *testing.T) {
+	files := fstest.MapFS{}
+	for _, name := range migrations[:len(migrations)-1] {
+		data, err := fs.ReadFile(db.Migrations, "migrations/"+name)
+		require.NoError(t, err)
+		files[name] = &fstest.MapFile{Data: data}
+	}
+	ownerURL, _ := testdb.Migrated(t)
+	want := schemaOf(t, open(t, ownerURL))
+
+	url := testdb.New(t)
+	testdb.AppURL(t, url)
+	conn := open(t, url)
+	conn.SetMaxOpenConns(1)
+	_, err := conn.ExecContext(t.Context(), `SELECT set_config($1, $2, false)`, migrate.AppRoleSetting, testdb.AppRole())
+	require.NoError(t, err)
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, files)
+	require.NoError(t, err)
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+	exec(t, conn, insertHousehold,
+		`INSERT INTO members (id, name, colour, language, owner, created_at, updated_at) VALUES ('`+owner+`', 'Sam', 'magenta', 'en', true, now(), now())`,
+		`INSERT INTO credentials (member_id, email, password_hash, created_at, updated_at) VALUES ('`+owner+`', 'sam@example.com', '$argon2id$x', now(), now())`)
+	before := schemaOf(t, conn)
+	kept := `SELECT concat_ws(' ', m.name, c.email, c.password_hash) FROM members m JOIN credentials c ON c.member_id = m.id`
+	members := rows(t, conn, kept)
+	require.Len(t, members, 1)
+
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 1)
+	assert.Equal(t, want, schemaOf(t, conn))
+	assert.Equal(t, members, rows(t, conn, kept))
+	app := open(t, testdb.AppURL(t, url))
+	exec(t, app, `INSERT INTO email_changes (member_id, token_hash, email, created_at, expires_at)
+		VALUES ('`+owner+`', decode(repeat('ab', 32), 'hex'), 'new@example.com', now(), now() + interval '1 hour')`)
+
+	run(t, url, migrate.Down)
+	assert.Equal(t, before, schemaOf(t, conn))
+	assert.Equal(t, members, rows(t, conn, kept))
 }

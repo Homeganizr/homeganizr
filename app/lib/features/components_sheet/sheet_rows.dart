@@ -145,9 +145,9 @@ List<Spec> rowSpecs(BuildContext context) => [
     id: 'nav',
     title: 'Navigation',
     note:
-        'On the phone the bottom bar holds Now, Upcoming, All tasks and Things; House is a key in the top bar, and Add '
-        'task sits in the header of the task screens. On the computer all five stack in the left rail and Add task '
-        'sits in each page header. The current screen is the key held down.',
+        'On the phone the bottom bar holds Now, Upcoming, All tasks and Things; House is a key in the top bar, beside the '
+        'member key, and Add task sits in the header of the task screens. On the computer all five stack in '
+        'the left rail and Add task sits in each page header. The current screen is the key held down.',
     children: [
       Specimen(
         onPage: true,
