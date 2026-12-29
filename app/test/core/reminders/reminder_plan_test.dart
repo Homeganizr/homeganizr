@@ -49,7 +49,7 @@ ReminderThings _things({bool low = false, bool expiring = false}) => (
 
 void main() {
   const tasksOn = ReminderChoices(tasks: true);
-  const morningOn = ReminderChoices(morning: true);
+  const dailyOn = ReminderChoices(daily: true);
   const thingsOn = ReminderChoices(things: true);
   final sam = entries.member('sam');
   final noor = entries.member('noor');
@@ -152,7 +152,7 @@ void main() {
 
   test('what is still open from an earlier day, or has no date, is never spoken of', () {
     final plan = _plan(
-      const ReminderChoices(tasks: true, morning: true),
+      const ReminderChoices(tasks: true, daily: true),
       tasks: tasksOf(
         stillOpen: [entry('Old', date: '2026-12-01', time: '20:00')],
         anyTime: [entry('Some day')],
@@ -163,7 +163,7 @@ void main() {
 
   test('an answer of the day before says nothing of that day', () {
     final plan = _plan(
-      const ReminderChoices(tasks: true, morning: true),
+      const ReminderChoices(tasks: true, daily: true),
       now: DateTime.utc(2026, 12, 3, 6),
       tasks: tasksOf(
         dueToday: [entry('Yesterday', time: '20:00')],
@@ -189,7 +189,7 @@ void main() {
       (ReminderWhose.everyones, ['Hers', 'His', 'Free']),
     ]) {
       test('${whose.name}: of the tasks and of the summary', () {
-        final plan = _plan(ReminderChoices(tasks: true, morning: true, whose: whose), tasks: tasks).reminders;
+        final plan = _plan(ReminderChoices(tasks: true, daily: true, whose: whose), tasks: tasks).reminders;
         expect([
           for (final one in plan)
             if (one.kind == ReminderKind.task) one.title,
@@ -200,9 +200,9 @@ void main() {
     }
   });
 
-  group('the morning summary', () {
+  group('the daily summary', () {
     Reminder of(List<String> titles, {String language = 'en'}) => _plan(
-      morningOn,
+      dailyOn,
       language: language,
       tasks: tasksOf(dueToday: [for (final title in titles) entry(title)]),
     ).reminders.single;
@@ -221,7 +221,7 @@ void main() {
 
     test('comes at the hour of the member, on the days that have something', () {
       final plan = _plan(
-        morningOn.copyWith(hour: '06:00'),
+        dailyOn.copyWith(hour: '06:00'),
         tasks: tasksOf(
           days: {
             '2026-12-04': [upcomingEntry('Bins')],
@@ -242,36 +242,46 @@ void main() {
           '2026-12-03': [upcomingEntry('Early', time: '07:30')],
         },
       );
-      final plan = _plan(morningOn, tasks: tasks).reminders;
+      final plan = _plan(dailyOn, tasks: tasks).reminders;
       expect(plan.single.body, 'Then and Any');
     });
   });
 
   group('things to look at', () {
-    test('names the lists that have something, once a day, and no thing', () {
-      for (final (things, words) in [
-        (_things(low: true), '“Running low” has something in it.'),
-        (_things(expiring: true), '“Expiring soon” has something in it.'),
-        (_things(low: true, expiring: true), '“Running low” and “Expiring soon” have something in them.'),
+    test('hold identifiers alone, and tell when the server had more', () {
+      final found = _plan(thingsOn, things: _things(low: true, expiring: true)).things!;
+      expect((found.low.length, found.expiring.length, found.isWhole), (1, 1, true));
+      final more = (low: LowItems.fromJson(items.low([], more: true)), expiring: _things().expiring);
+      expect(_plan(thingsOn, things: more).things!.isWhole, isFalse);
+    });
+
+    test('name a list and no thing, at the hour of each day', () {
+      final found = _plan(thingsOn, things: _things(low: true, expiring: true)).things!;
+      for (final (low, expiring, words) in [
+        (true, false, '“Running low” has something in it.'),
+        (false, true, '“Expiring soon” has something in it.'),
+        (true, true, '“Running low” and “Expiring soon” have something in them.'),
       ]) {
-        final plan = _plan(thingsOn, things: things).reminders;
-        expect(plan, hasLength(plannedDays));
-        expect({for (final one in plan) one.at.toUtc().hour}, {7});
-        expect({for (final one in plan) (one.title, one.body, one.opens)}, {('Things to look at', words, '/things')});
+        final all = found.remindersFor(low: low, expiring: expiring);
+        expect(all, hasLength(plannedDays));
+        expect({for (final one in all) one.id}, hasLength(plannedDays));
+        expect({for (final one in all) one.at.toUtc().hour}, {7});
+        expect({for (final one in all) (one.title, one.body, one.opens)}, {('Things to look at', words, '/things')});
       }
     });
 
-    test('says nothing while both are empty', () {
-      expect(_plan(thingsOn, things: _things()).reminders, isEmpty);
+    test('are left out with the switch off, or while they were not read', () {
+      expect(_plan(dailyOn, things: _things(low: true)).things, isNull);
+      expect(_plan(thingsOn).things, isNull);
     });
   });
 
   test('a kind that was not read yet is left as it is', () {
-    const all = ReminderChoices(tasks: true, morning: true, things: true);
+    const all = ReminderChoices(tasks: true, daily: true, things: true);
     expect(_plan(all).kinds, isEmpty);
-    expect(_plan(all, tasks: tasksOf()).kinds, {ReminderKind.task, ReminderKind.morning});
+    expect(_plan(all, tasks: tasksOf()).kinds, {ReminderKind.task, ReminderKind.daily});
     expect(_plan(all, things: _things()).kinds, {ReminderKind.things});
-    expect(_plan(tasksOn).kinds, {ReminderKind.morning, ReminderKind.things});
+    expect(_plan(tasksOn).kinds, {ReminderKind.daily, ReminderKind.things});
   });
 
   test('no text speaks of what was not done', () {
@@ -281,15 +291,16 @@ void main() {
       ('es', 'atras|olvid|perdid|vencid'),
     ]) {
       final plan = _plan(
-        const ReminderChoices(tasks: true, morning: true, things: true),
+        const ReminderChoices(tasks: true, daily: true, things: true),
         language: language,
         tasks: tasksOf(
           dueToday: [for (var i = 0; i < 6; i++) entry('T$i', time: '20:00')],
           stillOpen: [entry('Old', date: '2026-12-01')],
         ),
         things: _things(low: true, expiring: true),
-      ).reminders;
-      for (final one in plan) {
+      );
+      final things = plan.things!.remindersFor(low: true, expiring: true);
+      for (final one in [...plan.reminders, ...things]) {
         expect('${one.channel} ${one.title} ${one.body}'.toLowerCase(), isNot(matches(blame)));
       }
     }

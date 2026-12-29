@@ -8,7 +8,8 @@ import org.json.JSONException
 
 /**
  * Plans the notifications again after a restart of the phone or an update of the app. The package would show the ones
- * whose time has passed meanwhile, all at once: they are dropped first.
+ * whose time has passed meanwhile, all at once: they are dropped first. The one about things stays: it names no time, and
+ * the app does not say it again on another day.
  */
 class RemindersBootReceiver : ScheduledNotificationBootReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -26,9 +27,11 @@ class RemindersBootReceiver : ScheduledNotificationBootReceiver() {
             val now = System.currentTimeMillis()
             for (index in 0 until all.length()) {
                 val one = all.getJSONObject(index)
-                // The payload starts with the moment, in milliseconds: `markOf` in lib/core/reminders/reminder.dart.
-                val at = one.optString("payload").substringBefore('\n').toLongOrNull() ?: continue
-                if (at > now) ahead.put(one)
+                // The payload starts with the moment, in milliseconds, and the address that it opens: `markOf` in
+                // lib/core/reminders/reminder.dart.
+                val mark = one.optString("payload").split('\n')
+                val at = mark.first().toLongOrNull() ?: continue
+                if (at > now || mark.getOrNull(1) == "/things") ahead.put(one)
             }
         } catch (_: JSONException) {
             return

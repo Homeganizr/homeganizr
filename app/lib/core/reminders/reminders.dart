@@ -33,7 +33,7 @@ ReminderDevice? reminderDevice(Ref ref) => null;
 /// - Every fresh read, and every change of the choices, the language or the time format, plans them again. The queries
 ///   read when the app comes to the front, after a live event and when the day turns.
 /// - A session that ends takes all of them back. After "Sign out", with another server and with another member, the
-///   choices go too. A refresh in the background finds nothing wanted then, and ends itself.
+///   choices go too, with what was said about the things. A refresh in the background finds nothing wanted then, and ends itself.
 /// - Without an answer from the server, what was planned stays.
 @Riverpod(keepAlive: true)
 void reminders(Ref ref) {
@@ -84,7 +84,7 @@ void reminders(Ref ref) {
   /// Reads what the switches need, and nothing else.
   void follow() {
     final choices = ref.read(reminderSettingsProvider);
-    if (choices.tasks || choices.morning) {
+    if (choices.tasks || choices.daily) {
       tasks ??= ref.listen(tasksToRemindProvider.select((answer) => answer.data), (_, data) {
         if (data != null) plan();
       });
@@ -134,7 +134,7 @@ void reminders(Ref ref) {
           KeptReminders(server: kept.server, member: kept.member, choices: kept.choices, signedIn: false).write(),
         );
       }
-      unawaited(schedule.clear());
+      unawaited(schedule.clear(forget: foreign || kept == null));
     }
     if (session is! SignedIn) return;
     if (!foreign && kept != null && !kept.signedIn) ref.read(reminderSettingsProvider.notifier).change(kept.choices);

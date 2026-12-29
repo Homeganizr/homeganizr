@@ -28,7 +28,7 @@ enum ReminderWhose {
 class ReminderChoices {
   const ReminderChoices({
     this.tasks = false,
-    this.morning = false,
+    this.daily = false,
     this.things = false,
     this.hour = '08:00',
     this.whose = ReminderWhose.mineAndNobodys,
@@ -38,24 +38,24 @@ class ReminderChoices {
   final bool tasks;
 
   /// One summary of the day, at [hour].
-  final bool morning;
+  final bool daily;
 
-  /// "Running low" or "Expiring soon" has something in it, at [hour].
+  /// Something new is in "Running low" or "Expiring soon", at [hour].
   final bool things;
 
   /// A full hour in the household's time zone, as the server writes a time.
   final String hour;
   final ReminderWhose whose;
 
-  bool get any => tasks || morning || things;
+  bool get any => tasks || daily || things;
 
   /// The 24 hours of a day.
   static final hours = [for (var hour = 0; hour < 24; hour++) '${'$hour'.padLeft(2, '0')}:00'];
 
-  ReminderChoices copyWith({bool? tasks, bool? morning, bool? things, String? hour, ReminderWhose? whose}) =>
+  ReminderChoices copyWith({bool? tasks, bool? daily, bool? things, String? hour, ReminderWhose? whose}) =>
       ReminderChoices(
         tasks: tasks ?? this.tasks,
-        morning: morning ?? this.morning,
+        daily: daily ?? this.daily,
         things: things ?? this.things,
         hour: hour ?? this.hour,
         whose: whose ?? this.whose,
@@ -65,13 +65,13 @@ class ReminderChoices {
   bool operator ==(Object other) =>
       other is ReminderChoices &&
       other.tasks == tasks &&
-      other.morning == morning &&
+      other.daily == daily &&
       other.things == things &&
       other.hour == hour &&
       other.whose == whose;
 
   @override
-  int get hashCode => Object.hash(tasks, morning, things, hour, whose);
+  int get hashCode => Object.hash(tasks, daily, things, hour, whose);
 }
 
 /// The choices as the device keeps them, with the member and the server that they belong to. It holds no name, no
@@ -96,7 +96,7 @@ class KeptReminders {
             'member': final String member,
             'signed_in': final bool signedIn,
             'tasks': final bool tasks,
-            'morning': final bool morning,
+            'daily': final bool daily,
             'things': final bool things,
             'hour': final String hour,
             'whose': final String whose,
@@ -108,7 +108,7 @@ class KeptReminders {
           signedIn: signedIn,
           choices: ReminderChoices(
             tasks: tasks,
-            morning: morning,
+            daily: daily,
             things: things,
             hour: hour,
             whose: ReminderWhose.values.byName(whose),
@@ -120,6 +120,9 @@ class KeptReminders {
     }
     return null;
   }
+
+  /// Whether what the device holds is still for the member who chose it: also once the session has ended by itself.
+  static bool waitForMember(String? text) => read(text)?.choices.any ?? false;
 
   final String server;
   final String member;
@@ -135,7 +138,7 @@ class KeptReminders {
     'member': member,
     'signed_in': signedIn,
     'tasks': choices.tasks,
-    'morning': choices.morning,
+    'daily': choices.daily,
     'things': choices.things,
     'hour': choices.hour,
     'whose': choices.whose.name,

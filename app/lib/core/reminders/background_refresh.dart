@@ -46,7 +46,7 @@ class BackgroundRefresh {
       final text = _planned = await keptNow();
       final kept = KeptReminders.read(text);
       if (kept == null || !kept.signedIn || !kept.choices.any) {
-        await _schedule.clear();
+        await _takeBack();
         if (await keptNow() != text) continue;
         return _device.endRefreshInBackground();
       }
@@ -58,13 +58,15 @@ class BackgroundRefresh {
       await _schedule.put(plan);
       if (await keptNow() == text) return;
     }
-    if (!_isStopped) await _schedule.clear();
+    if (!_isStopped) await _takeBack();
   }
+
+  Future<void> _takeBack() async => _schedule.clear(forget: !KeptReminders.waitForMember(await keptNow()));
 
   /// The system ends the refresh now. What it has planned for choices that are gone is taken back first.
   Future<void> stop() async {
     _isStopped = true;
-    if (_planned != null && await keptNow() != _planned) await _schedule.clear();
+    if (_planned != null && await keptNow() != _planned) await _takeBack();
   }
 
   /// Null when nothing is to be planned: everything is taken back then, or stays because the server gave no answer.
@@ -77,7 +79,7 @@ class BackgroundRefresh {
     try {
       final me = await api.session.getMe();
       if (!kept.belongsTo(server: origin, member: me.member.id)) {
-        await _schedule.clear();
+        await _schedule.clear(forget: true);
         return null;
       }
       final language = startLanguage(me.member.language.toJson(), const []);
@@ -88,11 +90,11 @@ class BackgroundRefresh {
         format: Format(language.languageCode, timeFormat: me.member.timeFormat),
         clock: HouseholdClock(me.household.timeZone, _container.read(zoneOffsetProvider)),
         now: _container.read(deviceTimeProvider).now(),
-        tasks: choices.tasks || choices.morning ? await readReminderTasks(api) : null,
+        tasks: choices.tasks || choices.daily ? await readReminderTasks(api) : null,
         things: choices.things ? await readReminderThings(api) : null,
       );
     } on ServerMessage catch (refusal) {
-      if (refusal.code == 'not_signed_in') await _schedule.clear();
+      if (refusal.code == 'not_signed_in') await _takeBack();
       return null;
     } on RequestFailure {
       return null;

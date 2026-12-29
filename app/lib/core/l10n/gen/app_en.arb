@@ -1784,19 +1784,19 @@
   "@remindersTasksNote": {
     "description": "reminders.tasksNote"
   },
-  "remindersMorning": "Morning summary",
-  "@remindersMorning": {
-    "description": "reminders.morning"
+  "remindersDaily": "Daily summary",
+  "@remindersDaily": {
+    "description": "reminders.daily"
   },
-  "remindersMorningNote": "Once a day, the tasks of today. Nothing on a day without any.",
-  "@remindersMorningNote": {
-    "description": "reminders.morningNote"
+  "remindersDailyNote": "Once a day, the tasks of today. Nothing on a day without any.",
+  "@remindersDailyNote": {
+    "description": "reminders.dailyNote"
   },
   "remindersThings": "Things to look at",
   "@remindersThings": {
     "description": "reminders.things"
   },
-  "remindersThingsNote": "Once a day, when “Running low” or “Expiring soon” has something in it.",
+  "remindersThingsNote": "Once, when something new comes into “Running low” or “Expiring soon”.",
   "@remindersThingsNote": {
     "description": "reminders.thingsNote"
   },

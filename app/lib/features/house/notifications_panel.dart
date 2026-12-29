@@ -100,12 +100,12 @@ class _NotificationsPanelState extends ConsumerState<NotificationsPanel> {
             ),
             const SizedBox(height: ArcadeSpace.s3),
             _Switch(
-              id: 'reminders.morning',
-              label: texts.remindersMorning,
-              note: texts.remindersMorningNote,
-              value: choices.morning,
+              id: 'reminders.daily',
+              label: texts.remindersDaily,
+              note: texts.remindersDailyNote,
+              value: choices.daily,
               busy: _asking.busy,
-              onChanged: (on) => _switch(on, (choices) => choices.copyWith(morning: on)),
+              onChanged: (on) => _switch(on, (choices) => choices.copyWith(daily: on)),
             ),
             const SizedBox(height: ArcadeSpace.s3),
             _Switch(
@@ -121,7 +121,7 @@ class _NotificationsPanelState extends ConsumerState<NotificationsPanel> {
               gap: ArcadeSpace.s3,
               child: isClosed ? Note(texts.remindersNotAllowed, look: NoteLook.field) : null,
             ),
-            if (choices.morning || choices.things) ...[
+            if (choices.daily || choices.things) ...[
               const SizedBox(height: ArcadeSpace.s4),
               Row(
                 spacing: ArcadeSpace.s3,
@@ -139,7 +139,7 @@ class _NotificationsPanelState extends ConsumerState<NotificationsPanel> {
                 ],
               ),
             ],
-            if (choices.tasks || choices.morning) ...[
+            if (choices.tasks || choices.daily) ...[
               const SizedBox(height: ArcadeSpace.s4),
               SegmentedControl(
                 id: 'reminders.whose',

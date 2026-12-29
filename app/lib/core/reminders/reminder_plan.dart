@@ -23,13 +23,34 @@ typedef ReminderThings = ({ExpiringItems expiring, LowItems low});
 /// What to remind a member of.
 @immutable
 class ReminderPlan {
-  const ReminderPlan({required this.kinds, required this.reminders});
+  const ReminderPlan({required this.kinds, required this.reminders, this.things});
 
   /// The kinds that this plan speaks for. Another kind was not read yet: what waits of it stays.
   final Set<ReminderKind> kinds;
 
   /// Everything from today on, also what was due earlier today: that is not sent any more, but it may still be shown.
   final List<Reminder> reminders;
+
+  /// Null when the member wants none of it, or when it was not read yet: [kinds] tells which.
+  final FoundThings? things;
+}
+
+/// What "Running low" and "Expiring soon" hold, by identifier. A plan cannot tell whether any of it is new:
+/// `ReminderSchedule` knows what this device has said.
+@immutable
+class FoundThings {
+  const FoundThings({required this.low, required this.expiring, required this.isWhole, required this.remindersFor});
+
+  final Set<String> low;
+  final Set<String> expiring;
+
+  /// False when the server had more than it sends at once. What is not here may then be on a list all the same.
+  final bool isWhole;
+
+  /// The notification that names these lists, on each planned day. Only one of them is ever used.
+  final List<Reminder> Function({required bool low, required bool expiring}) remindersFor;
+
+  Set<String> get all => {...low, ...expiring};
 }
 
 typedef _Due = ({String task, String title, String? time, String? assignee, List<TaskPlace> places});
@@ -79,7 +100,7 @@ ReminderPlan planReminders({
           );
         }
       }
-      if (choices.morning) {
+      if (choices.daily) {
         // At that hour, an earlier time has passed.
         final ahead = [
           for (final one in due)
@@ -88,9 +109,9 @@ ReminderPlan planReminders({
         if (ahead.isNotEmpty) {
           reminders.add(
             Reminder(
-              id: Reminder.idOf(ReminderKind.morning, day),
+              id: Reminder.idOf(ReminderKind.daily, day),
               at: clock.momentOf(day, choices.hour)!,
-              channel: texts.remindersMorning,
+              channel: texts.remindersDaily,
               title: texts.remindersSummaryTitle(count: ahead.length),
               body: ahead.length <= _named
                   ? format.list(ahead)
@@ -102,34 +123,36 @@ ReminderPlan planReminders({
       }
     }
   }
-  if (choices.things && things != null) {
-    final words = switch ((things.low.items.isNotEmpty, things.expiring.items.isNotEmpty)) {
-      (true, true) => texts.remindersThingsBoth,
-      (true, false) => texts.remindersThingsLow,
-      (false, true) => texts.remindersThingsExpiring,
-      (false, false) => null,
-    };
-    // What is on a list stays there until somebody changes the thing.
-    for (var day = today; words != null && isPlanned(day); day = addDays(day, 1)) {
-      reminders.add(
-        Reminder(
-          id: Reminder.idOf(ReminderKind.things, day),
-          at: clock.momentOf(day, choices.hour)!,
-          channel: texts.remindersThings,
-          title: texts.remindersThings,
-          body: words,
-          opens: '/things',
-        ),
-      );
-    }
-  }
+  List<Reminder> thingsOn({required bool low, required bool expiring}) => [
+    for (var day = today; isPlanned(day); day = addDays(day, 1))
+      Reminder(
+        id: Reminder.idOf(ReminderKind.things, day),
+        at: clock.momentOf(day, choices.hour)!,
+        channel: texts.remindersThings,
+        title: texts.remindersThings,
+        body: low && expiring
+            ? texts.remindersThingsBoth
+            : low
+            ? texts.remindersThingsLow
+            : texts.remindersThingsExpiring,
+        opens: '/things',
+      ),
+  ];
   return ReminderPlan(
     kinds: {
       if (tasks != null || !choices.tasks) ReminderKind.task,
-      if (tasks != null || !choices.morning) ReminderKind.morning,
+      if (tasks != null || !choices.daily) ReminderKind.daily,
       if (things != null || !choices.things) ReminderKind.things,
     },
     reminders: reminders,
+    things: choices.things && things != null
+        ? FoundThings(
+            low: {for (final item in things.low.items) item.id},
+            expiring: {for (final item in things.expiring.items) item.id},
+            isWhole: !things.low.more && !things.expiring.more,
+            remindersFor: thingsOn,
+          )
+        : null,
   );
 }
 

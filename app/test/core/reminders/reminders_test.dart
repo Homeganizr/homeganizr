@@ -83,7 +83,7 @@ void main() {
     expect(_device.log, contains('refresh on'));
     expect(core.server.requests, isNot(contains(_low)));
     await _choose(core, const ReminderChoices(things: true));
-    expect(_device.titles.toSet(), {'Things to look at'});
+    expect(_device.titles, ['Things to look at']);
     await _choose(core, const ReminderChoices());
     expect(_device.scheduled, isEmpty);
   });
@@ -125,7 +125,7 @@ void main() {
   });
 
   _phoneTest('the texts follow the language and the time format', (core) async {
-    await open(core, choices: const ReminderChoices(tasks: true, morning: true));
+    await open(core, choices: const ReminderChoices(tasks: true, daily: true));
     expect(_device.scheduled.values.map((one) => one.body), containsAll(['8:00 PM', 'Bins']));
     core.socket.say('me.updated', {'me': member(version: 2, language: 'fr', timeFormat: 'h24')});
     await core.wait();
@@ -166,6 +166,30 @@ void main() {
       expect(_choices(core), _tasksOn);
       expect(_device.titles, ['Bins']);
       expect(KeptReminders.read(core.storage.values[KeptReminders.key])!.signedIn, isTrue);
+    });
+
+    _phoneTest('but the same member is not told of the same things again after such an end', (core) async {
+      await open(core, choices: const ReminderChoices(things: true));
+      core.sleep(const Duration(hours: 2));
+      _device.arrive(core.time.now());
+      expect(_device.visible, hasLength(1));
+      core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+      await core.done(core.session.refresh());
+      await core.wait();
+      expect(_device.visible, isEmpty);
+      core.server.handlers['POST /api/v1/session'] = (_) => json(200, member());
+      core.server.handlers['GET /api/v1/me'] = (_) => json(200, member());
+      await core.done(core.session.signIn(email: 'a', password: 'b'));
+      await core.wait();
+      expect(_device.scheduled, isEmpty);
+
+      // Another member starts anew.
+      core.server.handlers['GET /api/v1/me'] = (_) => json(200, member(id: 'noor'));
+      await core.done(core.session.refresh());
+      await core.wait();
+      expect(_device.kept, isNot(contains('Bulbs')));
+      await _choose(core, const ReminderChoices(things: true));
+      expect(_device.titles, ['Things to look at']);
     });
 
     _phoneTest('when another member is signed in after it', (core) async {
