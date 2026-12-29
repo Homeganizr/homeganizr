@@ -384,7 +384,7 @@ class SessionClient {
 
   /// Ask to change the signed-in member's email
   ///
-  /// Asks for the member's password and the new address. The email does not change yet: a message with a link goes to the new address, and a note without one to the current address. The email changes when the link is opened (confirmEmailChange). The link works once, as long as a password reset link. A new request replaces the earlier one, whose link stops working at once. The answer is the same whether or not the new address can be used: one that belongs to another member, or that has a waiting invite, is sent nothing, and the answer does not say so. Wrong passwords are counted like those of createAgentToken, on the device. A member asks at most 5 times an hour and 20 times in 24 hours (code too_many_requests).
+  /// Asks for the member's password and the new address. The email does not change yet: a message with a link goes to the new address, and a note without one to the current address. The email changes when the link is opened (confirmEmailChange). The link works once, as long as a password reset link. A new request replaces the earlier one, whose link stops working at once. The answer is the same whether or not the new address can be used: one that belongs to another member, or that has a waiting invite, is sent nothing, and the answer does not say so. Wrong passwords are counted like those of createAgentToken, on the device. A member asks at most 5 times an hour and 20 times in 24 hours, the household 20 and 30 times, and one mailbox gets at most one link a minute, whoever asks (code too_many_requests).
   Future<models.EmailChange> requestMyEmailChange({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -462,7 +462,7 @@ class SessionClient {
 
   /// Confirm a change of email with its link
   ///
-  /// Public. The page opened by the link submits the link's opaque token, in the request body only. The member's email becomes the address the link was sent to, their waiting password reset links stop working, and a note goes to the earlier address. Sessions, devices and agent tokens stay. It neither needs a session, nor reads, starts or ends one. Whether the address can still be used is checked again in the same transaction: an address that meanwhile belongs to another member or has a waiting invite is refused like any unusable link, and nothing changes. Attempts are limited per network address, per IPv6 network block and per link, as for resetPassword.
+  /// Public. The page opened by the link submits the link's opaque token and the member's current password, in the request body only. The link alone changes nothing, because a mistyped address can be a stranger's mailbox. The member's email becomes the address the link was sent to, their waiting password reset links stop working, and a note goes to the earlier address. Sessions, devices and agent tokens stay. It neither needs a session, nor reads, starts or ends one. Whether the address can still be used is checked again in the same transaction: an address that meanwhile belongs to another member or has a waiting invite is refused like any unusable link, and nothing changes. Attempts are limited per network address, per IPv6 network block and per link, as for resetPassword. A wrong password also counts as a wrong try at signIn with the member's email, in the same counts, and the link stays usable.
   Future<void> confirmEmailChange({
     Map<String, Object?> extra = const {
       "openapi.servers": [

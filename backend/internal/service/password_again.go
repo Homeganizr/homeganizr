@@ -103,3 +103,26 @@ func (s *AccountService) confirmPassword(ctx context.Context, password string) (
 	}
 	return confirmedPassword{credential: cred, deviceID: dev.ID}, nil
 }
+
+// confirmAsAtSignIn checks the password of the member cred belongs to for a
+// request that has no session (OwnAccountService.ConfirmEmailChange): nil for
+// the right one, ErrWrongPassword for another. The try is counted as an
+// ordinary one at signing in with cred's email (SignIn), in the same counts and
+// with the same pauses, so it is no other place to guess a password.
+func (s *AccountService) confirmAsAtSignIn(ctx context.Context, cred store.Credential, password string, client Client) error {
+	try, err := s.countTry(ctx, LimitSignIn, s.signInLimits(client, cred.Email), s.now())
+	if err != nil {
+		return err
+	}
+	right, err := s.checkPassword(ctx, password, cred, true, client)
+	if err != nil {
+		// Never compared: given back as SignIn does.
+		try.giveBack(ctx, triesPair, triesEmail)
+		return err
+	}
+	if !right {
+		return ErrWrongPassword
+	}
+	try.right(ctx)
+	return nil
+}

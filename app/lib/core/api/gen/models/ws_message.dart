@@ -123,7 +123,7 @@ sealed class WSMessage {
   /// Sent to every connection of one member when their devices changed (one signed in, signed out, was removed or was forgotten), the one that caused it included. A signal only, carrying nothing: the browser reads them again with listDevices.
   const factory WSMessage.asWSDevicesChanged() = WSDevicesChanged;
 
-  /// Sent to every connection of one member when their waiting change of email changed (asked for, cancelled, confirmed or ended by a new password), the one that caused it included. A signal only, carrying nothing: the browser reads it again with getMyEmailChange.
+  /// Sent to every connection of one member when their waiting change of email changed (asked for, cancelled or confirmed), the one that caused it included. A new password ends the change too, but also every connection of the member, which then reads everything again. A signal only, carrying nothing: the browser reads it again with getMyEmailChange.
   const factory WSMessage.asWSEmailChangeChanged() = WSEmailChangeChanged;
 
   Map<String, Object?> toJson();
@@ -374,7 +374,7 @@ class const WSDevicesChanged() with _$WSDevicesChanged implements WSMessage {
   Map<String, Object?> toJson() => {..._$WSDevicesChangedToJson(this), "type": "devices.changed"};
 }
 
-/// Sent to every connection of one member when their waiting change of email changed (asked for, cancelled, confirmed or ended by a new password), the one that caused it included. A signal only, carrying nothing: the browser reads it again with getMyEmailChange.
+/// Sent to every connection of one member when their waiting change of email changed (asked for, cancelled or confirmed), the one that caused it included. A new password ends the change too, but also every connection of the member, which then reads everything again. A signal only, carrying nothing: the browser reads it again with getMyEmailChange.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const WSEmailChangeChanged() with _$WSEmailChangeChanged implements WSMessage {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/mail"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 	"github.com/homeganizr/homeganizr/backend/internal/toolcatalog"
 )
 
@@ -78,7 +80,12 @@ func confirmToken(t *testing.T, m mail.Message) string {
 
 func (s appStack) confirmEmail(t *testing.T, token string, headers ...string) *httptest.ResponseRecorder {
 	t.Helper()
-	return s.call(t, http.MethodPost, confirmEmailPath, jsonBody(t, map[string]string{"token": token}), headers...)
+	return s.confirmEmailWith(t, token, testPassword, headers...)
+}
+
+func (s appStack) confirmEmailWith(t *testing.T, token, password string, headers ...string) *httptest.ResponseRecorder {
+	t.Helper()
+	return s.call(t, http.MethodPost, confirmEmailPath, jsonBody(t, map[string]string{"token": token, "password": password}), headers...)
 }
 
 func (s appStack) waitingEmail(t *testing.T, b *browser) *gen.EmailChange {
@@ -331,8 +338,8 @@ func TestTwoPasswordChangesAtOnce(t *testing.T) {
 	assert.Len(t, s.sessionsOf(t, "ada@example.com"), 2)
 }
 
-// A sign-in with the earlier password checked while the change is under way
-// makes no session: the change of password holds what a reset holds.
+// A change of password whose current password was checked while a reset is
+// under way waits for the reset, then changes nothing.
 func TestAPasswordChangeRacingAReset(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
@@ -460,6 +467,8 @@ func TestAskingForAnEmailChangeSaysNothingOfWhoIsAMember(t *testing.T) {
 			assert.Equal(t, email, s.mailbox.receive(t).To)
 		}
 		s.noMail(t)
+		lines := s.logs.Find("account emails handled")
+		assert.Len(t, lines, len(answers), "one line for each request, whatever the address")
 	}
 	assert.Equal(t, answers[0], answers[1])
 	assert.Equal(t, answers[0], answers[2])
@@ -490,6 +499,170 @@ func TestEmailChangesAreLimited(t *testing.T) {
 	assert.Equal(t, http.StatusAccepted, ask())
 }
 
+// One mailbox gets one link a minute whoever asks, and the household as a whole
+// can send so many an hour. A refused request leaves the earlier link alone.
+func TestEmailChangeLinksAreLimitedPerMailboxAndHousehold(t *testing.T) {
+	t.Parallel()
+	s := newAppStack(t, proxiedConfig())
+	ada := s.newMember(t, "ada@example.com")
+	members := []*browser{ada}
+	for _, name := range []string{"kim", "lee", "noor"} {
+		members = append(members, s.invitedMember(t, ada, name, name+"@example.com"))
+	}
+	kim := members[1]
+	link := s.askedEmail(t, kim, "kim@example.com", "outsider@example.org")
+	for _, email := range []string{"outsider@example.org", "Outsider+2@example.org"} {
+		requireRefusal(t, s.requestEmail(t, ada, testPassword, email), http.StatusTooManyRequests, "too_many_requests")
+	}
+	requireRefusal(t, s.requestEmail(t, kim, testPassword, "outsider+3@example.org"), http.StatusTooManyRequests, "too_many_requests")
+	s.noMail(t)
+	require.Equal(t, http.StatusNoContent, s.confirmEmail(t, link).Code, "the earlier link still works")
+	s.mailbox.receive(t)
+
+	sent := 1
+	for i, b := range members {
+		for n := range 5 {
+			if b == kim && n == 4 {
+				break // the fifth of Kim's is the one above
+			}
+			require.Equal(t, http.StatusAccepted, s.requestEmail(t, b, testPassword, fmt.Sprintf("m%d-%d@example.org", i, n)).Code)
+			sent++
+			s.mailbox.receive(t)
+			s.mailbox.receive(t)
+		}
+	}
+	require.Equal(t, 20, sent)
+	fifth := s.invitedMember(t, ada, "Vera", "vera@example.com")
+	requireRefusal(t, s.requestEmail(t, fifth, testPassword, "vera2@example.org"), http.StatusTooManyRequests, "too_many_requests")
+	s.clock.Advance(time.Hour)
+	assert.Equal(t, http.StatusAccepted, s.requestEmail(t, fifth, testPassword, "vera2@example.org").Code)
+}
+
+// Whoever holds the link alone, such as a stranger whose mailbox a mistyped
+// address belongs to, changes nothing. Their wrong passwords are tries at
+// signing in as the member.
+func TestTheLinkAloneDoesNotChangeTheEmail(t *testing.T) {
+	t.Parallel()
+	s := newAppStack(t, proxiedConfig())
+	ada := s.newMember(t, "ada@example.com")
+	member := getMe(t, s, ada.session()).Member.Id
+	token := s.askedEmail(t, ada, "ada@example.com", "mistyped@example.com")
+
+	require.Equal(t, http.StatusBadRequest, s.call(t, http.MethodPost, confirmEmailPath, jsonBody(t, map[string]string{"token": token})).Code)
+	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, "ada@example.com", "not her password"))
+	for range 4 {
+		requireRefusal(t, s.confirmEmailWith(t, token, "not her password", "X-Forwarded-For", stranger), http.StatusUnprocessableEntity, "wrong_password")
+	}
+	requireRefusal(t, s.confirmEmail(t, token, "X-Forwarded-For", stranger), http.StatusTooManyRequests, "too_many_attempts")
+	assert.Equal(t, http.StatusTooManyRequests, s.signInFrom(t, stranger, "ada@example.com", testPassword), "one count with sign-in")
+	assert.Equal(t, "ada@example.com", s.emailOf(t, member))
+	s.askedReset(t, "mistyped@example.com")
+	s.noMail(t)
+
+	require.Equal(t, http.StatusNoContent, s.confirmEmail(t, token, "X-Forwarded-For", home).Code, "the link still works for the member")
+	assert.Equal(t, "mistyped@example.com", s.emailOf(t, member))
+	assert.NotContains(t, s.logs.Text(), "not her password")
+}
+
+// A reset asked for the address a member is just leaving: the worker waits
+// for the change, then sends nothing there.
+func TestAResetRacingAnEmailChangeSendsNothingToTheEarlierAddress(t *testing.T) {
+	t.Parallel()
+	s := newAppStack(t, proxiedConfig())
+	ada := s.newMember(t, "ada@example.com")
+	member := getMe(t, s, ada.session()).Member.Id
+	rec := s.during(t, func(ctx context.Context) error {
+		if err := postgres.NewMemberRepository().HoldExclusive(ctx, member); err != nil {
+			return err
+		}
+		return postgres.NewCredentialRepository().SetEmail(ctx, member, "new@example.com", s.clock.Now())
+	}, func() *httptest.ResponseRecorder { return s.askReset(t, "ada@example.com") })
+	requireAccepted(t, rec)
+	s.noMail(t)
+	assert.Zero(t, s.rows(t, "password_resets"))
+	assert.Empty(t, s.logs.AtLevel("ERROR"))
+}
+
+// Without room for the email that tells the member, nothing changes, and
+// nothing is used up.
+func TestAFullMailQueueChangesNothingOfTheAccount(t *testing.T) {
+	t.Parallel()
+	sender := newHeldSender()
+	s := newAppStackSending(t, proxiedConfig(), cheapHashing, sender.mailbox, sender)
+	t.Cleanup(sender.open)
+	ada := s.newMember(t, "ada@example.com")
+	member := getMe(t, s, ada.session()).Member.Id
+	token := s.askedEmail(t, ada, "ada@example.com", "new@example.com")
+
+	// Every worker waits on a send to the member, and jobs behind them fill
+	// the queue.
+	sender.hold()
+	for i := range service.MailWorkers {
+		s.askedReset(t, "ada@example.com", "X-Forwarded-For", fmt.Sprintf("198.51.100.%d", 100+i))
+		s.clock.Advance(time.Minute)
+	}
+	for i := 0; ; i++ {
+		require.Less(t, i, 40, "the queue fills up")
+		if s.askReset(t, fmt.Sprintf("someone-%d@example.com", i), "X-Forwarded-For", fmt.Sprintf("203.0.113.%d", i+1)).Code == http.StatusServiceUnavailable {
+			break
+		}
+	}
+	for range 11 { // more than the limits allow: a refused one is not counted
+		requireRefusal(t, s.changePassword(t, ada, testPassword, newPassword), http.StatusServiceUnavailable, "unavailable")
+	}
+	requireRefusal(t, s.requestEmail(t, ada, testPassword, "other@example.com"), http.StatusServiceUnavailable, "unavailable")
+	requireRefusal(t, s.confirmEmail(t, token), http.StatusServiceUnavailable, "unavailable")
+	assert.Equal(t, "ada@example.com", s.emailOf(t, member))
+	assert.Equal(t, "new@example.com", string(s.waitingEmail(t, ada).Email))
+	assert.True(t, s.signedIn(t, ada))
+
+	sender.open()
+	require.Eventually(t, s.mailIdle, 10*time.Second, 10*time.Millisecond)
+	require.Equal(t, http.StatusNoContent, s.confirmEmail(t, token).Code)
+	require.Equal(t, http.StatusNoContent, s.changePassword(t, ada, testPassword, newPassword).Code)
+}
+
+// heldSender delivers to mailbox, but not between hold and open.
+type heldSender struct {
+	mailbox capturedMail
+	mu      sync.Mutex
+	gate    chan struct{}
+}
+
+func newHeldSender() *heldSender {
+	gate := make(chan struct{})
+	close(gate)
+	return &heldSender{mailbox: make(capturedMail, 32), gate: gate}
+}
+
+func (h *heldSender) hold() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.gate = make(chan struct{})
+}
+
+func (h *heldSender) open() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	select {
+	case <-h.gate:
+	default:
+		close(h.gate)
+	}
+}
+
+func (h *heldSender) Send(ctx context.Context, m mail.Message) error {
+	h.mu.Lock()
+	gate := h.gate
+	h.mu.Unlock()
+	select {
+	case <-gate:
+		return h.mailbox.Send(ctx, m)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func TestTriesAtAConfirmationLinkAreLimitedPerAddress(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
@@ -509,8 +682,10 @@ func TestTwoMembersConfirmingOneAddress(t *testing.T) {
 	kim := s.invitedMember(t, ada, "Kim", "kim@example.com")
 	tokens := []string{
 		s.askedEmail(t, ada, "ada@example.com", "shared@example.com"),
-		s.askedEmail(t, kim, "kim@example.com", "shared@example.com"),
 	}
+	s.clock.Advance(time.Minute)
+	tokens = append(tokens,
+		s.askedEmail(t, kim, "kim@example.com", "shared@example.com"))
 	codes := make([]int, 2)
 	var wg sync.WaitGroup
 	for i, token := range tokens {

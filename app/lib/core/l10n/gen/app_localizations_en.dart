@@ -1311,6 +1311,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screensConfirmEmailIntro => 'From then on, you sign in to Homeganizr with this address.';
 
   @override
+  String get screensConfirmEmailPasswordHint => 'Type the password of your account to confirm it is you.';
+
+  @override
   String get screensConfirmEmailSubmit => 'Use this email';
 
   @override

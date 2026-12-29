@@ -96,7 +96,7 @@ void main() {
     expect(core.server.count(patch), 1);
   });
 
-  screenTest('a save of the time format and its refusal are still there after leaving House', (core) async {
+  screenTest('a save of the time format and its refusal are still there after leaving Me', (core) async {
     final held = Held();
     core.server.handlers[patch] = held.call;
     final router = await openApp(core, '/me', me: me());

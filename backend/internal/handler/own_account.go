@@ -20,7 +20,7 @@ type OwnAccount interface {
 	EmailChange(ctx context.Context) (store.EmailChange, bool, error)
 	RequestEmailChange(ctx context.Context, password, email string) (store.EmailChange, error)
 	CancelEmailChange(ctx context.Context) error
-	ConfirmEmailChange(ctx context.Context, token string, client service.Client) error
+	ConfirmEmailChange(ctx context.Context, token, password string, client service.Client) error
 }
 
 const (
@@ -164,11 +164,13 @@ func (h *Handler) ConfirmEmailChange(ctx context.Context, req gen.ConfirmEmailCh
 	if req.Body != nil {
 		body = *req.Body
 	}
-	err := h.ownAccount.ConfirmEmailChange(ctx, body.Token, clientFrom(ctx))
+	err := h.ownAccount.ConfirmEmailChange(ctx, body.Token, body.Password, clientFrom(ctx))
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
 		return gen.ConfirmEmailChange204Response{}, nil
+	case errors.Is(err, service.ErrWrongPassword):
+		return gen.ConfirmEmailChange422JSONResponse(refuse(ctx, wrongPassword())), nil
 	case errors.Is(err, service.ErrEmailChangeLink):
 		return gen.ConfirmEmailChange410JSONResponse(refuse(ctx, refusal{
 			status: http.StatusGone, code: codeEmailChangeLink, id: i18n.ErrorEmailChangeLink,
@@ -176,7 +178,13 @@ func (h *Handler) ConfirmEmailChange(ctx context.Context, req gen.ConfirmEmailCh
 	case errors.Is(err, service.ErrAccountMailUnavailable), errors.Is(err, service.ErrMembersBusy):
 		return gen.ConfirmEmailChange503JSONResponse{AccountMailUnavailableJSONResponse: accountMailUnavailable(ctx)}, nil
 	case errors.As(err, &tooMany):
-		return gen.ConfirmEmailChange429JSONResponse{TooManyRequestsJSONResponse: passwordResetTooMany(ctx, tooMany)}, nil
+		r := refusal{status: http.StatusTooManyRequests, code: codeTooManyRequests, id: i18n.ErrorPasswordResetTooMany}
+		if tooMany.Limit == service.LimitSignIn {
+			r = refusal{status: http.StatusTooManyRequests, code: codeTooManyAttempts, id: i18n.ErrorTooManyAttempts}
+		}
+		return gen.ConfirmEmailChange429JSONResponse{
+			Body: refuse(ctx, r), Headers: gen.ConfirmEmailChange429ResponseHeaders{RetryAfter: retryAfter(tooMany.RetryAfter)},
+		}, nil
 	}
 	return nil, err
 }

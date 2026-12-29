@@ -348,6 +348,7 @@
   "screensResetUnavailable": "Ahora mismo no podemos guardar tu contraseña. Inténtalo de nuevo en un momento.",
   "screensConfirmEmailTitle": "Confirma tu correo nuevo",
   "screensConfirmEmailIntro": "A partir de entonces, iniciarás sesión en Homeganizr con esta dirección.",
+  "screensConfirmEmailPasswordHint": "Escribe la contraseña de tu cuenta para confirmar que eres tú.",
   "screensConfirmEmailSubmit": "Usar este correo",
   "screensConfirmEmailDoneTitle": "Tu correo ha cambiado",
   "screensConfirmEmailDone": "A partir de ahora, inicia sesión con la nueva dirección. Tus dispositivos siguen con la sesión iniciada.",

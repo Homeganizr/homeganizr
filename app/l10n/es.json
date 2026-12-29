@@ -425,6 +425,7 @@
     "confirmEmail": {
       "title": "Confirma tu correo nuevo",
       "intro": "A partir de entonces, iniciarás sesión en Homeganizr con esta dirección.",
+      "passwordHint": "Escribe la contraseña de tu cuenta para confirmar que eres tú.",
       "submit": "Usar este correo",
       "doneTitle": "Tu correo ha cambiado",
       "done": "A partir de ahora, inicia sesión con la nueva dirección. Tus dispositivos siguen con la sesión iniciada.",

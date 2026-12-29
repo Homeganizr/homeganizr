@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -34,9 +35,16 @@ class MeScreen extends ConsumerStatefulWidget {
 class _MeScreenState extends ConsumerState<MeScreen> {
   final _sections = <String, GlobalKey>{};
 
+  /// Whose panels [_sections] names. A new session makes new panels.
+  Object? _owner;
+
+  /// The panel of the address is held in view while the lists above it arrive, until the person does something.
+  bool _holds = false;
+
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
     _showPanel();
   }
 
@@ -46,12 +54,28 @@ class _MeScreenState extends ConsumerState<MeScreen> {
     if (old.panel != widget.panel) _showPanel();
   }
 
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
+  }
+
+  bool _onKey(KeyEvent _) {
+    _holds = false;
+    return false;
+  }
+
   /// A turn after the frame: the heading of a new screen takes the focus first, and is scrolled to.
   void _showPanel() {
-    if (widget.panel.isEmpty) return;
+    _holds = widget.panel.isNotEmpty;
+    _scrollToPanel();
+  }
+
+  void _scrollToPanel() {
+    if (!_holds) return;
     Timer.run(() async {
       await WidgetsBinding.instance.endOfFrame;
-      final section = mounted ? _sections[widget.panel]?.currentContext : null;
+      final section = mounted && _holds ? _sections[widget.panel]?.currentContext : null;
       if (section != null && section.mounted) await Scrollable.ensureVisible(section);
     });
   }
@@ -61,6 +85,10 @@ class _MeScreenState extends ConsumerState<MeScreen> {
     final texts = context.l10n;
     final session = ref.watch(sessionProvider);
     final reminders = ref.watch(reminderDeviceProvider);
+    if (session is SignedIn && _owner != (session.me.member.id, session.epoch)) {
+      _owner = (session.me.member.id, session.epoch);
+      _sections.clear();
+    }
     final panels = <(String, String, Widget Function(int number))>[
       ('profile', texts.profileTitle, (number) => ProfilePanel(number: number)),
       ('email', texts.emailTitle, (number) => EmailPanel(number: number)),
@@ -73,33 +101,60 @@ class _MeScreenState extends ConsumerState<MeScreen> {
       ('agents', texts.agentsTitle, (number) => AgentsPanel(number: number)),
     ];
     return ShellPage(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ShellHead(texts.screensMeTitle, eyebrow: texts.screensMeEyebrow, subLine: const _HouseLine()),
-          if (session is SignedIn) ...[
-            // What a panel holds never outlives its session.
-            KeyedSubtree(
-              key: ValueKey((session.me.member.id, session.epoch)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: ArcadeSpace.s5,
-                children: [
-                  for (final (index, (id, title, build)) in panels.indexed)
-                    KeyedSubtree(
-                      key: _sections.putIfAbsent(id, GlobalKey.new),
-                      child: PageSection(id: id, label: title, child: build(index + 1)),
-                    ),
-                ],
+      child: _WhenItGrows(
+        onGrown: _scrollToPanel,
+        onTouched: () => _holds = false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ShellHead(texts.screensMeTitle, eyebrow: texts.screensMeEyebrow, subLine: const _HouseLine()),
+            if (session is SignedIn) ...[
+              // What a panel holds never outlives its session.
+              KeyedSubtree(
+                key: ValueKey((session.me.member.id, session.epoch)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: ArcadeSpace.s5,
+                  children: [
+                    for (final (index, (id, title, build)) in panels.indexed)
+                      KeyedSubtree(
+                        key: _sections.putIfAbsent(id, GlobalKey.new),
+                        child: PageSection(id: id, label: title, child: build(index + 1)),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: ArcadeSpace.s6),
-            _Foot(session.me.member.name),
+              const SizedBox(height: ArcadeSpace.s6),
+              _Foot(session.me.member.name),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
+}
+
+/// Tells when [child] has another height, and when the person presses, drags or turns the wheel over it.
+class _WhenItGrows extends StatelessWidget {
+  const _WhenItGrows({required this.onGrown, required this.onTouched, required this.child});
+
+  final VoidCallback onGrown;
+  final VoidCallback onTouched;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => onTouched(),
+    onPointerSignal: (_) => onTouched(),
+    onPointerPanZoomStart: (_) => onTouched(),
+    child: NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        onGrown();
+        return true;
+      },
+      child: SizeChangedLayoutNotifier(child: child),
+    ),
+  );
 }
 
 /// "Your own account and settings. The household's are in House.", with a link to House.

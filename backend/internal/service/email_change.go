@@ -25,22 +25,26 @@ var (
 	ErrEmailChangeLink = errors.New("the email change link is unusable")
 )
 
-// The limits on asking for a change of email, for each member: the numbers of
-// the reset emails to one address, and a bound for the day, since the emails go
-// to an address nobody has confirmed yet. The tries at a link are limited as
-// for the other emailed links (linkLimit).
+// The limits on asking for a change of email. The link goes to an address that
+// nobody has confirmed yet, so they are those of the reset emails and of the
+// invites together: for each member, for each mailbox (mailboxKey) whoever
+// asks, and for the household. The tries at a link are limited as for the
+// other emailed links (linkLimit).
 const (
-	LimitEmailChange      = "email_change"
-	LimitEmailChangeLink  = "email_change_link"
-	emailChangeHourlyMax  = 5
-	emailChangeDailyMax   = 20
-	emailChangeHourWindow = time.Hour
-	emailChangeDayWindow  = 24 * time.Hour
+	LimitEmailChange           = "email_change"
+	LimitEmailChangeLink       = "email_change_link"
+	emailChangeHourlyMax       = 5
+	emailChangeDailyMax        = 20
+	emailChangeHouseHourlyMax  = 20
+	emailChangeHouseDailyMax   = 30
+	emailChangeMailboxCooldown = time.Minute
+	emailChangeHourWindow      = time.Hour
+	emailChangeDayWindow       = 24 * time.Hour
 )
 
 // RequestEmailChange stores a change of the signed-in member's email to email,
 // in place of an earlier one, given their password. Nothing changes until the
-// link sent to the new address is opened (ConfirmEmailChange). The answer, and
+// link sent to the new address is confirmed (ConfirmEmailChange). The answer, and
 // the work done before it, are the same whether or not the address can be used:
 // only the mail worker looks, after the answer (deliverEmailChange). What the
 // member is told is what they typed.
@@ -70,6 +74,9 @@ func (s *OwnAccountService) RequestEmailChange(ctx context.Context, password, em
 	giveBack, err := s.changes.count(ctx, a.now(),
 		requestLimit{name: LimitEmailChange, per: perMember, value: member, max: emailChangeHourlyMax, window: emailChangeHourWindow},
 		requestLimit{name: LimitEmailChange, per: perMember, value: member, max: emailChangeDailyMax, window: emailChangeDayWindow},
+		requestLimit{name: LimitEmailChange, per: perMailbox, value: mailboxKey(email), max: 1, window: emailChangeMailboxCooldown},
+		requestLimit{name: LimitEmailChange, per: perHousehold, max: emailChangeHouseHourlyMax, window: emailChangeHourWindow},
+		requestLimit{name: LimitEmailChange, per: perHousehold, max: emailChangeHouseDailyMax, window: emailChangeDayWindow},
 	)
 	if err != nil {
 		return store.EmailChange{}, err
@@ -123,21 +130,19 @@ type emailChangeDelivery struct {
 // The current address is told first, whatever becomes of the rest. The new
 // address gets the link only when it can be used: like an address without an
 // account that a reset link is asked for, one that belongs to a member or has
-// a waiting invite gets nothing, and nothing is logged for it. The change
-// waits all the same, until it runs out, so that nothing the member can see
-// says so; for the same reason a failed send leaves it as it is.
+// a waiting invite gets nothing. The change waits all the same, until it runs
+// out, so that nothing the member can see says so; for the same reason a failed
+// send leaves it as it is. The log has one line for the whole of it, the same
+// in every case but a failure.
 func (s *OwnAccountService) deliverEmailChange(ctx context.Context, job emailChangeDelivery) {
 	ctx = observability.WithRequestID(ctx, job.requestID)
 	member := job.change.MemberID
-	s.sendNote(ctx, member, job.current, job.language, i18n.MailEmailChangeAskedSubject, i18n.MailEmailChangeAskedBody)
+	noteErr := s.mail.deliver(ctx, noteMessage(job.current, job.language, i18n.MailEmailChangeAskedSubject, i18n.MailEmailChangeAskedBody))
 	usable, err := s.stillWanted(ctx, job)
-	if err != nil {
-		s.logSent(ctx, member, err)
-		return
+	if err == nil && usable {
+		err = s.mail.deliver(ctx, s.linkMessage(job))
 	}
-	if usable {
-		s.logSent(ctx, member, s.mail.deliver(ctx, s.linkMessage(job)))
-	}
+	s.logSent(ctx, member, errors.Join(noteErr, err))
 }
 
 // stillWanted tells the worker whether the link is still the member's (not
@@ -242,14 +247,18 @@ func (s *OwnAccountService) CancelEmailChange(ctx context.Context) error {
 	return nil
 }
 
-// ConfirmEmailChange uses the link whose token is given: the member's email
-// becomes the address the link was sent to, and their password reset links end,
-// in one transaction. Sessions, devices and access tokens stay, and nobody is
+// ConfirmEmailChange uses the link whose token is given, with the member's
+// current password: the member's email becomes the address the link was sent
+// to, and their password reset links end, in one transaction. The link alone
+// changes nothing: a mistyped address belongs to a stranger, who could then
+// ask for a password reset. A wrong password (ErrWrongPassword) is counted as
+// a wrong try at signing in as that member from there, in the same counts, and
+// the link stays usable. Sessions, devices and access tokens stay, and nobody is
 // signed in. Whether the address can be used is judged again under the members
 // lock, which an invite, a join and another such change take: ErrEmailChangeLink
 // when it cannot, as for every unusable link, and nothing changes. The earlier
 // address is told by an email with no link.
-func (s *OwnAccountService) ConfirmEmailChange(ctx context.Context, token string, client Client) error {
+func (s *OwnAccountService) ConfirmEmailChange(ctx context.Context, token, password string, client Client) error {
 	a := s.accounts
 	if _, err := s.links.count(ctx, a.now(), clientLimits(LimitEmailChangeLink, client, linkAddressTries, linkNetworkTries, linkAttemptWindow)...); err != nil {
 		return err
@@ -258,10 +267,16 @@ func (s *OwnAccountService) ConfirmEmailChange(ctx context.Context, token string
 	if !ok {
 		return ErrEmailChangeLink
 	}
-	var change store.EmailChange
+	var (
+		change store.EmailChange
+		cred   store.Credential
+	)
 	err := a.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		change, err = a.EmailChanges.FindByToken(ctx, hash)
+		if change, err = a.EmailChanges.FindByToken(ctx, hash); err != nil {
+			return err
+		}
+		cred, err = a.Credentials.GetByMember(ctx, change.MemberID)
 		return err
 	})
 	if errors.Is(err, store.ErrNotFound) || (err == nil && !a.now().Before(change.ExpiresAt)) {
@@ -272,6 +287,9 @@ func (s *OwnAccountService) ConfirmEmailChange(ctx context.Context, token string
 	}
 	// Only a known, live link is counted.
 	if _, err := s.links.count(ctx, a.now(), linkLimit(LimitEmailChangeLink, hash)); err != nil {
+		return err
+	}
+	if err := a.confirmAsAtSignIn(ctx, cred, password, client); err != nil {
 		return err
 	}
 	// Reserved before anything changes: the earlier address is always told.
@@ -292,7 +310,8 @@ func (s *OwnAccountService) ConfirmEmailChange(ctx context.Context, token string
 			return err
 		}
 		// The member's row next: a removal, a new password, a reset link being
-		// made and another use of this link take turns with this.
+		// made and another use of this link take turns with this. A new password
+		// ends the change, so the one checked above is still the member's.
 		if err := a.Members.HoldExclusive(ctx, change.MemberID); err != nil {
 			return err
 		}

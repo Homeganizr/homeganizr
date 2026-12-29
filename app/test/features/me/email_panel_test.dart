@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/routing/router.dart';
+import 'package:homeganizr/design/design.dart';
 
 import '../frame_entries.dart';
 import '../password_field.dart';
@@ -122,8 +123,15 @@ void main() {
     await open(core, state: _waiting());
     core.server.handlers[_cancel] = (_) => refusal(503, 'unavailable');
     await press(core, 'button.email.cancel');
-    expect(byId('note.email-waiting'), findsOneWidget);
+    final refused = find.descendant(of: byId('note.email-waiting'), matching: find.byType(ArcadeText));
+    expect(refused, findsOneWidget);
     expect(byId('section.email-waiting'), findsOneWidget);
+    // Another window asks for another address: the note was not about that one.
+    core.server.handlers[_read] = (_) => json(200, _waiting('other@example.test'));
+    core.socket.say('email_change.changed');
+    await core.wait();
+    expect(inPart('section.email-waiting', 'other@example.test'), findsOneWidget);
+    expect(refused, findsNothing);
   });
 
   screenTest('it follows the live event, and the confirmed address shows at once', (core) async {

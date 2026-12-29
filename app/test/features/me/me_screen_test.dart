@@ -109,6 +109,47 @@ void main() {
     expect(top, inInclusiveRange(0, phone.height / 2));
   }, size: phone);
 
+  for (final size in [phone, computer]) {
+    screenTest('the panel of the address stays in view while the lists above it arrive, at ${size.width}px', (
+      core,
+    ) async {
+      final held = Held();
+      core.server.handlers['GET /api/v1/devices'] = held.call;
+      await openApp(core, '/me#agents', me: me());
+      await core.wait(const Duration(seconds: 1));
+      final devices = [
+        for (var i = 0; i < 6; i++)
+          {
+            'id': 'd$i',
+            'browser': 'firefox',
+            'system': 'mac',
+            'current': i == 0,
+            'signed_in': true,
+            'last_used_at': '2030-12-02T12:00:00Z',
+          },
+      ];
+      double top() => core.tester.getTopLeft(byId('section.agents')).dy;
+      final before = top();
+      while (held.waiting > 0) {
+        held.answer(json(200, devices));
+      }
+      await core.wait(const Duration(seconds: 1));
+      await core.wait();
+      expect(byId('row.device.d5'), findsOneWidget);
+      expect(top(), closeTo(before, 1));
+
+      // Once the person does something, the screen is theirs.
+      await core.tester.drag(byId('section.agents'), const Offset(0, 200));
+      await core.wait(const Duration(seconds: 1));
+      final moved = top();
+      core.server.handlers['GET /api/v1/devices'] = (_) => json(200, devices.take(2).toList());
+      core.socket.say('devices.changed');
+      await core.wait(const Duration(seconds: 1));
+      expect(top(), isNot(closeTo(before, 1)));
+      expect(top(), lessThanOrEqualTo(moved));
+    }, size: size);
+  }
+
   for (final id in ['me.house', 'agents.house']) {
     screenTest('the link $id leads to House', (core) async {
       final router = await openApp(core, '/me', me: me());

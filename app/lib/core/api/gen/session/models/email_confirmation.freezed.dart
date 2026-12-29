@@ -27,14 +27,14 @@ $EmailConfirmationCopyWith<EmailConfirmation> get copyWith => _$EmailConfirmatio
 @override
 bool operator ==(Object other) {
   final _this = this as EmailConfirmation;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is EmailConfirmation&&(identical(other.token, _this.token) || other.token == _this.token));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is EmailConfirmation&&(identical(other.token, _this.token) || other.token == _this.token)&&(identical(other.password, _this.password) || other.password == _this.password));
 }
 
 
 @override
 int get hashCode {
   final _this = this as EmailConfirmation;
-  return Object.hash(runtimeType,_this.token);
+  return Object.hash(runtimeType,_this.token,_this.password);
 }
 
 
@@ -46,11 +46,11 @@ abstract mixin class $EmailConfirmationCopyWith<$Res>  {
   factory $EmailConfirmationCopyWith(EmailConfirmation value, $Res Function(EmailConfirmation) _then) = _$EmailConfirmationCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String token
+@JsonKey(required: true, disallowNullValue: true) String token,@JsonKey(required: true, fromJson: EmailConfirmation._read_password, toJson: EmailConfirmation._write_password) PasswordAgain password
 });
 
 
-
+$PasswordAgainCopyWith<$Res> get password;
 
 }
 /// @nodoc
@@ -63,13 +63,23 @@ class _$EmailConfirmationCopyWithImpl<$Res>
 
 /// Create a copy of EmailConfirmation
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? token = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? token = null,Object? password = null,}) {
   return _then(EmailConfirmation(
 token: null == token ? _self.token : token // ignore: cast_nullable_to_non_nullable
-as String,
+as String,password: null == password ? _self.password : password // ignore: cast_nullable_to_non_nullable
+as PasswordAgain,
   ));
 }
-
+/// Create a copy of EmailConfirmation
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$PasswordAgainCopyWith<$Res> get password {
+  
+  return $PasswordAgainCopyWith<$Res>(_self.password, (value) {
+    return _then(_self.copyWith(password: value));
+  });
+}
 }
 
 

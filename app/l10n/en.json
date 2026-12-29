@@ -403,6 +403,7 @@
     "confirmEmail": {
       "title": "Confirm your new email",
       "intro": "From then on, you sign in to Homeganizr with this address.",
+      "passwordHint": "Type the password of your account to confirm it is you.",
       "submit": "Use this email",
       "doneTitle": "Your email is changed",
       "done": "Sign in with the new address from now on. Your devices stay signed in.",

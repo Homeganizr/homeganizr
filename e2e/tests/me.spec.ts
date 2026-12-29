@@ -1,4 +1,4 @@
-import { byId, fill, idsFrom, open, press, scrollTo, signIn } from "../support/app";
+import { byId, fill, idsFrom, open, press, signIn } from "../support/app";
 import { linkFromMail, uniqueEmail } from "../support/mail";
 import { computer, expect, phone, signedIn as test, sizes } from "../support/test";
 
@@ -79,6 +79,11 @@ test.describe("on a computer", () => {
     await expect(mailbox).toHaveURL("/confirm-email");
     expect((await mailbox.evaluate(() => JSON.stringify([location.href, history.state]))).includes(secret)).toBe(false);
     await expect(byId(page, "section.email-waiting")).toBeVisible();
+    // The link alone is not enough: the mailbox of a mistyped address is a stranger's.
+    await fill(mailbox, "password", "not the password");
+    await press(mailbox, "button.submit");
+    await expect(byId(mailbox, "note.link")).not.toBeEmpty();
+    await fill(mailbox, "password", member.password);
     await press(mailbox, "button.submit");
     await expect(byId(mailbox, "link.way-out")).toBeVisible();
     await expect(byId(mailbox, "button.submit")).toHaveCount(0);
@@ -95,6 +100,7 @@ test.describe("on a computer", () => {
 
     const again = await otherBrowser();
     await again.goto(href);
+    await fill(again, "password", member.password);
     await press(again, "button.submit");
     await expect(byId(again, "button.submit")).toHaveCount(0);
     await expect(byId(again, "link.way-out")).toBeVisible();
@@ -117,7 +123,6 @@ test.describe("on a phone", () => {
     await page.setViewportSize(phone);
     await page.goto("/house#devices");
     await expect(page).toHaveURL("/me#devices");
-    await scrollTo(page, "section.devices");
     await expect(byId(page, "section.devices")).toBeInViewport();
   });
 });

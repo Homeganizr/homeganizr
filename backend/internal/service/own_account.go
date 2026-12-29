@@ -73,8 +73,8 @@ func NewOwnAccountService(accounts *AccountService, mail *MailQueue, origin stri
 		changes: newRequestLimiter(accounts.Limits, "account_changes"), links: newRequestLimiter(accounts.Limits, "email_changes")}
 }
 
-// UpdateProfile saves the signed-in member's name and colour; "" keeps one as
-// it is. The name follows the rule of the setup (cleanPersonName). A colour
+// UpdateProfile saves the signed-in member's name and colour; nil keeps one
+// as it is. The name follows the rule of the setup (cleanPersonName). A colour
 // another member has is ErrColourTaken. The member's screens are sent
 // me.updated, and the household's members.changed.
 func (s *OwnAccountService) UpdateProfile(ctx context.Context, name, colour *string) (Me, error) {
@@ -206,6 +206,7 @@ func (s *OwnAccountService) ChangePassword(ctx context.Context, password, newPas
 		if err := a.PasswordResets.DeleteAllOf(ctx, id.MemberID); err != nil {
 			return err
 		}
+		// Without a message of its own: every connection of the member ends.
 		if _, err := a.EmailChanges.Delete(ctx, id.MemberID); err != nil {
 			return err
 		}
@@ -277,10 +278,12 @@ func (s *OwnAccountService) note(ctx context.Context, slot *mailSlot, memberID u
 
 // sendNote sends such an email now, in a mail worker.
 func (s *OwnAccountService) sendNote(ctx context.Context, memberID uuid.UUID, to, language string, subject, body i18n.MessageID) {
+	s.logSent(ctx, memberID, s.mail.deliver(ctx, noteMessage(to, language, subject, body)))
+}
+
+func noteMessage(to, language string, subject, body i18n.MessageID) mail.Message {
 	lang := i18n.Match(language)
-	s.logSent(ctx, memberID, s.mail.deliver(ctx, mail.Message{
-		To: to, Subject: i18n.Render(lang, subject, nil), Text: i18n.Render(lang, body, nil),
-	}))
+	return mail.Message{To: to, Subject: i18n.Render(lang, subject, nil), Text: i18n.Render(lang, body, nil)}
 }
 
 func (s *OwnAccountService) logSent(ctx context.Context, memberID uuid.UUID, err error) {
@@ -290,7 +293,7 @@ func (s *OwnAccountService) logSent(ctx context.Context, memberID uuid.UUID, err
 	case err != nil:
 		log.LogAttrs(ctx, slog.LevelError, "account email delivery failed", memberAttr(memberID), observability.Err(err))
 	default:
-		log.LogAttrs(ctx, slog.LevelInfo, "account email sent", memberAttr(memberID))
+		log.LogAttrs(ctx, slog.LevelInfo, "account emails handled", memberAttr(memberID))
 	}
 }
 

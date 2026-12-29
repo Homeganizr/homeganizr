@@ -348,6 +348,7 @@
   "screensResetUnavailable": "Impossible d'enregistrer ton mot de passe pour le moment. Réessaie dans un instant.",
   "screensConfirmEmailTitle": "Confirme ta nouvelle adresse",
   "screensConfirmEmailIntro": "Ensuite, tu te connecteras à Homeganizr avec cette adresse.",
+  "screensConfirmEmailPasswordHint": "Saisis le mot de passe de ton compte pour confirmer que c'est bien toi.",
   "screensConfirmEmailSubmit": "Utiliser cette adresse",
   "screensConfirmEmailDoneTitle": "Ton adresse a changé",
   "screensConfirmEmailDone": "Connecte-toi désormais avec la nouvelle adresse. Tes appareils restent connectés.",

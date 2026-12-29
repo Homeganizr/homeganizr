@@ -108,6 +108,10 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
     final type = context.type;
     final email = ref.watch(meProvider.select((me) => me?.member.email));
     final change = ref.watch(myEmailChangeProvider);
+    // The note is about the change that was there.
+    ref.listen(myEmailChangeProvider.select((answer) => answer.data?.waiting?.email), (_, _) {
+      if (_notCancelled != null) setState(() => _notCancelled = null);
+    });
     TextSpan strong(List<InlineSpan> children) => TextSpan(style: type.bodyStrong, children: children);
     return Panel(
       id: 'email',

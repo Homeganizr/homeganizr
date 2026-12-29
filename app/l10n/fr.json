@@ -425,6 +425,7 @@
     "confirmEmail": {
       "title": "Confirme ta nouvelle adresse",
       "intro": "Ensuite, tu te connecteras à Homeganizr avec cette adresse.",
+      "passwordHint": "Saisis le mot de passe de ton compte pour confirmer que c'est bien toi.",
       "submit": "Utiliser cette adresse",
       "doneTitle": "Ton adresse a changé",
       "done": "Connecte-toi désormais avec la nouvelle adresse. Tes appareils restent connectés.",

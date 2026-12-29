@@ -2183,6 +2183,12 @@ abstract class AppLocalizations {
   /// **'From then on, you sign in to Homeganizr with this address.'**
   String get screensConfirmEmailIntro;
 
+  /// screens.confirmEmail.passwordHint
+  ///
+  /// In en, this message translates to:
+  /// **'Type the password of your account to confirm it is you.'**
+  String get screensConfirmEmailPasswordHint;
+
   /// screens.confirmEmail.submit
   ///
   /// In en, this message translates to:

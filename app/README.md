@@ -208,7 +208,7 @@ Every address stands alone: the router keeps no history. So each inner screen sa
 
 ### Notifications
 
-The app plans the notifications on the device itself (`core/reminders/`). The server sends none, and there is no push service. `reminderDeviceProvider` is null in a browser: nothing is read for notifications there, and the House screen shows no setting. A test puts a `FakeDevice` in its place (`test/core/reminders/support.dart`).
+The app plans the notifications on the device itself (`core/reminders/`). The server sends none, and there is no push service. `reminderDeviceProvider` is null in a browser: nothing is read for notifications there, and the Me screen shows no setting. A test puts a `FakeDevice` in its place (`test/core/reminders/support.dart`).
 
 ```mermaid
 flowchart LR
@@ -328,6 +328,7 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `row.<id>`, `checkbox.done.<id>`, `link.task.<id>`, `button.discard.<id>`, `button.undo.<id>` | A task row and its controls |
 | `link.<row id>`, `handle.<id>` | The name of another row, and the handle that moves it |
 | `link.nav.now`, `link.nav.things` | A key of the menu |
+| `link.me` | The key with the member's initial, which opens Me |
 | `link.skip`, `link.logo`, `link.add-task`, `button.sign-out` | The other controls of the frame |
 | `dialog.picker`, `field.picker.find`, `button.picker.path.<id>`, `button.picker.place.<id>`, `button.picker.cancel`, `button.picker.confirm`, `note.picker` | The place choice: its search, the keys of its path and of its places, its two keys and its note |
 | `button.places.choose`, `row.task-place.<id>`, `button.task-place.remove.<id>`, `note.places.full` | The places of a task in the editor: the key that opens the choice, the row and the "Remove" key of each one, and the note at the limit |
@@ -336,7 +337,7 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `button.picker.item.<id>`, `button.picker.more` | The item choice: an item, and "Show more". Its other names are those of the place choice |
 | `dialog.delete`, `button.delete.keep`, `button.delete.confirm` | A confirmation and its keys |
 | `section.<id>` | A part of a screen, under its own heading |
-| `toggle.reminders.tasks`, `.daily` and `.things`, `select.reminders.hour`, `choice.reminders.whose`, `note.reminders` | The notifications on the House screen of a phone: the three switches, the hour, whose tasks, and the note when the system does not allow them |
+| `toggle.reminders.tasks`, `.daily` and `.things`, `select.reminders.hour`, `choice.reminders.whose`, `note.reminders` | The notifications on the Me screen of a phone: the three switches, the hour, whose tasks, and the note when the system does not allow them |
 | `heading.<id>` (`heading.page` is the title of the screen), `note.<id>`, `loading.<id>` | A heading, the place of a note, a loading line |
 
 In Playwright: `page.locator('[flt-semantics-identifier="button.save"]')`. In a widget test: `find.bySemanticsIdentifier('button.save')`.
@@ -351,7 +352,7 @@ In Playwright: `page.locator('[flt-semantics-identifier="button.save"]')`. In a 
 
 ## Shell
 
-`lib/shell/` is the frame around the screens of a member. Import `shell/shell.dart`. From 1000px the menu is a rail on the left. Below, a bar with the logo and House scrolls away with the page, and the menu is a bar at the bottom.
+`lib/shell/` is the frame around the screens of a member. Import `shell/shell.dart`. From 1000px the menu is a rail on the left. Below, a bar with the logo, House and the member's key to Me scrolls away with the page, and the menu is a bar at the bottom.
 
 **A screen behind the gate** returns one `ShellPage`. Its content starts with a `ShellHead`:
 
@@ -374,6 +375,8 @@ ShellPage(
 | `ScreenHeading` | Goes around the first heading of a page that has no `ShellHead`, such as sign-in. |
 | `ReadFailedNote`, `NotRead` | Above the content, that a later read failed. In its place, that it is being read or that the read failed, with "Try again". See [How a screen is built](#how-a-screen-is-built). |
 | `keyboardStillIn`, `moveKeyboard`, `neighboursOf`, `FocusPlace` (`keep_focus.dart`) | Where the focus goes when its control goes away or an answer comes late. |
+| `PasswordAgainField` | The member's password, asked again by a form that opens a way into the household or changes how they sign in, with `passwordAgainProblem` and `passwordRefusal`. Import `shell/password_again.dart`. |
+| `AgentSection`, `ListRead` | A part of the panels about agents, and what a list in a panel shows while it is read. Import `shell/agent_section.dart` and `shell/list_read.dart`. |
 | `PasswordController`, `FreshPasswordField` | A password that can be emptied for good. Import `shell/password_controller.dart`. |
 
 **The keys of a form** (Save, Cancel) are one `FormKeys`. Give it to the page, and put the same widget in the content on a computer:
@@ -428,7 +431,7 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 
    `ReadFailedNote` always stands above all three. It says when a later read failed, and the content stays. "Try again" keeps the focus while the query reads.
 
-   Two places differ. The panels of House use `ListRead`: with a list on screen they say nothing of a later failed read. Find takes its results away when a search fails, because old results do not answer a new search.
+   Two places differ. The panels of House and Me use `ListRead` (`shell/list_read.dart`): with a list on screen they say nothing of a later failed read. Find takes its results away when a search fails, because old results do not answer a new search.
 3. **Only the widget that needs a provider watches it.** The parts get their data through the constructor.
 4. **Order and lists come from the server.** Do not sort or count on the screen.
 5. **Texts** come from `context.l10n`, dates and times from `formatProvider`. An unknown value of the contract shows nothing, rather than something wrong.
