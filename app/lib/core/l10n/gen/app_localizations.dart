@@ -2231,17 +2231,17 @@ abstract class AppLocalizations {
   /// **'For each task with a time of day.'**
   String get remindersTasksNote;
 
-  /// reminders.morning
+  /// reminders.daily
   ///
   /// In en, this message translates to:
-  /// **'Morning summary'**
-  String get remindersMorning;
+  /// **'Daily summary'**
+  String get remindersDaily;
 
-  /// reminders.morningNote
+  /// reminders.dailyNote
   ///
   /// In en, this message translates to:
   /// **'Once a day, the tasks of today. Nothing on a day without any.'**
-  String get remindersMorningNote;
+  String get remindersDailyNote;
 
   /// reminders.things
   ///
@@ -2252,7 +2252,7 @@ abstract class AppLocalizations {
   /// reminders.thingsNote
   ///
   /// In en, this message translates to:
-  /// **'Once a day, when “Running low” or “Expiring soon” has something in it.'**
+  /// **'Once, when something new comes into “Running low” or “Expiring soon”.'**
   String get remindersThingsNote;
 
   /// reminders.hour

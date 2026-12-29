@@ -1359,16 +1359,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get remindersTasksNote => 'Pour chaque tâche qui a une heure.';
 
   @override
-  String get remindersMorning => 'Résumé du matin';
+  String get remindersDaily => 'Résumé quotidien';
 
   @override
-  String get remindersMorningNote => 'Une fois par jour, les tâches du jour. Rien les jours sans tâche.';
+  String get remindersDailyNote => 'Une fois par jour, les tâches du jour. Rien les jours sans tâche.';
 
   @override
   String get remindersThings => 'Objets à surveiller';
 
   @override
-  String get remindersThingsNote => 'Une fois par jour, quand il y a quelque chose dans « Bientôt épuisés » ou « Bientôt périmés ».';
+  String get remindersThingsNote => 'Une fois, quand quelque chose de nouveau arrive dans « Bientôt épuisés » ou « Bientôt périmés ».';
 
   @override
   String get remindersHour => 'À';

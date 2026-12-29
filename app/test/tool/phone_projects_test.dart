@@ -56,10 +56,10 @@ void main() {
     final manifest = _android('AndroidManifest.xml');
     expect(manifest, contains('android:name=".RemindersBootReceiver"'));
     expect(manifest, isNot(contains('ScheduledNotificationBootReceiver')));
-    // It reads the moment from the first line of what `markOf` writes.
+    // It reads the moment and the address from the first two lines of what `markOf` writes.
     final at = DateTime.utc(2026, 12, 2);
     final mark = markOf(Reminder(id: 1, at: at, channel: '', title: 't', body: 'b', opens: '/now'));
-    expect(int.parse(mark.split('\n').first), at.millisecondsSinceEpoch);
+    expect(mark.split('\n').take(2), ['${at.millisecondsSinceEpoch}', '/now']);
   });
 
   test('a release for Android keeps the icon of the notifications, which only the Dart code names', () {

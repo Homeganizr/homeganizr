@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/reminders/background_refresh.dart';
 import 'package:homeganizr/core/reminders/reminder.dart';
 import 'package:homeganizr/core/reminders/reminder_choices.dart';
+import 'package:homeganizr/core/reminders/reminder_note.dart';
 
 import '../../features/tasks/entries.dart' hide member;
 import '../support.dart';
@@ -92,6 +93,19 @@ void main() {
     expect(device.scheduled, isEmpty);
   });
 
+  refreshTest('it remembers the things it spoke of for a session that has ended, and not after a sign-out', (
+    core,
+    refresh,
+  ) async {
+    device.kept = const ReminderNote(told: {'low bulbs'}).write();
+    disk = _kept(signedIn: false);
+    await refresh();
+    expect(ReminderNote.read(device.kept).told, {'low bulbs'});
+    disk = null;
+    await refresh();
+    expect(device.kept, isNull);
+  });
+
   for (final (name, kept) in [
     ('another member', _kept(member: 'noor')),
     ('another server', _kept(server: 'https://other.example.test')),
@@ -161,7 +175,7 @@ void main() {
 
   refreshTest('a choice changed in the app meanwhile is planned', (core, refresh) async {
     core.server.handlers[_now] = (_) {
-      disk = const KeptReminders(server: homeOrigin, member: 'sam', choices: ReminderChoices(morning: true)).write();
+      disk = const KeptReminders(server: homeOrigin, member: 'sam', choices: ReminderChoices(daily: true)).write();
       return json(200, now(dueToday: [entry('Bins', time: '20:00')]));
     };
     await refresh();

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// The kinds of notification. The place in this list is part of a [Reminder.id], so only add at the end.
-enum ReminderKind { task, morning, things }
+enum ReminderKind { task, daily, things }
 
 /// One notification: what it says, when, and the address that it opens.
 @immutable

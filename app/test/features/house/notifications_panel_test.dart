@@ -44,7 +44,7 @@ void main() {
 
   panelTest('three switches, all off, and the system is not asked at the start', (core) async {
     await openApp(core, '/house', me: me());
-    for (final kind in ['tasks', 'morning', 'things']) {
+    for (final kind in ['tasks', 'daily', 'things']) {
       expect(isOn(core, kind), isFalse, reason: kind);
     }
     expect(byId('select.reminders.hour'), findsNothing);
@@ -61,14 +61,14 @@ void main() {
     expect(isOn(core, 'tasks'), isTrue);
     expect(byId('select.reminders.hour'), findsNothing);
     await press(core, 'choice.reminders.whose.mine');
-    await press(core, 'toggle.reminders.morning');
+    await press(core, 'toggle.reminders.daily');
     expect(device.asked, 1);
     expect(byId('select.reminders.hour'), findsOneWidget);
     expect(find.text('8:00 AM'), findsWidgets);
-    expect(choices(core), const ReminderChoices(tasks: true, morning: true, whose: ReminderWhose.mine));
+    expect(choices(core), const ReminderChoices(tasks: true, daily: true, whose: ReminderWhose.mine));
 
     await press(core, 'toggle.reminders.tasks');
-    await press(core, 'toggle.reminders.morning');
+    await press(core, 'toggle.reminders.daily');
     await press(core, 'toggle.reminders.things');
     expect(byId('select.reminders.hour'), findsOneWidget);
     expect(byId('choice.reminders.whose.mine'), findsNothing);
@@ -122,7 +122,7 @@ void main() {
       await press(core, 'toggle.reminders.things');
       device.answer = true;
       await press(core, 'toggle.reminders.things');
-      await press(core, 'toggle.reminders.morning');
+      await press(core, 'toggle.reminders.daily');
       expect(byId('choice.reminders.whose.mineAndNobodys'), findsOneWidget);
     }, size: const Size(320, 700));
   }

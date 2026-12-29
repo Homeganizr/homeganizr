@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart' show AppLifecycleState, SizedBox;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/core/reminders/background_refresh.dart';
 import 'package:homeganizr/core/reminders/reminder.dart';
 import 'package:homeganizr/core/reminders/reminder_choices.dart';
 import 'package:homeganizr/core/reminders/reminders.dart';
@@ -83,7 +84,7 @@ void main() {
     expect(_device.log, contains('refresh on'));
     expect(core.server.requests, isNot(contains(_low)));
     await _choose(core, const ReminderChoices(things: true));
-    expect(_device.titles.toSet(), {'Things to look at'});
+    expect(_device.titles, ['Things to look at']);
     await _choose(core, const ReminderChoices());
     expect(_device.scheduled, isEmpty);
   });
@@ -116,6 +117,38 @@ void main() {
     expect(_device.scheduled, isEmpty);
   });
 
+  _phoneTest('an answer about the tasks alone does not bring back the lists from before a background refresh', (
+    core,
+  ) async {
+    await open(core, choices: const ReminderChoices(tasks: true, things: true));
+    // The refresh in the background finds something new and the notification comes, while the app sleeps.
+    core.sleep(const Duration(minutes: 30));
+    core.server.handlers[_low] = (_) => json(200, items.low([items.located('Bulbs'), items.located('Soap')]));
+    final refresh = BackgroundRefresh(
+      core.container,
+      _device,
+      keptNow: () async => core.storage.values[KeptReminders.key],
+      seenNow: () async => core.storage.values[KeptReminders.seenKey],
+    );
+    await core.done(refresh.run());
+    core.sleep(const Duration(hours: 2));
+    _device.arrive(core.time.now());
+    expect(_device.visible, hasLength(1));
+    // Back in front: the tasks answer first.
+    final lists = Held();
+    core.server.handlers[_low] = lists.call;
+    _serve(core, [entry('Bins', time: '21:00')]);
+    core.socket
+      ..say('tasks.changed')
+      ..say('items.changed');
+    await core.wait(const Duration(seconds: 1));
+    expect(_device.scheduled.values.single.at, DateTime.utc(2026, 12, 2, 20));
+    lists.answer(json(200, items.low([items.located('Bulbs'), items.located('Soap')])));
+    await core.wait();
+    expect(_device.titles, ['Bins']);
+    expect(_device.visible, hasLength(1));
+  });
+
   _phoneTest('a server that does not answer leaves what was planned', (core) async {
     await open(core);
     core.server.handlers.remove(_now);
@@ -125,7 +158,7 @@ void main() {
   });
 
   _phoneTest('the texts follow the language and the time format', (core) async {
-    await open(core, choices: const ReminderChoices(tasks: true, morning: true));
+    await open(core, choices: const ReminderChoices(tasks: true, daily: true));
     expect(_device.scheduled.values.map((one) => one.body), containsAll(['8:00 PM', 'Bins']));
     core.socket.say('me.updated', {'me': member(version: 2, language: 'fr', timeFormat: 'h24')});
     await core.wait();
@@ -166,6 +199,30 @@ void main() {
       expect(_choices(core), _tasksOn);
       expect(_device.titles, ['Bins']);
       expect(KeptReminders.read(core.storage.values[KeptReminders.key])!.signedIn, isTrue);
+    });
+
+    _phoneTest('but the same member is not told of the same things again after such an end', (core) async {
+      await open(core, choices: const ReminderChoices(things: true));
+      core.sleep(const Duration(hours: 2));
+      _device.arrive(core.time.now());
+      expect(_device.visible, hasLength(1));
+      core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+      await core.done(core.session.refresh());
+      await core.wait();
+      expect(_device.visible, isEmpty);
+      core.server.handlers['POST /api/v1/session'] = (_) => json(200, member());
+      core.server.handlers['GET /api/v1/me'] = (_) => json(200, member());
+      await core.done(core.session.signIn(email: 'a', password: 'b'));
+      await core.wait();
+      expect(_device.scheduled, isEmpty);
+
+      // Another member starts anew.
+      core.server.handlers['GET /api/v1/me'] = (_) => json(200, member(id: 'noor'));
+      await core.done(core.session.refresh());
+      await core.wait();
+      expect(_device.kept, isNot(contains('Bulbs')));
+      await _choose(core, const ReminderChoices(things: true));
+      expect(_device.titles, ['Things to look at']);
     });
 
     _phoneTest('when another member is signed in after it', (core) async {
