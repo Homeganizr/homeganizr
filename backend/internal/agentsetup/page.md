@@ -31,7 +31,7 @@ The agent cannot make a token. Ask your person for one. They make it like this:
 
 ## Configure the client
 
-Replace `<YOUR_TOKEN>` with the token. The server name `homeganizr` is your choice.
+Where an example shows `<YOUR_TOKEN>`, put the token. The server name `homeganizr` is your choice.
 
 ### A JSON `mcpServers` entry
 
@@ -53,12 +53,14 @@ Many clients use this shape. The names of the keys differ between clients, so ch
 
 ### Claude Code, command line
 
+Set the environment variable `HOMEGANIZR_TOKEN` to the token first. Do not type the token in the command: the shell keeps its history.
+
 ```sh
 claude mcp add --transport http homeganizr {{address}} \
-  --header "Authorization: Bearer <YOUR_TOKEN>"
+  --header "Authorization: Bearer $HOMEGANIZR_TOKEN"
 ```
 
-This command stores the token in your own Claude Code settings.
+The shell puts the token in the command when it runs it. Claude Code then stores it in your own settings.
 
 ### Claude Code, a `.mcp.json` file in a project
 
