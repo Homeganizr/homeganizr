@@ -8,7 +8,7 @@ weight: 1
 
 ## Join your household
 
-The owner of the household is the person who set up the server. The owner adds you with your name and email address. You then get an email with a link. This email is your invite.
+The owner of the household is the person who set up the server, or a member who took over this role. The owner adds you with your name and email address. You then get an email with a link. This email is your invite.
 
 1. Open the link in the email. It opens in a web browser.
 2. On "Join your household", type a password. It needs 10 to 256 characters. Spaces are allowed.
