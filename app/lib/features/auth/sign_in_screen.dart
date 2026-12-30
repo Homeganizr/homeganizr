@@ -233,15 +233,17 @@ class _OpeningNotesState extends ConsumerState<_OpeningNotes> {
     final texts = context.l10n;
     final lost = ref.watch(notSavedProvider);
     final isSetUp = ref.watch(sessionProvider.select((session) => session is SignedOut && session.afterFirstRun));
+    final isDeleted = ref.watch(sessionProvider.select((session) => session is SignedOut && session.accountDeleted));
     return NoteRegion(
       id: 'opening',
       gap: AuthGaps.sunset(context).form,
-      child: !_ready || (lost.isEmpty && !isSetUp)
+      child: !_ready || (lost.isEmpty && !isSetUp && !isDeleted)
           ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: ArcadeSpace.s2,
               children: [
+                if (isDeleted) Note(texts.screensSignInAccountDeleted),
                 if (isSetUp) Note(texts.screensSignInAlreadySetUp),
                 for (final kind in NotSaved.values)
                   if (lost.contains(kind))

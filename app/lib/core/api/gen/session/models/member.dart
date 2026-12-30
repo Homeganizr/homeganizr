@@ -47,7 +47,7 @@ class const Member({
   )
   final TimeFormat? chosenTimeFormat,
 
-  /// True for the member who set the household up.
+  /// True for the household's owner: the member who set it up, until they make another member the owner.
   @JsonKey(required: true, disallowNullValue: true) required final bool owner,
 
   @JsonKey(readValue: Member._extras, fromJson: Member._readExtras, includeToJson: false)

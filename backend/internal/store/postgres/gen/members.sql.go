@@ -250,6 +250,19 @@ func (q *Queries) LockMembers(ctx context.Context) error {
 	return err
 }
 
+const lockOwnerToChange = `-- name: LockOwnerToChange :one
+SELECT id FROM members WHERE id = $1 AND owner AND deleted_at IS NULL FOR UPDATE
+`
+
+// FOR UPDATE, like a removal: an act of the owner holds the row FOR KEY SHARE
+// (HoldOwner), and a handover waits for it.
+func (q *Queries) LockOwnerToChange(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockOwnerToChange, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const markMemberRemoved = `-- name: MarkMemberRemoved :exec
 UPDATE members SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
 WHERE id = $3 AND deleted_at IS NULL
@@ -264,6 +277,24 @@ type MarkMemberRemovedParams struct {
 func (q *Queries) MarkMemberRemoved(ctx context.Context, arg MarkMemberRemovedParams) error {
 	_, err := q.db.Exec(ctx, markMemberRemoved, arg.At, arg.Actor, arg.ID)
 	return err
+}
+
+const setMemberOwner = `-- name: SetMemberOwner :execrows
+UPDATE members SET owner = $1, updated_at = $2 WHERE id = $3 AND deleted_at IS NULL
+`
+
+type SetMemberOwnerParams struct {
+	Owner     bool
+	UpdatedAt time.Time
+	ID        uuid.UUID
+}
+
+func (q *Queries) SetMemberOwner(ctx context.Context, arg SetMemberOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setMemberOwner, arg.Owner, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateMemberPreferences = `-- name: UpdateMemberPreferences :one

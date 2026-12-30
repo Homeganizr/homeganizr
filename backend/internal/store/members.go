@@ -102,12 +102,31 @@ type MemberRepository interface {
 	// devices and sessions together takes them in that order
 	// (DeviceRepository).
 	HoldExclusive(ctx context.Context, id uuid.UUID) error
+	// HandOver makes the member to the household's owner in place of from, in
+	// one step for everyone else. ErrNotFound when from is not the owner, or
+	// when to is not another current member. It takes from's row, then to's, so
+	// it takes turns with a removal (Delete), which takes the rows of its actor
+	// and of the member in that order. The caller holds Lock, which makes two
+	// handovers take turns, then the household's row
+	// (HouseholdRepository.HoldShared): a change of the time zone, which writes
+	// every member's row, waits.
+	HandOver(ctx context.Context, from, to uuid.UUID, at time.Time) error
+	// HoldOwner keeps the member the owner until the transaction ends: a
+	// handover waits. ErrNotFound when they are not the owner (any more). A
+	// transaction that also writes the household's row writes that one first, in
+	// the order of a handover.
+	HoldOwner(ctx context.Context, id uuid.UUID) error
+	// HoldToRemove takes the rows that Delete takes first, in its order, for a
+	// check that has to hold until the member is deleted. ErrNotFound for the
+	// owner, as Delete.
+	HoldToRemove(ctx context.Context, id uuid.UUID) error
 	// Delete retires the member and their credentials, ends their sessions
 	// and tokens, and leaves their tasks to nobody. The occurrences they acted
 	// on name nobody. It first holds the rows of the tasks given to them, then
 	// the member's row: the caller holds the tasks lock (TaskRepository.Lock)
 	// before, so the locks follow the one order every change to tasks follows. It never deletes the owner (the database
-	// refuses it too). It returns ErrNotFound for the owner, and when the
-	// actor is not the owner.
+	// refuses it too). The actor is the owner, or the member themselves. It
+	// returns ErrNotFound for the owner, and when another actor is not the
+	// owner.
 	Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error
 }

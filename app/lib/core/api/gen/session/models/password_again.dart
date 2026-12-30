@@ -4,7 +4,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'password_again.freezed.dart';
 
-/// The acting member's own current password, asked again because the operation opens a way into the household that outlasts the session, or changes how the member signs in. 1 to 256 characters as sent. Never stored, never logged.
+/// The acting member's own current password, asked again because the operation opens a way into the household that outlasts the session, changes how the member signs in, deletes their account, or changes who owns the household. 1 to 256 characters as sent. Never stored, never logged.
 @Freezed(fromJson: false, toJson: false)
 class PasswordAgain with _$PasswordAgain {
   const PasswordAgain(this.value);

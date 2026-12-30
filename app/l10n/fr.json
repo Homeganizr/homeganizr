@@ -359,7 +359,8 @@
       "unavailable": "La connexion n'est pas disponible pour le moment. Réessaie dans un instant.",
       "help": "Première visite ? Demande à quelqu'un de ton foyer de t'ajouter depuis l'écran Maison. Tu recevras un lien pour choisir ton mot de passe.",
       "forgot": "Mot de passe oublié ?",
-      "pausedWayOut": "Ou <reset>reçois par e-mail un lien pour choisir un nouveau mot de passe</reset> : il te connecte sans attendre."
+      "pausedWayOut": "Ou <reset>reçois par e-mail un lien pour choisir un nouveau mot de passe</reset> : il te connecte sans attendre.",
+      "accountDeleted": "Ton compte est supprimé. Un e-mail le confirme."
     },
     "setup": {
       "kicker": "Nouvelle partie",
@@ -663,7 +664,15 @@
     "keepKey": "Garder le membre",
     "removeConfirmKey": "Retirer le membre",
     "removed": "{{name}} ne fait plus partie du foyer.",
-    "ownerTag": "Propriétaire"
+    "ownerTag": "Propriétaire",
+    "makeOwnerKey": "Transmettre",
+    "makeOwnerName": "Transmettre le foyer à {{name}}",
+    "makeOwnerBar": "Changer de propriétaire",
+    "makeOwnerTitle": "Transmettre le foyer à {{name}} ?",
+    "makeOwnerText": "{{name}} pourra gérer les membres, les invitations et les réglages du foyer. Tu restes un membre ordinaire du foyer, et {{name}} sera la seule personne à pouvoir te le rendre.",
+    "makeOwnerPasswordHint": "Pour que personne d'autre ne puisse transmettre ton foyer.",
+    "makeOwnerKeepKey": "Rester propriétaire",
+    "makeOwnerDone": "Le foyer appartient maintenant à {{name}}."
   },
   "agents": {
     "title": "Agents",
@@ -1091,5 +1100,16 @@
     "saveKey": "Enregistrer",
     "changed": "Ton mot de passe a été changé. Tous les autres appareils sont déconnectés.",
     "failed": "Impossible d'enregistrer. Réessaie dans un instant."
+  },
+  "deleteAccount": {
+    "title": "Supprimer le compte",
+    "warning": "<b>Cette action supprime ton compte pour de bon.</b> Tous tes appareils seront déconnectés et tes agents ne fonctionneront plus. Tes tâches restent dans le foyer, sans personne assignée. C'est irréversible.",
+    "passwordHint": "Pour que personne d'autre ne puisse supprimer ton compte.",
+    "key": "Supprimer mon compte",
+    "failed": "Ton compte n'a pas pu être supprimé. Réessaie dans un instant.",
+    "owner": "Ce foyer t'appartient. Avant de pouvoir supprimer ton compte, transmets-le à un autre membre sur l'écran <house>Maison</house>.",
+    "last": "Il ne reste que toi dans ce foyer, ton compte ne peut donc pas être supprimé dans l'appli. Pour tout supprimer, supprime les données sur le serveur de ton foyer.",
+    "loading": "Chargement des membres…",
+    "loadFailed": "Impossible de charger les membres."
   }
 }

@@ -570,7 +570,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	})
 	deviceService := service.NewDeviceService(accounts, service.NewMemberLimiter(service.DeviceWriteRatePerMinute, service.DeviceWriteBurst, now))
 	// The link of a change of email lasts as long as a reset link.
-	ownAccount := service.NewOwnAccountService(accounts, resetMail, w.publicOrigin, invites, cfg.PasswordResets.Lifetime,
+	ownAccount := service.NewOwnAccountService(accounts, resetMail, w.publicOrigin, invites, membership, cfg.PasswordResets.Lifetime,
 		service.NewMemberLimiter(service.ProfileWriteRatePerMinute, service.ProfileWriteBurst, now))
 	agents := service.NewAgentService(accounts, agentTokens,
 		service.NewMemberLimiter(cfg.AgentTokens.WriteRatePerMinute, cfg.AgentTokens.WriteBurst, now),

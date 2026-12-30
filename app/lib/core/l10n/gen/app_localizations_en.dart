@@ -1138,6 +1138,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screensSignInPausedWayOut => 'Or resetget a link by email to choose a new passwordreset: it signs you in without waiting.';
 
   @override
+  String get screensSignInAccountDeleted => 'Your account is deleted. An email confirms it.';
+
+  @override
   String get screensSetupKicker => 'New game';
 
   @override
@@ -2009,6 +2012,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get membersOwnerTag => 'Owner';
+
+  @override
+  String get membersMakeOwnerKey => 'Make owner';
+
+  @override
+  String membersMakeOwnerName({required String name}) {
+    return 'Make $name the owner';
+  }
+
+  @override
+  String get membersMakeOwnerBar => 'Change the owner';
+
+  @override
+  String membersMakeOwnerTitle({required String name}) {
+    return 'Make $name the owner?';
+  }
+
+  @override
+  String membersMakeOwnerText({required String name}) {
+    return '$name will manage the members, the invites and the household\'s settings. You stay as an ordinary member, and only $name can hand the household back.';
+  }
+
+  @override
+  String get membersMakeOwnerPasswordHint => 'So that nobody else can hand over your household.';
+
+  @override
+  String get membersMakeOwnerKeepKey => 'Stay the owner';
+
+  @override
+  String membersMakeOwnerDone({required String name}) {
+    return '$name is now the owner.';
+  }
 
   @override
   String get agentsTitle => 'Agents';
@@ -3234,4 +3269,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get passwordFailed => 'That could not be saved. Try again in a moment.';
+
+  @override
+  String get deleteAccountTitle => 'Delete account';
+
+  @override
+  String get deleteAccountWarning => 'bThis deletes your account for good.b You will be signed out on every device, and your agents will stop working. Your tasks stay in the household, with nobody on them. This cannot be undone.';
+
+  @override
+  String get deleteAccountPasswordHint => 'So that nobody else can delete your account.';
+
+  @override
+  String get deleteAccountKey => 'Delete my account';
+
+  @override
+  String get deleteAccountFailed => 'Your account could not be deleted. Try again in a moment.';
+
+  @override
+  String get deleteAccountOwner => 'You own this household. Before you can delete your account, make another member the owner on houseHousehouse.';
+
+  @override
+  String get deleteAccountLast => 'You are the only member of this household, so your account cannot be deleted in the app. To remove everything, remove the data on the server that runs your household.';
+
+  @override
+  String get deleteAccountLoading => 'Loading the members…';
+
+  @override
+  String get deleteAccountLoadFailed => 'The members could not be loaded.';
 }

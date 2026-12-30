@@ -71,17 +71,37 @@ class MeWrites {
     after: (_) => _ref.read(myEmailChangeProvider.notifier).reread(),
     busyWords: true,
   );
+
+  /// The session ends with the answer, so a deletion that is done comes back as [Dropped].
+  Future<Outcome<void>> deleteAccount({required String password}) => write(
+    _ref,
+    (api) => _session.deleteAccount(() => _deleteAccount(api, password: password)),
+    // Refused: another member may own the household by now.
+    after: (_) => _ref.read(householdMembersProvider.notifier).reread(),
+    busyWords: true,
+  );
 }
 
+Future<void> _deleteAccount(HomeganizrApi api, {required String password}) => _withPatience(
+  (cancel) => api.session.deleteMyAccount(
+    body: DeleteMyAccountRequest(password: PasswordAgain(password)),
+    cancelToken: cancel,
+  ),
+);
+
 /// A request without an answer is given up after as long as a sign-out: until then, "Sign out" waits for it.
-Future<void> _changePassword(HomeganizrApi api, {required String current, required String next}) async {
+Future<void> _changePassword(HomeganizrApi api, {required String current, required String next}) => _withPatience(
+  (cancel) => api.session.changeMyPassword(
+    body: ChangeMyPasswordRequest(password: PasswordAgain(current), newPassword: next),
+    cancelToken: cancel,
+  ),
+);
+
+Future<void> _withPatience(Future<void> Function(CancelToken cancel) send) async {
   final cancel = CancelToken();
   final timer = Timer(Session.patience, cancel.cancel);
   try {
-    await api.session.changeMyPassword(
-      body: ChangeMyPasswordRequest(password: PasswordAgain(current), newPassword: next),
-      cancelToken: cancel,
-    );
+    await send(cancel);
   } finally {
     timer.cancel();
   }

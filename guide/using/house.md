@@ -6,7 +6,7 @@ weight: 15
 
 # The House screen
 
-Every member can see the members. Only the owner can add or remove people and change the settings. The owner is the person who set up the server. You cannot hand this role to someone else.
+Every member can see the members. Only the owner can add or remove people and change the settings. At first, the owner is the person who set up the server. The owner can hand this role to another member.
 
 ## Add a member (owner)
 
@@ -24,6 +24,13 @@ A household holds up to five people, waiting invites included. The server limits
 ## Remove a member (owner)
 
 Press "Remove" next to the member. The person can no longer sign in. Their tasks stay, with nobody on them. You cannot undo this.
+
+## Make another member the owner (owner)
+
+1. Press "Make owner" next to the member.
+2. Type your password and press "Make owner".
+
+The change is immediate, and both of you get an email. You stay in the household as an ordinary member. Only the new owner can give the role back to you.
 
 ## Household
 

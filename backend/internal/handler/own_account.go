@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
@@ -21,12 +23,18 @@ type OwnAccount interface {
 	RequestEmailChange(ctx context.Context, password, email string) (store.EmailChange, error)
 	CancelEmailChange(ctx context.Context) error
 	ConfirmEmailChange(ctx context.Context, token, password string, client service.Client) error
+	DeleteAccount(ctx context.Context, password string) error
+	// HandOver makes another member the household's owner.
+	HandOver(ctx context.Context, to uuid.UUID, password string) (service.Me, error)
 }
 
 const (
-	codeColourTaken     = "colour_taken"
-	codeEmailUnchanged  = "email_unchanged"
-	codeEmailChangeLink = "email_change_link_unusable"
+	codeColourTaken       = "colour_taken"
+	codeEmailUnchanged    = "email_unchanged"
+	codeEmailChangeLink   = "email_change_link_unusable"
+	codeOwnerMustHandOver = "owner_must_hand_over"
+	codeLastMember        = "last_member"
+	codeAlreadyOwner      = "already_owner"
 )
 
 // WithOwnAccount gives the handler that service. It returns h.
@@ -101,6 +109,72 @@ func (h *Handler) ChangeMyPassword(ctx context.Context, req gen.ChangeMyPassword
 		return gen.ChangeMyPassword503JSONResponse{AccountMailUnavailableJSONResponse: accountMailUnavailable(ctx)}, nil
 	case errors.As(err, &tooMany):
 		return gen.ChangeMyPassword429JSONResponse{TooManyRequestsOrAttemptsJSONResponse: tooManyAttempts(ctx, tooMany)}, nil
+	}
+	return nil, err
+}
+
+// accountChangeUnavailable is the 503 of a change that also needs its turn
+// among the household's members or tasks.
+func accountChangeUnavailable(ctx context.Context, err error) gen.AccountMailUnavailableJSONResponse {
+	id := i18n.ErrorAccountMailUnavailable
+	switch {
+	case errors.Is(err, service.ErrMembersBusy):
+		id = i18n.ErrorMembersBusy
+	case errors.Is(err, service.ErrTasksBusy):
+		id = i18n.ErrorTasksBusy
+	}
+	return gen.AccountMailUnavailableJSONResponse(refuse(ctx, refusal{status: http.StatusServiceUnavailable, code: codeUnavailable, id: id}))
+}
+
+// DeleteMyAccount removes the member who asks, and clears the session cookie
+// as signing out does.
+func (h *Handler) DeleteMyAccount(ctx context.Context, req gen.DeleteMyAccountRequestObject) (gen.DeleteMyAccountResponseObject, error) {
+	var body gen.DeleteMyAccountRequest
+	if req.Body != nil {
+		body = *req.Body
+	}
+	err := h.ownAccount.DeleteAccount(ctx, body.Password)
+	var tooMany *service.TooManyError
+	switch {
+	case err == nil:
+		cookie := h.cookies.Clear()
+		return gen.DeleteMyAccount204Response{Headers: gen.DeleteMyAccount204ResponseHeaders{SetCookie: &cookie}}, nil
+	case errors.Is(err, service.ErrOwnerMustHandOver):
+		return gen.DeleteMyAccount409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeOwnerMustHandOver, id: i18n.ErrorOwnerMustHandOver})), nil
+	case errors.Is(err, service.ErrLastMember):
+		return gen.DeleteMyAccount409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeLastMember, id: i18n.ErrorLastMember})), nil
+	case errors.Is(err, service.ErrWrongPassword):
+		return gen.DeleteMyAccount422JSONResponse(refuse(ctx, wrongPassword())), nil
+	case errors.Is(err, service.ErrAccountMailUnavailable), errors.Is(err, service.ErrTasksBusy):
+		return gen.DeleteMyAccount503JSONResponse{AccountMailUnavailableJSONResponse: accountChangeUnavailable(ctx, err)}, nil
+	case errors.As(err, &tooMany):
+		return gen.DeleteMyAccount429JSONResponse{TooManyRequestsOrAttemptsJSONResponse: tooManyAttempts(ctx, tooMany)}, nil
+	}
+	return nil, err
+}
+
+func (h *Handler) ChangeHouseholdOwner(ctx context.Context, req gen.ChangeHouseholdOwnerRequestObject) (gen.ChangeHouseholdOwnerResponseObject, error) {
+	var body gen.ChangeHouseholdOwnerRequest
+	if req.Body != nil {
+		body = *req.Body
+	}
+	me, err := h.ownAccount.HandOver(ctx, body.MemberId, body.Password)
+	var tooMany *service.TooManyError
+	switch {
+	case err == nil:
+		return gen.ChangeHouseholdOwner200JSONResponse(meToAPI(me)), nil
+	case errors.Is(err, service.ErrNotOwner):
+		return gen.ChangeHouseholdOwner403JSONResponse(notOwner(ctx)), nil
+	case errors.Is(err, service.ErrMemberNotFound):
+		return gen.ChangeHouseholdOwner404JSONResponse(refuse(ctx, refusal{status: http.StatusNotFound, code: codeMemberNotFound, id: i18n.ErrorMemberNotFound})), nil
+	case errors.Is(err, service.ErrAlreadyOwner):
+		return gen.ChangeHouseholdOwner409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeAlreadyOwner, id: i18n.ErrorAlreadyOwner})), nil
+	case errors.Is(err, service.ErrWrongPassword):
+		return gen.ChangeHouseholdOwner422JSONResponse(refuse(ctx, wrongPassword())), nil
+	case errors.Is(err, service.ErrAccountMailUnavailable), errors.Is(err, service.ErrMembersBusy):
+		return gen.ChangeHouseholdOwner503JSONResponse{AccountMailUnavailableJSONResponse: accountChangeUnavailable(ctx, err)}, nil
+	case errors.As(err, &tooMany):
+		return gen.ChangeHouseholdOwner429JSONResponse{TooManyRequestsOrAttemptsJSONResponse: tooManyAttempts(ctx, tooMany)}, nil
 	}
 	return nil, err
 }

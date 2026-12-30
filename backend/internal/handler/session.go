@@ -206,7 +206,7 @@ func tooManyAttempts(ctx context.Context, e *service.TooManyError) gen.TooManyRe
 	switch e.Limit {
 	case service.LimitSignIn:
 		r = refusal{status: http.StatusTooManyRequests, code: codeTooManyAttempts, id: i18n.ErrorTooManyAttempts}
-	case service.LimitPasswordChange, service.LimitEmailChange:
+	case service.LimitPasswordChange, service.LimitEmailChange, service.LimitOwnerChange:
 		r.id = i18n.ErrorTooManyAccountChanges
 	}
 	return gen.TooManyRequestsOrAttemptsJSONResponse{

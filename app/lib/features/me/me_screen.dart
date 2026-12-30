@@ -12,6 +12,7 @@ import '../../design/design.dart';
 import '../../shell/shell.dart';
 import '../../shell/sign_out.dart';
 import 'agents_panel.dart';
+import 'delete_account_panel.dart';
 import 'devices_panel.dart';
 import 'email_panel.dart';
 import 'language_panel.dart';
@@ -99,6 +100,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
         ('notifications', texts.remindersTitle, (number) => NotificationsPanel(number: number, device: reminders)),
       ('devices', texts.devicesTitle, (number) => DevicesPanel(number: number)),
       ('agents', texts.agentsTitle, (number) => AgentsPanel(number: number)),
+      ('delete-account', texts.deleteAccountTitle, (number) => DeleteAccountPanel(number: number)),
     ];
     return ShellPage(
       child: _WhenItGrows(

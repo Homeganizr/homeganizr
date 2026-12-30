@@ -9,7 +9,7 @@ import '../agents_entries.dart' as agents;
 import '../frame_entries.dart';
 import '../support.dart';
 
-const _parts = ['profile', 'email', 'password', 'language', 'time-format', 'devices', 'agents'];
+const _parts = ['profile', 'email', 'password', 'language', 'time-format', 'devices', 'agents', 'delete-account'];
 
 /// The names of the panels, from the top.
 List<String> panels(WidgetTester tester) {
@@ -72,11 +72,20 @@ void main() {
 
   screenTest('Me shows its panels in order, numbered, and who is signed in at the foot', (core) async {
     await openApp(core, '/me', me: me());
-    expect(panels(core.tester), ['Profile', 'Email', 'Password', 'Language', 'Time format', 'Devices', 'Agents']);
-    for (var number = 1; number <= 7; number++) {
+    expect(panels(core.tester), [
+      'Profile',
+      'Email',
+      'Password',
+      'Language',
+      'Time format',
+      'Devices',
+      'Agents',
+      'Delete account',
+    ]);
+    for (var number = 1; number <= 8; number++) {
       expect(find.text('0$number'), findsOneWidget);
     }
-    expect(find.text('08'), findsNothing);
+    expect(find.text('09'), findsNothing);
     expect(find.textContaining('Signed in as Sam', findRichText: true), findsOneWidget);
   }, size: phone);
 
@@ -203,11 +212,11 @@ void main() {
           await openApp(
             core,
             '/me',
-            me: me(name: name, language: language),
+            me: me(name: name, language: language, owner: false),
           );
           expect(byId('section.email-waiting'), findsOneWidget);
           // Everything that opens, and the notes of empty forms.
-          for (final id in ['token.tools', 'token.create', 'password.save', 'email.send']) {
+          for (final id in ['token.tools', 'token.create', 'password.save', 'email.send', 'delete-account']) {
             await core.tester.tap(byId('button.$id'));
             await core.wait();
           }

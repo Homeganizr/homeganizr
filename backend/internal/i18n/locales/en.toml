@@ -1225,8 +1225,8 @@ description = "Returned to an AI agent when a tool call failed and the operation
 other = "The operation failed."
 
 ["error.not_household_owner.refused"]
-description = "House screen: a member who did not create the household tried to manage members or invites, which only the household's creator (the owner) may do. Normally the screen does not offer it."
-other = "Only the person who created the household can do that."
+description = "House screen: a member who is not the household's owner tried to do what only the owner may do. Normally the screen does not offer it."
+other = "Only the household's owner can do that."
 
 ["error.device_not_found.missing"]
 description = "Account screen, Devices list: the device being removed is not in the list any more, for example it was removed a moment ago."
@@ -1241,8 +1241,8 @@ description = "House screen, Members panel: the member being removed is not in t
 other = "That person isn't in your household anymore."
 
 ["error.owner_cannot_be_removed.self"]
-description = "House screen, Members panel: the household's creator tried to remove themselves, which is not allowed. Normally the screen does not offer it."
-other = "You created this household, so you can't remove yourself."
+description = "House screen, Members panel: the household's owner tried to remove themselves, which is not allowed. Normally the screen does not offer it."
+other = "You own this household, so you can't remove yourself."
 
 ["error.unavailable.members_busy"]
 description = "House screen or join screen: adding a person to the household did not go through because another person was being added at the same moment. Nothing changed; trying again works."
@@ -1312,6 +1312,42 @@ other = "We couldn't do that right now. Nothing changed. Wait a little and try a
 ["error.too_many_requests.account_changes"]
 description = "Me screen, Email and Password panels: the member changed their password, or asked to change their email, many times in a short while. Nothing changed. It works again later."
 other = "Too many changes in a short time. Nothing changed. Try again later."
+
+["error.owner_must_hand_over.others_remain"]
+description = "Me screen, Delete account panel: the household's owner asked to delete their account while other members remain. Normally the screen says so instead of offering it. \"House\" is the name of the app's screen."
+other = "You own this household. Make another member the owner on House first."
+
+["error.last_member.alone"]
+description = "Me screen, Delete account panel: the only member left asked to delete their account. The app never erases a household; the person who runs the server does that. Normally the screen says so instead of offering it."
+other = "You're the only member left, so your account can't be deleted here. To remove everything, remove the data on your server."
+
+["error.already_owner.same"]
+description = "House screen, Members panel: the owner chose themselves as the new owner. Normally the screen does not offer it."
+other = "You're the owner already."
+
+["mail.account_deleted.subject"]
+description = "Subject of the email that tells a member their account was deleted, which they asked for with their password. Sent in the language they had saved, to the address they had."
+other = "Your Homeganizr account was deleted"
+
+["mail.account_deleted.body"]
+description = "Body of that email. It has no link. The reader has no account any more; only the household's owner can invite them again. Blank lines separate paragraphs."
+other = "Hello,\n\nYour Homeganizr account was deleted, with your password, and every device was signed out. The household's tasks stay, with nobody on the ones that were yours.\n\nIf it was you, there's nothing to do. If it wasn't, tell the owner of your household: they can invite you again."
+
+["mail.handed_over.subject"]
+description = "Subject of the email to the former owner of a household, once they made another member the owner. Sent in their saved language."
+other = "You handed over your Homeganizr household"
+
+["mail.handed_over.body"]
+description = "Body of that email. It has no link and does not name the new owner. Blank lines separate paragraphs."
+other = "Hello,\n\nAnother member is now the owner of your Homeganizr household, confirmed with your password. Your account stays, as an ordinary member's.\n\nIf it was you, there's nothing to do. If it wasn't, change your password now, on the Me screen of Homeganizr, and tell the other members of your household: only the new owner can hand it back."
+
+["mail.new_owner.subject"]
+description = "Subject of the email to the member who has just become the owner of the household. Sent in their saved language."
+other = "You're now the owner of your Homeganizr household"
+
+["mail.new_owner.body"]
+description = "Body of that email. It has no link and does not name the former owner. \"House\" is the name of the app's screen. Blank lines separate paragraphs."
+other = "Hello,\n\nThe owner of your Homeganizr household made you its owner. On the House screen you can now invite and remove members, and change the household's settings.\n\nThere's nothing to do. If you'd rather not be the owner, you can make another member the owner on the same screen."
 
 ["mail.password_changed.subject"]
 description = "Subject of the email that tells a member their password was changed while they were signed in. Sent in the member's saved language to their address."

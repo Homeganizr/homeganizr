@@ -913,7 +913,7 @@ other = "Ce nom contient des caractères invisibles, impossibles à utiliser. Re
 other = "Cette requête vient d'un autre site, elle a donc été refusée. Ouvre l'application elle-même et réessaie."
 
 ["error.not_household_owner.refused"]
-other = "Seule la personne qui a créé le foyer peut faire ça."
+other = "Seule la personne propriétaire du foyer peut faire ça."
 
 ["error.device_not_found.missing"]
 other = "Cet appareil n'est plus dans ta liste."
@@ -925,7 +925,7 @@ other = "C'est l'appareil que tu utilises. Déconnecte-toi plutôt."
 other = "Cette personne ne fait plus partie de ton foyer."
 
 ["error.owner_cannot_be_removed.self"]
-other = "Tu as créé ce foyer, tu ne peux donc pas te retirer."
+other = "Ce foyer t'appartient, tu ne peux donc pas te retirer."
 
 ["error.unavailable.members_busy"]
 other = "Ton foyer est occupé en ce moment. Rien n'a changé. Réessaie dans un instant."
@@ -979,6 +979,33 @@ other = "Nous n'avons pas pu le faire pour le moment. Rien n'a changé. Attends 
 
 ["error.too_many_requests.account_changes"]
 other = "Trop de changements en peu de temps. Rien n'a changé. Réessaie plus tard."
+
+["error.owner_must_hand_over.others_remain"]
+other = "Ce foyer t'appartient. Transmets-le d'abord à un autre membre, sur l'écran Maison."
+
+["error.last_member.alone"]
+other = "Il ne reste que toi dans ce foyer, ton compte ne peut donc pas être supprimé ici. Pour tout supprimer, supprime les données sur ton serveur."
+
+["error.already_owner.same"]
+other = "Tu es déjà propriétaire de ce foyer."
+
+["mail.account_deleted.subject"]
+other = "Ton compte Homeganizr a été supprimé"
+
+["mail.account_deleted.body"]
+other = "Bonjour,\n\nTon compte Homeganizr a été supprimé à l'aide de ton mot de passe, et tous les appareils ont été déconnectés. Les tâches du foyer restent, et les tiennes n'ont plus personne d'assigné.\n\nSi c'était toi, il n'y a rien à faire. Sinon, préviens la personne propriétaire de ton foyer : elle peut t'inviter à nouveau."
+
+["mail.handed_over.subject"]
+other = "Tu as transmis ton foyer Homeganizr"
+
+["mail.handed_over.body"]
+other = "Bonjour,\n\nTon foyer Homeganizr a été transmis à un autre membre, avec confirmation par ton mot de passe. Ton compte reste, comme celui d'un membre ordinaire.\n\nSi c'était toi, il n'y a rien à faire. Sinon, change ton mot de passe dès maintenant, sur l'écran Moi de Homeganizr, et préviens les autres membres de ton foyer : seule la personne qui en est maintenant propriétaire peut te le rendre."
+
+["mail.new_owner.subject"]
+other = "Ton foyer Homeganizr t'appartient maintenant"
+
+["mail.new_owner.body"]
+other = "Bonjour,\n\nLa personne propriétaire de ton foyer Homeganizr te l'a transmis. Sur l'écran Maison, tu peux maintenant inviter et retirer des membres, et changer les réglages du foyer.\n\nIl n'y a rien à faire. Si tu préfères ne pas en être propriétaire, tu peux le transmettre à un autre membre sur le même écran."
 
 ["mail.password_changed.subject"]
 other = "Ton mot de passe Homeganizr a été changé"

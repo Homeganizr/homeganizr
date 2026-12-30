@@ -503,6 +503,80 @@ paths:
           $ref: "#/components/responses/TooManyRequestsOrAttempts"
         "503":
           $ref: "#/components/responses/AccountMailUnavailable"
+  /api/v1/me/deletion:
+    post:
+      operationId: deleteMyAccount
+      x-same-origin: true
+      summary: Delete the signed-in member's account
+      description: >-
+        Deletes the account of the member making the request, for good. Asks
+        for their password. What becomes of their data is what becomes of it
+        when the owner removes them (removeMember): their tasks keep going,
+        given to nobody, and the record of what they did is kept, naming
+        nobody. Every session of theirs ends (their windows receive
+        session.ended), their devices are forgotten, their agent tokens are
+        revoked, and their reset links and waiting change of email stop
+        working. Their email is free again, and a short message with no link
+        tells that address that the account was deleted. Every connection of
+        the household receives members.changed and tasks.changed. The
+        household's owner is refused: they first make another member the owner
+        (changeHouseholdOwner), and the last member stays, because the
+        household is not erased from the app. Wrong passwords are counted like
+        those of createAgentToken, on the device.
+      tags: [session]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteMyAccountRequest"
+      responses:
+        "204":
+          description: The account is deleted. The session cookie is cleared.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          description: >-
+            The browser says the request comes from another site or origin
+            (code cross_origin). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The member is the household's owner: other members remain, so the
+            household has to be handed over first (code owner_must_hand_over),
+            or there is nobody else (code last_member). The password is not
+            looked at, and nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The password is not the member's (code wrong_password). Nothing is
+            changed, and the member stays signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsOrAttempts"
+        "503":
+          $ref: "#/components/responses/AccountMailUnavailable"
   /api/v1/me/email-change:
     get:
       operationId: getMyEmailChange
@@ -1813,7 +1887,8 @@ paths:
       summary: Remove a member
       description: >-
         Removes a member from the household. Only the household's owner may do
-        it, and the owner cannot remove themselves. It cannot be undone. The
+        it, and the owner cannot remove themselves (deleteMyAccount says how
+        they leave). It cannot be undone. The
         member's sign-in stops working at once: their sessions end and every
         live connection of theirs receives session.ended. Their tasks keep
         going, given to nobody; the record of what they did is kept, naming
@@ -2322,6 +2397,82 @@ paths:
                 $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/household/owner:
+    put:
+      operationId: changeHouseholdOwner
+      x-same-origin: true
+      summary: Make another member the household's owner
+      description: >-
+        Hands the household over: the member named becomes its owner, and the
+        member making the request an ordinary member, both at once. Owner only,
+        with the owner's own password. Only the new owner can undo it. Sessions,
+        devices, tasks and waiting invites stay as they are. Both get a short
+        message with no link. Every connection of the two receives me.updated,
+        every connection of the household members.changed, and the new owner's
+        invites.changed. Wrong passwords are counted like those of
+        createAgentToken, on the device. A household changes its owner at most
+        10 times an hour (code too_many_requests). The answer is the member
+        making the request, as getMe returns them now.
+      tags: [members]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeHouseholdOwnerRequest"
+      responses:
+        "200":
+          description: The household has its new owner.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          description: >-
+            Only the household's owner may do this (code
+            not_household_owner), or the browser says the request comes from
+            another site or origin (code cross_origin). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            There is no such member in the household (code member_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The member named is the owner already (code already_owner).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The password is not the owner's (code wrong_password). Nothing is
+            changed, and the owner stays signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsOrAttempts"
+        "503":
+          $ref: "#/components/responses/AccountMailUnavailable"
   # Agent access: the household's limits and the member's personal access
   # tokens. Reserved for the app (x-mcp: false): an agent never creates a
   # token or changes the limits, and a token is honoured on /mcp only, never
@@ -3732,7 +3883,7 @@ components:
       description: >-
         The request cannot be taken right now (code unavailable): too many
         emails wait to be sent, the server is shutting down, or other requests
-        are changing who belongs to the household. Nothing was changed: try
+        are changing the household's members or tasks. Nothing was changed: try
         again shortly.
       content:
         application/json:
@@ -3810,7 +3961,8 @@ components:
       description: >-
         The acting member's own current password, asked again because the
         operation opens a way into the household that outlasts the session,
-        or changes how the member signs in.
+        changes how the member signs in, deletes their account, or changes who
+        owns the household.
         1 to 256 characters as sent. Never stored, never logged.
       minLength: 1
       maxLength: 256
@@ -3885,8 +4037,8 @@ components:
       type: object
       description: >-
         Sent to every connection of one member when that member's own record
-        changed (today: their language or their time format), the one that
-        caused it included.
+        changed (their settings, their name, colour or email, or whether they
+        are the household's owner), the one that caused it included.
         Carries the member's resource as getMe returns it.
       additionalProperties: false
       required: [type, me]
@@ -3959,8 +4111,9 @@ components:
       type: object
       description: >-
         Sent to every connection of the household when its members changed (a
-        person joined with an invite, a member was removed, or one changed
-        their name or colour), the one that caused it included. A signal only, carrying nothing: the browser reads
+        person joined with an invite, a member was removed or deleted their
+        account, one changed their name or colour, or another became the
+        owner), the one that caused it included. A signal only, carrying nothing: the browser reads
         the members again with listMembers.
       additionalProperties: false
       required: [type]
@@ -3973,7 +4126,7 @@ components:
       description: >-
         Sent to every connection of the household's owner when the waiting
         invites changed (one was added, sent again, withdrawn or used to
-        join). A signal only, carrying nothing: the browser reads the invites
+        join), and when the household gets another owner. A signal only, carrying nothing: the browser reads the invites
         again with listInvites.
       additionalProperties: false
       required: [type]
@@ -4492,6 +4645,24 @@ components:
             422 and code password_too_short.
           minLength: 1
           maxLength: 256
+    DeleteMyAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          $ref: "#/components/schemas/PasswordAgain"
+    ChangeHouseholdOwnerRequest:
+      type: object
+      additionalProperties: false
+      required: [member_id, password]
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          description: The member who becomes the owner.
+        password:
+          $ref: "#/components/schemas/PasswordAgain"
     RequestMyEmailChangeRequest:
       type: object
       additionalProperties: false
@@ -4585,7 +4756,9 @@ components:
             chosen one: the time format then follows their language.
         owner:
           type: boolean
-          description: True for the member who set the household up.
+          description: >-
+            True for the household's owner: the member who set it up, until
+            they make another member the owner.
     Household:
       type: object
       required: [time_zone]
@@ -5170,7 +5343,9 @@ components:
           $ref: "#/components/schemas/MemberColour"
         owner:
           type: boolean
-          description: True for the member who set the household up.
+          description: >-
+            True for the household's owner: the member who set it up, until
+            they make another member the owner.
     Members:
       type: array
       description: >-

@@ -1853,6 +1853,12 @@ abstract class AppLocalizations {
   /// **'Or resetget a link by email to choose a new passwordreset: it signs you in without waiting.'**
   String get screensSignInPausedWayOut;
 
+  /// screens.signIn.accountDeleted
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is deleted. An email confirms it.'**
+  String get screensSignInAccountDeleted;
+
   /// screens.setup.kicker
   ///
   /// In en, this message translates to:
@@ -3394,6 +3400,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Owner'**
   String get membersOwnerTag;
+
+  /// members.makeOwnerKey
+  ///
+  /// In en, this message translates to:
+  /// **'Make owner'**
+  String get membersMakeOwnerKey;
+
+  /// members.makeOwnerName
+  ///
+  /// In en, this message translates to:
+  /// **'Make {name} the owner'**
+  String membersMakeOwnerName({required String name});
+
+  /// members.makeOwnerBar
+  ///
+  /// In en, this message translates to:
+  /// **'Change the owner'**
+  String get membersMakeOwnerBar;
+
+  /// members.makeOwnerTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Make {name} the owner?'**
+  String membersMakeOwnerTitle({required String name});
+
+  /// members.makeOwnerText
+  ///
+  /// In en, this message translates to:
+  /// **'{name} will manage the members, the invites and the household\'s settings. You stay as an ordinary member, and only {name} can hand the household back.'**
+  String membersMakeOwnerText({required String name});
+
+  /// members.makeOwnerPasswordHint
+  ///
+  /// In en, this message translates to:
+  /// **'So that nobody else can hand over your household.'**
+  String get membersMakeOwnerPasswordHint;
+
+  /// members.makeOwnerKeepKey
+  ///
+  /// In en, this message translates to:
+  /// **'Stay the owner'**
+  String get membersMakeOwnerKeepKey;
+
+  /// members.makeOwnerDone
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is now the owner.'**
+  String membersMakeOwnerDone({required String name});
 
   /// agents.title
   ///
@@ -5584,6 +5638,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That could not be saved. Try again in a moment.'**
   String get passwordFailed;
+
+  /// deleteAccount.title
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get deleteAccountTitle;
+
+  /// deleteAccount.warning
+  ///
+  /// In en, this message translates to:
+  /// **'bThis deletes your account for good.b You will be signed out on every device, and your agents will stop working. Your tasks stay in the household, with nobody on them. This cannot be undone.'**
+  String get deleteAccountWarning;
+
+  /// deleteAccount.passwordHint
+  ///
+  /// In en, this message translates to:
+  /// **'So that nobody else can delete your account.'**
+  String get deleteAccountPasswordHint;
+
+  /// deleteAccount.key
+  ///
+  /// In en, this message translates to:
+  /// **'Delete my account'**
+  String get deleteAccountKey;
+
+  /// deleteAccount.failed
+  ///
+  /// In en, this message translates to:
+  /// **'Your account could not be deleted. Try again in a moment.'**
+  String get deleteAccountFailed;
+
+  /// deleteAccount.owner
+  ///
+  /// In en, this message translates to:
+  /// **'You own this household. Before you can delete your account, make another member the owner on houseHousehouse.'**
+  String get deleteAccountOwner;
+
+  /// deleteAccount.last
+  ///
+  /// In en, this message translates to:
+  /// **'You are the only member of this household, so your account cannot be deleted in the app. To remove everything, remove the data on the server that runs your household.'**
+  String get deleteAccountLast;
+
+  /// deleteAccount.loading
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the members…'**
+  String get deleteAccountLoading;
+
+  /// deleteAccount.loadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'The members could not be loaded.'**
+  String get deleteAccountLoadFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

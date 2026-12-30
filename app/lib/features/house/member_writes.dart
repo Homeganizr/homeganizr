@@ -4,6 +4,7 @@ import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/household/members.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/session/session.dart';
 import 'invites_query.dart';
 
 part 'member_writes.g.dart';
@@ -35,6 +36,19 @@ class MemberWrites {
 
   Future<Outcome<void>> remove(String memberId) =>
       writeDelete(_ref, (api) => api.members.removeMember(memberId: memberId), after: _reread, busyWords: true);
+
+  /// Makes another member the owner. The answer is the member of this window, who no longer is.
+  Future<Outcome<Me>> makeOwner(String memberId, {required String password}) => write(
+    _ref,
+    (api) => api.members.changeHouseholdOwner(
+      body: ChangeHouseholdOwnerRequest(memberId: memberId, password: PasswordAgain(password)),
+    ),
+    after: (me) {
+      if (me != null) _ref.read(sessionProvider.notifier).updated(me);
+      _ref.read(householdMembersProvider.notifier).reread();
+    },
+    busyWords: true,
+  );
 
   void _reread() {
     _ref.read(householdMembersProvider.notifier).reread();

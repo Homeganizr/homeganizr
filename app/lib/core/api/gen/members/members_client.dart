@@ -4,6 +4,8 @@ import 'dart:convert' as convert;
 
 import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
+import '../session/models/me.dart' as models show Me;
+import 'models/change_household_owner_request.dart' as models show ChangeHouseholdOwnerRequest;
 import 'models/create_invite_request.dart' as models show CreateInviteRequest;
 import 'models/invite.dart' as models show Invite;
 import 'models/invites.dart' as models show Invites;
@@ -50,7 +52,7 @@ class MembersClient {
 
   /// Remove a member
   ///
-  /// Removes a member from the household. Only the household's owner may do it, and the owner cannot remove themselves. It cannot be undone. The member's sign-in stops working at once: their sessions end and every live connection of theirs receives session.ended. Their tasks keep going, given to nobody; the record of what they did is kept, naming nobody. Their email is free again. Every connection of the household receives members.changed and tasks.changed.
+  /// Removes a member from the household. Only the household's owner may do it, and the owner cannot remove themselves (deleteMyAccount says how they leave). It cannot be undone. The member's sign-in stops working at once: their sessions end and every live connection of theirs receives session.ended. Their tasks keep going, given to nobody; the record of what they did is kept, naming nobody. Their email is free again. Every connection of the household receives members.changed and tasks.changed.
   Future<void> removeMember({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -255,5 +257,50 @@ class MembersClient {
       cancelToken: cancelToken,
     );
     return models.Invite.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Make another member the household's owner
+  ///
+  /// Hands the household over: the member named becomes its owner, and the member making the request an ordinary member, both at once. Owner only, with the owner's own password. Only the new owner can undo it. Sessions, devices, tasks and waiting invites stay as they are. Both get a short message with no link. Every connection of the two receives me.updated, every connection of the household members.changed, and the new owner's invites.changed. Wrong passwords are counted like those of createAgentToken, on the device. A household changes its owner at most 10 times an hour (code too_many_requests). The answer is the member making the request, as getMe returns them now.
+  Future<models.Me> changeHouseholdOwner({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.ChangeHouseholdOwnerRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "PUT",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/household/owner",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.Me.fromJson(response.data as Map<String, Object?>);
   }
 }

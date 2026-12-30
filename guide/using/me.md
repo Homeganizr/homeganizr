@@ -18,6 +18,7 @@ Press the key with your first letter to open "Me". Only you can change what is h
 | "Notifications" | Phone and tablet only. See [Notifications](notifications.md). |
 | "Devices" | See and remove your devices. |
 | "Agents" | See [Agents](agents.md). |
+| "Delete account" | Delete your account for good. |
 
 "Sign out" at the bottom signs out this device.
 
@@ -38,3 +39,12 @@ Type your current password and the new one. Press "Change password". This device
 A device that you signed in on is remembered, so that wrong guesses by other people do not hold you up. The list shows each browser or phone app and when you last used it. You can have 10. A device leaves the list after 90 days without use.
 
 Press "Remove" to sign out and forget a device. Press "Sign out everywhere else" to do this for every device except this one. Agent tokens stay.
+
+## Delete your account
+
+1. Go to "Delete account" and read the warning.
+2. Type your password and press "Delete my account".
+
+You are signed out on every device, and your agent tokens stop working. Your tasks stay in the household, with nobody on them. You get an email about it. You cannot undo this.
+
+The owner must first [make another member the owner](house.md). The last member of a household cannot delete their account in the app. To remove everything, remove the data on the server.

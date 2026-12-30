@@ -359,7 +359,8 @@
       "unavailable": "Iniciar sesión no está disponible ahora mismo. Inténtalo de nuevo en un momento.",
       "help": "¿Es tu primera vez? Pide a alguien de tu hogar que te añada desde la pantalla Casa. Te enviará un enlace para crear tu contraseña.",
       "forgot": "¿Olvidaste tu contraseña?",
-      "pausedWayOut": "O <reset>recibe por correo un enlace para elegir una contraseña nueva</reset>: inicia sesión sin esperar."
+      "pausedWayOut": "O <reset>recibe por correo un enlace para elegir una contraseña nueva</reset>: inicia sesión sin esperar.",
+      "accountDeleted": "Tu cuenta se ha eliminado. Un correo lo confirma."
     },
     "setup": {
       "kicker": "Nueva partida",
@@ -663,7 +664,15 @@
     "keepKey": "Conservar miembro",
     "removeConfirmKey": "Quitar miembro",
     "removed": "{{name}} ya no está en el hogar.",
-    "ownerTag": "Propietario"
+    "ownerTag": "Propietario",
+    "makeOwnerKey": "Traspasar",
+    "makeOwnerName": "Traspasar el hogar a {{name}}",
+    "makeOwnerBar": "Traspasar el hogar",
+    "makeOwnerTitle": "¿Traspasar el hogar a {{name}}?",
+    "makeOwnerText": "{{name}} podrá gestionar los miembros, las invitaciones y los ajustes del hogar. Tú sigues en el hogar, sin esos permisos, y solo {{name}} podrá devolvértelo.",
+    "makeOwnerPasswordHint": "Para que nadie más pueda traspasar tu hogar.",
+    "makeOwnerKeepKey": "Conservar el hogar",
+    "makeOwnerDone": "El hogar ahora es de {{name}}."
   },
   "agents": {
     "title": "Agentes",
@@ -1091,5 +1100,16 @@
     "saveKey": "Guardar",
     "changed": "Tu contraseña ha cambiado. Se ha cerrado la sesión en todos los demás dispositivos.",
     "failed": "No se pudo guardar. Inténtalo de nuevo en un momento."
+  },
+  "deleteAccount": {
+    "title": "Eliminar la cuenta",
+    "warning": "<b>Esto elimina tu cuenta para siempre.</b> Se cerrará la sesión en todos tus dispositivos y tus agentes dejarán de funcionar. Tus tareas siguen en el hogar, sin nadie asignado. No se puede deshacer.",
+    "passwordHint": "Para que nadie más pueda eliminar tu cuenta.",
+    "key": "Eliminar mi cuenta",
+    "failed": "No se pudo eliminar tu cuenta. Vuelve a intentarlo en un momento.",
+    "owner": "Este hogar es tuyo. Antes de poder eliminar tu cuenta, traspásalo a otra persona en la pantalla <house>Casa</house>.",
+    "last": "En este hogar solo quedas tú, así que tu cuenta no se puede eliminar en la app. Para borrarlo todo, borra los datos en el servidor de tu hogar.",
+    "loading": "Cargando los miembros…",
+    "loadFailed": "No se pudieron cargar los miembros."
   }
 }
