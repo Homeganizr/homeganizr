@@ -413,6 +413,20 @@ func TestLeavingAndHandingOverWaitForEachOther(t *testing.T) {
 				return h.s.asBrowser(t, h.ada, http.MethodPost, "/api/v1/invites", inviteBody(t, "Pat", "pat@example.com"))
 			},
 			http.StatusForbidden, "not_household_owner", func(h house) uuid.UUID { return h.kimID }, 0},
+		{"a new time zone behind a handover",
+			func(ctx context.Context, h house) error { return h.s.handOverIn(ctx, h.adaID, h.kimID) },
+			func(t *testing.T, h house) *httptest.ResponseRecorder {
+				t.Helper()
+				return h.s.asBrowser(t, h.ada, http.MethodPatch, householdPath, `{"time_zone":"Pacific/Auckland"}`)
+			},
+			http.StatusForbidden, "not_household_owner", func(h house) uuid.UUID { return h.kimID }, 0},
+		{"new limits for agents behind a handover",
+			func(ctx context.Context, h house) error { return h.s.handOverIn(ctx, h.adaID, h.kimID) },
+			func(t *testing.T, h house) *httptest.ResponseRecorder {
+				t.Helper()
+				return h.s.asBrowser(t, h.ada, http.MethodPatch, agentSettingsPath, `{"enabled":false}`)
+			},
+			http.StatusForbidden, "not_household_owner", func(h house) uuid.UUID { return h.kimID }, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -429,6 +443,24 @@ func TestLeavingAndHandingOverWaitForEachOther(t *testing.T) {
 			assert.Zero(t, s.rows(t, "invites"))
 		})
 	}
+}
+
+// An invite is not sent again for somebody who hands the household over
+// meanwhile.
+func TestSendingAgainWaitsForAHandover(t *testing.T) {
+	t.Parallel()
+	s := newAppStack(t, proxiedConfig())
+	ada := s.newMember(t, "ada@example.com")
+	kim := s.invitedMember(t, ada, "Kim", "kim@example.com")
+	adaID, kimID := s.idOf(t, ada), s.idOf(t, kim)
+	api := membersAPI{s, ada.session()}
+	invite := api.invite(t, "Pat", "pat@example.com")
+	s.mailbox.receive(t)
+	s.clock.Advance(2 * time.Minute) // past the wait between two emails to one address
+	rec := s.during(t, func(ctx context.Context) error { return s.handOverIn(ctx, adaID, kimID) },
+		func() *httptest.ResponseRecorder { return api.tryResend(t, uuid.UUID(invite.Id)) })
+	requireRefusal(t, rec, http.StatusForbidden, "not_household_owner")
+	assert.Equal(t, kimID, s.theOwner(t))
 }
 
 // A password changed after it was checked is no longer the member's: neither

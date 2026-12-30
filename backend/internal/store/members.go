@@ -111,6 +111,11 @@ type MemberRepository interface {
 	// (HouseholdRepository.HoldShared): a change of the time zone, which writes
 	// every member's row, waits.
 	HandOver(ctx context.Context, from, to uuid.UUID, at time.Time) error
+	// HoldOwner keeps the member the owner until the transaction ends: a
+	// handover waits. ErrNotFound when they are not the owner (any more). A
+	// transaction that also writes the household's row writes that one first, in
+	// the order of a handover.
+	HoldOwner(ctx context.Context, id uuid.UUID) error
 	// HoldToRemove takes the rows that Delete takes first, in its order, for a
 	// check that has to hold until the member is deleted. ErrNotFound for the
 	// owner, as Delete.

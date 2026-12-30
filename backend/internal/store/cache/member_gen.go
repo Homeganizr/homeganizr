@@ -60,6 +60,12 @@ func (r *MemberRepository) HoldExclusive(ctx context.Context, id uuid.UUID) erro
 	return r.next.HoldExclusive(ctx, id)
 }
 
+// HoldOwner passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *MemberRepository) HoldOwner(ctx context.Context, id uuid.UUID) error {
+	return r.next.HoldOwner(ctx, id)
+}
+
 // HoldToRemove passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *MemberRepository) HoldToRemove(ctx context.Context, id uuid.UUID) error {

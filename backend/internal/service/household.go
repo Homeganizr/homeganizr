@@ -68,7 +68,8 @@ func (s *HouseholdService) ChangeTimeZone(ctx context.Context, zone string) (sto
 			return err
 		}
 		h.TimeZone, changed = zone, true
-		return nil
+		// After the household's row: see MemberRepository.HoldOwner.
+		return holdOwner(ctx, s.Members, id.MemberID)
 	})
 	if err != nil {
 		return store.Household{}, err

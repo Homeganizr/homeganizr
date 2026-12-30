@@ -161,6 +161,15 @@ func (r *MemberRepository) HandOver(ctx context.Context, from, to uuid.UUID, at 
 	return changedOne(q.SetMemberOwner(ctx, gen.SetMemberOwnerParams{ID: to, Owner: true, UpdatedAt: at}))
 }
 
+func (r *MemberRepository) HoldOwner(ctx context.Context, id uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = q.HoldOwner(ctx, id)
+	return notFound(err)
+}
+
 func (r *MemberRepository) HoldToRemove(ctx context.Context, id uuid.UUID) error {
 	q, err := queries(ctx)
 	if err != nil {

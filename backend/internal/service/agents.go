@@ -225,7 +225,11 @@ func (s *AgentService) UpdateSettings(ctx context.Context, change store.AgentSet
 			return ErrNotOwner
 		}
 		st, changed, err = s.accounts.Households.UpdateAgentSettings(ctx, change)
-		return err
+		if err != nil {
+			return err
+		}
+		// After the household's row: see MemberRepository.HoldOwner.
+		return holdOwner(ctx, s.accounts.Members, id.MemberID)
 	})
 	if err != nil {
 		return store.AgentSettings{}, err

@@ -130,6 +130,17 @@ func requireOwner(ctx context.Context, members store.MemberRepository) (store.Me
 	return m, nil
 }
 
+// holdOwner refuses with ErrNotOwner when the member is not the owner any more,
+// and otherwise keeps them the owner until the transaction ends. requireOwner
+// alone does not: a handover can end between it and the write.
+func holdOwner(ctx context.Context, members store.MemberRepository, id uuid.UUID) error {
+	err := members.HoldOwner(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrNotOwner
+	}
+	return err
+}
+
 // currentOwner is the household's owner at this moment, inside a transaction:
 // the one to tell of a change of the invites. It can be another member than the
 // one who sent an invite.
@@ -349,7 +360,7 @@ func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (sto
 	}
 	now := s.accounts.now()
 	err = s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
-		if _, err := s.owner(ctx); err != nil {
+		if err := holdOwner(ctx, s.accounts.Members, inviter.ID); err != nil {
 			return err
 		}
 		var err error

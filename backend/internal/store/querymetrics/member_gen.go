@@ -82,6 +82,13 @@ func (r *MemberRepository) HoldExclusive(ctx context.Context, id uuid.UUID) erro
 	return err
 }
 
+func (r *MemberRepository) HoldOwner(ctx context.Context, id uuid.UUID) error {
+	start := time.Now()
+	err := r.next.HoldOwner(ctx, id)
+	r.c.observe("member", "HoldOwner", start, err)
+	return err
+}
+
 func (r *MemberRepository) HoldToRemove(ctx context.Context, id uuid.UUID) error {
 	start := time.Now()
 	err := r.next.HoldToRemove(ctx, id)
