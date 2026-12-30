@@ -64,6 +64,7 @@ void main() {
     await show(tester, allowed: true, onDone: () => done += 1);
     expect(find.text(_secret), findsOneWidget);
     expect(find.text('$homeOrigin/mcp'), findsOneWidget);
+    expect(byId('button.token.setup.copy'), findsOneWidget);
     expect(find.text('Good until Sat 1 Mar.'), findsOneWidget);
     expect(find.textContaining('It will not be shown again.'), findsOneWidget);
     for (final field in ['token.secret', 'token.address']) {

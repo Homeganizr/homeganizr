@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/server/server_origin.dart';
 import '../../design/design.dart';
+import 'agent_setup_hint.dart';
 
 /// A new token, shown once in place of the form that made it.
 ///
@@ -125,6 +126,7 @@ class _NewTokenOnceState extends ConsumerState<NewTokenOnce> {
               readOnly: true,
               autocorrect: false,
             ),
+            const AgentSetupHint(id: 'token.setup'),
             ArcadeText(texts.agentsOnceGoodUntil(date: widget.goodUntil), style: context.type.small),
             Align(
               alignment: AlignmentDirectional.centerStart,

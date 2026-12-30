@@ -4097,6 +4097,36 @@ abstract class AppLocalizations {
   /// **'The household\'s limits on what agents may do are in houseHousehouse.'**
   String get agentsLimitsIn;
 
+  /// agents.setup.line
+  ///
+  /// In en, this message translates to:
+  /// **'A page tells your agent how to connect. Give it the link. The page holds no token.'**
+  String get agentsSetupLine;
+
+  /// agents.setup.copyKey
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get agentsSetupCopyKey;
+
+  /// agents.setup.copied
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied'**
+  String get agentsSetupCopied;
+
+  /// agents.setup.copyFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Copying did not work here. The page is at {link}'**
+  String agentsSetupCopyFailed({required String link});
+
+  /// agents.setup.openLink
+  ///
+  /// In en, this message translates to:
+  /// **'Open the page'**
+  String get agentsSetupOpenLink;
+
   /// household.title
   ///
   /// In en, this message translates to:

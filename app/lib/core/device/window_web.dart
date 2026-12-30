@@ -13,6 +13,7 @@ extension type _Target._(JSObject _) implements JSObject {
 
 extension type _Window._(JSObject _) implements _Target {
   external _Location get location;
+  external void open(String url, String target, String features);
 }
 
 extension type _Document._(JSObject _) implements _Target {
@@ -49,5 +50,12 @@ bool reload() {
 
 bool open(String path) {
   _window.location.assign(path);
+  return true;
+}
+
+const canOpenTab = true;
+
+bool openTab(String url) {
+  _window.open(url, '_blank', 'noopener,noreferrer');
   return true;
 }

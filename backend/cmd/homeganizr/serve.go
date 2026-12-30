@@ -14,6 +14,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/cobra"
 
+	"github.com/homeganizr/homeganizr/backend/internal/agentsetup"
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/blob"
 	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
@@ -130,7 +131,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	default:
 		log.LogAttrs(ctx, slog.LevelInfo, "serving the web app built into the binary")
 	}
-	public := newPublicHandler(apiHandler, mcpServer, metrics, cfg.HTTP, log, app.clients, web)
+	public := newPublicHandler(apiHandler, mcpServer, metrics, cfg.HTTP, log, app.clients, agentsetup.New(origin, version), web)
 
 	var lc net.ListenConfig
 	publicLn, err := lc.Listen(ctx, "tcp", cfg.Addr)

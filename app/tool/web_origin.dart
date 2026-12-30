@@ -12,7 +12,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 /// Paths that the Homeganizr server answers. Everything else belongs to the app.
-const serverPaths = ['/api', '/mcp'];
+const serverPaths = ['/api', '/mcp', '/mcp-setup.md'];
 
 const _loopbackNames = {'localhost', '127.0.0.1', '::1', '[::1]'};
 

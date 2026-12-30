@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/agentsetup"
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/blob/blobtest"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
@@ -228,7 +229,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		cookieName = api.InsecureSessionCookieName
 	}
 	return appStack{
-		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients, nil), metrics: m, pinger: p, logs: rec},
+		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients, agentsetup.New(wired.publicOrigin, "t"), nil), metrics: m, pinger: p, logs: rec},
 		clock:         c,
 		owner:         owner,
 		pool:          pool,
@@ -250,7 +251,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 			}
 		},
 		publicWith: func(h config.HTTPConfig) http.Handler {
-			return newPublicHandler(apiHandler, srv, m, h, logger, a.clients, nil)
+			return newPublicHandler(apiHandler, srv, m, h, logger, a.clients, agentsetup.New(wired.publicOrigin, "t"), nil)
 		},
 		liveChecks: checks,
 		livePings:  pings,

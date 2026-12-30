@@ -798,7 +798,14 @@
       "doneKey": "Hecho",
       "doneSaid": "El token se quitó de esta pantalla."
     },
-    "limitsIn": "Los límites del hogar sobre lo que pueden hacer los agentes están en <house>Casa</house>."
+    "limitsIn": "Los límites del hogar sobre lo que pueden hacer los agentes están en <house>Casa</house>.",
+    "setup": {
+      "line": "Una página explica a tu agente cómo conectarse. Dale el enlace. La página no contiene ningún token.",
+      "copyKey": "Copiar enlace",
+      "copied": "Enlace copiado",
+      "copyFailed": "Aquí no funcionó la copia. La página está en {{link}}",
+      "openLink": "Abrir la página"
+    }
   },
   "household": {
     "title": "Hogar",

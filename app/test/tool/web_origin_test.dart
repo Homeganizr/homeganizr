@@ -68,6 +68,11 @@ void main() {
     expect(origin.addresses.every((address) => address.isLoopback), isTrue);
   });
 
+  test('passes the page that tells an agent how to connect on to the server', () async {
+    final (_, body) = await send('GET', '/mcp-setup.md');
+    expect(body, 'GET /mcp-setup.md ');
+  });
+
   test('passes an API request on with the Host and Origin of the browser', () async {
     final (response, body) = await send(
       'POST',
