@@ -216,7 +216,7 @@ sequenceDiagram
 
 ## The owner changes the time zone
 
-The rules a member sees are in [[product#The household]]. `updateHousehold` is owner-only, checked in the service inside the transaction by the same `requireOwner` that guards members and invites ([[tenancy#Members and invites]]). The checks run in this order: owner, then the zone (422 `invalid_time_zone`, as at the household's setup), then whether it is the zone the household already has, which succeeds and does nothing. Anyone but the owner therefore gets 403 `not_household_owner` whatever they sent.
+The rules a member sees are in [[product#The household]]. `updateHousehold` is owner-only, checked in the service inside the transaction by the same `requireOwner` that guards members and invites ([[tenancy#Members and invites]]). The checks run in this order: owner, then the zone (422 `invalid_time_zone`, as at the household's setup), then whether it is the zone the household already has, which succeeds and does nothing. Anyone but the owner therefore gets 403 `not_household_owner` whatever they sent. The change holds the owner's row, so it waits for a handover in progress ([[tenancy#Members and invites]]) and is then refused for the former owner.
 
 ```mermaid
 sequenceDiagram

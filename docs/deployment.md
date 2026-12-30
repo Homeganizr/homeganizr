@@ -243,7 +243,7 @@ To try the stack without a proxy, call `http://homeganizr:8080` from a container
 | `HOMEGANIZR_SMTP_USERNAME` and `HOMEGANIZR_SMTP_PASSWORD` | Optional. Supply both for SMTP authentication over TLS. |
 | `HOMEGANIZR_SMTP_TIMEOUT` | Timeout for a delivery attempt, default 10 seconds. |
 
-For development, `mise run db:up` starts Mailpit alongside PostgreSQL and Valkey. `mise run dev` points the app at the catcher. The main checkout uses SMTP port 1025 and inbox port 8025 by default. Linked worktrees get their own `MAILPIT_SMTP_PORT` and `MAILPIT_WEB_PORT` values in the worktree block of `.env`. Open `http://localhost` on the inbox port to read test messages. The browser tests use the local catcher as well.
+For development, `mise run db:up` starts Mailpit alongside PostgreSQL and Valkey. `mise run dev` points the app at the catcher. The main checkout uses SMTP port 11025 and inbox port 8025 by default. Linked worktrees get their own `MAILPIT_SMTP_PORT` and `MAILPIT_WEB_PORT` values in the worktree block of `.env`. Open `http://localhost` on the inbox port to read test messages. The browser tests use the local catcher as well.
 
 ## Other requirements
 

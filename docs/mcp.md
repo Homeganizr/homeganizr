@@ -58,9 +58,20 @@ flowchart TD
 - **Attribution.** A tool call is the member's action through the same services: the same per-member limits, the same [[live-updates#Real-time events|live events]], the same [[product#Principles|no-blame rule]] on every result.
 - OAuth for hosted agent clients is not built.
 
+### The page of connection instructions
+
+The server serves `/mcp-setup.md`, a Markdown page that a member gives to their agent so that it knows how to connect (owner's request, 2026-12-30). Where the app links to it is in [[product#Tokens]].
+
+- It is public and needs no sign-in. It is the same for every caller.
+- It gives the address of `/mcp`, built from `HOMEGANIZR_PUBLIC_WEB_ORIGIN` and never from the request's `Host` header, the streamable HTTP transport and the header `Authorization: Bearer <token>`. It says that the server offers neither OAuth nor an `x-api-key` header, where a member creates a token, and what `401 invalid_token` means. Its examples carry a placeholder in place of the token.
+- It holds no token, no secret and nothing about the household or its members: only the address and the server's version. A test checks this.
+- It is not in the OpenAPI contract, like `/mcp` itself. It is sent with `no-cache` and an `ETag`.
+- In development `mise run dev` passes it on to the backend.
+- An app newer than its server copies a link that the server does not have yet.
+
 ### Pointing a client at a local server
 
-Create a token on House ("Agents"). The address is `/mcp` on the app's own origin: the screen shows it, and in development `mise run dev` passes `/mcp` on to the backend. Give the client the address, the streamable HTTP transport and the header `Authorization: Bearer <token>`.
+Create a token on Me ("Agents"). The address is `/mcp` on the app's own origin: the screen shows it, and in development `mise run dev` passes `/mcp` on to the backend. Give the client the address, the streamable HTTP transport and the header `Authorization: Bearer <token>`.
 
 ## Files from an agent
 

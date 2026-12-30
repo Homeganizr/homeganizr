@@ -44,6 +44,7 @@ The `docs/` folder is an Obsidian vault and plain Markdown; start at [docs/index
 - [Design brief](docs/design-brief.md) — the retro neon direction and its constraints.
 - [Architecture](docs/architecture.md) — requirements, layers, stack and links to the technical notes.
 - [Deployment](docs/deployment.md) — what an operator must prepare, starting with the two database users.
+- [Guide](guide/README.md) — how to use the app and how to run a server, for people who are not developers.
 - [How work is organised](docs/workflow.md) — vertical slices, one pull request per slice, agent roles.
 - [Review report template](docs/review-report.md) — the format every reviewing agent must use.
 - [Rules for agents](AGENTS.md) — what any agent working here must follow.
@@ -59,6 +60,7 @@ The `docs/` folder is an Obsidian vault and plain Markdown; start at [docs/index
 | `e2e/` | The browser tests. |
 | `deploy/` | The Docker Compose stack for running the app on one host. |
 | `ops/` | Configuration for the observability services. |
+| `guide/` | The guide for household members and for the person who runs a server. |
 | `docs/` | Product and design documentation. |
 | `design/mockups/` | Static HTML mockups, one folder per design direction. |
 | `assets/` | The SVG sources of the app's icons. `mise run app:icons` makes every size from them. |
