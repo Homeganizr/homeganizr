@@ -31,6 +31,7 @@ test("a token for an agent is shown once, works, and is refused once revoked", a
   await expect.poll(async () => (await shown.inputValue()).startsWith("hgz_"), "the token is shown").toBe(true);
   const token = await shown.inputValue();
   expect(await askAsAgent(page.request, token)).toBe(200);
+  await scrollTo(page, "button.token.setup.copy");
 
   await page.reload();
   await expect(byId(page, "heading.page")).toBeVisible();
@@ -42,6 +43,32 @@ test("a token for an agent is shown once, works, and is refused once revoked", a
   await press(page, "button.token.revoke.confirm");
   await expect(revoke).toHaveCount(0);
   expect(await askAsAgent(page.request, token)).toBe(401);
+});
+
+test("the page that tells an agent how to connect opens from the panel, and needs no sign-in", async ({
+  page,
+  context,
+  server,
+  otherBrowser,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "/me");
+  await scrollTo(page, "button.agents.setup.copy");
+  await press(page, "button.agents.setup.copy");
+  const link = `${server.origin}/mcp-setup.md`;
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  const opened = context.waitForEvent("page");
+  await press(page, "link.agents.setup.open");
+  const tab = await opened;
+  expect(tab.url()).toBe(link);
+  await expect(page).toHaveURL("/me");
+  await tab.close();
+
+  const stranger = await otherBrowser();
+  const answer = await stranger.request.get(link);
+  expect(answer.status()).toBe(200);
+  expect(answer.headers()["content-type"]).toBe("text/markdown; charset=utf-8");
+  expect(await answer.text()).toContain(`${server.origin}/mcp`);
 });
 
 test("'Sign out everywhere else' ends the other window's session, not this one's", async ({

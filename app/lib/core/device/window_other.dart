@@ -11,3 +11,8 @@ const canReload = false;
 bool reload() => false;
 
 bool open(String path) => false;
+
+/// The app has nothing that opens an address outside itself.
+const canOpenTab = false;
+
+bool openTab(String url) => false;

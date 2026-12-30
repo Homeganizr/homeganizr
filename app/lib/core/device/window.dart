@@ -28,6 +28,12 @@ class BrowserPage {
 
   /// Opens an address of the app as a fresh page.
   bool open(String path) => window.open(path);
+
+  /// Whether there is a browser to open a tab in.
+  bool get canOpenTab => window.canOpenTab;
+
+  /// Opens [url] in a new tab, which cannot reach back to this one.
+  bool openTab(String url) => window.openTab(url);
 }
 
 @Riverpod(keepAlive: true)

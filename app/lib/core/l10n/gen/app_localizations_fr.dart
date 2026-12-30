@@ -2430,6 +2430,23 @@ class AppLocalizationsFr extends AppLocalizations {
   String get agentsLimitsIn => 'Les limites du foyer sur ce que les agents peuvent faire se trouvent dans houseMaisonhouse.';
 
   @override
+  String get agentsSetupLine => 'Une page explique à ton agent comment se connecter. Donne-lui le lien. La page ne contient aucun jeton.';
+
+  @override
+  String get agentsSetupCopyKey => 'Copier le lien';
+
+  @override
+  String get agentsSetupCopied => 'Lien copié';
+
+  @override
+  String agentsSetupCopyFailed({required String link}) {
+    return 'La copie n\'a pas marché ici. La page est à l\'adresse $link';
+  }
+
+  @override
+  String get agentsSetupOpenLink => 'Ouvrir la page';
+
+  @override
   String get householdTitle => 'Foyer';
 
   @override

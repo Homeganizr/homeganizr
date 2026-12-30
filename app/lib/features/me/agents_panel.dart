@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/household/agent_limits.dart';
 import '../../core/l10n/l10n.dart';
 import '../../design/design.dart';
+import 'agent_setup_hint.dart';
 import 'agent_tokens.dart';
 import 'new_token_form.dart';
 
@@ -46,6 +47,7 @@ class AgentsPanel extends ConsumerWidget {
                 style: context.type.bodyDim,
               ),
               if (off) ArcadeText(texts.agentsLimitsOffLine, style: context.type.bodyDim),
+              const AgentSetupHint(id: 'agents.setup'),
             ],
           ),
           const AgentTokensSection(),

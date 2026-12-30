@@ -26,6 +26,12 @@ class _Page implements BrowserPage {
     loads.add(path);
     return true;
   }
+
+  @override
+  bool get canOpenTab => true;
+
+  @override
+  bool openTab(String url) => true;
 }
 
 class _Broken extends StatelessWidget {

@@ -772,7 +772,14 @@
       "doneKey": "Done",
       "doneSaid": "The token has been cleared from this screen."
     },
-    "limitsIn": "The household's limits on what agents may do are in <house>House</house>."
+    "limitsIn": "The household's limits on what agents may do are in <house>House</house>.",
+    "setup": {
+      "line": "A page tells your agent how to connect. Give it the link. The page holds no token.",
+      "copyKey": "Copy link",
+      "copied": "Link copied",
+      "copyFailed": "Copying did not work here. The page is at {{link}}",
+      "openLink": "Open the page"
+    }
   },
   "household": {
     "title": "Household",

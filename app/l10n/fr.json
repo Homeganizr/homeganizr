@@ -798,7 +798,14 @@
       "doneKey": "Fait",
       "doneSaid": "Le jeton a été effacé de cet écran."
     },
-    "limitsIn": "Les limites du foyer sur ce que les agents peuvent faire se trouvent dans <house>Maison</house>."
+    "limitsIn": "Les limites du foyer sur ce que les agents peuvent faire se trouvent dans <house>Maison</house>.",
+    "setup": {
+      "line": "Une page explique à ton agent comment se connecter. Donne-lui le lien. La page ne contient aucun jeton.",
+      "copyKey": "Copier le lien",
+      "copied": "Lien copié",
+      "copyFailed": "La copie n'a pas marché ici. La page est à l'adresse {{link}}",
+      "openLink": "Ouvrir la page"
+    }
   },
   "household": {
     "title": "Foyer",

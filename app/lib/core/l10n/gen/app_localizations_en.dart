@@ -2404,6 +2404,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentsLimitsIn => 'The household\'s limits on what agents may do are in houseHousehouse.';
 
   @override
+  String get agentsSetupLine => 'A page tells your agent how to connect. Give it the link. The page holds no token.';
+
+  @override
+  String get agentsSetupCopyKey => 'Copy link';
+
+  @override
+  String get agentsSetupCopied => 'Link copied';
+
+  @override
+  String agentsSetupCopyFailed({required String link}) {
+    return 'Copying did not work here. The page is at $link';
+  }
+
+  @override
+  String get agentsSetupOpenLink => 'Open the page';
+
+  @override
   String get householdTitle => 'Household';
 
   @override

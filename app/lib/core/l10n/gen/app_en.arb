@@ -3336,6 +3336,31 @@
   "@agentsLimitsIn": {
     "description": "agents.limitsIn"
   },
+  "agentsSetupLine": "A page tells your agent how to connect. Give it the link. The page holds no token.",
+  "@agentsSetupLine": {
+    "description": "agents.setup.line"
+  },
+  "agentsSetupCopyKey": "Copy link",
+  "@agentsSetupCopyKey": {
+    "description": "agents.setup.copyKey"
+  },
+  "agentsSetupCopied": "Link copied",
+  "@agentsSetupCopied": {
+    "description": "agents.setup.copied"
+  },
+  "agentsSetupCopyFailed": "Copying did not work here. The page is at {link}",
+  "@agentsSetupCopyFailed": {
+    "description": "agents.setup.copyFailed",
+    "placeholders": {
+      "link": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsSetupOpenLink": "Open the page",
+  "@agentsSetupOpenLink": {
+    "description": "agents.setup.openLink"
+  },
   "householdTitle": "Household",
   "@householdTitle": {
     "description": "household.title"
