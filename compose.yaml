@@ -117,7 +117,7 @@ services:
     image: axllent/mailpit:v1.34.1
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-11025}:1025"
       - "127.0.0.1:${MAILPIT_WEB_PORT:-8025}:8025"
 
   # An object store that speaks the S3 protocol, for the tests of the pictures

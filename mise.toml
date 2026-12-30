@@ -35,7 +35,7 @@ BACKEND_PORT = "{{ env.BACKEND_PORT | default(value='8080') }}"
 METRICS_PORT = "{{ env.METRICS_PORT | default(value='9090') }}"
 # The app in development (mise run dev): the one address to open. The links of emails lead there too.
 APP_PORT = "{{ env.APP_PORT | default(value='5180') }}"
-MAILPIT_SMTP_PORT = "{{ env.MAILPIT_SMTP_PORT | default(value='1025') }}"
+MAILPIT_SMTP_PORT = "{{ env.MAILPIT_SMTP_PORT | default(value='11025') }}"
 MAILPIT_WEB_PORT = "{{ env.MAILPIT_WEB_PORT | default(value='8025') }}"
 S3_PORT = "{{ env.S3_PORT | default(value='7070') }}"
 HOMEGANIZR_ADDR = "{{ env.HOMEGANIZR_ADDR | default(value=':' ~ env.BACKEND_PORT) }}"
