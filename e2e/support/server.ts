@@ -56,7 +56,7 @@ export async function startServer(): Promise<Server> {
       // Plain HTTP, as in development.
       HOMEGANIZR_SESSION_COOKIE_SECURE: "false",
       HOMEGANIZR_LOG_LEVEL: "warn",
-      HOMEGANIZR_SMTP_ADDR: `localhost:${process.env.MAILPIT_SMTP_PORT ?? 1025}`,
+      HOMEGANIZR_SMTP_ADDR: `localhost:${process.env.MAILPIT_SMTP_PORT ?? 11025}`,
       HOMEGANIZR_SMTP_MODE: "mailpit",
       HOMEGANIZR_SMTP_FROM: "homeganizr@example.test",
       HOMEGANIZR_SMTP_USERNAME: "",
