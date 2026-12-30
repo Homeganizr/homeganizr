@@ -915,7 +915,7 @@ other = "Este nombre tiene caracteres invisibles que no se pueden usar. Vuelve a
 other = "Esta solicitud vino de otro sitio web, así que se rechazó. Abre la aplicación y vuelve a intentarlo."
 
 ["error.not_household_owner.refused"]
-other = "Solo la persona que creó el hogar puede hacer eso."
+other = "Solo la persona propietaria del hogar puede hacer eso."
 
 ["error.device_not_found.missing"]
 other = "Ese dispositivo ya no está en tu lista."
@@ -927,7 +927,7 @@ other = "Es el dispositivo que estás usando. Cierra sesión en su lugar."
 other = "Esa persona ya no está en tu hogar."
 
 ["error.owner_cannot_be_removed.self"]
-other = "Creaste este hogar, así que no puedes quitarte."
+other = "Este hogar es tuyo, así que no puedes quitarte."
 
 ["error.unavailable.members_busy"]
 other = "Tu hogar está ocupado ahora mismo. No ha cambiado nada. Vuelve a intentarlo en un momento."
@@ -981,6 +981,33 @@ other = "No hemos podido hacerlo en este momento. No ha cambiado nada. Espera un
 
 ["error.too_many_requests.account_changes"]
 other = "Demasiados cambios en poco tiempo. No ha cambiado nada. Inténtalo más tarde."
+
+["error.owner_must_hand_over.others_remain"]
+other = "Este hogar es tuyo. Primero traspásalo a otra persona en la pantalla Casa."
+
+["error.last_member.alone"]
+other = "En este hogar solo quedas tú, así que tu cuenta no se puede eliminar aquí. Para borrarlo todo, borra los datos en tu servidor."
+
+["error.already_owner.same"]
+other = "Este hogar ya es tuyo."
+
+["mail.account_deleted.subject"]
+other = "Se eliminó tu cuenta de Homeganizr"
+
+["mail.account_deleted.body"]
+other = "Hola,\n\nSe eliminó tu cuenta de Homeganizr con tu contraseña y se cerró la sesión en todos los dispositivos. Las tareas del hogar siguen ahí, y las tuyas se quedan sin nadie asignado.\n\nSi fuiste tú, no tienes que hacer nada. Si no, avisa a la persona propietaria de tu hogar: puede volver a invitarte."
+
+["mail.handed_over.subject"]
+other = "Traspasaste tu hogar de Homeganizr"
+
+["mail.handed_over.body"]
+other = "Hola,\n\nTu hogar de Homeganizr se ha traspasado a otra persona, y se confirmó con tu contraseña. Tu cuenta sigue, sin los permisos de propiedad.\n\nSi fuiste tú, no tienes que hacer nada. Si no, cambia tu contraseña ahora, en la pantalla Yo de Homeganizr, y avisa a los demás miembros de tu hogar: solo la persona que ahora es propietaria puede devolvértelo."
+
+["mail.new_owner.subject"]
+other = "Tu hogar de Homeganizr ahora es tuyo"
+
+["mail.new_owner.body"]
+other = "Hola,\n\nLa persona propietaria de tu hogar de Homeganizr te lo ha traspasado. En la pantalla Casa ahora puedes invitar y quitar miembros, y cambiar los ajustes del hogar.\n\nNo tienes que hacer nada. Si prefieres que no sea tuyo, puedes traspasarlo a otra persona en la misma pantalla."
 
 ["mail.password_changed.subject"]
 other = "Se cambió tu contraseña de Homeganizr"

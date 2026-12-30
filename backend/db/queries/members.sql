@@ -69,6 +69,14 @@ SELECT id FROM members WHERE id = $1 AND owner AND deleted_at IS NULL FOR KEY SH
 -- name: LockMemberToRemove :one
 SELECT id FROM members WHERE id = $1 AND NOT owner AND deleted_at IS NULL FOR UPDATE;
 
+-- name: LockOwnerToChange :one
+-- FOR UPDATE, like a removal: an act of the owner holds the row FOR KEY SHARE
+-- (HoldOwner), and a handover waits for it.
+SELECT id FROM members WHERE id = $1 AND owner AND deleted_at IS NULL FOR UPDATE;
+
+-- name: SetMemberOwner :execrows
+UPDATE members SET owner = @owner, updated_at = @updated_at WHERE id = @id AND deleted_at IS NULL;
+
 -- name: MarkMemberRemoved :exec
 UPDATE members SET deleted_at = @at::timestamptz, deleted_by = @actor::uuid
 WHERE id = @id AND deleted_at IS NULL;

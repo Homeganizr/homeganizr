@@ -46,13 +46,16 @@ final class NotSetUp extends SessionState {
 }
 
 final class SignedOut extends SessionState {
-  const SignedOut({this.onPurpose = false, this.afterFirstRun = false});
+  const SignedOut({this.onPurpose = false, this.afterFirstRun = false, this.accountDeleted = false});
 
   /// "Sign out" was pressed in this window. The next sign-in opens Now, not the place where the member was.
   final bool onPurpose;
 
   /// This window showed the first run, and the server has its household meanwhile. The sign-in screen says so.
   final bool afterFirstRun;
+
+  /// The member deleted their account in this window. The sign-in screen says so.
+  final bool accountDeleted;
 }
 
 final class SignedIn extends SessionState {
@@ -111,6 +114,9 @@ class Session extends _$Session {
   Future<void>? _signOutRequest;
   bool _leaving = false;
 
+  /// The request that deletes the member's account is on its way.
+  bool _deleting = false;
+
   /// The request of [enter] that is on its way: it completes with it.
   Completer<void>? _entering;
 
@@ -137,6 +143,7 @@ class Session extends _$Session {
     _signOutRequest = null;
     _entering = null;
     _leaving = false;
+    _deleting = false;
     _wait?.stop();
     _wait = null;
     _sending = null;
@@ -227,6 +234,7 @@ class Session extends _$Session {
   /// else" is replacing it, or has just done so: then the request may only have carried the old cookie, and the server is
   /// asked again.
   void _notSignedIn({required bool replaced}) {
+    if (_deleting) return unawaited(_endedWhileDeleting());
     if (!_others.onItsWay && !replaced) return _end();
     unawaited(
       ended().then((goesOn) {
@@ -477,6 +485,28 @@ class Session extends _$Session {
     return _signOutRequest = request;
   }
 
+  /// Deletes the member's account with [send], and ends the session when it is done. A failure goes to the caller, and
+  /// the member stays signed in.
+  ///
+  /// What the features still have to send goes first, as before a sign-out: the household keeps it.
+  Future<void> deleteAccount(Future<void> Function() send) async {
+    final sameSession = _epoch.mark();
+    final wait = _wait = _jobs.send(ref.read(watchWindowProvider), onWindowGone: (_) {});
+    if (wait != null) await wait.over;
+    if (!ref.mounted || !sameSession()) return;
+    // `session.ended` can come before the answer: see [ended].
+    _deleting = true;
+    final request = send();
+    // A sign-in waits for it: the answer clears the cookie.
+    final over = _signOutRequest = request.whenComplete(() => _signOutRequest = null)..ignore();
+    try {
+      await over;
+      if (ref.mounted && sameSession()) _end(accountDeleted: true);
+    } finally {
+      if (ref.mounted && sameSession()) _deleting = false;
+    }
+  }
+
   /// `me.updated` of the live connection.
   void updated(Me me) {
     if (_held?.member.id == me.member.id) _found(me);
@@ -491,7 +521,21 @@ class Session extends _$Session {
       _end();
       return Future.value(false);
     }
+    if (_deleting) return _endedWhileDeleting();
     return _check ??= _checkSession().whenComplete(() => _check = null);
+  }
+
+  /// The session ended while the account is being deleted. Only the answer to that says why: a new password elsewhere
+  /// ends the session too.
+  Future<bool> _endedWhileDeleting() async {
+    final sameSession = _epoch.mark();
+    try {
+      await _signOutRequest;
+    } on Object {
+      // [deleteAccount] hands the failure over.
+    }
+    if (!ref.mounted || !sameSession()) return false;
+    return ended();
   }
 
   Future<bool> _checkSession() async {
@@ -580,8 +624,12 @@ class Session extends _$Session {
 
   /// Nobody is signed in any more. When another member has [takenOver] the browser, they are told nothing of what was on
   /// its way.
-  void _end({bool takenOver = false}) {
-    final ended = SignedOut(onPurpose: _leaving, afterFirstRun: state is NotSetUp);
+  void _end({bool takenOver = false, bool accountDeleted = false}) {
+    final ended = SignedOut(
+      onPurpose: _leaving || accountDeleted,
+      afterFirstRun: state is NotSetUp,
+      accountDeleted: accountDeleted,
+    );
     final stopped = _jobs.stop();
     _forget();
     if (takenOver) {
@@ -599,6 +647,7 @@ class Session extends _$Session {
     _held = null;
     if (!keepPending) _pending.clear();
     _leaving = false;
+    _deleting = false;
     _signingOut = null;
     _wait?.stop();
     _wait = null;

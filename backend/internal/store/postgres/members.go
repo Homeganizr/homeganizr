@@ -142,19 +142,53 @@ func (r *MemberRepository) HoldExclusive(ctx context.Context, id uuid.UUID) erro
 	return notFound(err)
 }
 
+func (r *MemberRepository) HandOver(ctx context.Context, from, to uuid.UUID, at time.Time) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := q.LockOwnerToChange(ctx, from); err != nil {
+		return notFound(err)
+	}
+	// Anyone but the owner.
+	if _, err := q.LockMemberToRemove(ctx, to); err != nil {
+		return notFound(err)
+	}
+	// One owner at most, also between the two statements (members_one_owner_key).
+	if err := changedOne(q.SetMemberOwner(ctx, gen.SetMemberOwnerParams{ID: from, Owner: false, UpdatedAt: at})); err != nil {
+		return err
+	}
+	return changedOne(q.SetMemberOwner(ctx, gen.SetMemberOwnerParams{ID: to, Owner: true, UpdatedAt: at}))
+}
+
+func (r *MemberRepository) HoldToRemove(ctx context.Context, id uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	return holdToRemove(ctx, q, id)
+}
+
+func holdToRemove(ctx context.Context, q *gen.Queries, id uuid.UUID) error {
+	if _, err := q.LockTasksOfMember(ctx, id); err != nil {
+		return err
+	}
+	_, err := q.LockMemberToRemove(ctx, id)
+	return notFound(err)
+}
+
 func (r *MemberRepository) Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error {
 	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
-	if _, err := q.HoldOwner(ctx, actor); err != nil {
-		return notFound(err)
+	if actor != id {
+		if _, err := q.HoldOwner(ctx, actor); err != nil {
+			return notFound(err)
+		}
 	}
-	if _, err := q.LockTasksOfMember(ctx, id); err != nil {
+	if err := holdToRemove(ctx, q, id); err != nil {
 		return err
-	}
-	if _, err := q.LockMemberToRemove(ctx, id); err != nil {
-		return notFound(err)
 	}
 	for _, step := range []func() error{
 		func() error { return q.ClearTasksAssignee(ctx, id) },

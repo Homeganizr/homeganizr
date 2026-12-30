@@ -1501,6 +1501,10 @@
   "@screensSignInPausedWayOut": {
     "description": "screens.signIn.pausedWayOut"
   },
+  "screensSignInAccountDeleted": "Your account is deleted. An email confirms it.",
+  "@screensSignInAccountDeleted": {
+    "description": "screens.signIn.accountDeleted"
+  },
   "screensSetupKicker": "New game",
   "@screensSetupKicker": {
     "description": "screens.setup.kicker"
@@ -2789,6 +2793,58 @@
   "membersOwnerTag": "Owner",
   "@membersOwnerTag": {
     "description": "members.ownerTag"
+  },
+  "membersMakeOwnerKey": "Make owner",
+  "@membersMakeOwnerKey": {
+    "description": "members.makeOwnerKey"
+  },
+  "membersMakeOwnerName": "Make {name} the owner",
+  "@membersMakeOwnerName": {
+    "description": "members.makeOwnerName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersMakeOwnerBar": "Change the owner",
+  "@membersMakeOwnerBar": {
+    "description": "members.makeOwnerBar"
+  },
+  "membersMakeOwnerTitle": "Make {name} the owner?",
+  "@membersMakeOwnerTitle": {
+    "description": "members.makeOwnerTitle",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersMakeOwnerText": "{name} will manage the members, the invites and the household's settings. You stay as an ordinary member, and only {name} can hand the household back.",
+  "@membersMakeOwnerText": {
+    "description": "members.makeOwnerText",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersMakeOwnerPasswordHint": "So that nobody else can hand over your household.",
+  "@membersMakeOwnerPasswordHint": {
+    "description": "members.makeOwnerPasswordHint"
+  },
+  "membersMakeOwnerKeepKey": "Stay the owner",
+  "@membersMakeOwnerKeepKey": {
+    "description": "members.makeOwnerKeepKey"
+  },
+  "membersMakeOwnerDone": "{name} is now the owner.",
+  "@membersMakeOwnerDone": {
+    "description": "members.makeOwnerDone",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "agentsTitle": "Agents",
   "@agentsTitle": {
@@ -4522,5 +4578,41 @@
   "passwordFailed": "That could not be saved. Try again in a moment.",
   "@passwordFailed": {
     "description": "password.failed"
+  },
+  "deleteAccountTitle": "Delete account",
+  "@deleteAccountTitle": {
+    "description": "deleteAccount.title"
+  },
+  "deleteAccountWarning": "bThis deletes your account for good.b You will be signed out on every device, and your agents will stop working. Your tasks stay in the household, with nobody on them. This cannot be undone.",
+  "@deleteAccountWarning": {
+    "description": "deleteAccount.warning"
+  },
+  "deleteAccountPasswordHint": "So that nobody else can delete your account.",
+  "@deleteAccountPasswordHint": {
+    "description": "deleteAccount.passwordHint"
+  },
+  "deleteAccountKey": "Delete my account",
+  "@deleteAccountKey": {
+    "description": "deleteAccount.key"
+  },
+  "deleteAccountFailed": "Your account could not be deleted. Try again in a moment.",
+  "@deleteAccountFailed": {
+    "description": "deleteAccount.failed"
+  },
+  "deleteAccountOwner": "You own this household. Before you can delete your account, make another member the owner on houseHousehouse.",
+  "@deleteAccountOwner": {
+    "description": "deleteAccount.owner"
+  },
+  "deleteAccountLast": "You are the only member of this household, so your account cannot be deleted in the app. To remove everything, remove the data on the server that runs your household.",
+  "@deleteAccountLast": {
+    "description": "deleteAccount.last"
+  },
+  "deleteAccountLoading": "Loading the members…",
+  "@deleteAccountLoading": {
+    "description": "deleteAccount.loading"
+  },
+  "deleteAccountLoadFailed": "The members could not be loaded.",
+  "@deleteAccountLoadFailed": {
+    "description": "deleteAccount.loadFailed"
   }
 }

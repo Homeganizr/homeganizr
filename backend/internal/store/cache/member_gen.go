@@ -42,6 +42,12 @@ func (r *MemberRepository) GetWithHousehold(ctx context.Context, id uuid.UUID) (
 	return r.next.GetWithHousehold(ctx, id)
 }
 
+// HandOver passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *MemberRepository) HandOver(ctx context.Context, from uuid.UUID, to uuid.UUID, at time.Time) error {
+	return r.next.HandOver(ctx, from, to, at)
+}
+
 // Hold passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *MemberRepository) Hold(ctx context.Context, id uuid.UUID) error {
@@ -52,6 +58,12 @@ func (r *MemberRepository) Hold(ctx context.Context, id uuid.UUID) error {
 // file to cache it: the generator then leaves it alone.
 func (r *MemberRepository) HoldExclusive(ctx context.Context, id uuid.UUID) error {
 	return r.next.HoldExclusive(ctx, id)
+}
+
+// HoldToRemove passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *MemberRepository) HoldToRemove(ctx context.Context, id uuid.UUID) error {
+	return r.next.HoldToRemove(ctx, id)
 }
 
 // List passes the call to the next layer. Write it by hand in a sibling

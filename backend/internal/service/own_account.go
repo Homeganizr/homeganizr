@@ -47,15 +47,18 @@ const (
 )
 
 // OwnAccountService changes what is a member's alone: their name and colour,
-// their password and their email (docs/product.md, "Me"). Nobody
-// changes another member's, the owner included: every method acts on the
-// signed-in member and takes no member. Its emails go through the queue of the
+// their password, their email and whether they have an account at all
+// (docs/product.md, "Me"), and for the household's owner, that they are it.
+// Nobody changes another member's, the owner included: every method acts on the
+// signed-in member. Its emails go through the queue of the
 // password reset emails.
 type OwnAccountService struct {
 	accounts *AccountService
 	mail     *MailQueue
 	origin   string
 	invites  store.InviteRepository
+	// membership removes the member who deletes their account.
+	membership *MembershipService
 	// lifetime is how long the link of a change of email works.
 	lifetime time.Duration
 	limiter  *MemberLimiter
@@ -68,8 +71,8 @@ type OwnAccountService struct {
 // NewOwnAccountService returns the service. origin is the public web address
 // the links of its emails open, lifetime how long such a link works, and
 // limiter limits a member's changes of name and colour (nil for none).
-func NewOwnAccountService(accounts *AccountService, mail *MailQueue, origin string, invites store.InviteRepository, lifetime time.Duration, limiter *MemberLimiter) *OwnAccountService {
-	return &OwnAccountService{accounts: accounts, mail: mail, origin: origin, invites: invites, lifetime: lifetime, limiter: limiter,
+func NewOwnAccountService(accounts *AccountService, mail *MailQueue, origin string, invites store.InviteRepository, membership *MembershipService, lifetime time.Duration, limiter *MemberLimiter) *OwnAccountService {
+	return &OwnAccountService{accounts: accounts, mail: mail, origin: origin, invites: invites, membership: membership, lifetime: lifetime, limiter: limiter,
 		changes: newRequestLimiter(accounts.Limits, "account_changes"), links: newRequestLimiter(accounts.Limits, "email_changes")}
 }
 

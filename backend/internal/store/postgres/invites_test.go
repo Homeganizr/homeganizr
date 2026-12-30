@@ -198,8 +198,9 @@ func TestRemovingAMemberThroughTheRepository(t *testing.T) {
 	assert.ErrorIs(t, err, store.ErrNotFound)
 	assert.Equal(t, 1, count(t, t.Context(), d.owner, `SELECT count(*) FROM members WHERE id = $1 AND deleted_at IS NULL`, owner))
 
-	// Only the owner removes somebody.
-	err = d.in(t, func(ctx context.Context) error { return members.Delete(ctx, kim, kim, at) })
+	// Only the owner removes somebody else.
+	lee := d.addMember(t, "Lee", "sky")
+	err = d.in(t, func(ctx context.Context) error { return members.Delete(ctx, kim, lee, at) })
 	assert.ErrorIs(t, err, store.ErrNotFound)
 
 	require.NoError(t, d.in(t, func(ctx context.Context) error {
@@ -223,8 +224,8 @@ func TestRemovingAMemberThroughTheRepository(t *testing.T) {
 		assert.Nil(t, done.ActedBy, "naming nobody")
 		list, err := members.List(ctx)
 		require.NoError(t, err)
-		require.Len(t, list, 1)
-		assert.Equal(t, owner, list[0].ID)
+		require.Len(t, list, 2)
+		assert.Equal(t, []uuid.UUID{owner, lee}, []uuid.UUID{list[0].ID, list[1].ID})
 		assert.ErrorIs(t, members.Delete(ctx, kim, owner, at), store.ErrNotFound)
 		return nil
 	}))

@@ -105,6 +105,7 @@ Future<void> _fill(Core core, {String name = 'Kim', String email = 'kim@example.
 const _add = 'POST /api/v1/invites';
 const _again = 'POST /api/v1/invites/kim/resend';
 const _withdraw = 'DELETE /api/v1/invites/kim';
+const _handOver = 'PUT /api/v1/household/owner';
 const _remove = 'DELETE /api/v1/members/noor';
 const _wait = 'Too many invites sent just now. Wait a little and try again.';
 
@@ -753,4 +754,134 @@ void main() {
     expect(byId('dialog.member.remove'), findsNothing);
     expect(_hasFocus('field.member.name'), isTrue);
   });
+
+  /// The answer of a handover: Sam is an ordinary member from now on.
+  Map<String, Object?> handedOver() {
+    final me = member();
+    return {
+      ...me,
+      'version': (me['version']! as int) + 1,
+      'member': {...me['member']! as Map<String, Object?>, 'owner': false},
+    };
+  }
+
+  final newRoles = [listed('sam', 'Sam', colour: 'yellow'), listed('noor', 'Noor', owner: true)];
+
+  Future<void> typeInDialog(Core core, String word) async {
+    await core.tester.enterText(_editor('member.make-owner.password'), word);
+    await core.wait();
+  }
+
+  for (final size in [phone, computer]) {
+    screenTest('Make owner at ${size.width}px: one request with the password, then the keys of the owner go', (
+      core,
+    ) async {
+      final held = Held();
+      final lists = await _open(core, invites: [kim], more: {_handOver: held.call});
+      expect(core.tester.getSemantics(_keyOf('member.make-owner.noor')).label, 'Make Noor the owner');
+      expect(_keyOf('member.make-owner.sam'), findsNothing);
+      await _pressTwice(core, 'member.make-owner.noor');
+      expect(byId('dialog.member.make-owner'), findsOneWidget);
+      expect(find.text('Make Noor the owner?'), findsOneWidget);
+      expect(await isLearnedFrom(core, 'member.make-owner.password'), isFalse);
+      await typeInDialog(core, _secret);
+      await core.tester.tap(_keyOf('member.make-owner.confirm'));
+      await core.tester.tap(_keyOf('member.make-owner.confirm'));
+      await core.wait();
+      expect(core.server.count(_handOver), 1);
+      expect(_isBusy(core.tester, 'member.make-owner.confirm'), isTrue);
+      expect(bodyOf(core.server.sent.lastWhere((request) => request.method == 'PUT')), {
+        'member_id': 'noor',
+        'password': _secret,
+      });
+      lists.members = newRoles;
+      held.answer(json(200, handedOver()));
+      await core.wait();
+      expect(byId('dialog.member.make-owner'), findsNothing);
+      expect(find.descendant(of: byId('row.member.noor'), matching: find.text('OWNER')), findsOneWidget);
+      expect(find.descendant(of: byId('row.member.sam'), matching: find.text('OWNER')), findsNothing);
+      expect(_rows(core.tester), isNot(contains('kim')));
+      expect(_keyOf('member.make-owner.noor'), findsNothing);
+      expect(_keyOf('member.remove.noor'), findsNothing);
+      expect(byId('field.member.name'), findsNothing);
+      await core.wait(const Duration(milliseconds: 200));
+      expect(saidIn(core.tester), contains('Noor is now the owner.'));
+    }, size: size);
+  }
+
+  screenTest('Stay the owner sends nothing, and the focus goes back', (core) async {
+    await _open(core);
+    await _press(core, 'member.make-owner.noor');
+    await core.tester.tap(_keyOf('member.make-owner.keep'));
+    await core.wait();
+    expect(byId('dialog.member.make-owner'), findsNothing);
+    expect(core.server.count(_handOver), 0);
+    expect(_hasFocus('button.member.make-owner.noor'), isTrue);
+  });
+
+  for (final (status, code, words, atField) in [
+    (422, 'wrong_password', "That password isn't right. Check it and try again.", true),
+    (429, 'too_many_attempts', 'Server words.', true),
+    (429, 'too_many_requests', 'Server words.', false),
+    (503, 'unavailable', 'Server words.', false),
+    (500, 'internal', 'That did not work. Try again in a moment.', false),
+  ]) {
+    screenTest('a refused handover ($code) keeps the dialog and says why', (core) async {
+      await _open(core, more: {_handOver: (_) => refusal(status, code)});
+      await _press(core, 'member.make-owner.noor');
+      await typeInDialog(core, _secret);
+      await core.tester.tap(_keyOf('member.make-owner.confirm'));
+      await core.wait();
+      final note = atField ? 'note.field.member.make-owner.password' : 'note.dialog.member.make-owner';
+      expect(find.descendant(of: byId(note), matching: find.text(words)), findsOneWidget);
+      expect(_typed(core.tester, 'member.make-owner.password'), atField ? isEmpty : _secret);
+      expect(_keyOf('member.remove.noor'), findsOneWidget);
+    });
+  }
+
+  screenTest('a handover without a password is not sent', (core) async {
+    await _open(core);
+    await _press(core, 'member.make-owner.noor');
+    await core.tester.tap(_keyOf('member.make-owner.confirm'));
+    await core.wait();
+    expect(find.text('Type your password to go on.'), findsOneWidget);
+    expect(core.server.count(_handOver), 0);
+  });
+
+  screenTest('who becomes the owner elsewhere gets the keys, the invites and the form at once', (core) async {
+    final lists = await _open(core, invites: [kim], me: notTheOwner());
+    expect(_keyOf('member.remove.sam'), findsNothing);
+    lists.members = newRoles;
+    final me = notTheOwner();
+    core.socket
+      ..say('me.updated', {
+        'me': {
+          ...me,
+          'version': (me['version']! as int) + 1,
+          'member': {...me['member']! as Map<String, Object?>, 'owner': true},
+        },
+      })
+      ..say('members.changed');
+    await core.wait();
+    // The invites are asked for from now on.
+    await core.wait();
+    expect(_keyOf('member.make-owner.sam'), findsOneWidget);
+    expect(_keyOf('member.remove.sam'), findsOneWidget);
+    expect(_rows(core.tester), ['sam', 'noor', 'kim']);
+    expect(byId('field.member.name'), findsOneWidget);
+  });
+
+  for (final language in ['en', 'fr', 'es']) {
+    screenTest('two keys on a row and the open dialog fit a small phone in $language', (core) async {
+      await _open(
+        core,
+        members: [sam, listed('noor', 'Maximilienne-Alexandrine de la Fontaine-Beauregard')],
+        me: member(language: language),
+      );
+      expectWordsApart(core.tester, within: _panel);
+      await _press(core, 'member.make-owner.noor');
+      expectWordsApart(core.tester, within: byId('dialog.member.make-owner'));
+      expect(core.tester.takeException(), isNull);
+    }, size: const Size(320, 640));
+  }
 }

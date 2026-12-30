@@ -1160,6 +1160,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get screensSignInPausedWayOut => 'Ou resetreçois par e-mail un lien pour choisir un nouveau mot de passereset : il te connecte sans attendre.';
 
   @override
+  String get screensSignInAccountDeleted => 'Ton compte est supprimé. Un e-mail le confirme.';
+
+  @override
   String get screensSetupKicker => 'Nouvelle partie';
 
   @override
@@ -2033,6 +2036,38 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get membersOwnerTag => 'Propriétaire';
+
+  @override
+  String get membersMakeOwnerKey => 'Transmettre';
+
+  @override
+  String membersMakeOwnerName({required String name}) {
+    return 'Transmettre le foyer à $name';
+  }
+
+  @override
+  String get membersMakeOwnerBar => 'Changer de propriétaire';
+
+  @override
+  String membersMakeOwnerTitle({required String name}) {
+    return 'Transmettre le foyer à $name ?';
+  }
+
+  @override
+  String membersMakeOwnerText({required String name}) {
+    return '$name pourra gérer les membres, les invitations et les réglages du foyer. Tu restes un membre ordinaire du foyer, et $name sera la seule personne à pouvoir te le rendre.';
+  }
+
+  @override
+  String get membersMakeOwnerPasswordHint => 'Pour que personne d\'autre ne puisse transmettre ton foyer.';
+
+  @override
+  String get membersMakeOwnerKeepKey => 'Rester propriétaire';
+
+  @override
+  String membersMakeOwnerDone({required String name}) {
+    return 'Le foyer appartient maintenant à $name.';
+  }
 
   @override
   String get agentsTitle => 'Agents';
@@ -3244,4 +3279,31 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get passwordFailed => 'Impossible d\'enregistrer. Réessaie dans un instant.';
+
+  @override
+  String get deleteAccountTitle => 'Supprimer le compte';
+
+  @override
+  String get deleteAccountWarning => 'bCette action supprime ton compte pour de bon.b Tous tes appareils seront déconnectés et tes agents ne fonctionneront plus. Tes tâches restent dans le foyer, sans personne assignée. C\'est irréversible.';
+
+  @override
+  String get deleteAccountPasswordHint => 'Pour que personne d\'autre ne puisse supprimer ton compte.';
+
+  @override
+  String get deleteAccountKey => 'Supprimer mon compte';
+
+  @override
+  String get deleteAccountFailed => 'Ton compte n\'a pas pu être supprimé. Réessaie dans un instant.';
+
+  @override
+  String get deleteAccountOwner => 'Ce foyer t\'appartient. Avant de pouvoir supprimer ton compte, transmets-le à un autre membre sur l\'écran houseMaisonhouse.';
+
+  @override
+  String get deleteAccountLast => 'Il ne reste que toi dans ce foyer, ton compte ne peut donc pas être supprimé dans l\'appli. Pour tout supprimer, supprime les données sur le serveur de ton foyer.';
+
+  @override
+  String get deleteAccountLoading => 'Chargement des membres…';
+
+  @override
+  String get deleteAccountLoadFailed => 'Impossible de charger les membres.';
 }

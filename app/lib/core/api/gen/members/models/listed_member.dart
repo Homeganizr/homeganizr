@@ -24,7 +24,7 @@ class const ListedMember({
   )
   required final MemberColour colour,
 
-  /// True for the member who set the household up.
+  /// True for the household's owner: the member who set it up, until they make another member the owner.
   @JsonKey(required: true, disallowNullValue: true) required final bool owner,
 
   @JsonKey(readValue: ListedMember._extras, fromJson: ListedMember._readExtras, includeToJson: false)

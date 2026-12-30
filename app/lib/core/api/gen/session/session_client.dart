@@ -6,6 +6,7 @@ import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
 import 'models/accept_invite_request.dart' as models show AcceptInviteRequest;
 import 'models/change_my_password_request.dart' as models show ChangeMyPasswordRequest;
+import 'models/delete_my_account_request.dart' as models show DeleteMyAccountRequest;
 import 'models/devices.dart' as models show Devices;
 import 'models/email_change.dart' as models show EmailChange;
 import 'models/email_change_state.dart' as models show EmailChangeState;
@@ -338,6 +339,50 @@ class SessionClient {
     );
     await _transport.request<dynamic>(
       "/api/v1/me/password",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Delete the signed-in member's account
+  ///
+  /// Deletes the account of the member making the request, for good. Asks for their password. What becomes of their data is what becomes of it when the owner removes them (removeMember): their tasks keep going, given to nobody, and the record of what they did is kept, naming nobody. Every session of theirs ends (their windows receive session.ended), their devices are forgotten, their agent tokens are revoked, and their reset links and waiting change of email stop working. Their email is free again, and a short message with no link tells that address that the account was deleted. Every connection of the household receives members.changed and tasks.changed. The household's owner is refused: they first make another member the owner (changeHouseholdOwner), and the last member stays, because the household is not erased from the app. Wrong passwords are counted like those of createAgentToken, on the device.
+  Future<void> deleteMyAccount({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.DeleteMyAccountRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/me/deletion",
       options: _options,
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,

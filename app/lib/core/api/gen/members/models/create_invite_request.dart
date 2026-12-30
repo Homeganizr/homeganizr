@@ -10,7 +10,7 @@ part 'create_invite_request.g.dart';
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const CreateInviteRequest({
-  /// The acting member's own current password, asked again because the operation opens a way into the household that outlasts the session, or changes how the member signs in. 1 to 256 characters as sent. Never stored, never logged.
+  /// The acting member's own current password, asked again because the operation opens a way into the household that outlasts the session, changes how the member signs in, deletes their account, or changes who owns the household. 1 to 256 characters as sent. Never stored, never logged.
   @JsonKey(required: true, fromJson: CreateInviteRequest._read_password, toJson: CreateInviteRequest._write_password)
   required final PasswordAgain password,
 

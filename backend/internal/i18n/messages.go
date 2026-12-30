@@ -402,6 +402,17 @@ const (
 	ErrorAccountMailUnavailable MessageID = "error.account_mail.unavailable"
 	ErrorTooManyAccountChanges  MessageID = "error.too_many_requests.account_changes"
 
+	ErrorOwnerMustHandOver MessageID = "error.owner_must_hand_over.others_remain"
+	ErrorLastMember        MessageID = "error.last_member.alone"
+	ErrorAlreadyOwner      MessageID = "error.already_owner.same"
+
+	MailAccountDeletedSubject MessageID = "mail.account_deleted.subject"
+	MailAccountDeletedBody    MessageID = "mail.account_deleted.body"
+	MailHandedOverSubject     MessageID = "mail.handed_over.subject"
+	MailHandedOverBody        MessageID = "mail.handed_over.body"
+	MailNewOwnerSubject       MessageID = "mail.new_owner.subject"
+	MailNewOwnerBody          MessageID = "mail.new_owner.body"
+
 	MailPasswordChangedSubject  MessageID = "mail.password_changed.subject"
 	MailPasswordChangedBody     MessageID = "mail.password_changed.body"
 	MailEmailChangeAskedSubject MessageID = "mail.email_change_asked.subject"

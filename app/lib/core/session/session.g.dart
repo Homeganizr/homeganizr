@@ -73,7 +73,7 @@ final class SessionProvider extends $NotifierProvider<Session, SessionState> {
   }
 }
 
-String _$sessionHash() => r'8b2b7403cb1e3ed97f170761c48c19ff37308a37';
+String _$sessionHash() => r'17a8c8b3e8c424a38b237e938134ab52d7240220';
 
 /// The one place that knows who is signed in. The browser, or on a phone the [ServerRecord], keeps the session cookie;
 /// this code never sees it.

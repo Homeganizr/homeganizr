@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 export const uniqueEmail = () => `member-${randomBytes(6).toString("hex")}@example.test`;
 
 type Recipient = { Address: string };
-type Summary = { ID: string; To: Recipient[] };
+type Summary = { ID: string; To: Recipient[]; Subject: string };
 type Detail = { Text: string; HTML: string };
 
 const mailpit = `http://localhost:${process.env.MAILPIT_WEB_PORT ?? 8025}`;
@@ -14,6 +14,20 @@ async function read<T>(address: URL): Promise<T> {
   const response = await fetch(address, { signal: AbortSignal.timeout(5_000) });
   if (!response.ok) throw new Error(`Mailpit answered ${response.status}`);
   return (await response.json()) as T;
+}
+
+/** Waits for the email to `recipient` with this subject. */
+export async function mailArrives(recipient: string, subject: string) {
+  const search = new URL("/api/v1/search", mailpit);
+  search.searchParams.set("query", `to:${recipient}`);
+  const deadline = Date.now() + 15_000;
+  do {
+    const { messages } = await read<{ messages: Summary[] }>(search);
+    if (messages.some(({ To, Subject }) => Subject === subject && To.some(({ Address }) => Address === recipient)))
+      return;
+    await sleep(200);
+  } while (Date.now() < deadline);
+  throw new Error(`no email "${subject}" arrived`);
 }
 
 /**

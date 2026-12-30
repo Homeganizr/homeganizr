@@ -20,10 +20,11 @@ import '../../shell/list_read.dart';
 import '../../shell/shell.dart';
 import 'add_member_form.dart';
 import 'invites_query.dart';
+import 'make_owner_dialog.dart';
 import 'member_writes.dart';
 
 /// The keys of the rows. Their nodes are kept by row and key.
-enum _Key { remove, resend, withdraw }
+enum _Key { makeOwner, remove, resend, withdraw }
 
 /// "Members". Everyone sees who is in the household. Only its owner also sees the waiting invites, the keys on the rows
 /// and the form that adds a member. For anyone else the invites are not even asked for.
@@ -185,6 +186,16 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     }
   }
 
+  /// [row] is the context of the key, which goes with the ownership.
+  Future<void> _makeOwner(BuildContext row, ListedMember member) async {
+    final texts = context.l10n;
+    final done = await showMakeOwner(row, member);
+    if (!mounted || !done) return;
+    announce(texts.membersMakeOwnerDone(name: member.name));
+    // The keys of the owner are gone, and the form with them.
+    moveKeyboard(_place, scope: _node(member.id, _Key.makeOwner));
+  }
+
   static List<String> _membersOf(List<ListedMember>? list) => [...?list?.map((member) => member.id)];
   static List<String> _invitesOf(List<Invite>? list) => [...?list?.map((invite) => invite.id)];
 
@@ -277,7 +288,18 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
         if (member.owner) Tag(texts.membersOwnerTag, tint: TagTint.role),
       ],
       keys: [
-        if (owner && !isMe)
+        if (owner && !isMe) ...[
+          Builder(
+            builder: (row) => ArcadeButton(
+              id: 'member.make-owner.${member.id}',
+              label: texts.membersMakeOwnerKey,
+              semanticLabel: texts.membersMakeOwnerName(name: member.name),
+              variant: ButtonVariant.secondary,
+              size: ButtonSize.sm,
+              focusNode: _node(member.id, _Key.makeOwner),
+              onPressed: () => unawaited(_makeOwner(row, member)),
+            ),
+          ),
           Builder(
             builder: (row) => ArcadeButton(
               id: 'member.remove.${member.id}',
@@ -289,6 +311,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
               onPressed: () => unawaited(_remove(row, member)),
             ),
           ),
+        ],
       ],
     );
   }

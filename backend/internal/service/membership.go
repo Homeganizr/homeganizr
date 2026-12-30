@@ -130,6 +130,22 @@ func requireOwner(ctx context.Context, members store.MemberRepository) (store.Me
 	return m, nil
 }
 
+// currentOwner is the household's owner at this moment, inside a transaction:
+// the one to tell of a change of the invites. It can be another member than the
+// one who sent an invite.
+func (s *MembershipService) currentOwner(ctx context.Context) (uuid.UUID, error) {
+	members, err := s.accounts.Members.List(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	for _, m := range members {
+		if m.Owner {
+			return m.ID, nil
+		}
+	}
+	return uuid.Nil, nil
+}
+
 // inviterEmail is the owner's sign-in address, which the invite email names:
 // the one typed at the first run by the person who held the setup code. No
 // email has confirmed it. It is named rather than the owner's name because it
@@ -232,6 +248,11 @@ func (s *MembershipService) Invite(ctx context.Context, name, email, password st
 		} else if err != nil {
 			return err
 		}
+		// Again, under the lock that a handover takes: whoever was the owner
+		// when the request came invites nobody once they are not.
+		if _, err := s.owner(ctx); err != nil {
+			return err
+		}
 		if err := s.room(ctx, email); err != nil {
 			return err
 		}
@@ -328,6 +349,9 @@ func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (sto
 	}
 	now := s.accounts.now()
 	err = s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
+		if _, err := s.owner(ctx); err != nil {
+			return err
+		}
 		var err error
 		// Beside the link in use, which keeps working: the new one takes its
 		// place once its email is accepted.
@@ -419,9 +443,8 @@ type inviteDelivery struct {
 	// invite's from the start, and its delivery changes nothing.
 	hash   []byte
 	resend bool
-	// invite and owner say which invite that is, and whom to tell of the
-	// change.
-	invite, owner uuid.UUID
+	// invite says which invite that is.
+	invite uuid.UUID
 }
 
 // send hands the invite's email to the queue. from is the owner's
@@ -431,7 +454,7 @@ func (s *MembershipService) send(ctx context.Context, slot *mailSlot, invite sto
 	job := inviteDelivery{
 		email: invite.Email, token: token, inviter: from, language: inviter.Language,
 		requestID: observability.RequestIDFrom(ctx), days: lifetimeDays(s.cfg.InviteLifetime),
-		hash: hash, resend: resend, invite: invite.ID, owner: inviter.ID,
+		hash: hash, resend: resend, invite: invite.ID,
 	}
 	slot.send(mailJob{
 		run:  func(ctx context.Context) { s.deliver(ctx, job) },
@@ -563,12 +586,16 @@ func (s *MembershipService) promotePending(ctx context.Context, job inviteDelive
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), invitePromoteTimeout)
 	defer cancel()
 	var promoted bool
+	var owner uuid.UUID
 	var err error
 	wait := invitePromoteBackoff
 	for attempt := 1; ; attempt++ {
 		err = s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
 			var err error
-			promoted, err = s.invites.Promote(ctx, job.invite, job.hash)
+			if promoted, err = s.invites.Promote(ctx, job.invite, job.hash); err != nil {
+				return err
+			}
+			owner, err = s.currentOwner(ctx)
 			return err
 		})
 		if err == nil || attempt == invitePromoteAttempts {
@@ -591,7 +618,7 @@ func (s *MembershipService) promotePending(ctx context.Context, job inviteDelive
 		return
 	}
 	if promoted {
-		s.accounts.publish(ctx, events.ToMember(job.owner), events.Message{Type: events.TypeInvitesChanged})
+		s.accounts.publish(ctx, events.ToMember(owner), events.Message{Type: events.TypeInvitesChanged})
 	}
 }
 
@@ -611,9 +638,13 @@ func (s *MembershipService) recordFailure(ctx context.Context, job inviteDeliver
 // link nobody holds stays until the next send replaces it).
 func (s *MembershipService) markFailed(ctx context.Context, job inviteDelivery) {
 	var marked bool
+	var owner uuid.UUID
 	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		marked, err = s.invites.FailResend(ctx, job.invite, job.hash)
+		if marked, err = s.invites.FailResend(ctx, job.invite, job.hash); err != nil {
+			return err
+		}
+		owner, err = s.currentOwner(ctx)
 		return err
 	})
 	if err != nil {
@@ -622,7 +653,7 @@ func (s *MembershipService) markFailed(ctx context.Context, job inviteDelivery) 
 		return
 	}
 	if marked {
-		s.accounts.publish(ctx, events.ToMember(job.owner), events.Message{Type: events.TypeInvitesChanged})
+		s.accounts.publish(ctx, events.ToMember(owner), events.Message{Type: events.TypeInvitesChanged})
 	}
 }
 
@@ -794,9 +825,43 @@ func freeColour(members []store.Member) (string, bool) {
 	return "", false
 }
 
-// RemoveMember retires a member and their credentials, ends their sessions
+// RemoveMember removes another member, for the owner (remove). Owner only; the
+// owner cannot remove themselves.
+func (s *MembershipService) RemoveMember(ctx context.Context, memberID uuid.UUID) error {
+	return s.remove(ctx, memberID, removal{
+		begin: func(ctx context.Context) (uuid.UUID, error) {
+			owner, err := s.owner(ctx)
+			if err == nil && memberID == owner.ID {
+				err = ErrOwnerCannotBeRemoved
+			}
+			return owner.ID, err
+		},
+		refused: func(ctx context.Context) error {
+			// The household can have another owner by now.
+			if _, err := s.owner(ctx); err != nil {
+				return err
+			}
+			return ErrMemberNotFound
+		},
+	})
+}
+
+// removal is what differs between the owner removing a member and a member
+// deleting their own account. Each function runs inside the transaction.
+type removal struct {
+	// begin runs first and says who acts.
+	begin func(ctx context.Context) (actor uuid.UUID, err error)
+	// held, unless nil, runs under the tasks lock, before anything changes.
+	held func(ctx context.Context) error
+	// refused says why the member was not there to remove, or the actor was not
+	// allowed to.
+	refused func(ctx context.Context) error
+}
+
+// remove retires a member and their credentials, ends their sessions
 // and tokens, and leaves their tasks to nobody. What they did stays
-// recorded, naming nobody. Owner only; the owner cannot remove themselves.
+// recorded, naming nobody. It is the one way out of the household, whoever
+// acts.
 // The locks follow the order of every change to tasks: the tasks lock,
 // then the rows of the tasks given to the member, then the member's row. A
 // write in the member's name that races the removal holds the
@@ -804,7 +869,7 @@ func freeColour(members []store.Member) (string, bool) {
 // before it creates a session): it waits for the removal, then is refused,
 // and writes nothing that names them. Every live connection of the member
 // ends.
-func (s *MembershipService) RemoveMember(ctx context.Context, memberID uuid.UUID) error {
+func (s *MembershipService) remove(ctx context.Context, memberID uuid.UUID, r removal) error {
 	var finish func(disconnect bool)
 	disconnect := false
 	defer func() {
@@ -813,21 +878,23 @@ func (s *MembershipService) RemoveMember(ctx context.Context, memberID uuid.UUID
 		}
 	}()
 	err := s.accounts.Tx.Do(ctx, func(ctx context.Context) error {
-		owner, err := s.owner(ctx)
+		actor, err := r.begin(ctx)
 		if err != nil {
 			return err
-		}
-		if memberID == owner.ID {
-			return ErrOwnerCannotBeRemoved
 		}
 		if err := s.tasks.Lock(ctx); errors.Is(err, store.ErrTasksBusy) {
 			return ErrTasksBusy
 		} else if err != nil {
 			return err
 		}
-		err = s.accounts.Members.Delete(ctx, memberID, owner.ID, s.accounts.now())
+		if r.held != nil {
+			if err := r.held(ctx); err != nil {
+				return err
+			}
+		}
+		err = s.accounts.Members.Delete(ctx, memberID, actor, s.accounts.now())
 		if errors.Is(err, store.ErrNotFound) {
-			return ErrMemberNotFound
+			return r.refused(ctx)
 		}
 		if err != nil {
 			return err

@@ -60,6 +60,13 @@ func (r *MemberRepository) GetWithHousehold(ctx context.Context, id uuid.UUID) (
 	return r0, r1, err
 }
 
+func (r *MemberRepository) HandOver(ctx context.Context, from uuid.UUID, to uuid.UUID, at time.Time) error {
+	start := time.Now()
+	err := r.next.HandOver(ctx, from, to, at)
+	r.log.Observe(ctx, "member", "HandOver", start, err)
+	return err
+}
+
 func (r *MemberRepository) Hold(ctx context.Context, id uuid.UUID) error {
 	start := time.Now()
 	err := r.next.Hold(ctx, id)
@@ -71,6 +78,13 @@ func (r *MemberRepository) HoldExclusive(ctx context.Context, id uuid.UUID) erro
 	start := time.Now()
 	err := r.next.HoldExclusive(ctx, id)
 	r.log.Observe(ctx, "member", "HoldExclusive", start, err)
+	return err
+}
+
+func (r *MemberRepository) HoldToRemove(ctx context.Context, id uuid.UUID) error {
+	start := time.Now()
+	err := r.next.HoldToRemove(ctx, id)
+	r.log.Observe(ctx, "member", "HoldToRemove", start, err)
 	return err
 }
 

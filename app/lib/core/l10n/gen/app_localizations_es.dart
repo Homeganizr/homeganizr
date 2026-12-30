@@ -1160,6 +1160,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screensSignInPausedWayOut => 'O resetrecibe por correo un enlace para elegir una contraseña nuevareset: inicia sesión sin esperar.';
 
   @override
+  String get screensSignInAccountDeleted => 'Tu cuenta se ha eliminado. Un correo lo confirma.';
+
+  @override
   String get screensSetupKicker => 'Nueva partida';
 
   @override
@@ -2033,6 +2036,38 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get membersOwnerTag => 'Propietario';
+
+  @override
+  String get membersMakeOwnerKey => 'Traspasar';
+
+  @override
+  String membersMakeOwnerName({required String name}) {
+    return 'Traspasar el hogar a $name';
+  }
+
+  @override
+  String get membersMakeOwnerBar => 'Traspasar el hogar';
+
+  @override
+  String membersMakeOwnerTitle({required String name}) {
+    return '¿Traspasar el hogar a $name?';
+  }
+
+  @override
+  String membersMakeOwnerText({required String name}) {
+    return '$name podrá gestionar los miembros, las invitaciones y los ajustes del hogar. Tú sigues en el hogar, sin esos permisos, y solo $name podrá devolvértelo.';
+  }
+
+  @override
+  String get membersMakeOwnerPasswordHint => 'Para que nadie más pueda traspasar tu hogar.';
+
+  @override
+  String get membersMakeOwnerKeepKey => 'Conservar el hogar';
+
+  @override
+  String membersMakeOwnerDone({required String name}) {
+    return 'El hogar ahora es de $name.';
+  }
 
   @override
   String get agentsTitle => 'Agentes';
@@ -3244,4 +3279,31 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get passwordFailed => 'No se pudo guardar. Inténtalo de nuevo en un momento.';
+
+  @override
+  String get deleteAccountTitle => 'Eliminar la cuenta';
+
+  @override
+  String get deleteAccountWarning => 'bEsto elimina tu cuenta para siempre.b Se cerrará la sesión en todos tus dispositivos y tus agentes dejarán de funcionar. Tus tareas siguen en el hogar, sin nadie asignado. No se puede deshacer.';
+
+  @override
+  String get deleteAccountPasswordHint => 'Para que nadie más pueda eliminar tu cuenta.';
+
+  @override
+  String get deleteAccountKey => 'Eliminar mi cuenta';
+
+  @override
+  String get deleteAccountFailed => 'No se pudo eliminar tu cuenta. Vuelve a intentarlo en un momento.';
+
+  @override
+  String get deleteAccountOwner => 'Este hogar es tuyo. Antes de poder eliminar tu cuenta, traspásalo a otra persona en la pantalla houseCasahouse.';
+
+  @override
+  String get deleteAccountLast => 'En este hogar solo quedas tú, así que tu cuenta no se puede eliminar en la app. Para borrarlo todo, borra los datos en el servidor de tu hogar.';
+
+  @override
+  String get deleteAccountLoading => 'Cargando los miembros…';
+
+  @override
+  String get deleteAccountLoadFailed => 'No se pudieron cargar los miembros.';
 }

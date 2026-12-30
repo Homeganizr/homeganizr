@@ -13,7 +13,7 @@ class const EmailConfirmation({
   /// Opaque single-use token from the confirmation link.
   @JsonKey(required: true, disallowNullValue: true) required final String token,
 
-  /// The acting member's own current password, asked again because the operation opens a way into the household that outlasts the session, or changes how the member signs in. 1 to 256 characters as sent. Never stored, never logged.
+  /// The acting member's own current password, asked again because the operation opens a way into the household that outlasts the session, changes how the member signs in, deletes their account, or changes who owns the household. 1 to 256 characters as sent. Never stored, never logged.
   @JsonKey(required: true, fromJson: EmailConfirmation._read_password, toJson: EmailConfirmation._write_password)
   required final PasswordAgain password,
 }) with _$EmailConfirmation {

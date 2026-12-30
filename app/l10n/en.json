@@ -337,7 +337,8 @@
       "unavailable": "Sign-in is not available right now. Try again in a moment.",
       "help": "New here? Ask someone in your household to add you on the House screen. They will send you a link to set your password.",
       "forgot": "Forgot your password?",
-      "pausedWayOut": "Or <reset>get a link by email to choose a new password</reset>: it signs you in without waiting."
+      "pausedWayOut": "Or <reset>get a link by email to choose a new password</reset>: it signs you in without waiting.",
+      "accountDeleted": "Your account is deleted. An email confirms it."
     },
     "setup": {
       "kicker": "New game",
@@ -639,7 +640,15 @@
     "keepKey": "Keep member",
     "removeConfirmKey": "Remove member",
     "removed": "{{name}} removed.",
-    "ownerTag": "Owner"
+    "ownerTag": "Owner",
+    "makeOwnerKey": "Make owner",
+    "makeOwnerName": "Make {{name}} the owner",
+    "makeOwnerBar": "Change the owner",
+    "makeOwnerTitle": "Make {{name}} the owner?",
+    "makeOwnerText": "{{name}} will manage the members, the invites and the household's settings. You stay as an ordinary member, and only {{name}} can hand the household back.",
+    "makeOwnerPasswordHint": "So that nobody else can hand over your household.",
+    "makeOwnerKeepKey": "Stay the owner",
+    "makeOwnerDone": "{{name}} is now the owner."
   },
   "agents": {
     "title": "Agents",
@@ -1057,5 +1066,16 @@
     "saveKey": "Change password",
     "changed": "Your password is changed. Every other device is signed out.",
     "failed": "That could not be saved. Try again in a moment."
+  },
+  "deleteAccount": {
+    "title": "Delete account",
+    "warning": "<b>This deletes your account for good.</b> You will be signed out on every device, and your agents will stop working. Your tasks stay in the household, with nobody on them. This cannot be undone.",
+    "passwordHint": "So that nobody else can delete your account.",
+    "key": "Delete my account",
+    "failed": "Your account could not be deleted. Try again in a moment.",
+    "owner": "You own this household. Before you can delete your account, make another member the owner on <house>House</house>.",
+    "last": "You are the only member of this household, so your account cannot be deleted in the app. To remove everything, remove the data on the server that runs your household.",
+    "loading": "Loading the members…",
+    "loadFailed": "The members could not be loaded."
   }
 }
