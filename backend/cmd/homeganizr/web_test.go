@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/agentsetup"
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/webui"
@@ -199,4 +200,12 @@ func TestWebRequestsHaveTheirOwnRouteAndLogLevel(t *testing.T) {
 	assert.Equal(t, "INFO", lines[4].Level)
 	assert.Equal(t, "unmatched", lines[4].Str(observability.KeyRoute))
 	assert.NotContains(t, s.logs.Text(), "/rooms/abc", "never the raw path")
+}
+
+func TestTheAgentSetupPageComesBeforeTheWebApp(t *testing.T) {
+	t.Parallel()
+	s := newWebStack(t)
+	rec := s.do(t, http.MethodGet, agentsetup.Path, "")
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "text/markdown; charset=utf-8", rec.Header().Get("Content-Type"))
 }

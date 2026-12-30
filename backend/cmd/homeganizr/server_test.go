@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/agentsetup"
 	"github.com/homeganizr/homeganizr/backend/internal/appversion"
 	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
@@ -86,7 +87,7 @@ func newStackWithWeb(t *testing.T, cfg config.HTTPConfig, p *pinger, web http.Ha
 	h := handler.New(service.NewHealthService(repo, "t"), nil, nil, nil)
 	apiHandler, srv, err := newAPI(h, m, cfg, logger, "t", apiAuth{})
 	require.NoError(t, err)
-	return stack{public: newPublicHandler(apiHandler, srv, m, cfg, logger, clientaddr.New(nil), web), metrics: m, pinger: p, logs: rec}
+	return stack{public: newPublicHandler(apiHandler, srv, m, cfg, logger, clientaddr.New(nil), agentsetup.New("https://web.example.test", "t"), web), metrics: m, pinger: p, logs: rec}
 }
 
 func (s stack) do(t *testing.T, method, target, body string) *httptest.ResponseRecorder {
