@@ -30,13 +30,14 @@ Visitors of a `public` demo can write text in tasks, places and things, and ever
 
 ## Before you start
 
-- Use a separate installation with a new, empty database. Give it its own folder, database volume and Valkey.
+- Demo mode is not in version `0.0.9` or earlier. An earlier server ignores these settings and starts as a normal server.
+- Run the demo on another computer than the server of your own household, with a new, empty database. On one computer, a second copy of the stack in another folder is the same stack: it uses the same database and replaces the server that runs.
 - A server with `HOMEGANIZR_DEMO_MODE` does not start on a database that holds a normal household. It changes nothing there, and its log says why.
 - A server without `HOMEGANIZR_DEMO_MODE` does not start on the database of a demo, because anyone may know that sign-in. To make a normal server of it, start with a new, empty database.
 
 ## Set it up
 
-1. Install a second server. See [Install](install.md). The stack asks for the mail settings, but a demo does not use them. Put any valid value there, such as `localhost:25`.
+1. Install a server on that computer. See [Install](install.md). The stack asks for the mail settings, but a demo does not use them. Put any valid value there, such as `localhost:25`.
 2. Put this in a file `compose.override.yaml` next to `compose.yaml`:
 
    ```yaml

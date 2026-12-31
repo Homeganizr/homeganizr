@@ -8,7 +8,7 @@ weight: 9
 
 The web app comes with the server, so it needs no work. The project publishes the server only. It does not publish a phone app in an app store. You can build the app yourself from the repository.
 
-Build the same version as your server: check out its tag first. The full steps are in the file [`app/README.md`](../../app/README.md), in the part "Phones and tablets". The tool `mise` installs what the build needs from the repository.
+Build the same version as your server: check out its tag first. The full steps are in the file [`app/README.md`](../../app/README.md), in the part "Phones and tablets". The tool `mise` installs most of what the build needs from the repository. The parts below name the rest.
 
 ## Android
 

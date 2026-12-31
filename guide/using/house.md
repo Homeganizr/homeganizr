@@ -23,7 +23,7 @@ A household holds up to five people, waiting invites included. The server limits
 
 ## Remove a member (owner)
 
-Press "Remove" next to the member. The person can no longer sign in. Their tasks stay, with nobody on them. You cannot undo this.
+Press "Remove" next to the member, then "Remove member" to confirm. The person can no longer sign in. Their tasks stay, with nobody on them. You cannot undo this.
 
 ## Make another member the owner (owner)
 

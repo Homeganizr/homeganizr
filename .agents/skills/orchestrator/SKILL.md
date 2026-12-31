@@ -54,6 +54,7 @@ Have the integrator fetch and verify `origin/main` before starting independent w
 4. Have the integrator prepare one pull request with commits in the order listed in the workflow. Its head is the unit of CI verification.
 5. Coordinate review and QA under the workflow's review rules. Request a walkthrough recording once, in the final QA brief after the fixes.
 6. Update the docs in the same pull request. Check relevant sections and diagrams against `docs/index.md`.
+7. Run the docs check on the notes and guide pages that describe the change, as "The docs check" in `docs/workflow.md` says.
 
 ## Review and deliver
 
@@ -81,6 +82,8 @@ A pull request from someone who is not a collaborator follows "Outside contribut
 ## Keep the docs current
 
 Use `docs/index.md` for vault links, diagrams and when to split a topic. Record new shared rules in `AGENTS.md`, process changes in `docs/workflow.md` and orchestration instructions here.
+
+The docs check is part of every change to behaviour and of every release: follow "The docs check" in `docs/workflow.md`. Brief the `docs-checker` with the commit to read, the changed notes and guide pages, and a report file path outside the repository. Correct a wrong document yourself. Treat a finding where the code is wrong, or where the documents do not settle the question, as a code defect or a product decision. Before you ask the owner for a version tag, make sure a check has read every note and guide page changed since the previous tag, and tell the owner what the check could not verify.
 
 In a cycle that merges without the owner, follow "Cycles that merge without the owner" in `docs/workflow.md`. After the cycle, collect every "Decided without a rule" item, write each into the doc where it belongs, marked as decided in a cycle with its date, and name them in your report. The owner reverses one whenever they wish.
 

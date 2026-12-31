@@ -10,7 +10,7 @@ The stack saves the database each night at `HOMEGANIZR_BACKUP_TIME` (in UTC) int
 
 Pictures on disk are copied to `pictures/` in the same folder. Keep the dumps and this folder together. Pictures in an object store are not in the backup. Use the backup of your object store for them.
 
-Make a backup now:
+Make a backup now, in `deploy/`:
 
 ```sh
 docker compose run --rm backup now
@@ -25,6 +25,8 @@ A dump holds everything, including the hashes of passwords (scrambled forms of t
 ## Restore
 
 A restore works only into a new, empty server. It refuses a database that already holds data.
+
+Use the version that made the dump, or a later one. An earlier version refuses the database.
 
 1. Set up the server as in [Install](install.md), with its own `.env`. Do not start it yet.
 2. Put the dump and the `pictures/` folder into the backup folder. Give them to user 999: `sudo chown -R 999:999 /var/backups/homeganizr`.
