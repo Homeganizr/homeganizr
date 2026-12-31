@@ -15,7 +15,7 @@ An agent is an AI assistant or a script. It connects with MCP (Model Context Pro
 3. In your assistant, add a new MCP server or connector, and give it this address.
 4. Your assistant opens a page of your server. Check the name of the assistant and where your answer goes.
 5. Sign in on that page with your email and password. If you use two-step sign-in, type a code too. The page asks for this each time, also when you are signed in to the app.
-6. Choose "Read-only" or "Read and write", and press "Approve". To connect nothing, press "Refuse".
+6. Choose "Read-only" or "Read and write", and press "Approve". The page offers "Read and write" only when the assistant asked for it. To connect nothing, press "Refuse".
 
 The page waits 10 minutes for your answer. Go on only if you just started this yourself. If the page says that Homeganizr could not check who made the assistant, its name is only what it calls itself. Many good assistants show this line.
 

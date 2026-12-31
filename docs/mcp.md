@@ -6,7 +6,7 @@ tags:
 
 # Model Context Protocol
 
-Status: The tool catalogue is served and a member's agent calls it with a personal access token, within the household's limits and the token's own. OAuth for hosted agent clients is planned.
+Status: The tool catalogue is served and a member's agent calls it with a connection approved on the server's own page (OAuth) or with a personal access token, within the household's limits and its own.
 
 Part of [[architecture]]. See [[product#Agent access]] for the member-facing specification.
 
@@ -33,13 +33,15 @@ The backend serves MCP over streamable HTTP at `/mcp` using the official Go SDK.
 
 ## Member access
 
-See [[product#Agent access]] for what a member and the owner see. A member's agent presents a personal access token issued in the app.
+See [[product#Agent access]] for what a member and the owner see. A member's agent presents the access token of a connection that the member approved ([[#Connecting with OAuth]]) or a personal access token issued in the app.
 
 ```mermaid
 flowchart TD
     R[Request to /mcp] --> H{Authorization header?}
-    H -- none --> Pub[Public tools only: health]
-    H -- Bearer token --> T{Token known, not expired, not revoked, member exists?}
+    H -- none --> Pub{A call of the health tool?}
+    Pub -- yes --> PubOk[Answered]
+    Pub -- no --> Ch[401 with WWW-Authenticate: where an assistant asks]
+    H -- Bearer token --> T{A personal token or a connection's access token: known, not expired, not ended, member exists?}
     T -- no --> G{Failure counted: address over its limit?}
     G -- yes --> W[429 with Retry-After]
     G -- no --> U[401 invalid_token, one answer for every case]
@@ -50,20 +52,56 @@ flowchart TD
 ```
 
 - **The carrier** is `Authorization: Bearer <token>`, read at `/mcp` only and checked before any MCP message is read. The HTTP API never honours a token, and `/mcp` never honours the session cookie. So an operation marked `x-mcp: false` is out of an agent's reach and not merely out of its tool list; as a second barrier, the pipeline drops an identity that came from a token on every such operation, whether or not it needs a member. The token reader is one more [[tenancy#Identity carriers|identity carrier]]: below it, a request is handled as a browser's is ([[tenancy#The one household]]). How a token is stored is in [[tenancy#Agent tokens]].
-- **A token that does not work** (unknown, malformed, expired, revoked, or of a member who is gone) gets HTTP 401 with `WWW-Authenticate: Bearer error="invalid_token"` and code `invalid_token`, the same answer in every case. Failures are counted per network address ([[tenancy#Agent tokens]]); past the limit a failed use gets 429 `too_many_requests` with `Retry-After`. A valid token is accepted whatever its address has done.
-- **Without a header** only public tools are listed (today, health). A member tool called that way answers `not_signed_in`.
+- **A token that does not work** (unknown, malformed, expired, revoked, or of a member who is gone) gets HTTP 401 with `WWW-Authenticate: Bearer error="invalid_token"`, followed by the same `resource_metadata` and `scope` as a request without a header (not on a `public` demo), and code `invalid_token`, the same answer in every case. Failures are counted per network address ([[tenancy#Agent tokens]]); past the limit a failed use gets 429 `too_many_requests` with `Retry-After`. A valid token is accepted whatever its address has done.
+- **Without a header** the answer is HTTP 401 `not_signed_in` with `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp", scope="read write"`, which is how an assistant finds where to ask. `initialize` and `tools/list` are refused this way too. One call still passes: a POST of at most 4 KiB that calls a public tool, which today is only `get_health`. On a `public` demo nothing is asked for, and a request without a header passes as before.
 - **The token is looked up again on every tool call**, so revoking it or removing the member stops the very next call.
 - **The tool policy** is the production implementation of the server's policy hook (`AgentPolicy` in `backend/internal/service/agentpolicy.go`). A tool is available when agent access is on for the household, the household has not switched the tool off, the token holds the tool, and the token is read and write or the tool only reads. The household's limits are read once per request and never kept longer, so a switch acts on existing tokens at once. A tool that is not available is left out of `tools/list`, and a call to it is a tool result with the reason: `agent_access_off`, `tool_disabled` or `tool_not_on_token`. **It fails closed:** when the limits or the token's tools cannot be read, the tool is hidden, a call to it answers `unavailable` (nothing was done; try again in a moment), and one Error is logged per request.
 - **Reading or changing, and the groups, come from the contract.** A `GET` operation reads; any other changes something unless it carries `x-mcp-read-only: true` (the schedule preview; never allowed on a `DELETE`). Every tool that needs a member carries `x-mcp-group`, one of the root `x-mcp-groups` (`reading`, `tasks`, `things`, `you`); `mcpgen` fails on a missing or unknown group. It sets the MCP read-only and destructive hints and, with `-catalog`, writes the catalogue the app shows (`backend/internal/toolcatalog/catalog_gen.go`), which `GET /api/v1/agent-settings` returns in display order.
 - **Attribution.** A tool call is the member's action through the same services: the same per-member limits, the same [[live-updates#Real-time events|live events]], the same [[product#Principles|no-blame rule]] on every result.
-- OAuth for hosted agent clients is not built.
+
+### Connecting with OAuth
+
+An assistant that is given only the server's address connects through the server's own authorization server ([[product#Connecting an assistant]]). The rules follow the MCP authorization specification, version 2026-07-28: OAuth 2.1 with PKCE (S256 only), protected resource metadata (RFC 9728), server metadata (RFC 8414), resource indicators (RFC 8707), the issuer in the answer (RFC 9207), Client ID Metadata Documents, loopback redirects on any port (RFC 8252) and revocation (RFC 7009). Dynamic registration (RFC 7591) is deprecated in that version and is kept because many clients still need it.
+
+```mermaid
+sequenceDiagram
+    participant A as Assistant
+    participant B as Member's browser
+    participant S as Server
+    A->>S: POST /mcp without a token
+    S-->>A: 401, WWW-Authenticate with resource_metadata
+    A->>S: GET /.well-known/oauth-protected-resource/mcp, then /.well-known/oauth-authorization-server
+    opt no metadata document of its own
+        A->>S: POST /oauth/register
+        S-->>A: a client_id that holds the description
+    end
+    A->>B: opens /oauth/authorize with a PKCE challenge
+    B->>S: email and password, then the code of two-step sign-in
+    S->>S: reads the client's metadata document, if its client_id is an address
+    B->>S: approve or refuse
+    S-->>B: a page that moves on to the client's redirect address, with a code
+    A->>S: POST /oauth/token with the code and the verifier
+    S-->>A: access token (1 hour) and refresh token (works once)
+    A->>S: POST /mcp with the access token
+```
+
+- **The paths** are outside the OpenAPI contract and are served by `backend/internal/oauthweb/`: `/.well-known/oauth-protected-resource` (also with `/mcp` after it), `/.well-known/oauth-authorization-server`, `/oauth/authorize` (GET shows the page, POST takes its steps), `/oauth/register`, `/oauth/token` (the `authorization_code` and `refresh_token` grants) and `/oauth/revoke`. Any other `/oauth` path answers 404, and a POST body is at most 16 KiB. The public address in the metadata comes from `HOMEGANIZR_PUBLIC_WEB_ORIGIN`, never from the request.
+- **Clients are public**: no client secret. A client is known in one of two ways. Its `client_id` is the https address of its metadata document; or it registers, and the server stores nothing: the `client_id` it gets back is `hgc_` followed by the encoded name and redirect addresses. That value is not signed. It needs no signature, because it claims nothing the page does not show as unchecked, and a code is only ever sent to a redirect address inside it.
+- **Redirect addresses**: https, or http on this computer with any port; an exact match otherwise; no fragment and no user part; a host in ASCII without an escaped letter, so a look-alike host is refused. A redirect to an app's own scheme is refused.
+- **A metadata document is read only after a full sign-in** on the page (`backend/internal/oauthclient/`), so a stranger cannot make the server send requests: https on port 443, a host name and not an address, public addresses only (checked when the connection is made), no proxy, no redirect, 5 seconds, 10 KiB. It must name the same `client_id`. A document that cannot be read ends the approval.
+- **The page** ([[tenancy#Connections of assistants]] for what is stored) is plain HTML without script. It sends a strict `Content-Security-Policy` (`default-src 'none'`, `form-action 'self'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY` and `no-store`. A POST from another site is refused. An approval is bound to the browser by the cookie `__Host-homeganizr_connect` (HttpOnly, SameSite=Strict) and a value in the page; both are needed. The way back to the client is a page with a `Refresh` header and a link, not a redirect status, because browsers apply `form-action` to a redirect after a form.
+- **Scopes** are `read` and `write`; `write` includes reading. A request that names no known scope is shown as asking for both. The member can give less than asked.
+- **Tokens.** An access token lasts 1 hour. A refresh token works once and brings a new pair. The one used last brings the same pair again for 1 minute, in case an answer was lost; after that minute it ends the connection, as any older one does at any time, and as a code used twice does. A code lasts 1 minute, an approval page 10 minutes.
+- **At `/mcp`** an access token is a second [[tenancy#Identity carriers|identity carrier]] beside the personal token, with the same policy and the same single 401 answer. An access token that just ran out is not counted as a failure; a wrong code, verifier, client, refresh token or access token is, in the limit of [[tenancy#Agent tokens]].
+- **Left out:** CORS for clients that run in a browser page, OpenID discovery, step-up with `insufficient_scope` (a refused tool says so in its result), confidential clients, a cache of metadata documents, logos.
+- **Known limits.** In a home whose own devices have public IPv6 addresses, the reading of a metadata document can reach such a device over https; only a signed-in member can cause it, and nothing of the answer is shown unless it is a valid document (accepted on the security reviewer's advice). Two approval pages open in one browser: signing in on the second ends the first.
 
 ### The page of connection instructions
 
 The server serves `/mcp-setup.md`, a Markdown page that a member gives to their agent so that it knows how to connect (owner's request, 2026-12-30). Where the app links to it is in [[product#Tokens]].
 
 - It is public and needs no sign-in. It is the same for every caller.
-- It gives the address of `/mcp`, built from `HOMEGANIZR_PUBLIC_WEB_ORIGIN` and never from the request's `Host` header, the streamable HTTP transport and the header `Authorization: Bearer <token>`. It says that the server offers neither OAuth nor an `x-api-key` header, where a member creates a token, and what `401 invalid_token` means. Its examples carry a placeholder in place of the token.
+- It gives the address of `/mcp`, built from `HOMEGANIZR_PUBLIC_WEB_ORIGIN` and never from the request's `Host` header, and the streamable HTTP transport. It names OAuth first: give the client the address and approve it in the browser. The token in the header `Authorization: Bearer <token>` comes second, for a client without OAuth, with where a member creates one. It says that there is no `x-api-key` header and what the 401 answers mean. Its examples carry a placeholder in place of the token.
 - It holds no token, no secret and nothing about the household or its members: only the address and the server's version. A test checks this.
 - It is not in the OpenAPI contract, like `/mcp` itself. It is sent with `no-cache` and an `ETag`.
 - In development `mise run dev` passes it on to the backend.
@@ -71,7 +109,7 @@ The server serves `/mcp-setup.md`, a Markdown page that a member gives to their 
 
 ### Pointing a client at a local server
 
-Create a token on Me ("Agents"). The address is `/mcp` on the app's own origin: the screen shows it, and in development `mise run dev` passes `/mcp` on to the backend. Give the client the address, the streamable HTTP transport and the header `Authorization: Bearer <token>`.
+The address is `/mcp` on the app's own origin: Me ("Agents") shows it, and in development `mise run dev` passes `/mcp` on to the backend. With a client that knows OAuth, give it the address only, for example `claude mcp add --transport http homeganizr <origin>/mcp`, and approve it in the browser. Otherwise create a token on Me and give the client the address, the streamable HTTP transport and the header `Authorization: Bearer <token>`.
 
 ## Files from an agent
 

@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: The first person sets the household up with the server's setup code, the others join by invite. Members sign in, choose a new password from an emailed link, manage members, describe the home as a tree of places and keep track of things in it ([[places]]), and use Now, Upcoming, All tasks and the task editor, pausing and deleting included. A member's agent can use the household with a personal access token ([[#Agent access]]). See [[#Screens in v1]] for the remaining scope.
+Status: The first person sets the household up with the server's setup code, the others join by invite. Members sign in, choose a new password from an emailed link, manage members, describe the home as a tree of places and keep track of things in it ([[places]]), and use Now, Upcoming, All tasks and the task editor, pausing and deleting included. A member's agent can use the household: the member connects an assistant from the server's own approval page, or gives it a personal access token ([[#Agent access]]). See [[#Screens in v1]] for the remaining scope.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -622,7 +622,7 @@ Members are managed on the House screen (see [[#Screens in v1]]), in its Members
   - For the limit on one mailbox, spellings that differ only by a tag after a plus sign (`kim+home@…`, `kim+work@…`) count as one mailbox. That is for counting mail only: the invite keeps the full address, tag included, and "Already invited" and sign-in still compare the full address ([[#One address, however it is encoded]]).
   - A refused invite is not stored and a refused "Send again" changes nothing: the earlier link keeps working. Tries at opening a link are limited: 10 an hour for one link, 20 for one network address. A restart of the server keeps the counts of this list; on a server set up without Valkey it starts them again ([[tenancy#Where the counts live]]).
 - **Removing a member** (main orchestrator) asks for confirmation, naming them. It cannot be undone. Their sign-in stops working and their remembered devices are forgotten ([[#Devices]]). Open windows with a live connection go straight to sign-in. A window still connecting returns to sign-in when it rechecks the session ([[#Live updates]]). Their tasks keep going, assigned to nobody. Nothing they did is shown differently, and nothing about past work is listed ([[#Principles]], principle 1). Their email is free again: they can be invited again, as a new member.
-- **What is erased** (owner's decision, 2026-12-31: deleting an account erases everything about the person). The removal erases the member's name, email, password, devices, agent tokens, two-step sign-in and waiting email change, and an invite that waits at their address. It also erases every withdrawn invite of the household, since after a change of email nothing says which one was theirs. An emptied line stays so that the household's history works: what they did is shown as done by "Former member". Members who left before this rule existed are erased when the server is upgraded. Three things can still name the person: text that someone typed in a task, a step, a place or an item; an invite still waiting at an address they had before a change of email, which the owner sees and can withdraw; and a backup made earlier. The guide names the typed text and the backup.
+- **What is erased** (owner's decision, 2026-12-31: deleting an account erases everything about the person). The removal erases the member's name, email, password, devices, agent tokens, connected assistants, two-step sign-in and waiting email change, and an invite that waits at their address. It also erases every withdrawn invite of the household, since after a change of email nothing says which one was theirs. An emptied line stays so that the household's history works: what they did is shown as done by "Former member". Members who left before this rule existed are erased when the server is upgraded. Three things can still name the person: text that someone typed in a task, a step, a place or an item; an invite still waiting at an address they had before a change of email, which the owner sees and can withdraw; and a backup made earlier. The guide names the typed text and the backup.
 - **Live.** A member who joins or is removed appears on, or leaves, every open House screen and the task editor's person choice without a reload; the owner's list of waiting invites follows too.
 - **Agents.** The member list has a generated MCP tool. Invitations, removals and the first-run setup stay in the app because they control who can sign in or send mail outside the household. A member's agent can read the member list with a token ([[#Agent access]]).
 - A member changes their own name and colour on [[#Me]]. Forgotten passwords are in [[#Forgotten password]]. The owner marker and the household's settings are in [[#The household]].
@@ -794,7 +794,7 @@ stateDiagram-v2
     Remembered --> [*]: the same, or 90 days without use
 ```
 
-**The password, asked again.** Being signed in ends: after 30 days unused, after 90 days in any case, or when the member signs out everywhere else. Two actions create a way into the household that outlasts all of that, so each asks for the member's own password, every time (orchestrator's decision after the security review, 2026-12-13, **open to the owner's correction**):
+**The password, asked again.** Being signed in ends: after 30 days unused, after 90 days in any case, or when the member signs out everywhere else. Two actions in the app create a way into the household that outlasts all of that, so each asks for the member's own password, every time (orchestrator's decision after the security review, 2026-12-13, **open to the owner's correction**). Connecting an assistant is a third way in; it happens on the server's own page, which asks for a full sign-in ([[#Connecting an assistant]]). The two in the app:
 
 - **Creating an agent token** ([[#Tokens]]): a token works for up to a year.
 - **Inviting a member** ([[#Members and invites]]), which only the owner does: the invited person becomes a member for good.
@@ -887,7 +887,7 @@ How it is built is in [[tenancy#Sessions on a phone or a tablet]] and [[frontend
 | Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, places, items, [[#Steps of a task|steps]]. Restates the schedule in a plain sentence and [[#Next dates in the editor\|previews the next three dates]]. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with [[#Done before\|completion history]], pause and delete ([[#All tasks]]). |
 | Things | The home as a tree of places, with Find and the items kept at Home; a page for each place, a form for each item, the "Expiring soon" and "Running low" lists, and a label to print for a place. See [[places#Screens]]. |
 | House | Manage the household's members, with the owner marked. The owner can hand the household over ([[#Handing the household over]]). Rooms are managed on Things. "Household" holds the household's time zone and its limits for agents, changed by the owner and read by everyone ([[#The household]]). Two lines link to Things and to Me. Members and invites follow [[#Members and invites]]. |
-| Me | What belongs to one member: profile, email, password, two-step sign-in, language, [[#Time format\|time format]], notifications on a phone or a tablet, devices, agent tokens and sign-out ([[#Me]]). |
+| Me | What belongs to one member: profile, email, password, two-step sign-in, language, [[#Time format\|time format]], notifications on a phone or a tablet, devices, connected assistants, agent tokens and sign-out ([[#Me]]). |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
 | Forgot your password | Opened from sign-in: ask for a link by email, then choose a new password from the link ([[#Forgotten password]]). |
 | Your server | Phone app only: the address of the household's server ([[#The app on a phone or a tablet]]). |
@@ -926,9 +926,43 @@ A member can let an agent (an AI assistant or a script) use the household throug
 - **A member who is removed** loses their tokens with their sign-in.
 - The token list follows live to the member's other windows.
 
+### Connecting an assistant
+
+A member can connect an assistant by giving it only the address of the server (owner's decisions, 2026-12-31; the other points are the orchestrator's, of the same day, and open to the owner's correction). This is OAuth, and the server is its own authorization server: nothing depends on an outside identity service. It is the way to connect an agent from now on. A [[#Tokens|token]] that exists keeps working until its member revokes it, and the screen that makes tokens stays for now; it is removed later, in a step of its own.
+
+```mermaid
+sequenceDiagram
+    actor M as Member
+    participant A as Assistant
+    participant S as Server
+    M->>A: the address of the server
+    A->>S: a call without a token
+    S-->>A: 401, and where to ask
+    A->>M: opens the server's page in a browser
+    M->>S: email, password (and code)
+    S-->>M: who asks, and for what
+    M->>S: approve, read-only or read and write
+    S-->>M: a code, carried back to the assistant by the browser
+    A->>S: the code
+    S-->>A: its tokens
+    A->>S: calls the tools
+```
+
+- **The address.** The Agents panel on [[#Me]] shows the address to give, with a "Copy" key. The page of connection instructions names this way first and the token second ([[mcp#The page of connection instructions]]).
+- **The page is the server's own**, not the app: plain HTML, so that it works in any browser an assistant opens, in English, French and Spanish, with the look of [[design-brief]] as far as plain HTML allows. It asks for the email and the password every time, also when the member is signed in to the app in that browser, and for the code of a member with [[#Two-step sign-in]]. It signs nobody in to the app and remembers no device. Wrong passwords and wrong codes count as at sign-in.
+- **What the page says.** The assistant's name, as text that a stranger wrote; the site it comes from, or that nobody could check who made it; where the answer goes; and the access asked for. A site is shown in lower case and in the form a name server knows, so a look-alike name cannot pass for another; "A program on this computer" stands for a program on the member's own machine.
+- **Approve or refuse.** The member chooses "Read-only", which is preselected, or "Read and write" when the assistant asked for it, and can refuse. Nobody is sent anywhere before they answer. A request that is not valid ends on a page of the server.
+- **Connected assistants.** The Agents panel lists the member's connections under "Connected assistants": the name, "From" its site or the note that nobody could check it, read-only or read and write, "Connected" a date, and "Last used" a date or "Not used yet". "End access" asks once ("It stops working at once. To come back, the assistant has to be approved again.") and the assistant's next call is refused. Nobody sees another member's connections, the owner included. The list follows changes without a reload.
+- **The household's limits apply** as they do to tokens ([[#The household's limits]]): agent access off, read only and a tool switched off act on a connection at once. A connection holds the tools its access allowed when it was made and never gains one added later. A member can approve a connection while agent access is off; it works when the owner switches access on.
+- **How long it lasts.** A connection ends after 90 days in which the assistant did not renew it, and after 365 days in any case; the assistant then asks again. A member has at most 10 connections, and at most as many new ones in 30 days as new tokens (50 by default, counted apart from tokens).
+- **What ends it.** The member's "End access", the assistant giving it back, the removal of the member or the deletion of their account, which erases it with the rest ([[#Members and invites]]). **A new password keeps the connections**, as it keeps tokens; it drops only an approval that was still waiting. Signing out of other devices changes nothing for them.
+- **A call without a token is refused** with the address where an assistant asks. Only the health tool still answers without one. An agent with a token sees no change.
+- **A `public` demo** refuses new connections, as it refuses new tokens ([[#Demo servers]]).
+- **Not built:** assistants that run inside a web page of another site, and logos of assistants.
+
 ### The household's limits
 
-- **Only the owner changes them**; every member sees them on House, in the "Household" panel ([[#The household]]). The owner has one switch for agent access as a whole and one switch per tool. A new household starts with agent access on and every tool allowed (orchestrator's decision: nothing can use it until a member creates a token). A tool added to the app later arrives allowed.
+- **Only the owner changes them**; every member sees them on House, in the "Household" panel ([[#The household]]). The owner has one switch for agent access as a whole and one switch per tool. A new household starts with agent access on and every tool allowed (orchestrator's decision: nothing can use it until a member creates a token or connects an assistant). A tool added to the app later arrives allowed.
 - **A token works within both limits**: a tool is available to an agent only when agent access is on, the household allows the tool, and the token has it. A member narrows, never widens.
 - **Switching off acts at once** on every existing token. Switching back on gives the tools back to the tokens that had them; nothing is issued again.
 - When agent access is off, members can still see and revoke their tokens, and creating one is still possible; the screen says plainly that agents cannot use the household right now.
@@ -940,7 +974,7 @@ A member can let an agent (an AI assistant or a script) use the household throug
 - **Read:** Now, Upcoming, the list of tasks and one task, places, items, the search, the "Expiring soon" and "Running low" lists, members, the member's own profile, and the schedule preview.
 - **Change:** create and edit tasks; pause, resume and delete them; complete, discard and undo occurrences; create, rename, move, reorder and delete places; create, edit, count, move and delete items; set and remove the picture of a place or an item; the member's own language and time format.
 - **Deleting a task is offered to agents** (owner's decision, replacing "deleting stays in the app"): a task delete keeps the task in the database ([[#Deleting]]). It is a tool that changes something, so a read-only token never has it, the owner can switch it off and a member can leave it out. An agent gets no confirmation dialog, so the tool's description says plainly that the task leaves every list and that the app offers no way to bring it back.
-- **Staying in the app:** sign-in, setting up the household, members and invites, deleting an account, handing the household over, the member's devices, tokens themselves, the household's time zone and the household's limits. A token is honoured on the agent endpoint only, never on the app's API, so these are out of an agent's reach and not merely out of its tool list.
+- **Staying in the app:** sign-in, setting up the household, members and invites, deleting an account, handing the household over, the member's devices, tokens themselves, connecting an assistant and ending its access, the household's time zone and the household's limits. A token is honoured on the agent endpoint only, never on the app's API, so these are out of an agent's reach and not merely out of its tool list.
 - The public health tool needs no token and stays reachable whatever the household's switch says.
 - An agent sees only the tools it may use. Calling another is refused with a plain reason.
 - The same limits apply as in the app ([[#Limits]]): an agent's changes count with its member's.
@@ -955,9 +989,8 @@ A member can let an agent (an AI assistant or a script) use the household throug
 ### On House
 
 - The household's limits are in the "Household" panel ([[#The household]]): switches for the owner, the same list read-only for the others.
-- A panel, "Agents", on [[#Me]]. It holds the member's tokens and "New token", and says that the household's limits are on House.
+- A panel, "Agents", on [[#Me]]. It holds the address to give an assistant, the connected assistants ([[#Connecting an assistant]]), the member's tokens and "New token", and says that the household's limits are on House.
 - The switches and the token's tools are grouped: Reading, Tasks, Things, You. Each tool has a plain name in the member's language ("Complete a task"), not its technical name. One exception: a window left open across an update can meet a tool it has no name for, and shows its technical name until it is refreshed (orchestrator's decision).
-- Not built here: OAuth for hosted agent clients.
 
 An eligible operation ships its MCP tool with its HTTP operation. The contract marks operations reserved for the app.
 
@@ -970,13 +1003,13 @@ A server can be a demo: it holds a household that the server makes up, lets peop
   - `public` is for anyone. Everything works that does not disturb the other visitors.
 - **The household** has three people, with rooms, places, items and tasks of every kind. Two of the people can be signed in as: the owner and another member, with one password for both. Visitors share these accounts.
 - **A line on every screen** says that this is a demo and when everything goes back to how it began.
-- **The reset** signs everybody out and removes everything visitors made, pictures and agent tokens included. It also runs each time the server starts.
+- **The reset** signs everybody out and removes everything visitors made, pictures, agent tokens and connected assistants included. It also runs each time the server starts.
 - **No email is sent** by either kind. Invites and password links therefore never arrive, and the app says so where it would promise an email.
 - **What a `public` demo refuses**, with a note at the place of the action that says why:
   - changing the password or the email, deleting the account, signing out other devices;
   - turning two-step sign-in on or off, making new recovery codes, and the owner turning it off for a member;
   - inviting or removing people, handing the household over;
-  - changing the household's settings or its limits for agents, creating an agent token;
+  - changing the household's settings or its limits for agents, creating an agent token, connecting an assistant;
   - adding a picture.
 - **What a `public` demo allows.** Text typed in tasks, places and items, which every other visitor sees until the reset. A visitor can also change the name, colour, language and time format of the shared account.
 - **The sign-in screen of a `public` demo** shows the email and the password, with a key that fills them in.
@@ -999,7 +1032,7 @@ What belongs to one member is on a screen of its own, "Me", apart from House (ow
   - While a change waits, the panel says so, with the new address and a way to cancel. A new request replaces the earlier one. A password change or a password reset cancels it.
   - **It says nothing about who is a member.** The answer is the same whether the new address is free, is another member's or has an invite. In the last two cases nothing is sent to it, and the change simply waits until it runs out. Asking for one's own current address is refused plainly.
 - **Delete account** (owner's decision, 2026-12-30). The last panel before Sign out. It holds a warning and the member's password, with no second dialog. Afterwards the sign-in screen says that the account is deleted, and an email to the member's address says the same.
-  - What happens to the member's tasks and history is what happens when the owner removes a member ([[#Members and invites]]): their tasks become unassigned, every device is signed out, agent tokens stop working and a waiting email change ends. Their name, their email and the rest of their personal data are erased from the database, as after a removal. The email that says so is still sent to the address they had.
+  - What happens to the member's tasks and history is what happens when the owner removes a member ([[#Members and invites]]): their tasks become unassigned, every device is signed out, agent tokens and connected assistants stop working and a waiting email change ends. Their name, their email and the rest of their personal data are erased from the database, as after a removal. The email that says so is still sent to the address they had.
   - **The owner** sees an explanation in place of the form while other members remain: hand the household over first ([[#Handing the household over]]).
   - **The last member** sees an explanation too: the household's data is removed by removing the server's data. The app erases no household.
   - An agent cannot delete an account.
