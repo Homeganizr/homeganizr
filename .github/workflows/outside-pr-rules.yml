@@ -122,9 +122,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: 2026.12.6 # the version that setup-tools uses; a script test keeps the two in step
+          version: 2026.12.22 # the version that setup-tools uses; a script test keeps the two in step
           install_args: node
           cache: false
       - name: Read the pull request and run the deterministic checks
@@ -170,9 +170,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: 2026.12.6
+          version: 2026.12.22
           install_args: node
           cache: false
       - name: Download the prompt
@@ -183,8 +183,8 @@ jobs:
       # A person bumps the version and the hash together, from that version's manifest.json (see the Claude Code setup page).
       - name: Install Claude Code, pinned and checked
         env:
-          CLAUDE_VERSION: 2.1.346
-          CLAUDE_SHA256: b76dfbed1b73751a5485bb8d44ea15325854909ac82010a77143b6210c220d06
+          CLAUDE_VERSION: 2.1.352
+          CLAUDE_SHA256: 8bc94a846d365351c589c3e249b3c15de0f4fa7b17e32b903ad137d9cfdfa2fa
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/claude-bin"
@@ -264,9 +264,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: 2026.12.6
+          version: 2026.12.22
           install_args: node
           cache: false
       # A missing artifact is allowed: the script turns it into "could not check".

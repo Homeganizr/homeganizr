@@ -11,12 +11,12 @@
     "e2e": "node scripts/e2e.mjs"
   },
   "devDependencies": {
-    "@napi-rs/canvas": "1.0.13",
-    "@playwright/test": "1.66.0",
+    "@napi-rs/canvas": "1.2.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "jsqr": "1.4.0",
     "pdfjs-dist": "6.5.438",
-    "prettier": "3.10.2",
-    "typescript": "5.9.3"
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
   }
 }
