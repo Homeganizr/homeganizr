@@ -48,7 +48,7 @@ To turn it on:
 
 From then on, the app asks for a code at every sign-in, on every device. Devices that are signed in stay signed in. Agents work as before.
 
-After 10 wrong codes, codes from the authenticator app do not work for 15 minutes. Each further wrong code makes the wait longer, up to a day. Only someone who has your password can cause this. If it was not you, use a recovery code to sign in, and choose a new password.
+After 10 wrong codes, codes from the authenticator app do not work for 15 minutes. Each further wrong code makes the wait longer, up to a day. Only someone who has your password can cause this. If it was not you, use a recovery code to sign in, and choose a new password. The wait goes on until it ends, but nobody can make it longer without the new password.
 
 A recovery code signs you in when you do not have your authenticator app. Each one works once. The panel shows how many are left. To replace them all, press "Make new recovery codes" and give your password and a code from your authenticator app.
 
