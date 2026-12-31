@@ -1329,6 +1329,34 @@ other = "You're the only member left, so your account can't be deleted here. To 
 description = "House screen, Members panel: the owner chose themselves as the new owner. Normally the screen does not offer it."
 other = "You're the owner already."
 
+["second_step.needed"]
+description = "Sign-in screen, after the right password of a member who has two-step sign-in on: what to do next."
+other = "Now type the code from your authenticator app."
+
+["error.second_step_over.start_again"]
+description = "Sign-in screen, code step: the step ran out after 5 minutes, or ended after several codes that were not right, and the member starts again with their password. Never blaming."
+other = "This step is over. Sign in again with your email and password."
+
+["error.wrong_code.again"]
+description = "At the field for a code, when signing in and on the Me screen: the code is not right, too old, or was used already. Never blaming."
+other = "That code didn't work. Each code works once: wait for the next one and try again."
+
+["error.two_step_on.already"]
+description = "Me screen, Two-step sign-in panel: the member turned it on from another screen meanwhile."
+other = "Two-step sign-in is on already."
+
+["error.two_step_off.already"]
+description = "Me screen, Two-step sign-in panel, and House screen, a member's line: it was turned off from another screen meanwhile."
+other = "Two-step sign-in is off already."
+
+["error.two_step_setup_over.start_again"]
+description = "Me screen, Two-step sign-in panel: the member took more than 15 minutes to type the first code, so the key shown no longer works."
+other = "This set-up ran out. Start it again."
+
+["error.own_two_step.on_me"]
+description = "House screen, Members panel: the owner tried to turn off their own two-step sign-in there. Normally the screen does not offer it. \"Me\" is the name of the screen."
+other = "You turn off your own two-step sign-in on Me."
+
 ["mail.account_deleted.subject"]
 description = "Subject of the email that tells a member their account was deleted, which they asked for with their password. Sent in the language they had saved, to the address they had."
 other = "Your Homeganizr account was deleted"

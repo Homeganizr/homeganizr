@@ -173,6 +173,37 @@ const (
 // long as a device is remembered without being used.
 const DevicesCookieLifetime = 90 * 24 * time.Hour
 
+// The names of the cookie of the second step of signing in, chosen by the
+// Secure setting for the same reason as the session cookie's.
+const (
+	SecondStepCookieName         = "__Host-homeganizr_second_step"
+	InsecureSecondStepCookieName = "homeganizr_second_step"
+)
+
+// IssueSecondStep is the Set-Cookie value that ties the second step of signing
+// in to this browser: its half of the proof (service.SecondStep), without which
+// the half in the answer is worth nothing. HttpOnly, SameSite=Strict, Path=/,
+// without Domain, and Secure as the session cookie. It is no session: only
+// completeSignIn reads it (DeviceCookie.Request).
+func (c *SessionCookie) IssueSecondStep(value string, remaining time.Duration) string {
+	return (&http.Cookie{
+		Name:     secondStepCookieName(c.secure),
+		Value:    value,
+		Path:     "/",
+		MaxAge:   max(1, int(remaining/time.Second)),
+		HttpOnly: true,
+		Secure:   c.secure,
+		SameSite: http.SameSiteStrictMode,
+	}).String()
+}
+
+func secondStepCookieName(secure bool) string {
+	if secure {
+		return SecondStepCookieName
+	}
+	return InsecureSecondStepCookieName
+}
+
 // DeviceCookie reads and writes the devices cookie: up to five markers, one
 // per member who signed in in this browser, which let a sign-in tell a device
 // it knows from a new one. HttpOnly, SameSite=Strict, Path=/, without Domain,
@@ -204,14 +235,17 @@ func NewDeviceCookie(secure bool) *DeviceCookie {
 func (c *DeviceCookie) Name() string { return c.name }
 
 // Request is what r says about its browser: the markers its devices cookie
-// carries (none when it is malformed, too long or holds more than five) and
-// its User-Agent.
+// carries (none when it is malformed, too long or holds more than five), its
+// cookie of the second step of signing in and its User-Agent.
 func (c *DeviceCookie) Request(r *http.Request) device.Request {
 	req := device.Request{UserAgent: r.Header.Get("User-Agent")}
 	if ck, err := r.Cookie(c.name); err == nil {
 		if markers, ok := device.Parse(ck.Value); ok {
 			req.Markers = markers
 		}
+	}
+	if ck, err := r.Cookie(secondStepCookieName(c.secure)); err == nil {
+		req.SecondStep = ck.Value
 	}
 	return req
 }

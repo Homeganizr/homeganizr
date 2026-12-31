@@ -69,7 +69,7 @@ func (h *Handler) RequestPasswordReset(ctx context.Context, req gen.RequestPassw
 }
 
 // ResetPassword sets the new password with the link's token and signs this
-// browser in.
+// browser in, or, with two-step sign-in, leads to the second step.
 func (h *Handler) ResetPassword(ctx context.Context, req gen.ResetPasswordRequestObject) (gen.ResetPasswordResponseObject, error) {
 	if h.passwordResets == nil {
 		return gen.ResetPassword503JSONResponse{PasswordResetUnavailableJSONResponse: passwordResetUnavailable(ctx)}, nil
@@ -81,6 +81,9 @@ func (h *Handler) ResetPassword(ctx context.Context, req gen.ResetPasswordReques
 	signedIn, err := h.passwordResets.Reset(ctx, body.Token, body.Password, clientFrom(ctx))
 	var tooMany *service.TooManyError
 	switch {
+	case err == nil && signedIn.SecondStep != nil:
+		body, cookie := h.secondStep(ctx, signedIn.SecondStep)
+		return gen.ResetPassword202JSONResponse{Body: body, Headers: gen.ResetPassword202ResponseHeaders{SetCookie: &cookie}}, nil
 	case err == nil:
 		cookie := h.cookies.Issue(signedIn.Token)
 		return gen.ResetPassword201JSONResponse{Body: meToAPI(signedIn.Me), Headers: gen.ResetPassword201ResponseHeaders{SetCookie: &cookie}}, nil

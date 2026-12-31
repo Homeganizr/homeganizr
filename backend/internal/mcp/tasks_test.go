@@ -252,9 +252,9 @@ func newNow(t *testing.T, call func(string, map[string]any) *sdk.CallToolResult)
 	return out
 }
 
-type fakeMembers struct{ members []store.Member }
+type fakeMembers struct{ members []service.ListedMember }
 
-func (f fakeMembers) List(context.Context) ([]store.Member, error) { return f.members, nil }
+func (f fakeMembers) List(context.Context) ([]service.ListedMember, error) { return f.members, nil }
 
 // The task tools call the same service as the HTTP operations, as the
 // member the request is identified as.
@@ -262,7 +262,7 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	id := auth.Identity{MemberID: uuid.New(), Language: "en"}
 	tasks := newFakeTasks()
 	sam := store.Member{ID: id.MemberID, Name: "Sam", Colour: "lime"}
-	h, err := api.NewHandler(handler.New(stubHealth{}, nil, nil, nil).WithTasks(tasks).WithMembers(fakeMembers{[]store.Member{sam}}), api.PipelineConfig{
+	h, err := api.NewHandler(handler.New(stubHealth{}, nil, nil, nil).WithTasks(tasks).WithMembers(fakeMembers{[]service.ListedMember{{Member: sam}}}), api.PipelineConfig{
 		MaxBodyBytes: 1 << 20, Authenticator: oneMember{id: id}, Carriers: []api.Carrier{everyRequest{}},
 	})
 	require.NoError(t, err)

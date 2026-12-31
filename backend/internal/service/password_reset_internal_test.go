@@ -126,6 +126,7 @@ func TestAResetEmailCutShortByShutdown(t *testing.T) {
 			root, stop := context.WithCancel(observability.WithLogger(t.Context(), logger))
 			defer stop()
 			accounts := NewAccountService(AccountDeps{
+				TwoStep:     noTwoStep{},
 				Credentials: resetRecipient{}, Members: resetMembers{}, Tx: direct{}, Now: time.Now,
 			}, AccountConfig{})
 			sending := make(chan struct{})
@@ -173,6 +174,7 @@ func TestEarlierResetLinksNotRetiredAreLogged(t *testing.T) {
 	logger, logs := logtest.New(t)
 	ctx := observability.WithLogger(t.Context(), logger)
 	accounts := NewAccountService(AccountDeps{
+		TwoStep:     noTwoStep{},
 		Credentials: resetRecipient{}, Members: resetMembers{}, Tx: direct{}, Now: time.Now,
 	}, AccountConfig{})
 	sender := sendFunc(func(context.Context, mail.Message) error { return nil })

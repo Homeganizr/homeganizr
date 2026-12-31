@@ -95,7 +95,7 @@ func (s *OwnAccountService) RequestEmailChange(ctx context.Context, password, em
 	change := store.EmailChange{MemberID: id.MemberID, Email: email, ExpiresAt: now.Add(s.lifetime)}
 	job := emailChangeDelivery{change: change, token: token, hash: hash, requestID: observability.RequestIDFrom(ctx)}
 	err = a.Tx.Do(ctx, func(ctx context.Context) error {
-		if err := s.holdConfirmed(ctx, confirmed.credential); err != nil {
+		if err := a.holdConfirmed(ctx, confirmed.credential); err != nil {
 			return err
 		}
 		if err := a.EmailChanges.Put(ctx, change, hash, now); err != nil {

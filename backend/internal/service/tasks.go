@@ -1306,19 +1306,40 @@ func cleanTimeOfDay(raw *string, sch schedule.Schedule) (schedule.TimeOfDay, err
 // MemberService lists the members of the signed-in member's household.
 type MemberService struct {
 	Members store.MemberRepository
+	TwoStep store.TwoStepRepository
 	Tx      Transactor
 }
 
+// ListedMember is a member as the household sees them.
+type ListedMember struct {
+	store.Member
+	// TwoStep says that they have two-step sign-in on. An agent is not told.
+	TwoStep bool
+}
+
 // List returns the household's members, the oldest first.
-func (s *MemberService) List(ctx context.Context) ([]store.Member, error) {
-	if _, ok := auth.From(ctx); !ok {
+func (s *MemberService) List(ctx context.Context) ([]ListedMember, error) {
+	id, ok := auth.From(ctx)
+	if !ok {
 		return nil, errNotSignedIn
 	}
-	var members []store.Member
+	var out []ListedMember
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
-		var err error
-		members, err = s.Members.List(ctx)
-		return err
+		members, err := s.Members.List(ctx)
+		if err != nil {
+			return err
+		}
+		var on []uuid.UUID
+		if id.Agent == nil {
+			if on, err = s.TwoStep.ListOn(ctx); err != nil {
+				return err
+			}
+		}
+		out = make([]ListedMember, len(members))
+		for i, m := range members {
+			out[i] = ListedMember{Member: m, TwoStep: slices.Contains(on, m.ID)}
+		}
+		return nil
 	})
-	return members, err
+	return out, err
 }

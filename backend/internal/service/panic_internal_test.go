@@ -68,7 +68,7 @@ func runJob(t *testing.T, run func(context.Context), calls *atomic.Int32) *logte
 
 func TestAPanicInASweepLeavesLaterSweepsRunning(t *testing.T) {
 	sessions := &panickingSessions{}
-	accounts := NewAccountService(AccountDeps{Sessions: sessions, Tx: direct{}, Now: time.Now}, AccountConfig{})
+	accounts := NewAccountService(AccountDeps{TwoStep: noTwoStep{}, Sessions: sessions, Tx: direct{}, Now: time.Now}, AccountConfig{})
 	runJob(t, Sweeper{Accounts: accounts, Interval: time.Millisecond}.Run, &sessions.calls)
 }
 

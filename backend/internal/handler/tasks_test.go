@@ -87,11 +87,11 @@ func (s stubTasks) Update(_ context.Context, _ uuid.UUID, in service.TaskInput) 
 }
 
 type stubMembers struct {
-	members []store.Member
+	members []service.ListedMember
 	err     error
 }
 
-func (s stubMembers) List(context.Context) ([]store.Member, error) { return s.members, s.err }
+func (s stubMembers) List(context.Context) ([]service.ListedMember, error) { return s.members, s.err }
 
 func tasksHandler(s stubTasks) *handler.Handler { return handler.New(nil, nil, nil, nil).WithTasks(s) }
 
@@ -536,13 +536,13 @@ func TestNowLogsAnEntryItLeavesOut(t *testing.T) {
 func TestMembersAnswer(t *testing.T) {
 	a := store.Member{ID: uuid.New(), Name: "Sam", Colour: "magenta", Language: "fr", Owner: true}
 	b := store.Member{ID: uuid.New(), Name: "Kim", Colour: "sky"}
-	h := handler.New(nil, nil, nil, nil).WithMembers(stubMembers{members: []store.Member{a, b}})
+	h := handler.New(nil, nil, nil, nil).WithMembers(stubMembers{members: []service.ListedMember{{Member: a}, {Member: b, TwoStep: true}}})
 	resp, err := h.ListMembers(t.Context(), gen.ListMembersRequestObject{})
 	require.NoError(t, err)
 	raw, err := json.Marshal(resp)
 	require.NoError(t, err)
-	assert.JSONEq(t, `[{"id":"`+a.ID.String()+`","name":"Sam","colour":"magenta","owner":true},{"id":"`+b.ID.String()+`","name":"Kim","colour":"sky","owner":false}]`, string(raw),
-		"no email or language; the owner marked")
+	assert.JSONEq(t, `[{"id":"`+a.ID.String()+`","name":"Sam","colour":"magenta","owner":true},{"id":"`+b.ID.String()+`","name":"Kim","colour":"sky","owner":false,"two_step_sign_in":true}]`, string(raw),
+		"no email or language; the owner marked, and who has two-step sign-in on")
 
 	resp, err = handler.New(nil, nil, nil, nil).WithMembers(stubMembers{}).ListMembers(t.Context(), gen.ListMembersRequestObject{})
 	require.NoError(t, err)

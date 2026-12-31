@@ -164,6 +164,21 @@ type Place struct {
 	DeletedBy    *uuid.UUID
 }
 
+type RecoveryCode struct {
+	MemberID uuid.UUID
+	CodeHash []byte
+}
+
+type SecondStep struct {
+	ProofHash  []byte
+	CookieHash []byte
+	MemberID   uuid.UUID
+	DeviceID   *uuid.UUID
+	Failures   int32
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+}
+
 type Session struct {
 	TokenHash  []byte
 	MemberID   uuid.UUID
@@ -236,4 +251,13 @@ type TaskStep struct {
 	CreatedAt time.Time
 	DeletedAt *time.Time
 	DeletedBy *uuid.UUID
+}
+
+type TwoStep struct {
+	MemberID    uuid.UUID
+	Secret      []byte
+	CreatedAt   time.Time
+	ExpiresAt   *time.Time
+	ConfirmedAt *time.Time
+	LastStep    int64
 }

@@ -200,7 +200,7 @@ func (s *OwnAccountService) ChangePassword(ctx context.Context, password, newPas
 	// The session making the request is replaced here: keepOnlyThisDevice is
 	// the check that it was still on.
 	err = a.Tx.Do(auth.WithoutSessionGuard(ctx), func(ctx context.Context) error {
-		if err := s.holdConfirmed(ctx, confirmed.credential); err != nil {
+		if err := a.holdConfirmed(ctx, confirmed.credential); err != nil {
 			return err
 		}
 		if err := a.Credentials.SetPassword(ctx, id.MemberID, newHash, now); err != nil {
@@ -211,6 +211,11 @@ func (s *OwnAccountService) ChangePassword(ctx context.Context, password, newPas
 		}
 		// Without a message of its own: every connection of the member ends.
 		if _, err := a.EmailChanges.Delete(ctx, id.MemberID); err != nil {
+			return err
+		}
+		// A sign-in that waits for a code, which someone with the old password
+		// began.
+		if err := a.TwoStep.DropWaiting(ctx, id.MemberID); err != nil {
 			return err
 		}
 		var err error
@@ -246,14 +251,13 @@ func (s *OwnAccountService) hashNew(ctx context.Context, deviceID uuid.UUID, pas
 // transaction, as every change of how a member signs in does, and requires the
 // password that was checked to still be the member's: ErrWrongPassword when it
 // was changed since.
-func (s *OwnAccountService) holdConfirmed(ctx context.Context, confirmed store.Credential) error {
-	a := s.accounts
-	if err := a.Members.HoldExclusive(ctx, confirmed.MemberID); errors.Is(err, store.ErrNotFound) {
+func (s *AccountService) holdConfirmed(ctx context.Context, confirmed store.Credential) error {
+	if err := s.Members.HoldExclusive(ctx, confirmed.MemberID); errors.Is(err, store.ErrNotFound) {
 		return auth.ErrNotSignedIn
 	} else if err != nil {
 		return err
 	}
-	err := a.Credentials.HoldVerifier(ctx, confirmed.MemberID, confirmed.PasswordHash)
+	err := s.Credentials.HoldVerifier(ctx, confirmed.MemberID, confirmed.PasswordHash)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrWrongPassword
 	}

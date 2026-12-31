@@ -468,8 +468,8 @@ func (c Config) Validate() error {
 // ValidateServe checks what `serve` needs beyond Validate.
 func (c Config) ValidateServe() error {
 	var errs []error
-	if c.DatabaseURL == "" {
-		errs = append(errs, errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL): the application role's connection"))
+	if err := c.ValidateDatabase(); err != nil {
+		errs = append(errs, err)
 	}
 	_, originErr := c.PublicOrigin()
 	var smtpErr error
@@ -478,6 +478,18 @@ func (c Config) ValidateServe() error {
 	}
 	return errors.Join(append(errs, originErr, smtpErr, c.Pictures.validate())...)
 }
+
+// ValidateDatabase checks what a command that only opens the database as the
+// application role needs beyond Validate.
+func (c Config) ValidateDatabase() error {
+	if c.DatabaseURL == "" {
+		return errNoDatabaseURL
+	}
+	return nil
+}
+
+// errNoDatabaseURL is the application role's connection missing.
+var errNoDatabaseURL = errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL): the application role's connection")
 
 // ValidateMigrate checks what `migrate` needs beyond Validate.
 func (c Config) ValidateMigrate() error {

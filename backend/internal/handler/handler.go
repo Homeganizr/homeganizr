@@ -35,6 +35,7 @@ type Handler struct {
 	agents     Agents
 	households Households
 	ownAccount OwnAccount
+	twoStep    TwoStep
 	// passwordResets is the forgotten password flow; nil answers 503.
 	passwordResets PasswordResets
 }

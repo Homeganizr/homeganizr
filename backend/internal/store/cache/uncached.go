@@ -152,3 +152,12 @@ type DemoRepository struct {
 func NewDemoRepository(next store.DemoRepository) *DemoRepository {
 	return &DemoRepository{next: next}
 }
+
+// TwoStepRepository wraps a store.TwoStepRepository.
+type TwoStepRepository struct {
+	next store.TwoStepRepository
+}
+
+func NewTwoStepRepository(next store.TwoStepRepository) *TwoStepRepository {
+	return &TwoStepRepository{next: next}
+}

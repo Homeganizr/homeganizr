@@ -84,6 +84,7 @@ var publicDemo = map[string]bool{
 	// Would lock the other visitors out, or change who belongs here.
 	"changeMyPassword": true, "deleteMyAccount": true, "requestMyEmailChange": true, "confirmEmailChange": true,
 	"requestPasswordReset": true, "resetPassword": true, "changeHouseholdOwner": true, "removeMember": true,
+	"startMyTwoStep": true, "confirmMyTwoStep": true, "turnOffMyTwoStep": true, "replaceMyRecoveryCodes": true, "turnOffMemberTwoStep": true,
 	"signOutOtherDevices": true, "removeDevice": true,
 	// Would reach other people.
 	"createInvite": true, "resendInvite": true, "withdrawInvite": true, "acceptInvite": true,
@@ -92,7 +93,7 @@ var publicDemo = map[string]bool{
 	// Would publish a stranger's picture.
 	"setPlacePicture": true, "setItemPicture": true,
 
-	"getHealth": false, "getSetup": false, "setUpHousehold": false, "signIn": false, "signOut": false, "getMe": false, "updateMe": false, "updateMyProfile": false, "getMyEmailChange": false, "cancelMyEmailChange": false, "listDevices": false, "openLive": false,
+	"getHealth": false, "getSetup": false, "setUpHousehold": false, "signIn": false, "completeSignIn": false, "getMyTwoStep": false, "signOut": false, "getMe": false, "updateMe": false, "updateMyProfile": false, "getMyEmailChange": false, "cancelMyEmailChange": false, "listDevices": false, "openLive": false,
 	"listMembers": false, "listInvites": false, "getAgentSettings": false, "listAgentTokens": false, "revokeAgentToken": false,
 	"listPlaces": false, "createPlace": false, "renamePlace": false, "movePlace": false, "deletePlace": false, "reorderPlaces": false, "removePlacePicture": false,
 	"listItems": false, "createItem": false, "getItem": false, "updateItem": false, "moveItem": false, "deleteItem": false, "changeItemQuantity": false, "listExpiringItems": false, "listLowItems": false, "searchThings": false, "removeItemPicture": false, "getPicture": false,

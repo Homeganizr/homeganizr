@@ -54,6 +54,10 @@ func sessionOver(born, expiresAt, now time.Time) bool {
 type SignedIn struct {
 	Me    Me
 	Token string
+	// SecondStep is set in place of the rest when the password was right and
+	// the member has two-step sign-in on: there is no session until their code
+	// is right too (CompleteSignIn).
+	SecondStep *SecondStep
 }
 
 // SignOut ends the session the request was signed in with, on this device

@@ -92,7 +92,15 @@ type deviceGrant struct {
 // it, a device is made. Either way the member ends with at most MaxDevices
 // current devices, this one among them: the other used longest ago goes, with
 // its sessions, never the device signing in.
+//
+// A member who has two-step sign-in on gets no session here, whatever the way
+// they came: errSecondStepSkipped. Only CompleteSignIn starts one for them.
 func (s *AccountService) startSession(ctx context.Context, memberID uuid.UUID, sessionHash []byte, now time.Time, known *store.Device) (deviceGrant, error) {
+	if on, err := s.hasTwoStep(ctx, memberID); err != nil {
+		return deviceGrant{}, err
+	} else if on {
+		return deviceGrant{}, errSecondStepSkipped
+	}
 	return s.startSessionBorn(ctx, memberID, sessionHash, now, now, known, true)
 }
 
@@ -336,9 +344,13 @@ func (s *AccountService) signInRemembered(ctx context.Context, email, password s
 		return SignedIn{}, true, ErrInvalidCredentials
 	}
 	out, err = s.openSession(ctx, cred, &dev, now)
-	if err != nil && !errors.Is(err, ErrInvalidCredentials) {
-		// As for an ordinary sign-in: this failure says nothing against the
-		// password.
+	switch {
+	case errors.Is(err, ErrInvalidCredentials):
+	case out.SecondStep != nil, err != nil && s.needsCode(ctx, cred.MemberID):
+		// As for an ordinary sign-in: given back, and no more.
+		s.settleDevice(ctx, dev, counted, false)
+	case err != nil:
+		// This failure says nothing against the password.
 		s.settleDevice(ctx, dev, counted, true)
 	}
 	return out, true, err
@@ -579,7 +591,7 @@ type keptDevice struct {
 // to that session (auth.WithoutSessionGuard): it is its own check. passwordGiven
 // says that the member's password was right for this request: the new session
 // then starts now and the device's count of wrong tries starts again, as at a
-// sign-in. Otherwise it takes the start of the one it replaces, and the count
+// sign-in (but with two-step sign-in, where only a code does that). Otherwise it takes the start of the one it replaces, and the count
 // stays. auth.ErrNotSignedIn when the session was ended meanwhile.
 func (s *AccountService) keepOnlyThisDevice(ctx context.Context, id auth.Identity, tokenHash []byte, now time.Time, passwordGiven bool) (keptDevice, error) {
 	if err := s.Members.HoldExclusive(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
@@ -623,7 +635,11 @@ func (s *AccountService) keepOnlyThisDevice(ctx context.Context, id auth.Identit
 	if passwordGiven {
 		born = now
 	}
-	if out.grant, err = s.startSessionBorn(ctx, id.MemberID, tokenHash, now, born, &known, passwordGiven); errors.Is(err, store.ErrNotFound) {
+	twoStep, err := s.hasTwoStep(ctx, id.MemberID)
+	if err != nil {
+		return keptDevice{}, err
+	}
+	if out.grant, err = s.startSessionBorn(ctx, id.MemberID, tokenHash, now, born, &known, passwordGiven && !twoStep); errors.Is(err, store.ErrNotFound) {
 		return keptDevice{}, auth.ErrNotSignedIn
 	} else if err != nil {
 		return keptDevice{}, err

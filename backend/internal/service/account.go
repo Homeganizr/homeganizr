@@ -142,6 +142,9 @@ type AccountDeps struct {
 	PasswordResets store.PasswordResetRepository
 	// EmailChanges is swept with the rest, and ended by a new password.
 	EmailChanges store.EmailChangeRepository
+	// TwoStep is the second step of signing in (second_step.go), swept with the
+	// rest.
+	TwoStep store.TwoStepRepository
 	// Devices remembers the browsers that signed in (devices.go).
 	Devices   store.DeviceRepository
 	Tx        Transactor
