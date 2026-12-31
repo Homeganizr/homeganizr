@@ -251,6 +251,19 @@ List<Spec> extraSpecs(BuildContext context) => [
       ),
     ],
   ),
+  const Spec(
+    id: 'qr-code',
+    title: 'QR code',
+    note: 'Dark on a light ground in every theme, with the light border that a scanner needs.',
+    children: [
+      Specimen(
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SizedBox(width: 160, child: _SheetCode()),
+        ),
+      ),
+    ],
+  ),
   Spec(
     id: 'more-rows',
     title: 'More rows',
@@ -486,4 +499,12 @@ class _LiveTaskState extends State<_LiveTask> {
       ),
     );
   }
+}
+
+class _SheetCode extends StatelessWidget {
+  const _SheetCode();
+
+  @override
+  Widget build(BuildContext context) =>
+      QrCodeView(QrSquares('https://example.org'), id: 'sheet', label: 'QR code of an address');
 }

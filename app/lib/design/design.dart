@@ -39,6 +39,7 @@ export 'widgets/page_scroll.dart';
 export 'widgets/page_section.dart';
 export 'widgets/panel.dart';
 export 'widgets/password_field.dart';
+export 'widgets/qr_code.dart';
 export 'widgets/schedule_plain.dart';
 export 'widgets/section_header.dart';
 export 'widgets/segmented_control.dart';

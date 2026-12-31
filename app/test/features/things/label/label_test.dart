@@ -8,7 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:homeganizr/core/routing/router.dart';
 import 'package:homeganizr/core/routing/screen_route.dart';
 import 'package:homeganizr/design/design.dart';
-import 'package:homeganizr/features/things/label/label_code.dart';
+import 'package:homeganizr/features/things/label/label_address.dart';
 import 'package:homeganizr/features/things/label/label_pdf.dart';
 import 'package:homeganizr/features/things/label/label_printer.dart';
 import 'package:homeganizr/features/things/label/label_screen.dart';
@@ -49,7 +49,7 @@ class _Printer implements LabelPrinter {
 }
 
 /// Draws the code as a camera would see it, and reads it.
-String read(LabelCode code) {
+String read(QrSquares code) {
   const scale = 4;
   final side = code.size * scale;
   final dots = Int32List(side * side)..fillRange(0, side * side, 0xFFFFFF);
@@ -72,14 +72,14 @@ void main() {
     const id = '0198b000-0000-7000-8000-000000000003';
     final address = labelAddress(id, origin: 'https://home.example.test');
     expect(address, 'https://home.example.test/things/$id');
-    expect(read(LabelCode(address)), address);
+    expect(read(QrSquares(address)), address);
   });
 
   group('the file', () {
     Future<String> make(WidgetTester tester, String name, {String path = 'Home › Garage'}) async {
       final file = await tester.runAsync(
         () => labelPdf(
-          code: LabelCode('https://home.example.test/things/1'),
+          code: QrSquares('https://home.example.test/things/1'),
           name: name,
           path: path,
           type: const ArcadeType(ArcadeColors(ArcadePalette())),
@@ -190,7 +190,7 @@ void main() {
     expect(find.text('Home › Garage › Cupboard'), findsOneWidget);
     expect(find.bySemanticsLabel('QR code that opens this place'), findsOneWidget);
     expect(
-      read(core.tester.widget<LabelCodeView>(find.byType(LabelCodeView)).code),
+      read(core.tester.widget<QrCodeView>(find.byType(QrCodeView)).code),
       labelAddress('cupboard', origin: homeOrigin),
     );
     expect(byId('link.label.back'), findsOneWidget);

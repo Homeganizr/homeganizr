@@ -15,23 +15,25 @@ abstract interface class Vault {
 /// The marks of one request: what it carried, so that its answer can be judged when it comes.
 @immutable
 class Carried {
-  const Carried._(this.header, this._session, this._devices, this._turn, this._move);
+  const Carried._(this.header, this._session, this._devices, this._secondStep, this._turn, this._move);
 
   /// The `Cookie` header, or null when there is nothing to carry.
   final String? header;
   final String? _session;
   final String? _devices;
+  final String? _secondStep;
   final int _turn;
 
   /// Null when the request goes to another place than the server of the record.
   final int? _move;
 }
 
-/// What a phone knows of its server: the address, and the values of the two cookies that a browser would keep.
+/// What a phone knows of its server: the address, and the values of the cookies that a browser would keep.
 ///
 /// - A value goes out only to the scheme, host and port that it came from. Another address starts an empty record.
 /// - It is read once, at the start. After that the memory decides, and the vault follows in the same order.
 /// - When the vault fails, the session lasts until the app stops.
+/// - The cookie of the second step of a sign-in is in memory only. It goes with a new session and with another server.
 /// - The server decides how long a session lasts, so the age of a cookie is not looked at.
 ///
 /// No value is in a `toString`, an error or a log. The browser has its own cookies: there this stays empty.
@@ -63,6 +65,7 @@ class ServerRecord {
   static const _patience = Duration(seconds: 10);
   static const _sessionName = 'homeganizr_session';
   static const _devicesName = 'homeganizr_devices';
+  static const _secondStepName = 'homeganizr_second_step';
 
   /// The characters that a cookie value may have.
   static final _value = RegExp(r'^[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]{1,4096}$');
@@ -71,6 +74,9 @@ class ServerRecord {
   String? _origin;
   String? _session;
   String? _devices;
+
+  /// Never in [_save].
+  String? _secondStep;
   Future<void> _written = Future.value();
   int _turn = 0;
   int _move = 0;
@@ -104,6 +110,7 @@ class ServerRecord {
     _turn += 1;
     _session = null;
     _devices = null;
+    _secondStep = null;
     _origin = origin;
     _then((vault) => vault.erase());
     _save();
@@ -112,18 +119,20 @@ class ServerRecord {
 
   /// What a request to [address] carries. Call it in the moment in which the request leaves.
   Carried carriedTo(Uri address) {
-    if (!_isOurs(address)) return Carried._(null, null, null, _turn, null);
+    if (!_isOurs(address)) return Carried._(null, null, null, null, _turn, null);
     final cookies = [
       if (_session case final value?) '${_named(_sessionName)}=$value',
       if (_devices case final value?) '${_named(_devicesName)}=$value',
+      if (_secondStep case final value?) '${_named(_secondStepName)}=$value',
     ];
-    return Carried._(cookies.isEmpty ? null : cookies.join('; '), _session, _devices, _turn, _move);
+    return Carried._(cookies.isEmpty ? null : cookies.join('; '), _session, _devices, _secondStep, _turn, _move);
   }
 
   /// Takes the `Set-Cookie` headers of the answer to a request that carried [carried].
   ///
   /// A cleared session counts only when it is still the one of the request, and a new one only when no other session has
-  /// started or ended meanwhile. So a late answer never replaces what is newer.
+  /// started or ended meanwhile. So a late answer never replaces what is newer. The second step has the same two rules,
+  /// and is over when a session starts.
   void hear(Carried carried, Iterable<String> setCookies) {
     if (carried._move != _move) return;
     var changed = false;
@@ -134,6 +143,7 @@ class ServerRecord {
           changed = true;
         case (_sessionName, final value?) when value != carried._session && carried._turn == _turn:
           _session = value;
+          _secondStep = null;
           _turn += 1;
           changed = true;
         case (_devicesName, null) when _devices != null && carried._devices == _devices:
@@ -142,6 +152,10 @@ class ServerRecord {
         case (_devicesName, final value?) when value != carried._devices:
           _devices = value;
           changed = true;
+        case (_secondStepName, null) when carried._secondStep == _secondStep:
+          _secondStep = null;
+        case (_secondStepName, final value?) when carried._turn == _turn:
+          _secondStep = value;
       }
     }
     if (changed) _save();
@@ -184,7 +198,7 @@ class ServerRecord {
     final cut = pair.indexOf('=');
     if (cut < 0) return null;
     final written = pair.substring(0, cut).trim();
-    final name = [_sessionName, _devicesName].where((name) => _named(name) == written).firstOrNull;
+    final name = [_sessionName, _devicesName, _secondStepName].where((name) => _named(name) == written).firstOrNull;
     if (name == null) return null;
     final marks = {
       for (final attribute in attributes)

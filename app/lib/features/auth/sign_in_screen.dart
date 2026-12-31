@@ -11,6 +11,7 @@ import '../../core/api/server_message.dart';
 import '../../core/form/form_problem.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/server/server_health.dart';
+import '../../core/server/server_origin.dart';
 import '../../core/session/not_saved.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
@@ -18,6 +19,7 @@ import '../../shell/password.dart';
 import 'auth_layout.dart';
 import 'form_note.dart';
 import 'press_start.dart';
+import 'second_step_screen.dart';
 import 'server/server_line.dart';
 import 'typed_email.dart';
 
@@ -27,7 +29,8 @@ const _forgotPath = '/forgot-password';
 
 /// The sign-in screen. The router leaves it as soon as somebody is signed in, for the address that they asked for.
 ///
-/// The password lives in the field, in this state, until the request goes. It never enters a provider.
+/// The password lives in the field, in this state, until the request goes. It never enters a provider. Neither does the
+/// proof that leads to the second step.
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
 
@@ -44,6 +47,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   /// The last refusal was a pause after too many tries.
   bool _paused = false;
+
+  /// The password was right, and a code is needed: what the second step sends with it. Null while the form is shown.
+  String? _proof;
 
   @override
   void dispose() {
@@ -88,6 +94,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       final entered = await ref.read(sessionProvider.notifier).signIn(email: email, password: password);
       // The password was right: the browser or the phone may offer to keep it.
       if (entered) TextInput.finishAutofillContext();
+    } on SecondStepNeeded catch (step) {
+      if (!mounted) return;
+      TextInput.finishAutofillContext();
+      _password.clear();
+      setState(() {
+        _paused = false;
+        _proof = step.proof;
+      });
     } on RequestFailure catch (failure) {
       if (!mounted) return;
       // The server's words for a refusal: wrong email or password, too many tries.
@@ -100,6 +114,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         _show(FormNote((texts) => texts.screensSignInUnavailable, field: _Field.email));
       }
     }
+  }
+
+  /// The proof is forgotten. The email is still there. [over] is why the step ended, in the server's words.
+  void _backToPassword([String? over]) {
+    setState(() {
+      _proof = null;
+      _note = over == null ? null : FormNote.server(over, context.l10n, field: _Field.password);
+    });
+    focusWhenAnswered(_nodes[_Field.password]!);
   }
 
   /// The sign-in of a public demo, which the server gives to everybody. It is only typed for the person.
@@ -119,6 +142,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
+    // The proof is for the server that gave it.
+    ref.listen(serverOriginProvider, (_, _) => setState(() => _proof = null));
+    if (_proof case final proof?) {
+      return SecondStepScreen(
+        proof: proof,
+        compact: false,
+        intro: texts.twoStepSignInIntro,
+        onBack: _backToPassword,
+        onOver: _backToPassword,
+      );
+    }
     final type = context.type;
     final gaps = AuthGaps.sunset(context);
     final note = _note;

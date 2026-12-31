@@ -1339,7 +1339,7 @@ other = "This step is over. Sign in again with your email and password."
 
 ["error.wrong_code.again"]
 description = "At the field for a code, when signing in and on the Me screen: the code is not right, too old, or was used already. Never blaming."
-other = "That code didn't work. Each code works once: wait for the next one and try again."
+other = "That code didn't work. Each code works once. Try again with a new one."
 
 ["error.two_step_on.already"]
 description = "Me screen, Two-step sign-in panel: the member turned it on from another screen meanwhile."

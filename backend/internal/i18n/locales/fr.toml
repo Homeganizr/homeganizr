@@ -999,7 +999,7 @@ other = "Saisis maintenant le code de ton application d'authentification."
 other = "Cette étape est terminée. Reconnecte-toi avec ton e-mail et ton mot de passe."
 
 ["error.wrong_code.again"]
-other = "Ce code n'a pas fonctionné. Chaque code ne sert qu'une fois : attends le suivant et réessaie."
+other = "Ce code n'a pas fonctionné. Chaque code ne sert qu'une fois : réessaie avec un nouveau code."
 
 ["error.two_step_on.already"]
 other = "La connexion en deux étapes est déjà activée."

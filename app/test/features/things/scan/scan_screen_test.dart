@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/features/things/camera_problem.dart';
-import 'package:homeganizr/features/things/label/label_code.dart';
+import 'package:homeganizr/features/things/label/label_address.dart';
 import 'package:homeganizr/features/things/scan/code_reader.dart';
 import 'package:homeganizr/features/things/scan/scan_camera.dart';
 

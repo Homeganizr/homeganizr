@@ -22,11 +22,11 @@ import '../../shell/list_read.dart';
 import '../../shell/shell.dart';
 import 'add_member_form.dart';
 import 'invites_query.dart';
-import 'make_owner_dialog.dart';
 import 'member_writes.dart';
+import 'owner_password_dialog.dart';
 
 /// The keys of the rows. Their nodes are kept by row and key.
-enum _Key { makeOwner, remove, resend, withdraw }
+enum _Key { makeOwner, remove, twoStep, resend, withdraw }
 
 /// "Members". Everyone sees who is in the household. Only its owner also sees the waiting invites, the keys on the rows
 /// and the form that adds a member. For anyone else the invites are not even asked for.
@@ -192,11 +192,44 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
   /// [row] is the context of the key, which goes with the ownership.
   Future<void> _makeOwner(BuildContext row, ListedMember member) async {
     final texts = context.l10n;
-    final done = await showMakeOwner(row, member);
+    final done = await showOwnerPasswordDialog(
+      row,
+      id: 'member.make-owner',
+      words: (
+        bar: texts.membersMakeOwnerBar,
+        title: texts.membersMakeOwnerTitle(name: member.name),
+        text: texts.membersMakeOwnerText(name: member.name),
+        passwordHint: texts.membersMakeOwnerPasswordHint,
+        keepLabel: texts.membersMakeOwnerKeepKey,
+        confirmLabel: texts.membersMakeOwnerKey,
+      ),
+      send: (password) => ref.read(memberWritesProvider).makeOwner(member.id, password: password),
+    );
     if (!mounted || !done) return;
     announce(texts.membersMakeOwnerDone(name: member.name));
     // The keys of the owner are gone, and the form with them.
     moveKeyboard(_place, scope: _node(member.id, _Key.makeOwner));
+  }
+
+  /// [row] is the context of the key, which goes when it is done, here or elsewhere.
+  Future<void> _turnOffTwoStep(BuildContext row, ListedMember member) async {
+    final texts = context.l10n;
+    final done = await showOwnerPasswordDialog(
+      row,
+      id: 'member.two-step',
+      words: (
+        bar: texts.membersTwoStepKey,
+        title: texts.membersTwoStepTitle(name: member.name),
+        text: texts.membersTwoStepText(name: member.name),
+        passwordHint: texts.membersTwoStepPasswordHint,
+        keepLabel: texts.membersTwoStepKeepKey,
+        confirmLabel: texts.membersTwoStepKey,
+      ),
+      send: (password) => ref.read(memberWritesProvider).turnOffTwoStep(member.id, password: password),
+    );
+    if (!mounted || !done) return;
+    announce(texts.membersTwoStepDone(name: member.name));
+    moveKeyboard(_node(member.id, _Key.makeOwner), scope: _node(member.id, _Key.twoStep));
   }
 
   static List<String> _membersOf(List<ListedMember>? list) => [...?list?.map((member) => member.id)];
@@ -291,6 +324,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
 
   Widget _memberRow(ListedMember member, {required bool isMe, required bool canChange}) {
     final texts = context.l10n;
+    final hasTwoStep = member.twoStepSignIn ?? false;
     return ArcadeRow(
       key: ValueKey('member.${member.id}'),
       id: 'member.${member.id}',
@@ -299,6 +333,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
       tags: [
         if (isMe) Tag(texts.membersYou, tint: TagTint.dim),
         if (member.owner) Tag(texts.membersOwnerTag, tint: TagTint.role),
+        if (hasTwoStep) Tag(texts.twoStepTitle),
       ],
       keys: [
         if (canChange && !isMe) ...[
@@ -324,6 +359,17 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
               onPressed: () => unawaited(_remove(row, member)),
             ),
           ),
+          if (hasTwoStep)
+            Builder(
+              builder: (row) => ArcadeButton(
+                id: 'member.two-step.${member.id}',
+                label: texts.membersTwoStepKey,
+                semanticLabel: texts.membersTwoStepName(name: member.name),
+                size: ButtonSize.sm,
+                focusNode: _node(member.id, _Key.twoStep),
+                onPressed: () => unawaited(_turnOffTwoStep(row, member)),
+              ),
+            ),
         ],
       ],
     );

@@ -22,3 +22,13 @@ class SecretOnScreen {
 /// Copies [secret]. A phone does not show it in a preview (Android), and does not give it to other devices (iOS).
 Future<void> copySecret(String secret) =>
     kIsWeb ? Clipboard.setData(ClipboardData(text: secret)) : _phone.invokeMethod<void>('copy', secret);
+
+/// Opens [address], which starts with `otpauth:` and holds a secret, in an app that makes codes. False when the phone has
+/// none. Not for a browser.
+Future<bool> openAuthenticator(String address) async {
+  try {
+    return await _phone.invokeMethod<bool>('open', address) ?? false;
+  } on Exception {
+    return false; // What the phone said is not kept: it can hold the address.
+  }
+}

@@ -1,27 +1,39 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/api/gen/homeganizr_api.dart' show ListedMember;
 import '../../core/form/form_problem.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../design/design.dart';
 import '../../shell/password_again.dart';
 import '../../shell/password_controller.dart';
-import 'member_writes.dart';
 
-/// Asks the owner for their password, and makes [member] the owner. [row] is the context of the key in the member's row:
-/// the dialog closes by itself when the member goes, or when the household gets another owner elsewhere.
+/// The words of a question to the owner about another member.
+typedef OwnerQuestion = ({
+  String bar,
+  String title,
+  String text,
+  String passwordHint,
+  String keepLabel,
+  String confirmLabel,
+});
+
+/// Asks the owner for their password, and gives it to [send]. [row] is the context of the key in the member's row: the
+/// dialog closes by itself when that key goes, because it was done elsewhere.
 ///
-/// Answers true when it is done.
-Future<bool> showMakeOwner(BuildContext row, ListedMember member) async {
+/// [id] names the dialog and its parts for tests. Answers true when it is done.
+Future<bool> showOwnerPasswordDialog(
+  BuildContext row, {
+  required String id,
+  required OwnerQuestion words,
+  required Future<Outcome<Object?>> Function(String password) send,
+}) async {
   final sending = OnceGuard();
   final done = await showArcadeDialog<bool>(
     row,
     canClose: () => !sending.busy,
-    builder: (context) => _MakeOwnerDialog(member: member, sending: sending),
+    builder: (context) => _OwnerPasswordDialog(id: id, words: words, send: send, sending: sending),
   );
   sending.dispose();
   return done ?? false;
@@ -29,17 +41,19 @@ Future<bool> showMakeOwner(BuildContext row, ListedMember member) async {
 
 enum _Field { password }
 
-class _MakeOwnerDialog extends ConsumerStatefulWidget {
-  const _MakeOwnerDialog({required this.member, required this.sending});
+class _OwnerPasswordDialog extends StatefulWidget {
+  const _OwnerPasswordDialog({required this.id, required this.words, required this.send, required this.sending});
 
-  final ListedMember member;
+  final String id;
+  final OwnerQuestion words;
+  final Future<Outcome<Object?>> Function(String password) send;
   final OnceGuard sending;
 
   @override
-  ConsumerState<_MakeOwnerDialog> createState() => _MakeOwnerDialogState();
+  State<_OwnerPasswordDialog> createState() => _OwnerPasswordDialogState();
 }
 
-class _MakeOwnerDialogState extends ConsumerState<_MakeOwnerDialog> {
+class _OwnerPasswordDialogState extends State<_OwnerPasswordDialog> {
   final _password = PasswordController();
   final _problem = FormProblem(_Field.values);
 
@@ -56,7 +70,7 @@ class _MakeOwnerDialogState extends ConsumerState<_MakeOwnerDialog> {
       _problem.clear();
       final texts = context.l10n;
       if (passwordAgainProblem(texts, _password.text) case final wrong?) return _problem.show(wrong, _Field.password);
-      final outcome = await ref.read(memberWritesProvider).makeOwner(widget.member.id, password: _password.text);
+      final outcome = await widget.send(_password.text);
       if (!mounted) return;
       switch (outcome) {
         case Refused(:final words):
@@ -76,41 +90,41 @@ class _MakeOwnerDialogState extends ConsumerState<_MakeOwnerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final texts = context.l10n;
-    final name = widget.member.name;
+    final id = widget.id;
+    final words = widget.words;
     return ListenableBuilder(
       listenable: Listenable.merge([_problem, widget.sending]),
       builder: (context, _) => ArcadeDialog(
-        id: 'member.make-owner',
-        barLabel: texts.membersMakeOwnerBar,
-        title: texts.membersMakeOwnerTitle(name: name),
+        id: id,
+        barLabel: words.bar,
+        title: words.title,
         note: NoteRegion(
-          id: 'dialog.member.make-owner',
+          id: 'dialog.$id',
           gap: 10,
           child: _problem.general == null ? null : Note(_problem.general!, look: NoteLook.field),
         ),
         actions: [
           ArcadeButton(
-            id: 'member.make-owner.keep',
-            label: texts.membersMakeOwnerKeepKey,
+            id: '$id.keep',
+            label: words.keepLabel,
             busy: widget.sending.busy,
             onPressed: () => Navigator.of(context).pop(false),
           ),
           ArcadeButton(
-            id: 'member.make-owner.confirm',
-            label: texts.membersMakeOwnerKey,
+            id: '$id.confirm',
+            label: words.confirmLabel,
             variant: ButtonVariant.primary,
             busy: widget.sending.busy,
             onPressed: _send,
           ),
         ],
         children: [
-          DialogText(texts.membersMakeOwnerText(name: name)),
+          DialogText(words.text),
           PasswordGroup(
             onDisposeAction: AutofillContextAction.cancel,
             child: PasswordAgainField(
-              id: 'member.make-owner.password',
-              hint: texts.membersMakeOwnerPasswordHint,
+              id: '$id.password',
+              hint: words.passwordHint,
               controller: _password,
               focusNode: _problem.node(_Field.password),
               error: _problem.at(_Field.password),

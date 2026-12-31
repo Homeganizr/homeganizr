@@ -1001,7 +1001,7 @@ other = "Ahora escribe el código de tu aplicación de autenticación."
 other = "Este paso ha terminado. Vuelve a iniciar sesión con tu correo y tu contraseña."
 
 ["error.wrong_code.again"]
-other = "Ese código no ha funcionado. Cada código sirve una sola vez: espera al siguiente e inténtalo de nuevo."
+other = "Ese código no ha funcionado. Cada código sirve una sola vez: inténtalo de nuevo con otro."
 
 ["error.two_step_on.already"]
 other = "El inicio de sesión en dos pasos ya está activado."

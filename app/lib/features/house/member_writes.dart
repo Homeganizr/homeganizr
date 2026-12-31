@@ -50,6 +50,17 @@ class MemberWrites {
     busyWords: true,
   );
 
+  /// For a member who lost their authenticator app. The list is read again also after a refusal: it may be off already.
+  Future<Outcome<void>> turnOffTwoStep(String memberId, {required String password}) => write(
+    _ref,
+    (api) => api.members.turnOffMemberTwoStep(
+      memberId: memberId,
+      body: TurnOffMemberTwoStepRequest(password: PasswordAgain(password)),
+    ),
+    after: (_) => _ref.read(householdMembersProvider.notifier).reread(),
+    busyWords: true,
+  );
+
   void _reread() {
     _ref.read(householdMembersProvider.notifier).reread();
     _ref.read(waitingInvitesProvider.notifier).reread();

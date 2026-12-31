@@ -13,7 +13,7 @@ import '../../../design/design.dart';
 import '../../../shell/shell.dart';
 import '../gone.dart';
 import '../places/places_states.dart';
-import 'label_code.dart';
+import 'label_address.dart';
 import 'label_pdf.dart' deferred as pdf;
 import 'label_printer.dart';
 
@@ -58,7 +58,7 @@ class _Label extends ConsumerStatefulWidget {
 
 class _LabelState extends ConsumerState<_Label> {
   final _work = OnceGuard();
-  late final _code = LabelCode(labelAddress(widget.place.id, origin: ref.read(serverOriginProvider)!));
+  late final _code = QrSquares(labelAddress(widget.place.id, origin: ref.read(serverOriginProvider)!));
   final _saveKey = GlobalKey();
   late final LabelPrinter _printer;
   bool _failed = false;
@@ -141,7 +141,7 @@ class _LabelState extends ConsumerState<_Label> {
               children: [
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 220),
-                  child: LabelCodeView(_code, label: texts.labelCode),
+                  child: QrCodeView(_code, label: texts.labelCode),
                 ),
                 Semantics(
                   container: true,

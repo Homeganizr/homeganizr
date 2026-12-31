@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
+import { authenticator } from "./codes";
 import { linkFromMail, uniqueEmail } from "./mail";
 import { setupCode } from "./server";
 
@@ -105,4 +106,12 @@ type Now = { due_today: Entry[]; still_open: Entry[]; any_time: Entry[] };
 export async function occurrenceOf(request: APIRequestContext, title: string): Promise<string | undefined> {
   const now = await answer<Now>(await request.get("/api/v1/now"));
   return [...now.due_today, ...now.still_open, ...now.any_time].find((entry) => entry.title === title)?.occurrence_id;
+}
+
+/** Turns two-step sign-in on for who is signed in at `request`. Gives their authenticator app and their recovery codes. */
+export async function turnOnTwoStep(request: APIRequestContext, password: string) {
+  const setup = await request.post("/api/v1/me/two-step/setup", { data: { password } });
+  const app = authenticator((await answer<{ secret: string }>(setup)).secret);
+  const confirmed = await request.post("/api/v1/me/two-step", { data: { code: await app() } });
+  return { app, recovery: (await answer<{ recovery_codes: string[] }>(confirmed)).recovery_codes };
 }

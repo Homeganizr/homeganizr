@@ -884,4 +884,105 @@ void main() {
       expect(core.tester.takeException(), isNull);
     }, size: const Size(320, 640));
   }
+
+  final safeNoor = listed('noor', 'Noor', twoStep: true);
+  const turnOff = 'POST /api/v1/members/noor/two-step-removal';
+
+  screenTest('a member with two-step sign-in has a tag, and nobody else has anything', (core) async {
+    await _open(
+      core,
+      members: [listed('sam', 'Sam', owner: true, twoStep: true), safeNoor, listed('lee', 'Lee', twoStep: false)],
+    );
+    Finder tag(String id) => find.descendant(of: byId('row.member.$id'), matching: find.text('TWO-STEP SIGN-IN'));
+    expect(tag('sam'), findsOneWidget);
+    expect(tag('noor'), findsOneWidget);
+    expect(tag('lee'), findsNothing);
+    // Never on the owner's own row, and only where it is on.
+    expect(_keyOf('member.two-step.noor'), findsOneWidget);
+    expect(_keyOf('member.two-step.sam'), findsNothing);
+    expect(_keyOf('member.two-step.lee'), findsNothing);
+  });
+
+  screenTest('an ordinary member sees the tag and no key', (core) async {
+    await _open(core, members: [listed('sam', 'Sam', owner: true, twoStep: true), safeNoor], me: notTheOwner());
+    expect(find.text('TWO-STEP SIGN-IN'), findsNWidgets(2));
+    expect(_keyOf('member.two-step.sam'), findsNothing);
+    expect(_keyOf('member.two-step.noor'), findsNothing);
+  });
+
+  for (final size in [phone, computer]) {
+    screenTest('the owner turns it off for a member at ${size.width}px, with one request', (core) async {
+      final held = Held();
+      final lists = await _open(core, members: [sam, safeNoor], more: {turnOff: held.call});
+      expect(core.tester.getSemantics(_keyOf('member.two-step.noor')).label, 'Turn off two-step sign-in for Noor');
+      await _pressTwice(core, 'member.two-step.noor');
+      expect(byId('dialog.member.two-step'), findsOneWidget);
+      expect(find.text('Turn off two-step sign-in for Noor?'), findsOneWidget);
+      expect(await isLearnedFrom(core, 'member.two-step.password'), isFalse);
+      await core.tester.tap(_keyOf('member.two-step.confirm'));
+      await core.wait();
+      expect(find.text('Type your password to go on.'), findsOneWidget);
+      await core.tester.enterText(_editor('member.two-step.password'), _secret);
+      await core.tester.tap(_keyOf('member.two-step.confirm'));
+      await core.tester.tap(_keyOf('member.two-step.confirm'));
+      await core.wait();
+      expect(core.server.count(turnOff), 1);
+      expect(bodyOf(core.server.sent.lastWhere((request) => request.method == 'POST')), {'password': _secret});
+      lists.members = [sam, noor];
+      core.socket.say('members.changed');
+      await core.wait();
+      held.answer(noContent());
+      await core.wait();
+      await core.wait(const Duration(milliseconds: 200));
+      expect(byId('dialog.member.two-step'), findsNothing);
+      expect(_keyOf('member.two-step.noor'), findsNothing);
+      expect(find.text('TWO-STEP SIGN-IN'), findsNothing);
+      expect(saidIn(core.tester), contains('Two-step sign-in is off for Noor.'));
+      expect(_hasFocus('button.member.make-owner.noor'), isTrue);
+    }, size: size);
+  }
+
+  screenTest('"Keep it" sends nothing, and a refused password keeps the dialog', (core) async {
+    await _open(core, members: [sam, safeNoor], more: {turnOff: (_) => refusal(422, 'wrong_password')});
+    await _press(core, 'member.two-step.noor');
+    await core.tester.tap(_keyOf('member.two-step.keep'));
+    await core.wait();
+    expect(core.server.count(turnOff), 0);
+    await _press(core, 'member.two-step.noor');
+    await core.tester.enterText(_editor('member.two-step.password'), _secret);
+    await core.tester.tap(_keyOf('member.two-step.confirm'));
+    await core.wait();
+    expect(find.text("That password isn't right. Check it and try again."), findsOneWidget);
+    expect(_typed(core.tester, 'member.two-step.password'), isEmpty);
+  });
+
+  screenTest('it was off already: the list is read again and the key goes', (core) async {
+    final lists = await _open(core, members: [sam, safeNoor], more: {turnOff: (_) => refusal(409, 'two_step_off')});
+    await _press(core, 'member.two-step.noor');
+    await core.tester.enterText(_editor('member.two-step.password'), _secret);
+    lists.members = [sam, noor];
+    await core.tester.tap(_keyOf('member.two-step.confirm'));
+    await core.wait();
+    await core.wait();
+    expect(_keyOf('member.two-step.noor'), findsNothing);
+    expect(byId('dialog.member.two-step'), findsNothing);
+  });
+
+  for (final language in ['en', 'fr', 'es']) {
+    for (final (width, scale) in [(375.0, 1.0), (320.0, 1.0), (375.0, 3.12)]) {
+      screenTest('three keys and the tag fit ${width}px in $language, $scale times as large', (core) async {
+        core.tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(core.tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _open(
+          core,
+          members: [sam, listed('noor', 'Maximilienne-Alexandrine', twoStep: true)],
+          me: member(language: language),
+        );
+        expectWordsApart(core.tester, within: _panel);
+        await _press(core, 'member.two-step.noor');
+        expectWordsApart(core.tester, within: byId('dialog.member.two-step'));
+        expect(core.tester.takeException(), isNull);
+      }, size: Size(width, 6000));
+    }
+  }
 }

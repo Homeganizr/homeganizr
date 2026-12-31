@@ -1,7 +1,10 @@
 package com.usehomeganizr.app
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
@@ -17,6 +20,7 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "shows" -> showsSecret(call.arguments as Boolean)
                 "copy" -> copySecret(call.arguments as String)
+                "open" -> return@setMethodCallHandler answer.success(openAuthenticator(call.arguments as String))
             }
             answer.success(null)
         }
@@ -27,6 +31,18 @@ class MainActivity : FlutterActivity() {
         Build.VERSION.SDK_INT >= 33 -> setRecentsScreenshotEnabled(!shows)
         shows -> window.addFlags(FLAG_SECURE)
         else -> window.clearFlags(FLAG_SECURE)
+    }
+
+    /** False when no app takes such an address. The system asks which one when there are several. */
+    private fun openAuthenticator(address: String): Boolean {
+        val uri = Uri.parse(address)
+        if (uri.scheme != "otpauth") return false
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
     }
 
     private fun copySecret(text: String) {

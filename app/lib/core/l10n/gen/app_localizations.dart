@@ -3449,6 +3449,48 @@ abstract class AppLocalizations {
   /// **'{name} is now the owner.'**
   String membersMakeOwnerDone({required String name});
 
+  /// members.twoStepKey
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off two-step sign-in'**
+  String get membersTwoStepKey;
+
+  /// members.twoStepName
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off two-step sign-in for {name}'**
+  String membersTwoStepName({required String name});
+
+  /// members.twoStepTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off two-step sign-in for {name}?'**
+  String membersTwoStepTitle({required String name});
+
+  /// members.twoStepText
+  ///
+  /// In en, this message translates to:
+  /// **'From now on, {name}\'s password alone signs them in. {name} stays signed in, and can turn it on again on the Me screen.'**
+  String membersTwoStepText({required String name});
+
+  /// members.twoStepPasswordHint
+  ///
+  /// In en, this message translates to:
+  /// **'So that nobody else can change how a member signs in.'**
+  String get membersTwoStepPasswordHint;
+
+  /// members.twoStepKeepKey
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get membersTwoStepKeepKey;
+
+  /// members.twoStepDone
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step sign-in is off for {name}.'**
+  String membersTwoStepDone({required String name});
+
   /// agents.title
   ///
   /// In en, this message translates to:
@@ -5638,6 +5680,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That could not be saved. Try again in a moment.'**
   String get passwordFailed;
+
+  /// twoStep.title
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step sign-in'**
+  String get twoStepTitle;
+
+  /// twoStep.offText
+  ///
+  /// In en, this message translates to:
+  /// **'With it on, signing in takes your password and a code from an authenticator app on your phone.'**
+  String get twoStepOffText;
+
+  /// twoStep.loading
+  ///
+  /// In en, this message translates to:
+  /// **'Loading your two-step sign-in…'**
+  String get twoStepLoading;
+
+  /// twoStep.loadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Your two-step sign-in could not be loaded.'**
+  String get twoStepLoadFailed;
+
+  /// twoStep.passwordHint
+  ///
+  /// In en, this message translates to:
+  /// **'So that nobody else can change how you sign in.'**
+  String get twoStepPasswordHint;
+
+  /// twoStep.turnOnKey
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get twoStepTurnOnKey;
+
+  /// twoStep.setupTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Add Homeganizr to your app'**
+  String get twoStepSetupTitle;
+
+  /// twoStep.setupText
+  ///
+  /// In en, this message translates to:
+  /// **'Scan this code with your authenticator app, or type the key into it. Then type the 6 digits that the app shows. Nothing is on until you confirm.'**
+  String get twoStepSetupText;
+
+  /// twoStep.qrLabel
+  ///
+  /// In en, this message translates to:
+  /// **'QR code with the key for your authenticator app'**
+  String get twoStepQrLabel;
+
+  /// twoStep.keyLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Key'**
+  String get twoStepKeyLabel;
+
+  /// twoStep.copyFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Copying did not work here. Select the text and copy it yourself.'**
+  String get twoStepCopyFailed;
+
+  /// twoStep.openKey
+  ///
+  /// In en, this message translates to:
+  /// **'Open in an authenticator app'**
+  String get twoStepOpenKey;
+
+  /// twoStep.openFailed
+  ///
+  /// In en, this message translates to:
+  /// **'No app on this device could open it. Copy the key into your authenticator app instead.'**
+  String get twoStepOpenFailed;
+
+  /// twoStep.codeLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Code from your authenticator app'**
+  String get twoStepCodeLabel;
+
+  /// twoStep.codeHint
+  ///
+  /// In en, this message translates to:
+  /// **'6 digits. Each code works once.'**
+  String get twoStepCodeHint;
+
+  /// twoStep.codeNeeded
+  ///
+  /// In en, this message translates to:
+  /// **'Type the 6 digits that your authenticator app shows.'**
+  String get twoStepCodeNeeded;
+
+  /// twoStep.recoveryLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery code'**
+  String get twoStepRecoveryLabel;
+
+  /// twoStep.recoveryHint
+  ///
+  /// In en, this message translates to:
+  /// **'One of the codes you kept when you turned this on. Each one works once.'**
+  String get twoStepRecoveryHint;
+
+  /// twoStep.recoveryNeeded
+  ///
+  /// In en, this message translates to:
+  /// **'Type one of your recovery codes.'**
+  String get twoStepRecoveryNeeded;
+
+  /// twoStep.useRecoveryKey
+  ///
+  /// In en, this message translates to:
+  /// **'Use a recovery code'**
+  String get twoStepUseRecoveryKey;
+
+  /// twoStep.useAppKey
+  ///
+  /// In en, this message translates to:
+  /// **'Use a code from the app'**
+  String get twoStepUseAppKey;
+
+  /// twoStep.confirmKey
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get twoStepConfirmKey;
+
+  /// twoStep.codesTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Your recovery codes'**
+  String get twoStepCodesTitle;
+
+  /// twoStep.codesText
+  ///
+  /// In en, this message translates to:
+  /// **'If you lose your authenticator app, one of these codes signs you in instead. Each one works once. Keep them somewhere safe: they are not shown again.'**
+  String get twoStepCodesText;
+
+  /// twoStep.on
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step sign-in is on.'**
+  String get twoStepOn;
+
+  /// twoStep.off
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step sign-in is off.'**
+  String get twoStepOff;
+
+  /// twoStep.codesLeft
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} recovery code left.} other{{count} recovery codes left.}}'**
+  String twoStepCodesLeft({required int count});
+
+  /// twoStep.newCodesKey
+  ///
+  /// In en, this message translates to:
+  /// **'Make new recovery codes'**
+  String get twoStepNewCodesKey;
+
+  /// twoStep.newCodesText
+  ///
+  /// In en, this message translates to:
+  /// **'Your earlier recovery codes stop working.'**
+  String get twoStepNewCodesText;
+
+  /// twoStep.turnOffKey
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get twoStepTurnOffKey;
+
+  /// twoStep.turnOffText
+  ///
+  /// In en, this message translates to:
+  /// **'After this, your password alone signs you in.'**
+  String get twoStepTurnOffText;
+
+  /// twoStep.signInIntro
+  ///
+  /// In en, this message translates to:
+  /// **'Your password is right. Now type a code to sign in.'**
+  String get twoStepSignInIntro;
+
+  /// twoStep.signInSaved
+  ///
+  /// In en, this message translates to:
+  /// **'Your new password is saved. Now type a code to sign in.'**
+  String get twoStepSignInSaved;
 
   /// deleteAccount.title
   ///

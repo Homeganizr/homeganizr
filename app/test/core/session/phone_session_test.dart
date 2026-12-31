@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/api/api.dart';
 import 'package:homeganizr/core/api/gen/homeganizr_api.dart' show Item, Language, Place, SetupRequest;
+import 'package:homeganizr/core/api/server_message.dart';
 import 'package:homeganizr/core/household/places.dart';
 import 'package:homeganizr/core/household/today.dart';
 import 'package:homeganizr/core/query/write.dart';
@@ -19,6 +20,7 @@ import 'package:homeganizr/features/things/pictures/uploads.dart';
 import 'package:homeganizr/features/things/places/place_writes.dart';
 
 import '../../features/things/pictures/support.dart' show png;
+import '../../features/two_step_entries.dart';
 import '../server/fake_vault.dart';
 import '../support.dart';
 
@@ -66,6 +68,47 @@ void main() {
     await core.done(core.session.signOut());
     expect(core.state, isA<SignedOut>());
     expect(vault.held, {'origin': homeOrigin, 'devices': 'x'});
+  });
+
+  phoneTest('a second step keeps its cookie in memory, and the session starts with the code', (core) async {
+    const step = '__Host-homeganizr_second_step';
+    core.server.handlers[_signIn] = (_) => _with(secondStep(), ['$step=s1; $_safe']);
+    await core.open();
+    SecondStepNeeded? needed;
+    await core.done(
+      core.session
+          .signIn(email: 'a', password: 'b')
+          .then<void>((_) {}, onError: (Object e) => needed = e as SecondStepNeeded),
+    );
+    expect(needed?.proof, theProof);
+    expect('$needed ${needed?.message}', isNot(contains(theProof)));
+    expect(core.state, isA<SignedOut>());
+    expect(sent(), '$step=s1');
+    await record.written;
+    expect(vault.text, isNot(contains('s1')));
+
+    Object? carried;
+    core.server.handlers[secondStepRequest] = (request) {
+      carried = request.headers['cookie'];
+      return _with(json(200, member()), ['$_cookie=a1; $_safe', '$step=; Max-Age=0; $_safe']);
+    };
+    expect(await core.done(core.session.completeSignIn(proof: theProof, code: '123456')), isTrue);
+    expect(carried, '$step=s1');
+    expect(core.state, isA<SignedIn>());
+    expect(sent(), '$_cookie=a1');
+    expect(vault.held, {'origin': homeOrigin, 'session': 'a1'});
+  });
+
+  phoneTest('a first step at the server before leads to no second step', (core) async {
+    final held = Held();
+    core.server.handlers[_signIn] = held.call;
+    await core.open();
+    final entered = core.session.signIn(email: 'a', password: 'b');
+    await core.wait();
+    record.moveTo('https://other.example');
+    held.answer(_with(secondStep(), ['__Host-homeganizr_second_step=s1; $_safe']));
+    expect(await core.done(entered), isFalse);
+    expect(record.carriedTo(Uri.parse('https://other.example/api/v1/me')).header, isNull);
   });
 
   phoneTest('a question that finds the household which this phone sets up does not end its session', (core) async {

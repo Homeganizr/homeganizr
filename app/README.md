@@ -73,7 +73,7 @@ tool/          Dart scripts
 final now = await ref.watch(apiProvider).now.getNow();
 ```
 
-- **The session** is a cookie. In a browser it is HttpOnly: the browser keeps and sends it, and Dart code never sees it. On a phone, `ServerRecord` (`core/server/server_record.dart`) keeps it in the Keychain or the Keystore, and `SessionAdapter` gives it to a request that goes to the member's own server, and to no other. Do not store it anywhere else, and do not read it in a feature.
+- **The session** is a cookie. In a browser it is HttpOnly: the browser keeps and sends it, and Dart code never sees it. On a phone, `ServerRecord` (`core/server/server_record.dart`) keeps it in the Keychain or the Keystore, and `SessionAdapter` gives it to a request that goes to the member's own server, and to no other. Do not store it anywhere else, and do not read it in a feature. The cookie of the second step of signing in stays in memory only, and goes when the server changes or a session starts.
 - **The server** is `serverOriginProvider`: the page's own origin in a browser, the address that the member gave on a phone. Watch it, and write no address of your own.
 - **Bytes**, such as a picture, come from `fetchBytes(dio, path)`, which carries the session. Do not open a client of your own: it would lack the session and the limits, and could follow a redirect with it.
 - **Limits on a phone** are in `SessionAdapter`, for every request: 15 seconds to connect, 60 seconds without a new part of the answer (200 while a picture goes up), and 20 MB for an answer. A frame of the live connection holds 1 MB. A browser has limits of its own.
@@ -233,7 +233,7 @@ flowchart LR
 - The app asks for the camera, and on iOS also for the photos and the local network, where a household's server often is. iOS shows the reasons in `ios/Runner/<language>.lproj/InfoPlist.strings`. `Info.plist` holds the English ones again.
 - The `camera` package adds the microphone and the storage to Android. `AndroidManifest.xml` takes them out, and iOS has no reason text for the microphone, so always open a camera with `enableAudio: false`.
 - The session lives in the Keychain and in the Android Keystore. Android puts nothing of the app in a backup or on another device (`res/xml/`). A backup of an iPhone holds the preferences, with no secret in them, and no other device can read the item of the Keychain.
-- **The app switcher** shows the launch screen in place of the app on iOS (`SceneDelegate.swift`). Android keeps no picture of a screen while a secret can be read on it: a widget that shows one has a `SecretOnScreen` (`design/base/secret_on_screen.dart`), as `PasswordField` does. Before Android 13 this also stops a screenshot of that screen. Copy a secret with `copySecret`: it stays off the preview of the clipboard and off other devices.
+- **The app switcher** shows the launch screen in place of the app on iOS (`SceneDelegate.swift`). Android keeps no picture of a screen while a secret can be read on it: a widget that shows one has a `SecretOnScreen` (`design/base/secret_on_screen.dart`), as `PasswordField` does. `openAuthenticator`, in the same file, gives the key of two-step sign-in to an app of the phone. Before Android 13 this also stops a screenshot of that screen. Copy a secret with `copySecret`: it stays off the preview of the clipboard and off other devices.
 - `test/tool/phone_projects_test.dart` checks all this in the project files. A native package can add a permission by itself. The CI job `app-android` compares the merged manifest with a list (`.github/scripts/android-permissions.mjs`).
 
 ### Icon and launch screen
@@ -285,6 +285,7 @@ The launch screens show the sun on the colour of the page. Android 12 and later 
 | `note.dart`, `loading.dart`, `empty_state.dart` | `Note` (`Note.rich` for a link in its words; `compact: true` for a low aside), `NoteRegion`, `NewVersionNote`, `LoadingLine`, `EmptyState` |
 | `dialog.dart` | `showConfirmation`, `showArcadeDialog`, `ArcadeDialog` |
 | `page_scroll.dart` | `PageScroll`: the scrolling page of a screen, in a `Scaffold`. `ShellPage` has it |
+| `qr_code.dart` | `QrCodeView`: an address as a QR code, on its own light ground. `QrSquares` gives its squares alone, for the PDF of a label |
 | `synthwave_floor.dart` | `SynthwaveFloor`: the magenta floor at the foot of the rail and of the sign-in screen |
 | `nav_key.dart`, `page_grid.dart` | `NavKey`, and `PageGrid`: the surface of a page, whose text can be selected (`PageScroll` has it) |
 
@@ -335,6 +336,9 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `row.step.<id>`, `field.step.<id>`, `checkbox.step.<id>`, `button.step.remove.<id>`, `handle.<id>`, `field.step.new`, `button.steps.add`, `note.steps.full`, `note.steps.tick` | The steps of a task in the editor: the row, the words, the tick box, the "Remove" key and the handle of each one (`added.0` is the id of the first one that is not saved yet), the line that adds one and its key, the note at the limit, and the note about a tick that was not saved |
 | `button.items.choose`, `link.item.<id>`, `button.item.remove.<id>`, `note.items.full` | The items of a task in the editor: the key that opens the choice, the link and the "Remove" key of each one, and the note at the limit |
 | `button.picker.item.<id>`, `button.picker.more` | The item choice: an item, and "Show more". Its other names are those of the place choice |
+| `field.code`, `button.code.kind`, `button.second-step`, `link.back`, `note.second-step` | The second step of signing in: the code, the key that changes its kind, "Sign in", "Back" and the note |
+| `section.two-step`, `button.two-step.<what>`, `field.two-step.<what>`, `image.two-step`, `section.two-step-codes`, `text.two-step.code.1` to `.10` | Two-step sign-in on Me: its keys (`on`, `confirm`, `cancel`, `copy`, `open`, `new-codes`, `turn-off`, `codes.done`), its fields (`password`, `key`, `code`), the QR code, and the recovery codes |
+| `button.member.two-step.<id>`, `dialog.member.two-step` | The owner's key that turns it off for a member, and its dialog |
 | `dialog.delete`, `button.delete.keep`, `button.delete.confirm` | A confirmation and its keys |
 | `section.<id>` | A part of a screen, under its own heading |
 | `toggle.reminders.tasks`, `.daily` and `.things`, `select.reminders.hour`, `choice.reminders.whose`, `note.reminders` | The notifications on the Me screen of a phone: the three switches, the hour, whose tasks, and the note when the system does not allow them |
@@ -380,6 +384,7 @@ ShellPage(
 | `AgentSection`, `ListRead` | A part of the panels about agents, and what a list in a panel shows while it is read. Import `shell/agent_section.dart` and `shell/list_read.dart`. |
 | `DemoNote`, `DemoBanner` | On a demo server. See [A demo](#a-demo). Import `shell/demo_note.dart`. |
 | `PasswordController`, `FreshPasswordField` | A password that can be emptied for good. Import `shell/password_controller.dart`. |
+| `CodeField` | The code of an authenticator app or a recovery code, with `CodeKindKey`, which changes between the two, and `codeProblem`. Import `shell/code_field.dart`. |
 
 **The keys of a form** (Save, Cancel) are one `FormKeys`. Give it to the page, and put the same widget in the content on a computer:
 
@@ -451,6 +456,7 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 - `AuthLayout` is the page: the stage, the panel, the heading and the skip link. Put the rooms of `AuthGaps` between its children. When the screen changes at the same address (the form, then "Check your inbox"), give it a new `id`: the heading takes the focus again. The heading also takes it when the app opens on the screen. Only sign-in says `focusOnOpen: false`.
 - `FormNote`, in a `FormNoteRegion`, takes the place of `FormProblem`: one note above the fields, also for a problem of one field. The setup screen is different: each note stands at its field, all that apply show together, and only a failure that belongs to no field shows above the form. A signed-out screen changes language in place: our words must follow, and the server's words must go. `FormProblem` keeps plain words, so it cannot do this. Move the focus with the same two functions as a form: `focusAtEnter` and `focusWhenAnswered` (`core/form/form_problem.dart`).
 - A request that starts a session goes through `Session.enter`, not through `write`: its answer changes the session, and `write` would drop it. It throws a `RequestFailure`. Show the server's words only when `isExpectedRefusal`.
+- A right password of a member with two-step sign-in throws a `SecondStepNeeded`. Show `SecondStepScreen` (`second_step_screen.dart`) with its `proof`. Keep the proof in the state of the screen only: it is a secret, and it ends with the step. `Session.completeSignIn` sends it with the code.
 - `typedEmailProvider` carries the email typed at sign-in to `/forgot-password`, in memory only.
 
 ## How a write and a form are built
@@ -601,6 +607,8 @@ if (deleted && mounted) widget.onDeleted();
 
 Every dialog also closes when the widget whose `context` opened it leaves the page, but not before an answer that it waits for. So open it from the context of the thing that it is about: the row or the form. A screen that shows "this is gone" must not do so while its own delete is on its way: that takes the form, and what follows the delete, away.
 
+A dialog of House that asks for the owner's password is `showOwnerPasswordDialog` (`features/house/owner_password_dialog.dart`).
+
 ### A list that loads more
 
 ```dart
@@ -632,6 +640,7 @@ class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<Ite
 | Call | When |
 |---|---|
 | `signIn(...)`, `signOut()` | The keys of those names. |
+| `completeSignIn(...)` | The code of the second step, after a `SecondStepNeeded`. |
 | `setUp(request)` | The first run of a server. |
 | `enter(send)` | Any other request whose answer brings a session: joining, a new password. It answers false when nothing was sent, or when the server was changed meanwhile. |
 | `chooseLanguage(code)`, `signOutOthers(send)` | See "Language, and other tabs". |
@@ -639,7 +648,7 @@ class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<Ite
 
 - A session has a number (`SessionEpoch`). Everything that belongs to the last session is dropped when the number changes, and a late answer to it changes nothing. `write` does this for every write. A request sent without it checks this first: `final same = ref.read(sessionEpochProvider).mark();` before the request, `if (!same()) return;` after it.
 - A 401 with the code `not_signed_in` ends the session, unless the request belongs to an earlier one. No screen handles it.
-- `liveUpdatesProvider` keeps one WebSocket open while somebody is signed in, and tells the queries what changed. A message never carries the new content, except the member's own `me.updated`. The rules are in `docs/live-updates.md`.
+- `liveUpdatesProvider` keeps one WebSocket open while somebody is signed in, and tells the queries what changed. A message never carries the new content, except the member's own `me.updated`. For what that one does not carry, such as two-step sign-in, a query names `LiveEvent.me`. The rules are in `docs/live-updates.md`.
 
 **A query reacts to a live event** when it names the event:
 

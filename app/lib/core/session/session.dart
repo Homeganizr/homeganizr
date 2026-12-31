@@ -352,10 +352,20 @@ class Session extends _$Session {
     if (_isOpen || _elapsed - _readAt >= _staleAfter) unawaited(refresh());
   }
 
-  /// Signs in with an email and a password. See [enter] for what it answers and throws.
+  /// Signs in with an email and a password. See [enter] for what it answers and throws. A member who has two-step sign-in
+  /// on is not signed in yet: it throws a [SecondStepNeeded], and [completeSignIn] is next.
   Future<bool> signIn({required String email, required String password}) => enter(
     () => _server.signIn(
       body: SignInRequest(email: email, password: password),
+    ),
+  );
+
+  /// The second step of a sign-in, with the proof of a [SecondStepNeeded] and a code. See [enter] for what it answers and
+  /// throws.
+  Future<bool> completeSignIn({required String proof, required String code, CancelToken? cancelToken}) => enter(
+    () => _server.completeSignIn(
+      body: CompleteSignInRequest(proof: proof, code: TwoStepCode(code)),
+      cancelToken: cancelToken,
     ),
   );
 
@@ -380,7 +390,7 @@ class Session extends _$Session {
   /// sends nothing. A failure of [send] goes to the caller. When [send] gives null, no session starts.
   ///
   /// What was typed is for the server of this moment. When the member goes to another one meanwhile, this answers false:
-  /// nothing more is sent, and an answer that still comes starts no session.
+  /// nothing more is sent, and an answer that still comes starts no session and leads to no second step.
   Future<bool> enter(Future<Me?> Function() send) async {
     if (_entering != null) return false;
     final entering = _entering = Completer();
@@ -395,6 +405,9 @@ class Session extends _$Session {
       if (!sameServer()) return false;
       if (me != null && ref.mounted) _start(me);
       return true;
+    } on SecondStepNeeded {
+      if (!sameServer()) return false;
+      rethrow;
     } finally {
       if (identical(_entering, entering)) _entering = null;
       entering.complete();

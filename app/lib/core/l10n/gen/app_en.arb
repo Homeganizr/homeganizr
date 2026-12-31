@@ -2846,6 +2846,54 @@
       }
     }
   },
+  "membersTwoStepKey": "Turn off two-step sign-in",
+  "@membersTwoStepKey": {
+    "description": "members.twoStepKey"
+  },
+  "membersTwoStepName": "Turn off two-step sign-in for {name}",
+  "@membersTwoStepName": {
+    "description": "members.twoStepName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersTwoStepTitle": "Turn off two-step sign-in for {name}?",
+  "@membersTwoStepTitle": {
+    "description": "members.twoStepTitle",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersTwoStepText": "From now on, {name}'s password alone signs them in. {name} stays signed in, and can turn it on again on the Me screen.",
+  "@membersTwoStepText": {
+    "description": "members.twoStepText",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "membersTwoStepPasswordHint": "So that nobody else can change how a member signs in.",
+  "@membersTwoStepPasswordHint": {
+    "description": "members.twoStepPasswordHint"
+  },
+  "membersTwoStepKeepKey": "Keep it",
+  "@membersTwoStepKeepKey": {
+    "description": "members.twoStepKeepKey"
+  },
+  "membersTwoStepDone": "Two-step sign-in is off for {name}.",
+  "@membersTwoStepDone": {
+    "description": "members.twoStepDone",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "agentsTitle": "Agents",
   "@agentsTitle": {
     "description": "agents.title"
@@ -4603,6 +4651,143 @@
   "passwordFailed": "That could not be saved. Try again in a moment.",
   "@passwordFailed": {
     "description": "password.failed"
+  },
+  "twoStepTitle": "Two-step sign-in",
+  "@twoStepTitle": {
+    "description": "twoStep.title"
+  },
+  "twoStepOffText": "With it on, signing in takes your password and a code from an authenticator app on your phone.",
+  "@twoStepOffText": {
+    "description": "twoStep.offText"
+  },
+  "twoStepLoading": "Loading your two-step sign-in…",
+  "@twoStepLoading": {
+    "description": "twoStep.loading"
+  },
+  "twoStepLoadFailed": "Your two-step sign-in could not be loaded.",
+  "@twoStepLoadFailed": {
+    "description": "twoStep.loadFailed"
+  },
+  "twoStepPasswordHint": "So that nobody else can change how you sign in.",
+  "@twoStepPasswordHint": {
+    "description": "twoStep.passwordHint"
+  },
+  "twoStepTurnOnKey": "Turn on",
+  "@twoStepTurnOnKey": {
+    "description": "twoStep.turnOnKey"
+  },
+  "twoStepSetupTitle": "Add Homeganizr to your app",
+  "@twoStepSetupTitle": {
+    "description": "twoStep.setupTitle"
+  },
+  "twoStepSetupText": "Scan this code with your authenticator app, or type the key into it. Then type the 6 digits that the app shows. Nothing is on until you confirm.",
+  "@twoStepSetupText": {
+    "description": "twoStep.setupText"
+  },
+  "twoStepQrLabel": "QR code with the key for your authenticator app",
+  "@twoStepQrLabel": {
+    "description": "twoStep.qrLabel"
+  },
+  "twoStepKeyLabel": "Key",
+  "@twoStepKeyLabel": {
+    "description": "twoStep.keyLabel"
+  },
+  "twoStepCopyFailed": "Copying did not work here. Select the text and copy it yourself.",
+  "@twoStepCopyFailed": {
+    "description": "twoStep.copyFailed"
+  },
+  "twoStepOpenKey": "Open in an authenticator app",
+  "@twoStepOpenKey": {
+    "description": "twoStep.openKey"
+  },
+  "twoStepOpenFailed": "No app on this device could open it. Copy the key into your authenticator app instead.",
+  "@twoStepOpenFailed": {
+    "description": "twoStep.openFailed"
+  },
+  "twoStepCodeLabel": "Code from your authenticator app",
+  "@twoStepCodeLabel": {
+    "description": "twoStep.codeLabel"
+  },
+  "twoStepCodeHint": "6 digits. Each code works once.",
+  "@twoStepCodeHint": {
+    "description": "twoStep.codeHint"
+  },
+  "twoStepCodeNeeded": "Type the 6 digits that your authenticator app shows.",
+  "@twoStepCodeNeeded": {
+    "description": "twoStep.codeNeeded"
+  },
+  "twoStepRecoveryLabel": "Recovery code",
+  "@twoStepRecoveryLabel": {
+    "description": "twoStep.recoveryLabel"
+  },
+  "twoStepRecoveryHint": "One of the codes you kept when you turned this on. Each one works once.",
+  "@twoStepRecoveryHint": {
+    "description": "twoStep.recoveryHint"
+  },
+  "twoStepRecoveryNeeded": "Type one of your recovery codes.",
+  "@twoStepRecoveryNeeded": {
+    "description": "twoStep.recoveryNeeded"
+  },
+  "twoStepUseRecoveryKey": "Use a recovery code",
+  "@twoStepUseRecoveryKey": {
+    "description": "twoStep.useRecoveryKey"
+  },
+  "twoStepUseAppKey": "Use a code from the app",
+  "@twoStepUseAppKey": {
+    "description": "twoStep.useAppKey"
+  },
+  "twoStepConfirmKey": "Confirm",
+  "@twoStepConfirmKey": {
+    "description": "twoStep.confirmKey"
+  },
+  "twoStepCodesTitle": "Your recovery codes",
+  "@twoStepCodesTitle": {
+    "description": "twoStep.codesTitle"
+  },
+  "twoStepCodesText": "If you lose your authenticator app, one of these codes signs you in instead. Each one works once. Keep them somewhere safe: they are not shown again.",
+  "@twoStepCodesText": {
+    "description": "twoStep.codesText"
+  },
+  "twoStepOn": "Two-step sign-in is on.",
+  "@twoStepOn": {
+    "description": "twoStep.on"
+  },
+  "twoStepOff": "Two-step sign-in is off.",
+  "@twoStepOff": {
+    "description": "twoStep.off"
+  },
+  "twoStepCodesLeft": "{count, plural, one{{count} recovery code left.} other{{count} recovery codes left.}}",
+  "@twoStepCodesLeft": {
+    "description": "twoStep.codesLeft",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "twoStepNewCodesKey": "Make new recovery codes",
+  "@twoStepNewCodesKey": {
+    "description": "twoStep.newCodesKey"
+  },
+  "twoStepNewCodesText": "Your earlier recovery codes stop working.",
+  "@twoStepNewCodesText": {
+    "description": "twoStep.newCodesText"
+  },
+  "twoStepTurnOffKey": "Turn off",
+  "@twoStepTurnOffKey": {
+    "description": "twoStep.turnOffKey"
+  },
+  "twoStepTurnOffText": "After this, your password alone signs you in.",
+  "@twoStepTurnOffText": {
+    "description": "twoStep.turnOffText"
+  },
+  "twoStepSignInIntro": "Your password is right. Now type a code to sign in.",
+  "@twoStepSignInIntro": {
+    "description": "twoStep.signInIntro"
+  },
+  "twoStepSignInSaved": "Your new password is saved. Now type a code to sign in.",
+  "@twoStepSignInSaved": {
+    "description": "twoStep.signInSaved"
   },
   "deleteAccountTitle": "Delete account",
   "@deleteAccountTitle": {

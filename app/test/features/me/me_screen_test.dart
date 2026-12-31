@@ -9,7 +9,17 @@ import '../agents_entries.dart' as agents;
 import '../frame_entries.dart';
 import '../support.dart';
 
-const _parts = ['profile', 'email', 'password', 'language', 'time-format', 'devices', 'agents', 'delete-account'];
+const _parts = [
+  'profile',
+  'email',
+  'password',
+  'two-step',
+  'language',
+  'time-format',
+  'devices',
+  'agents',
+  'delete-account',
+];
 
 /// The names of the panels, from the top.
 List<String> panels(WidgetTester tester) {
@@ -76,16 +86,17 @@ void main() {
       'Profile',
       'Email',
       'Password',
+      'Two-step sign-in',
       'Language',
       'Time format',
       'Devices',
       'Agents',
       'Delete account',
     ]);
-    for (var number = 1; number <= 8; number++) {
+    for (var number = 1; number <= 9; number++) {
       expect(find.text('0$number'), findsOneWidget);
     }
-    expect(find.text('09'), findsNothing);
+    expect(find.text('10'), findsNothing);
     expect(find.textContaining('Signed in as Sam', findRichText: true), findsOneWidget);
   }, size: phone);
 

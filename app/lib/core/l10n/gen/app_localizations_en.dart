@@ -2046,6 +2046,35 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get membersTwoStepKey => 'Turn off two-step sign-in';
+
+  @override
+  String membersTwoStepName({required String name}) {
+    return 'Turn off two-step sign-in for $name';
+  }
+
+  @override
+  String membersTwoStepTitle({required String name}) {
+    return 'Turn off two-step sign-in for $name?';
+  }
+
+  @override
+  String membersTwoStepText({required String name}) {
+    return 'From now on, $name\'s password alone signs them in. $name stays signed in, and can turn it on again on the Me screen.';
+  }
+
+  @override
+  String get membersTwoStepPasswordHint => 'So that nobody else can change how a member signs in.';
+
+  @override
+  String get membersTwoStepKeepKey => 'Keep it';
+
+  @override
+  String membersTwoStepDone({required String name}) {
+    return 'Two-step sign-in is off for $name.';
+  }
+
+  @override
   String get agentsTitle => 'Agents';
 
   @override
@@ -3269,6 +3298,113 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get passwordFailed => 'That could not be saved. Try again in a moment.';
+
+  @override
+  String get twoStepTitle => 'Two-step sign-in';
+
+  @override
+  String get twoStepOffText => 'With it on, signing in takes your password and a code from an authenticator app on your phone.';
+
+  @override
+  String get twoStepLoading => 'Loading your two-step sign-in…';
+
+  @override
+  String get twoStepLoadFailed => 'Your two-step sign-in could not be loaded.';
+
+  @override
+  String get twoStepPasswordHint => 'So that nobody else can change how you sign in.';
+
+  @override
+  String get twoStepTurnOnKey => 'Turn on';
+
+  @override
+  String get twoStepSetupTitle => 'Add Homeganizr to your app';
+
+  @override
+  String get twoStepSetupText => 'Scan this code with your authenticator app, or type the key into it. Then type the 6 digits that the app shows. Nothing is on until you confirm.';
+
+  @override
+  String get twoStepQrLabel => 'QR code with the key for your authenticator app';
+
+  @override
+  String get twoStepKeyLabel => 'Key';
+
+  @override
+  String get twoStepCopyFailed => 'Copying did not work here. Select the text and copy it yourself.';
+
+  @override
+  String get twoStepOpenKey => 'Open in an authenticator app';
+
+  @override
+  String get twoStepOpenFailed => 'No app on this device could open it. Copy the key into your authenticator app instead.';
+
+  @override
+  String get twoStepCodeLabel => 'Code from your authenticator app';
+
+  @override
+  String get twoStepCodeHint => '6 digits. Each code works once.';
+
+  @override
+  String get twoStepCodeNeeded => 'Type the 6 digits that your authenticator app shows.';
+
+  @override
+  String get twoStepRecoveryLabel => 'Recovery code';
+
+  @override
+  String get twoStepRecoveryHint => 'One of the codes you kept when you turned this on. Each one works once.';
+
+  @override
+  String get twoStepRecoveryNeeded => 'Type one of your recovery codes.';
+
+  @override
+  String get twoStepUseRecoveryKey => 'Use a recovery code';
+
+  @override
+  String get twoStepUseAppKey => 'Use a code from the app';
+
+  @override
+  String get twoStepConfirmKey => 'Confirm';
+
+  @override
+  String get twoStepCodesTitle => 'Your recovery codes';
+
+  @override
+  String get twoStepCodesText => 'If you lose your authenticator app, one of these codes signs you in instead. Each one works once. Keep them somewhere safe: they are not shown again.';
+
+  @override
+  String get twoStepOn => 'Two-step sign-in is on.';
+
+  @override
+  String get twoStepOff => 'Two-step sign-in is off.';
+
+  @override
+  String twoStepCodesLeft({required int count}) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count recovery codes left.',
+      one: '$count recovery code left.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get twoStepNewCodesKey => 'Make new recovery codes';
+
+  @override
+  String get twoStepNewCodesText => 'Your earlier recovery codes stop working.';
+
+  @override
+  String get twoStepTurnOffKey => 'Turn off';
+
+  @override
+  String get twoStepTurnOffText => 'After this, your password alone signs you in.';
+
+  @override
+  String get twoStepSignInIntro => 'Your password is right. Now type a code to sign in.';
+
+  @override
+  String get twoStepSignInSaved => 'Your new password is saved. Now type a code to sign in.';
 
   @override
   String get deleteAccountTitle => 'Delete account';

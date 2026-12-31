@@ -4,8 +4,9 @@ import '../support.dart';
 
 /// The server's answers about the members and the invites. They go through the contract's own classes, so a field that
 /// the contract does not have fails the test.
-Map<String, Object?> listed(String id, String name, {String colour = 'lime', bool owner = false}) =>
-    ListedMember.fromJson({'id': id, 'name': name, 'colour': colour, 'owner': owner}).toJson();
+Map<String, Object?> listed(String id, String name, {String colour = 'lime', bool owner = false, bool? twoStep}) =>
+    ListedMember.fromJson({'id': id, 'name': name, 'colour': colour, 'owner': owner, 'two_step_sign_in': ?twoStep})
+        .toJson();
 
 Map<String, Object?> invite(
   String id,

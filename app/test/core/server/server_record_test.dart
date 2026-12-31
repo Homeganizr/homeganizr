@@ -33,6 +33,38 @@ void main() {
     expect(vault.held, {'origin': home, 'session': 'a1', 'devices': 'x.y'});
   });
 
+  test('the cookie of the second step goes out to the server alone, and never into the vault', () async {
+    const step = '__Host-homeganizr_second_step';
+    answer(['$session=a1; $safe', '$devices=x; $safe']);
+    answer(['$step=s1; Max-Age=300; $safe']);
+    // The session and the device of before stay as they are.
+    expect(sent(), '$session=a1; $devices=x; $step=s1');
+    expect(sent(Uri.parse('https://other.example.org/api/v1/me')), isNull);
+    answer(['$devices=y; $safe']);
+    await record.written;
+    expect(vault.held, {'origin': home, 'session': 'a1', 'devices': 'y'});
+    expect(vault.log.join(), isNot(contains('s1')));
+
+    // The step succeeds.
+    answer(['$session=b2; $safe']);
+    expect(sent(), '$session=b2; $devices=y');
+    answer(['$step=s2; $safe']);
+    answer(['$step=; Max-Age=0; $safe']);
+    expect(sent(), '$session=b2; $devices=y');
+    answer(['$step=s3; $safe']);
+    final late = record.carriedTo(me);
+    record.moveTo('https://other.example.org');
+    record.hear(late, ['$step=s4; $safe']);
+    expect(sent(Uri.parse('https://other.example.org/api/v1/me')), isNull);
+  });
+
+  test('a late first step does not come after a session that started meanwhile', () {
+    final late = record.carriedTo(me);
+    answer(['$session=a1; $safe']);
+    record.hear(late, ['__Host-homeganizr_second_step=s1; $safe']);
+    expect(sent(), '$session=a1');
+  });
+
   for (final line in [
     'homeganizr_session=a1; $safe',
     '$session=a1; Path=/; HttpOnly',
