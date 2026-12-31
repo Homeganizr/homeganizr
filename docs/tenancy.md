@@ -341,6 +341,17 @@ A personal access token ([[product#Agent access]]) is a random value of at least
 - **The household's limits** are three columns of `household`: agent access on or off (on by default), the list of tools switched off (empty by default, so a new tool arrives allowed) and `agent_settings_version`, which grows with every real change. Only the owner changes them. A change names the tools to switch off or on and is applied to the stored list in one statement, so two windows changing different tools do not undo each other; the version lets a window ignore an answer older than what it shows.
 - **Failed uses** are counted with the sign-in limits ([[#Where the counts live]]), per address (an IPv6 address counts as its /64; `agent-tokens.failure-limit`, default 20 an hour) and per IPv6 /48 (`agent-tokens.failure-network-limit`, default 200). A valid token is always accepted, whatever its address has done: only a failed use is counted, and past either limit a failed use gets 429 with the wait in place of 401, until the hour ends. A failed use is counted on the address and on the /48 together, or on neither: once one of them is at its limit, further failures there add to no count. Changes to tokens and limits are limited per member (`agent-tokens.write-rate-per-minute`, default 10, `agent-tokens.write-burst`, default 5).
 
+## Demo servers
+
+What a demo is for a visitor is in [[product#Demo servers]]; its settings are in [[deployment#Demo servers]].
+
+- **The marker.** The migration `00006_demo.sql` adds `household.demo_seeded_at`. It is given when the household is created and never after: a trigger refuses any later change. So the household of a normal server can never become one that a reset erases. It is NULL on every normal server.
+- **Start-up checks it both ways.** A demo server refuses a database whose household has no marker, and a normal server refuses one whose household has it.
+- **The erase function.** `demo_erase_household()` runs with the rights of the tables' owner, since the application role may delete neither the household nor its members. It locks every table of the household, checks for itself that the household is a demo's and refuses any other. A request that was reading ends as one that is not signed in any more. It waits a short time for each lock and gives up after about four seconds, so a change in progress is never ended as one side of a deadlock. A new table must be added to the function by a new migration; a test fails until it is.
+- **The seed and the reset.** The demo service fills the empty database and runs the reset at the interval and at each start. The files of pictures are left to the job that erases them.
+- **Shared accounts.** Visitors sign in as the same two members. On a `public` demo a member may therefore have 500 devices, and the list a visitor reads shows only their own.
+- **Limits per client address on a `public` demo**, beside the usual ones: 20 sign-ins an hour on new devices (40 for an IPv6 /48), 20 live connections, and the limits on changes counted for each address instead of for each member.
+
 ## First run
 
 The member-facing rules are in [[product#Joining and signing in]]. A new server has no household and no account. The first person to open the app sets the household up and becomes its owner. They prove that they run the server with a **setup code** (owner's decision, 2026-12-24).

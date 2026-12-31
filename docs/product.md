@@ -939,6 +939,28 @@ A member can let an agent (an AI assistant or a script) use the household throug
 
 An eligible operation ships its MCP tool with its HTTP operation. The contract marks operations reserved for the app.
 
+## Demo servers
+
+A server can be a demo: it holds a household that the server makes up, lets people try the app, and puts everything back at a set time (owner's decision, 2026-12-30). A normal server has no demo behaviour at all. How to run one is in [[deployment#Demo servers]].
+
+- **Two kinds.**
+  - `store` is for one visitor at a time who was given the sign-in, such as the reviewer of an app store. Everything works, deleting the account included. The next reset repairs it.
+  - `public` is for anyone. Everything works that does not disturb the other visitors.
+- **The household** has three people, with rooms, places, items and tasks of every kind. Two of the people can be signed in as: the owner and another member, with one password for both. Visitors share these accounts.
+- **A line on every screen** says that this is a demo and when everything goes back to how it began.
+- **The reset** signs everybody out and removes everything visitors made, pictures and agent tokens included. It also runs each time the server starts.
+- **No email is sent** by either kind. Invites and password links therefore never arrive, and the app says so where it would promise an email.
+- **What a `public` demo refuses**, with a note at the place of the action that says why:
+  - changing the password or the email, deleting the account, signing out other devices;
+  - inviting or removing people, handing the household over;
+  - changing the household's settings or its limits for agents, creating an agent token;
+  - adding a picture.
+- **What a `public` demo allows.** Text typed in tasks, places and items, which every other visitor sees until the reset. A visitor can also change the name, colour, language and time format of the shared account.
+- **The sign-in screen of a `public` demo** shows the email and the password, with a key that fills them in.
+- **Devices on a `public` demo.** A shared account can have 500 devices, and the Devices panel shows only the current one.
+- **One visitor cannot use up what all share.** A `public` demo also counts by network address: sign-ins on new devices, open windows and changes. Someone with many addresses can still disturb the others until the next reset; this is accepted.
+- **Agents** learn from the health tool that the server is a demo. On a `public` demo a refused action is refused for an agent too.
+
 ## Me
 
 What belongs to one member is on a screen of its own, "Me", apart from House (owner's decision, 2026-12-28). House keeps what belongs to the household.

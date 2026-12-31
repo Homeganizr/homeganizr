@@ -230,6 +230,26 @@ To build the image yourself, from the repository root: `docker build -f backend/
 
 To try the stack without a proxy, call `http://homeganizr:8080` from a container on the proxy network, with the `Host` and `Origin` headers of your public address. A browser needs the proxy and HTTPS.
 
+## Demo servers
+
+A demo server lets people try the app on a household that the server makes up, and resets itself ([[product#Demo servers]]). Most operators never need one. The steps are in the guide, `guide/hosting/demo.md`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `HOMEGANIZR_DEMO_MODE` | empty | `store` or `public`. Empty: a normal server, and the other settings here do nothing. |
+| `HOMEGANIZR_DEMO_RESET_INTERVAL` | `24h` | How often everything goes back to how it began; at least `1m`. |
+| `HOMEGANIZR_DEMO_OWNER_EMAIL` | required for a demo | The email to sign in as the owner. |
+| `HOMEGANIZR_DEMO_MEMBER_EMAIL` | required for a demo | The email to sign in as another member; a different one. |
+| `HOMEGANIZR_DEMO_PASSWORD` | required for a demo | The password of both, 10 to 256 characters. Keep it out of any file that is shared. |
+
+- **A separate install with a new, empty database.** There is no first run and no setup code on a demo.
+- **Two refusals at start-up**, each with a line in the log and no change to the data:
+  - a server with `HOMEGANIZR_DEMO_MODE` does not start on a database that holds a normal household;
+  - a server without it does not start on the database of a demo, because anyone may know that sign-in. Turning demo mode off therefore needs a new, empty database.
+- **The mail settings are required by the stack but unused**: a demo drops every email with a line in the log.
+- **Behind a reverse proxy, set `HOMEGANIZR_HTTP_TRUSTED_PROXIES`** on a `public` demo. Without it every visitor has the proxy's address and shares one set of limits.
+- **Wrong sign-in tries** count as on any server. Since visitors share the accounts, one visitor can pause the sign-in for the others for up to an hour; `HOMEGANIZR_SIGN_IN_EMAIL_LIMIT` can be raised.
+
 ## Mail server
 
 `homeganizr serve` requires a mail server for invites and [[product#Forgotten password|password reset links]]. It checks the settings at startup and names those that need attention. Database migrations can run before mail is configured.
@@ -262,7 +282,7 @@ For development, `mise run db:up` starts Mailpit alongside PostgreSQL and Valkey
 | Sign-in limits | `HOMEGANIZR_SIGN_IN_EMAIL_LIMIT` (50) wrong tries for one email from all addresses within `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` (1h) pause that email. `HOMEGANIZR_SIGN_IN_NETWORK_LIMIT` (200) wrong tries an hour from one IPv6 /48 pause that block. |
 | Password checking | The hashing queue covers the first-run setup, sign-in, accepting an invite and choosing a new password from a reset link. `HOMEGANIZR_PASSWORDS_MAX_CONCURRENT` (4) hashes run at once. `HOMEGANIZR_PASSWORDS_MAX_WAITING` defaults to 64 waiting requests and `HOMEGANIZR_PASSWORDS_MAX_PER_ADDRESS` to 3 waiting or in flight per address. |
 | Proxy and `Host` | A proxy in front of the app must pass the `Host` header through unchanged; the check against requests from other sites compares it with the browser's `Origin`. |
-| Proxy and live updates | The app keeps one WebSocket open per window on `/api/v1/live`. A proxy in front of the app must forward the upgrade (the `Upgrade` and `Connection` headers, over HTTP/1.1), pass `Origin` through unchanged, and keep an idle connection open for longer than `HOMEGANIZR_LIVE_PING_INTERVAL` (default 30s). Without this the app still works, but changes made elsewhere appear only after a reload. One member may hold `HOMEGANIZR_LIVE_MAX_CONNECTIONS_PER_MEMBER` (10) connections; each open connection's session is checked again every `HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL` (1m). |
+| Proxy and live updates | The app keeps one WebSocket open per window on `/api/v1/live`. A proxy in front of the app must forward the upgrade (the `Upgrade` and `Connection` headers, over HTTP/1.1), pass `Origin` through unchanged, and keep an idle connection open for longer than `HOMEGANIZR_LIVE_PING_INTERVAL` (default 30s). Without this the app still works, but changes made elsewhere appear only after a reload. One member may hold `HOMEGANIZR_LIVE_MAX_CONNECTIONS_PER_MEMBER` (10) connections (on a `public` demo at least 500, with 20 for one client address: [[#Demo servers]]); each open connection's session is checked again every `HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL` (1m). |
 | Agent token limits | `HOMEGANIZR_AGENT_TOKENS_FAILURE_LIMIT` (20) wrong tokens an hour from one address and `HOMEGANIZR_AGENT_TOKENS_FAILURE_NETWORK_LIMIT` (200) from one IPv6 /48 before a wrong token is asked to wait; `HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT` (50) tokens a member may create in 30 days; `HOMEGANIZR_AGENT_TOKENS_WRITE_RATE_PER_MINUTE` (10) and `HOMEGANIZR_AGENT_TOKENS_WRITE_BURST` (5) for a member's changes to tokens and limits. See [[tenancy#Agent tokens]]. |
 | Clean-up | Expired sessions, expired password reset links and devices unused for 90 days are removed at startup and every `HOMEGANIZR_SWEEP_INTERVAL` (1h, at least 1m). `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` is at most 1h. |
 | Migrations | Run `homeganizr migrate up` before starting a new version of `serve`. `migrate` refuses a database that another version migrated further than it knows. An advisory lock serializes concurrent runs. A migration gives up after five seconds waiting for a table lock. |
