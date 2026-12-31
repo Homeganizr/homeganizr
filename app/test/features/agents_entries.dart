@@ -37,3 +37,19 @@ Map<String, Object?> token(
   if (revoked != null) 'revoked_at': '${revoked}T12:00:00Z',
   if (lastUsed != null) 'last_used_at': '${lastUsed}T12:00:00Z',
 };
+
+/// A connected assistant.
+Map<String, Object?> connection(
+  String name, {
+  String? site,
+  String access = 'read_write',
+  String connected = '2030-12-01',
+  String? lastUsed,
+}) => {
+  'id': 'id-$name',
+  'name': name,
+  'site': ?site,
+  'access': access,
+  'created_at': '${connected}T12:00:00Z',
+  if (lastUsed != null) 'last_used_at': '${lastUsed}T12:00:00Z',
+};

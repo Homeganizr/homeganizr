@@ -40,6 +40,7 @@ void _fill(Core core, String name) {
       },
     },
     'GET /api/v1/agent-settings': agents.limits(off: ['delete_task']),
+    'GET /api/v1/agent-connections': [agents.connection(name, lastUsed: '2030-12-02')],
     'GET /api/v1/agent-tokens': [
       agents.token(name, lastUsed: '2030-12-02'),
       agents.token('$name 2', state: 'revoked', revoked: '2030-12-03'),
@@ -240,7 +241,7 @@ void main() {
           }
           final foot = core.tester.getRect(byId('button.me.sign-out'));
           expect(foot.right, lessThanOrEqualTo(size.width - 16));
-        }, size: Size(size.width, 7000));
+        }, size: Size(size.width, 8000));
       }
     }
   }

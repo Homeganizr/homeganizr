@@ -11,8 +11,8 @@ import '../../core/query/query.dart';
 import '../../design/design.dart';
 import '../../shell/agent_section.dart';
 import '../../shell/list_read.dart';
-import '../../shell/shell.dart';
 import 'agent_tokens_query.dart';
+import 'row_end_keys.dart';
 import 'token_writes.dart';
 
 /// The member's own tokens. One that still works has a "Revoke" key; one that ended has a plain tag and no key. Nothing
@@ -25,24 +25,11 @@ class AgentTokensSection extends ConsumerStatefulWidget {
 }
 
 class _AgentTokensSectionState extends ConsumerState<AgentTokensSection> {
-  final _place = FocusPlace.placeNode('your tokens');
-
-  /// The "Revoke" keys, by token.
-  final _keys = <String, FocusNode>{};
-
-  /// The token whose dialog is open.
-  String? _asking;
-
-  /// The token that stopped working while the keyboard was on its key or its dialog was open, and the tokens that had a
-  /// key then.
-  ({String id, List<String> order})? _lost;
+  late final _keys = RowEndKeys('your tokens', () => _active(ref.read(agentTokenListProvider)));
 
   @override
   void dispose() {
-    _place.dispose();
-    for (final node in _keys.values) {
-      node.dispose();
-    }
+    _keys.dispose();
     super.dispose();
   }
 
@@ -51,61 +38,37 @@ class _AgentTokensSectionState extends ConsumerState<AgentTokensSection> {
       if (token.state == AgentTokenState.active) token.id,
   ];
 
-  void _onList(Answer<AgentTokens>? before, Answer<AgentTokens> after) {
-    final order = _active(before);
-    final left = _active(after).toSet();
-    for (final id in order) {
-      final node = _keys[id];
-      final hadKeyboard = node != null && node.enclosingScope?.focusedChild == node;
-      if (!left.contains(id) && (hadKeyboard || _asking == id)) _lost = (id: id, order: order);
-    }
-    _moveOn();
-  }
-
-  /// The keyboard goes to the next token's key, else to the one before, else to this part of the panel.
-  void _moveOn() {
-    final lost = _lost;
-    // An open dialog has the keyboard. It is moved when the dialog has closed.
-    if (lost == null || _asking != null) return;
-    _lost = null;
-    final left = _active(ref.read(agentTokenListProvider)).toSet();
-    final next = neighboursOf(lost.order, lost.id).where(left.contains).firstOrNull;
-    moveKeyboard(next == null ? _place : _nodeOf(next), scope: _place);
-  }
-
-  FocusNode _nodeOf(String id) => _keys[id] ??= FocusNode(debugLabel: 'revoke');
-
   /// [key] is the context of the token's own key: when the token stops working in another window, the key goes and the
   /// dialog closes with it.
   Future<void> _revoke(BuildContext key, AgentToken token) async {
-    if (_asking != null) return;
-    _asking = token.id;
     final texts = context.l10n;
-    final revoked = await confirmWrite(
-      key,
-      id: 'token.revoke',
-      barLabel: texts.agentsTokensRevokeBar,
-      title: texts.agentsTokensRevokeTitle(name: token.name),
-      text: texts.agentsTokensRevokeText,
-      keepLabel: texts.agentsTokensKeepKey,
-      confirmLabel: texts.agentsTokensRevokeConfirmKey,
-      failedText: texts.agentsTokensNoteFailed,
-      send: () => ref.read(tokenWritesProvider).revoke(token.id),
+    final revoked = await _keys.ask(
+      token.id,
+      () => confirmWrite(
+        key,
+        id: 'token.revoke',
+        barLabel: texts.agentsTokensRevokeBar,
+        title: texts.agentsTokensRevokeTitle(name: token.name),
+        text: texts.agentsTokensRevokeText,
+        keepLabel: texts.agentsTokensKeepKey,
+        confirmLabel: texts.agentsTokensRevokeConfirmKey,
+        failedText: texts.agentsTokensNoteFailed,
+        send: () => ref.read(tokenWritesProvider).revoke(token.id),
+      ),
     );
-    _asking = null;
-    if (!mounted) return;
+    if (revoked == null || !mounted) return;
     if (revoked) announce(texts.agentsTokensRevokedSaid(name: token.name));
-    _moveOn();
+    _keys.moveOn();
   }
 
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    ref.listen(agentTokenListProvider, _onList);
+    ref.listen(agentTokenListProvider, (before, _) => _keys.changed(_active(before)));
     return AgentSection(
       id: 'agent-tokens',
       title: texts.agentsTokensTitle,
-      place: _place,
+      place: _keys.place,
       children: [
         ListRead(
           id: 'agent-tokens',
@@ -114,7 +77,7 @@ class _AgentTokensSectionState extends ConsumerState<AgentTokensSection> {
           failed: texts.agentsTokensLoadFailed,
           retry: texts.agentsTokensRetry,
           onRetry: () => ref.read(agentTokenListProvider.notifier).tryAgain(),
-          place: _place,
+          place: _keys.place,
           builder: (context, tokens) => tokens.value.isEmpty
               ? ArcadeText(texts.agentsTokensEmpty, style: context.type.body)
               : RowList(
@@ -124,7 +87,7 @@ class _AgentTokensSectionState extends ConsumerState<AgentTokensSection> {
                         key: ValueKey(token.id),
                         token: token,
                         day: ref.watch(dayLabelProvider),
-                        node: _nodeOf(token.id),
+                        node: _keys.node(token.id),
                         onRevoke: (key) => unawaited(_revoke(key, token)),
                       ),
                   ],

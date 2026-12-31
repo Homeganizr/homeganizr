@@ -659,7 +659,7 @@
   },
   "agents": {
     "title": "Agents",
-    "hint": "Let an AI assistant or a script use the house as you, through MCP. A token is yours and works only within the household's limits.",
+    "hint": "Let an AI assistant or a script use the house as you, through MCP. What you let in is yours and works only within the household's limits.",
     "groups": {
       "reading": "Reading",
       "tasks": "Tasks",
@@ -709,7 +709,7 @@
     "limits": {
       "title": "What agents may do",
       "masterSwitch": "Agents can use the household",
-      "offLine": "Agents cannot use the household right now. You can still make and revoke tokens; they work once agent access is switched on.",
+      "offLine": "Agents cannot use the household right now. Tokens and connected assistants work once agent access is switched on.",
       "onLine": "Agents can use the household.",
       "ownerOnly": "Only the owner of the household changes this.",
       "allAllowed": "Every tool is allowed.",
@@ -773,7 +773,8 @@
       "createKey": "Create token",
       "noteNeedsName": "Give the token a name.",
       "noteFailed": "That did not work. Try again in a moment.",
-      "created": "Token {{name}} created. It is shown once, below."
+      "created": "Token {{name}} created. It is shown once, below.",
+      "forToken": "For an assistant that asks for a token, make one here."
     },
     "once": {
       "title": "Your new token",
@@ -795,6 +796,27 @@
       "copied": "Link copied",
       "copyFailed": "Copying did not work here. The page is at {{link}}",
       "openLink": "Open the page"
+    },
+    "connect": {
+      "line": "Give this address to your assistant. It sends you to a page of this server, where you sign in and approve.",
+      "addressLabel": "Address for your assistant",
+      "copyName": "Copy address",
+      "copyFailed": "Copying did not work here. Select the address and copy it yourself."
+    },
+    "connections": {
+      "title": "Connected assistants",
+      "loading": "Loading your assistants…",
+      "loadFailed": "Your assistants could not be loaded.",
+      "empty": "No assistant is connected.",
+      "from": "From {{site}}",
+      "unchecked": "Homeganizr could not check who made it.",
+      "connected": "Connected {{date}}",
+      "endKey": "End access",
+      "endName": "End access for {{name}}",
+      "endTitle": "End access for {{name}}?",
+      "endText": "It stops working at once. To come back, the assistant has to be approved again.",
+      "keepKey": "Keep access",
+      "endedSaid": "Access ended for {{name}}."
     }
   },
   "household": {

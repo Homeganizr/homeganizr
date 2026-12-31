@@ -3500,7 +3500,7 @@ abstract class AppLocalizations {
   /// agents.hint
   ///
   /// In en, this message translates to:
-  /// **'Let an AI assistant or a script use the house as you, through MCP. A token is yours and works only within the household\'s limits.'**
+  /// **'Let an AI assistant or a script use the house as you, through MCP. What you let in is yours and works only within the household\'s limits.'**
   String get agentsHint;
 
   /// agents.groups.reading
@@ -3770,7 +3770,7 @@ abstract class AppLocalizations {
   /// agents.limits.offLine
   ///
   /// In en, this message translates to:
-  /// **'Agents cannot use the household right now. You can still make and revoke tokens; they work once agent access is switched on.'**
+  /// **'Agents cannot use the household right now. Tokens and connected assistants work once agent access is switched on.'**
   String get agentsLimitsOffLine;
 
   /// agents.limits.onLine
@@ -4121,6 +4121,12 @@ abstract class AppLocalizations {
   /// **'Token {name} created. It is shown once, below.'**
   String agentsFormCreated({required String name});
 
+  /// agents.form.forToken
+  ///
+  /// In en, this message translates to:
+  /// **'For an assistant that asks for a token, make one here.'**
+  String get agentsFormForToken;
+
   /// agents.once.title
   ///
   /// In en, this message translates to:
@@ -4222,6 +4228,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open the page'**
   String get agentsSetupOpenLink;
+
+  /// agents.connect.line
+  ///
+  /// In en, this message translates to:
+  /// **'Give this address to your assistant. It sends you to a page of this server, where you sign in and approve.'**
+  String get agentsConnectLine;
+
+  /// agents.connect.addressLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Address for your assistant'**
+  String get agentsConnectAddressLabel;
+
+  /// agents.connect.copyName
+  ///
+  /// In en, this message translates to:
+  /// **'Copy address'**
+  String get agentsConnectCopyName;
+
+  /// agents.connect.copyFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Copying did not work here. Select the address and copy it yourself.'**
+  String get agentsConnectCopyFailed;
+
+  /// agents.connections.title
+  ///
+  /// In en, this message translates to:
+  /// **'Connected assistants'**
+  String get agentsConnectionsTitle;
+
+  /// agents.connections.loading
+  ///
+  /// In en, this message translates to:
+  /// **'Loading your assistants…'**
+  String get agentsConnectionsLoading;
+
+  /// agents.connections.loadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Your assistants could not be loaded.'**
+  String get agentsConnectionsLoadFailed;
+
+  /// agents.connections.empty
+  ///
+  /// In en, this message translates to:
+  /// **'No assistant is connected.'**
+  String get agentsConnectionsEmpty;
+
+  /// agents.connections.from
+  ///
+  /// In en, this message translates to:
+  /// **'From {site}'**
+  String agentsConnectionsFrom({required String site});
+
+  /// agents.connections.unchecked
+  ///
+  /// In en, this message translates to:
+  /// **'Homeganizr could not check who made it.'**
+  String get agentsConnectionsUnchecked;
+
+  /// agents.connections.connected
+  ///
+  /// In en, this message translates to:
+  /// **'Connected {date}'**
+  String agentsConnectionsConnected({required String date});
+
+  /// agents.connections.endKey
+  ///
+  /// In en, this message translates to:
+  /// **'End access'**
+  String get agentsConnectionsEndKey;
+
+  /// agents.connections.endName
+  ///
+  /// In en, this message translates to:
+  /// **'End access for {name}'**
+  String agentsConnectionsEndName({required String name});
+
+  /// agents.connections.endTitle
+  ///
+  /// In en, this message translates to:
+  /// **'End access for {name}?'**
+  String agentsConnectionsEndTitle({required String name});
+
+  /// agents.connections.endText
+  ///
+  /// In en, this message translates to:
+  /// **'It stops working at once. To come back, the assistant has to be approved again.'**
+  String get agentsConnectionsEndText;
+
+  /// agents.connections.keepKey
+  ///
+  /// In en, this message translates to:
+  /// **'Keep access'**
+  String get agentsConnectionsKeepKey;
+
+  /// agents.connections.endedSaid
+  ///
+  /// In en, this message translates to:
+  /// **'Access ended for {name}.'**
+  String agentsConnectionsEndedSaid({required String name});
 
   /// household.title
   ///

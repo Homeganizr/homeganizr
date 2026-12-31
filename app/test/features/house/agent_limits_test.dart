@@ -239,5 +239,5 @@ void main() {
 }
 
 const _offLine =
-    'Agents cannot use the household right now. You can still make and revoke tokens; they work once agent access is '
+    'Agents cannot use the household right now. Tokens and connected assistants work once agent access is '
     'switched on.';

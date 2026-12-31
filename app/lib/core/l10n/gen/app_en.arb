@@ -2898,7 +2898,7 @@
   "@agentsTitle": {
     "description": "agents.title"
   },
-  "agentsHint": "Let an AI assistant or a script use the house as you, through MCP. A token is yours and works only within the household's limits.",
+  "agentsHint": "Let an AI assistant or a script use the house as you, through MCP. What you let in is yours and works only within the household's limits.",
   "@agentsHint": {
     "description": "agents.hint"
   },
@@ -3078,7 +3078,7 @@
   "@agentsLimitsMasterSwitch": {
     "description": "agents.limits.masterSwitch"
   },
-  "agentsLimitsOffLine": "Agents cannot use the household right now. You can still make and revoke tokens; they work once agent access is switched on.",
+  "agentsLimitsOffLine": "Agents cannot use the household right now. Tokens and connected assistants work once agent access is switched on.",
   "@agentsLimitsOffLine": {
     "description": "agents.limits.offLine"
   },
@@ -3387,6 +3387,10 @@
       }
     }
   },
+  "agentsFormForToken": "For an assistant that asks for a token, make one here.",
+  "@agentsFormForToken": {
+    "description": "agents.form.forToken"
+  },
   "agentsOnceTitle": "Your new token",
   "@agentsOnceTitle": {
     "description": "agents.once.title"
@@ -3464,6 +3468,99 @@
   "agentsSetupOpenLink": "Open the page",
   "@agentsSetupOpenLink": {
     "description": "agents.setup.openLink"
+  },
+  "agentsConnectLine": "Give this address to your assistant. It sends you to a page of this server, where you sign in and approve.",
+  "@agentsConnectLine": {
+    "description": "agents.connect.line"
+  },
+  "agentsConnectAddressLabel": "Address for your assistant",
+  "@agentsConnectAddressLabel": {
+    "description": "agents.connect.addressLabel"
+  },
+  "agentsConnectCopyName": "Copy address",
+  "@agentsConnectCopyName": {
+    "description": "agents.connect.copyName"
+  },
+  "agentsConnectCopyFailed": "Copying did not work here. Select the address and copy it yourself.",
+  "@agentsConnectCopyFailed": {
+    "description": "agents.connect.copyFailed"
+  },
+  "agentsConnectionsTitle": "Connected assistants",
+  "@agentsConnectionsTitle": {
+    "description": "agents.connections.title"
+  },
+  "agentsConnectionsLoading": "Loading your assistants…",
+  "@agentsConnectionsLoading": {
+    "description": "agents.connections.loading"
+  },
+  "agentsConnectionsLoadFailed": "Your assistants could not be loaded.",
+  "@agentsConnectionsLoadFailed": {
+    "description": "agents.connections.loadFailed"
+  },
+  "agentsConnectionsEmpty": "No assistant is connected.",
+  "@agentsConnectionsEmpty": {
+    "description": "agents.connections.empty"
+  },
+  "agentsConnectionsFrom": "From {site}",
+  "@agentsConnectionsFrom": {
+    "description": "agents.connections.from",
+    "placeholders": {
+      "site": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsConnectionsUnchecked": "Homeganizr could not check who made it.",
+  "@agentsConnectionsUnchecked": {
+    "description": "agents.connections.unchecked"
+  },
+  "agentsConnectionsConnected": "Connected {date}",
+  "@agentsConnectionsConnected": {
+    "description": "agents.connections.connected",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsConnectionsEndKey": "End access",
+  "@agentsConnectionsEndKey": {
+    "description": "agents.connections.endKey"
+  },
+  "agentsConnectionsEndName": "End access for {name}",
+  "@agentsConnectionsEndName": {
+    "description": "agents.connections.endName",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsConnectionsEndTitle": "End access for {name}?",
+  "@agentsConnectionsEndTitle": {
+    "description": "agents.connections.endTitle",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsConnectionsEndText": "It stops working at once. To come back, the assistant has to be approved again.",
+  "@agentsConnectionsEndText": {
+    "description": "agents.connections.endText"
+  },
+  "agentsConnectionsKeepKey": "Keep access",
+  "@agentsConnectionsKeepKey": {
+    "description": "agents.connections.keepKey"
+  },
+  "agentsConnectionsEndedSaid": "Access ended for {name}.",
+  "@agentsConnectionsEndedSaid": {
+    "description": "agents.connections.endedSaid",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "householdTitle": "Household",
   "@householdTitle": {
