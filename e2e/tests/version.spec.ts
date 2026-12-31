@@ -21,12 +21,20 @@ async function versionHeard(page: Page) {
   });
 }
 
-/** Loads the app under another version, as a window that was open during an upgrade has it. */
+/**
+ * Loads the app under another version, as a window that was open during an upgrade has it. The browser must not keep the
+ * changed script: under the real file's ETag, it would show it again after the server says that the file did not change.
+ */
 async function pretend(page: Page, other: string) {
   await page.route("**/main.dart.js*", async (route) => {
     const answer = await route.fetch();
     const script = await answer.text();
-    await route.fulfill({ response: answer, body: script.replaceAll(process.env.E2E_VERSION!, other) });
+    const { etag: _etag, ...headers } = answer.headers();
+    await route.fulfill({
+      response: answer,
+      headers: { ...headers, "cache-control": "no-store" },
+      body: script.replaceAll(process.env.E2E_VERSION!, other),
+    });
   });
 }
 
