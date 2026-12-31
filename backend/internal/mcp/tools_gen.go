@@ -114,7 +114,7 @@ Takes an open occurrence (an entry of Now) off Now without doing it. Nothing abo
 			OperationID: "getHealth",
 			Description: `Health check
 
-Reports the service status and version, and pings the database. The app also reads the lowest app version the server works with here: this operation needs no sign-in, works before the first run, and answers an app of any version.`,
+Reports the service status and version, and pings the database. The app also reads the lowest app version the server works with here: this operation needs no sign-in, works before the first run, and answers an app of any version. The field demo is there only when the server is a demo: it says when everything that was changed is put back.`,
 			InputSchema: `{"additionalProperties":false,"type":"object"}`,
 			ReadOnly:    true,
 			Method:      "GET",

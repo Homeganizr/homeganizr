@@ -27,14 +27,14 @@ $HealthCopyWith<Health> get copyWith => _$HealthCopyWithImpl<Health>(this as Hea
 @override
 bool operator ==(Object other) {
   final _this = this as Health;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Health&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.minimumAppVersion, _this.minimumAppVersion) || other.minimumAppVersion == _this.minimumAppVersion)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Health&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.minimumAppVersion, _this.minimumAppVersion) || other.minimumAppVersion == _this.minimumAppVersion)&&(identical(other.demo, _this.demo) || other.demo == _this.demo)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as Health;
-  return Object.hash(runtimeType,_this.status,_this.version,_this.minimumAppVersion,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.status,_this.version,_this.minimumAppVersion,_this.demo,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 
@@ -46,11 +46,11 @@ abstract mixin class $HealthCopyWith<$Res>  {
   factory $HealthCopyWith(Health value, $Res Function(Health) _then) = _$HealthCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true, fromJson: Health._read_status, toJson: Health._write_status) HealthStatus status,@JsonKey(required: true, disallowNullValue: true) String version,@JsonKey(name: "minimum_app_version", required: true, disallowNullValue: true) String minimumAppVersion,@JsonKey(readValue: Health._extras, fromJson: Health._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true, fromJson: Health._read_status, toJson: Health._write_status) HealthStatus status,@JsonKey(required: true, disallowNullValue: true) String version,@JsonKey(name: "minimum_app_version", required: true, disallowNullValue: true) String minimumAppVersion,@JsonKey(disallowNullValue: true, includeIfNull: false) Demo? demo,@JsonKey(readValue: Health._extras, fromJson: Health._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
-
+$DemoCopyWith<$Res>? get demo;
 
 }
 /// @nodoc
@@ -63,16 +63,29 @@ class _$HealthCopyWithImpl<$Res>
 
 /// Create a copy of Health
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? status = null,Object? version = null,Object? minimumAppVersion = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? status = null,Object? version = null,Object? minimumAppVersion = null,Object? demo = freezed,Object? additionalProperties = null,}) {
   return _then(Health(
 status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as HealthStatus,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
 as String,minimumAppVersion: null == minimumAppVersion ? _self.minimumAppVersion : minimumAppVersion // ignore: cast_nullable_to_non_nullable
-as String,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as String,demo: freezed == demo ? _self.demo : demo // ignore: cast_nullable_to_non_nullable
+as Demo?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }
+/// Create a copy of Health
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$DemoCopyWith<$Res>? get demo {
+    if (_self.demo == null) {
+    return null;
+  }
 
+  return $DemoCopyWith<$Res>(_self.demo!, (value) {
+    return _then(_self.copyWith(demo: value));
+  });
+}
 }
 
 
