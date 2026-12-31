@@ -67,7 +67,7 @@ type Connector interface {
 	Refuse(ctx context.Context, proof, cookie string) (service.Answered, error)
 	Exchange(ctx context.Context, in service.CodeExchange, client service.Client) (service.ConnectionTokens, error)
 	Refresh(ctx context.Context, clientID, refresh string, client service.Client) (service.ConnectionTokens, error)
-	Revoke(ctx context.Context, token string, client service.Client) error
+	Revoke(ctx context.Context, clientID, token string, client service.Client) error
 }
 
 var _ Connector = (*service.ConnectService)(nil)
@@ -383,7 +383,7 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, badRequest(errInvalidRequest, "token is missing."))
 		return
 	}
-	if err := s.cfg.Connect.Revoke(r.Context(), form.Get("token"), clientOf(r)); err != nil {
+	if err := s.cfg.Connect.Revoke(r.Context(), form.Get("client_id"), form.Get("token"), clientOf(r)); err != nil {
 		s.failed(w, r, err)
 		return
 	}

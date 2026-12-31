@@ -212,6 +212,17 @@ func (q *Queries) DeleteOAuthConnectionsOfMember(ctx context.Context, memberID u
 	return err
 }
 
+const dropWaitingOAuthApprovals = `-- name: DropWaitingOAuthApprovals :exec
+DELETE FROM oauth_approvals WHERE member_id = $1 AND connection_id IS NULL
+`
+
+// An approval whose code was exchanged stays until it runs out: the code, if it
+// comes back, still ends the connection.
+func (q *Queries) DropWaitingOAuthApprovals(ctx context.Context, memberID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, dropWaitingOAuthApprovals, memberID)
+	return err
+}
+
 const endOAuthConnection = `-- name: EndOAuthConnection :execrows
 UPDATE oauth_connections SET revoked_at = $1::timestamptz WHERE member_id = $2 AND id = $3 AND revoked_at IS NULL
 `

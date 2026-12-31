@@ -221,14 +221,20 @@ func (s *Server) again(w http.ResponseWriter, r *http.Request, p page, err error
 	s.render(w, r, status, p)
 }
 
+// speaking is the request with the member's language in its context, once there
+// is one. Before that a page speaks the browser's.
+func speaking(r *http.Request, memberLanguage string) *http.Request {
+	tag, err := language.Parse(memberLanguage)
+	if memberLanguage == "" || err != nil {
+		return r
+	}
+	return r.WithContext(i18n.WithLanguage(r.Context(), tag))
+}
+
 // ask shows the member who asks, and for what.
 func (s *Server) ask(w http.ResponseWriter, r *http.Request, pending service.PendingApproval) {
 	a, err := s.cfg.Connect.Approval(r.Context(), pending.Proof, pending.Cookie)
-	if a.Language != "" {
-		if tag, parseErr := language.Parse(a.Language); parseErr == nil {
-			r = r.WithContext(i18n.WithLanguage(r.Context(), tag))
-		}
-	}
+	r = speaking(r, a.Language)
 	switch {
 	case errors.Is(err, oauthclient.ErrUnreadable):
 		s.stop(w, r, http.StatusBadGateway, "client_unreadable", i18n.ConnectUnreadable, "the client's description could not be read at its address")
@@ -268,6 +274,7 @@ func (s *Server) takeAnswer(w http.ResponseWriter, r *http.Request) {
 	default:
 		err = service.ErrApprovalOver
 	}
+	r = speaking(r, out.Language)
 	switch {
 	case errors.Is(err, service.ErrApprovalOver), errors.Is(err, service.ErrInvalidAccess):
 		s.stop(w, r, http.StatusBadRequest, "approval_over", i18n.ConnectOver, "")
@@ -282,7 +289,7 @@ func (s *Server) takeAnswer(w http.ResponseWriter, r *http.Request) {
 		s.broken(w, r, err)
 		return
 	}
-	s.setCookie(w, "", -1)
+	s.setCookie(w, "", -time.Second)
 	back, err := s.back(out)
 	if err != nil {
 		s.broken(w, r, err)

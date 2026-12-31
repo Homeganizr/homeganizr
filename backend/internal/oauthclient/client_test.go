@@ -70,6 +70,7 @@ func TestWhichAddressesADescriptionIsReadFrom(t *testing.T) {
 		"https://assistant.example/client.json":     "assistant.example",
 		"https://Assistant.Example:443/client.json": "assistant.example",
 		"https://assistant.example/client?v=1":      "assistant.example",
+		"https://xn--clude-9lf.example/client.json": "xn--clude-9lf.example",
 	} {
 		got, ok := Address(id)
 		assert.True(t, ok, id)
@@ -98,6 +99,10 @@ func TestWhichAddressesADescriptionIsReadFrom(t *testing.T) {
 		"https://[fd00::1]/client.json",
 		"https://assistant.example\\@evil.example/client.json",
 		"https://assistant.example/client json",
+		"https://cl%D0%B0ude.example/client.json",
+		"https://cl%61ude.example/client.json",
+		"https://a%E2%80%AEb.example/client.json",
+		"https://cl\u0430ude.example/client.json",
 		"https://assistant.example/" + strings.Repeat("x", MaxIDBytes),
 	} {
 		_, ok := Address(id)
@@ -109,6 +114,7 @@ func TestWhichAddressesAClientIsSentBackTo(t *testing.T) {
 	for _, address := range []string{
 		back, "https://assistant.example/back?x=1", "http://localhost/callback", "http://localhost:49152/callback",
 		"http://127.0.0.1:1/", "http://[::1]:8080/callback",
+		"https://assistant.example/back%20here", "https://xn--clude-9lf.example/back",
 	} {
 		assert.True(t, ValidRedirect(address), address)
 	}
@@ -117,6 +123,8 @@ func TestWhichAddressesAClientIsSentBackTo(t *testing.T) {
 		"http://assistant.example/back", "http://localhost.evil.example/", "http://127.0.0.1.evil.example/", "http://192.168.1.10/",
 		"javascript:alert(1)", "data:text/html,x", "cursor://anysphere/callback", "file:///etc/passwd", "https:assistant.example",
 		back + "#x", "https://user@assistant.example/back", "http://localhost@evil.example/",
+		"https://cl%D0%B0ude.example/back", "https://cl%61ude.example/back", "https://a%E2%80%AEb.example/back", "https://cl%D0%B0ude.example?x=/",
+		"http://[::1%25en0]/", "https://a,b.example/", "https://[assistant.example]/",
 		"https://assistant.example/a b", "https://assistant.example/\r\nSet-Cookie:x", "https://assistant.example\\@evil.example/",
 		"https://assistant.example/\"><script>", "https://" + strings.Repeat("x", MaxRedirectBytes),
 	} {

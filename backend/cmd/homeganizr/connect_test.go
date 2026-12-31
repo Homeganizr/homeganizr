@@ -422,6 +422,20 @@ func TestTheApprovalPageSpeaksTheMembersLanguage(t *testing.T) {
 	consent := bot.password(t, "ada@example.com", testPassword, "Accept-Language", "es")
 	assert.Contains(t, consent.Body.String(), `<html lang="fr">`)
 	assert.Contains(t, consent.Body.String(), i18n.Render(i18n.French, i18n.ConnectApprove, nil))
+	answer := func(answer, access string) *httptest.ResponseRecorder {
+		proof := proofIn(t, bot.password(t, "ada@example.com", testPassword))
+		return bot.submit(t, url.Values{"step": {"answer"}, "proof": {proof}, "answer": {answer}, "access": {access}}, "Accept-Language", "es")
+	}
+	refused := answer("refuse", "")
+	assert.Contains(t, refused.Body.String(), `<html lang="fr">`)
+	cookies := refused.Result().Cookies()
+	require.Len(t, cookies, 1)
+	assert.Negative(t, cookies[0].MaxAge, "the page's cookie is taken away")
+	assert.Contains(t, answer("approve", "read").Body.String(), `<html lang="fr">`)
+	bot.scope = "read"
+	more := answer("approve", "read_write")
+	assert.Equal(t, http.StatusBadRequest, more.Code)
+	assert.Contains(t, more.Body.String(), `<html lang="fr">`)
 	// Every text of the page has its message.
 	for _, tag := range i18n.Supported() {
 		for _, rec := range []*httptest.ResponseRecorder{before, consent} {
@@ -659,6 +673,25 @@ func TestARememberedDeviceOnTheApprovalPage(t *testing.T) {
 	}
 }
 
+// With two-step sign-in it is the code that clears the count.
+func TestARememberedDeviceOnTheApprovalPageWithTwoStepSignIn(t *testing.T) {
+	t.Parallel()
+	cfg := appConfig(testHTTPConfig())
+	cfg.HTTP.TrustedProxies = "192.0.2.1"
+	s, b, app := withTwoStep(t, cfg)
+	bot := s.register(t, "Bot")
+	bot.b = b
+	for range 3 {
+		for range service.PairThreshold - 1 {
+			require.Equal(t, http.StatusUnauthorized, bot.password(t, "ada@example.com", "not it, not it").Code)
+		}
+		step := bot.password(t, "ada@example.com", testPassword)
+		require.Equal(t, http.StatusOK, step.Code, step.Body.String())
+		consent := bot.submit(t, url.Values{"step": {"code"}, "proof": {proofIn(t, step)}, "code": {app.next(t)}})
+		require.Equal(t, http.StatusOK, consent.Code, consent.Body.String())
+	}
+}
+
 func TestTheApprovalPageAsksForTheCode(t *testing.T) {
 	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
@@ -726,17 +759,35 @@ func TestConnectionsStayWithTheirMember(t *testing.T) {
 // leaves their tokens.
 func TestANewPasswordEndsWhatWaits(t *testing.T) {
 	t.Parallel()
-	s, ada := connectStack(t)
-	bot := s.register(t, "Bot")
-	got := bot.connect(t, "read")
-	code := bot.code(t, "read")
-	proof := proofIn(t, bot.password(t, "ada@example.com", testPassword))
-	rec := ada.do(t, http.MethodPut, "/api/v1/me/password", jsonFields(t, map[string]string{"password": testPassword, "new_password": "another long one"}))
-	require.Less(t, rec.Code, 300, rec.Body.String())
-	assert.Equal(t, http.StatusBadRequest, bot.answer(t, proof, "approve", "read").Code)
-	status, _ := bot.token(t, bot.exchangeForm(code))
-	assert.Equal(t, http.StatusBadRequest, status)
-	assert.True(t, s.works(t, got.Access))
+	for name, change := range map[string]func(*testing.T, appStack, agentsAPI) *httptest.ResponseRecorder{
+		"changed on Me": func(t *testing.T, _ appStack, ada agentsAPI) *httptest.ResponseRecorder {
+			return ada.do(t, http.MethodPut, "/api/v1/me/password", jsonFields(t, map[string]string{"password": testPassword, "new_password": "another long one"}))
+		},
+		"with the emailed link": func(t *testing.T, s appStack, _ agentsAPI) *httptest.ResponseRecorder {
+			s.askedReset(t, "ada@example.com")
+			return s.resetPassword(t, resetToken(t, s.mailbox.receive(t)), "another long one")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, ada := connectStack(t)
+			bot := s.register(t, "Bot")
+			used := bot.code(t, "read")
+			got := bot.exchange(t, used)
+			code := bot.code(t, "read")
+			proof := proofIn(t, bot.password(t, "ada@example.com", testPassword))
+			rec := change(t, s, ada)
+			require.Less(t, rec.Code, 300, rec.Body.String())
+			assert.Equal(t, http.StatusBadRequest, bot.answer(t, proof, "approve", "read").Code)
+			status, _ := bot.token(t, bot.exchangeForm(code))
+			assert.Equal(t, http.StatusBadRequest, status)
+			assert.True(t, s.works(t, got.Access))
+			// A code that comes back still ends its connection.
+			status, _ = bot.token(t, bot.exchangeForm(used))
+			assert.Equal(t, http.StatusBadRequest, status)
+			assert.False(t, s.works(t, got.Access))
+		})
+	}
 }
 
 func TestHowManyAssistantsAMemberConnects(t *testing.T) {
@@ -777,6 +828,15 @@ func TestAnAssistantEndsItsOwnConnection(t *testing.T) {
 	}
 	assert.Empty(t, ada.connections(t))
 	assert.Equal(t, http.StatusOK, revoke("nothing"), "the same answer")
+	// Another assistant's token is nothing to this one.
+	got := bot.connect(t, "read")
+	as := func(id string) int {
+		return s.call(t, http.MethodPost, oauthweb.RevokePath, url.Values{"token": {got.Refresh}, "client_id": {id}}.Encode(), "Content-Type", formType).Code
+	}
+	assert.Equal(t, http.StatusOK, as(s.register(t, "Other").id))
+	assert.True(t, s.works(t, got.Access))
+	assert.Equal(t, http.StatusOK, as(bot.id))
+	assert.False(t, s.works(t, got.Access))
 	// Failed uses are limited here as at the agent endpoint.
 	last := 0
 	for range service.DefaultAgentTokenFailureLimit + 1 {

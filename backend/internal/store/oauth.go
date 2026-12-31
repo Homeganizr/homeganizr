@@ -143,7 +143,7 @@ type AgentConnectionRepository interface {
 	// exchanged already.
 	UseCode(ctx context.Context, codeHash []byte, connectionID uuid.UUID) error
 	// DropApprovals deletes what waits for the member's approval, and the codes
-	// that were not exchanged.
+	// that were not exchanged. An exchanged one stays until it runs out.
 	DropApprovals(ctx context.Context, memberID uuid.UUID) error
 	// DeleteExpiredApprovals deletes at most limit that have run out at now,
 	// passing over any that another transaction holds, and says how many.

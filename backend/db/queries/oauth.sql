@@ -38,6 +38,11 @@ WHERE code_hash = @code_hash::bytea AND connection_id IS NULL;
 -- name: DeleteOAuthApprovalsOfMember :exec
 DELETE FROM oauth_approvals WHERE member_id = $1;
 
+-- name: DropWaitingOAuthApprovals :exec
+-- An approval whose code was exchanged stays until it runs out: the code, if it
+-- comes back, still ends the connection.
+DELETE FROM oauth_approvals WHERE member_id = $1 AND connection_id IS NULL;
+
 -- name: DeleteExpiredOAuthApprovals :execrows
 WITH due AS (
     SELECT a.proof_hash FROM oauth_approvals a

@@ -81,7 +81,7 @@ func (r *AgentConnectionRepository) DropApprovals(ctx context.Context, memberID 
 	if err != nil {
 		return err
 	}
-	return q.DeleteOAuthApprovalsOfMember(ctx, memberID)
+	return q.DropWaitingOAuthApprovals(ctx, memberID)
 }
 
 func (r *AgentConnectionRepository) DeleteExpiredApprovals(ctx context.Context, now time.Time, limit int) (int64, error) {

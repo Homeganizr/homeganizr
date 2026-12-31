@@ -380,6 +380,9 @@ type Answered struct {
 	ReturnTo, State string
 	// Code is "" when the member refused.
 	Code string
+	// Language is the member's. It is there with an error too, once the member is
+	// known.
+	Language string
 }
 
 // Approve gives the assistant access, at most what it asked for, and returns the
@@ -393,7 +396,7 @@ func (s *ConnectService) Approve(ctx context.Context, proof, cookie, access stri
 	if err != nil {
 		return Answered{}, err
 	}
-	found, err := s.answer(ctx, proof, cookie, func(ctx context.Context, found store.OAuthApproval) error {
+	found, language, err := s.answer(ctx, proof, cookie, func(ctx context.Context, found store.OAuthApproval) error {
 		if found.Asked != store.AgentAccessReadWrite && access == store.AgentAccessReadWrite {
 			return ErrInvalidAccess
 		}
@@ -404,26 +407,30 @@ func (s *ConnectService) Approve(ctx context.Context, proof, cookie, access stri
 		return s.agents.accounts.Connections.Approve(ctx, found.ProofHash, access, codeHash, now.Add(ConnectCodeLifetime))
 	})
 	if err != nil {
-		return Answered{}, err
+		return Answered{Language: language}, err
 	}
-	return Answered{ReturnTo: found.ReturnTo, State: found.State, Code: raw}, nil
+	return Answered{ReturnTo: found.ReturnTo, State: found.State, Code: raw, Language: language}, nil
 }
 
 // Refuse ends the approval: the assistant is told that the member said no.
 func (s *ConnectService) Refuse(ctx context.Context, proof, cookie string) (Answered, error) {
-	found, err := s.answer(ctx, proof, cookie, func(ctx context.Context, found store.OAuthApproval) error {
+	found, language, err := s.answer(ctx, proof, cookie, func(ctx context.Context, found store.OAuthApproval) error {
 		return s.agents.accounts.Connections.Refuse(ctx, found.ProofHash)
 	})
 	if err != nil {
-		return Answered{}, err
+		return Answered{Language: language}, err
 	}
-	return Answered{ReturnTo: found.ReturnTo, State: found.State}, nil
+	return Answered{ReturnTo: found.ReturnTo, State: found.State, Language: language}, nil
 }
 
-// answer runs write on the approval that waits, with its member's row held.
-func (s *ConnectService) answer(ctx context.Context, proof, cookie string, write func(context.Context, store.OAuthApproval) error) (store.OAuthApproval, error) {
+// answer runs write on the approval that waits, with its member's row held. It
+// also returns the member's language, "" as long as nobody is known.
+func (s *ConnectService) answer(ctx context.Context, proof, cookie string, write func(context.Context, store.OAuthApproval) error) (store.OAuthApproval, string, error) {
 	a := s.agents.accounts
-	var found store.OAuthApproval
+	var (
+		found    store.OAuthApproval
+		language string
+	)
 	err := a.Tx.Do(auth.Without(ctx), func(ctx context.Context) error {
 		before, err := s.waiting(ctx, proof, cookie)
 		if err != nil {
@@ -439,9 +446,14 @@ func (s *ConnectService) answer(ctx context.Context, proof, cookie string, write
 		if found.ClientName == nil {
 			return store.ErrNotFound
 		}
+		member, err := a.Members.Get(ctx, found.MemberID)
+		if err != nil {
+			return err
+		}
+		language = member.Language
 		return write(ctx, found)
 	})
-	return found, approvalError(err)
+	return found, language, approvalError(err)
 }
 
 // room refuses one more connection to a member who has the most they can. The
@@ -664,13 +676,16 @@ func (s *ConnectService) endedForCopy(ctx context.Context, memberID, id uuid.UUI
 const keySecretKind = "secret_kind"
 
 // Revoke ends the connection that an access token or a refresh token belongs to,
-// at the assistant's own wish. A token that belongs to none is no error, but
-// counts as a failed use: *TooManyError after too many.
-func (s *ConnectService) Revoke(ctx context.Context, token string, client Client) error {
+// at the assistant's own wish. A token that belongs to none, or to another
+// assistant than clientID, is no error, but counts as a failed use:
+// *TooManyError after too many. clientID may be "": who holds the token can end
+// it.
+func (s *ConnectService) Revoke(ctx context.Context, clientID, token string, client Client) error {
 	ctx = auth.Without(ctx)
 	a := s.agents.accounts
 	var (
 		memberID, id uuid.UUID
+		owner        string
 		ended        bool
 	)
 	err := a.Tx.Do(ctx, func(ctx context.Context) error {
@@ -679,14 +694,17 @@ func (s *ConnectService) Revoke(ctx context.Context, token string, client Client
 			if err != nil {
 				return err
 			}
-			memberID, id = g.MemberID, g.ID
+			memberID, id, owner = g.MemberID, g.ID, g.ClientID
 		} else if raw, ok := connectSecret(token, RefreshTokenPrefix, 2*connectSecretBytes); ok {
 			g, err := a.Connections.GetByFamily(ctx, connectionSecrets{refresh: raw}.familyHash())
 			if err != nil {
 				return err
 			}
-			memberID, id = g.MemberID, g.ID
+			memberID, id, owner = g.MemberID, g.ID, g.ClientID
 		} else {
+			return store.ErrNotFound
+		}
+		if clientID != "" && clientID != owner {
 			return store.ErrNotFound
 		}
 		if err := a.Members.Hold(ctx, memberID); err != nil {

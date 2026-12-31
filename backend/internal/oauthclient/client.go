@@ -118,6 +118,9 @@ func Address(id string) (host string, ok bool) {
 		return "", false
 	}
 	host = strings.ToLower(u.Hostname())
+	if !plainHost(id, u) {
+		return "", false
+	}
 	if _, err := netip.ParseAddr(host); err == nil || !strings.Contains(strings.Trim(host, "."), ".") || len(host) > 253 {
 		return "", false
 	}
@@ -140,10 +143,33 @@ func ValidRedirect(address string) bool {
 		return false
 	}
 	u, err := url.Parse(address)
-	if err != nil || u.User != nil || u.Opaque != "" || u.Hostname() == "" {
+	if err != nil || u.User != nil || u.Opaque != "" || !plainHost(address, u) {
 		return false
 	}
 	return u.Scheme == "https" || (u.Scheme == "http" && loopback(u.Hostname()))
+}
+
+// plainHost tells whether the host of the address is written as a name server
+// knows it, in ASCII letters, digits, dots and hyphens, or is an IPv6 address.
+// url.Parse decodes a %-escape in a host, and a member could then be shown a
+// letter of another alphabet that looks like the one of a site they know. An
+// international name comes as "xn--...", and is shown so.
+func plainHost(address string, u *url.URL) bool {
+	_, rest, _ := strings.Cut(address, "://")
+	if end := strings.IndexAny(rest, "/?"); end >= 0 {
+		rest = rest[:end]
+	}
+	host := u.Hostname()
+	if host == "" || strings.Contains(rest, "%") {
+		return false
+	}
+	if strings.HasPrefix(rest, "[") {
+		ip, err := netip.ParseAddr(host)
+		return err == nil && ip.Is6()
+	}
+	return !strings.ContainsFunc(host, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '.' && r != '-'
+	})
 }
 
 // OnThisComputer tells whether the address is on the member's own computer:
