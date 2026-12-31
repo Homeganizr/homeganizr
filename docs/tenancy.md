@@ -49,8 +49,8 @@ flowchart LR
   | Rights | Tables |
   |---|---|
   | Read, insert, update | `household`, `members`, `credentials`, `agent_tokens`, `places`, `items`, `tasks`, `task_items`, `task_places`, `task_steps` |
-  | Read, insert, update, delete | `devices`, `sessions`, `password_resets`, `email_changes`, `invites`, `occurrences`, `picture_erasures` |
-  | Read, insert, delete | `pictures` |
+  | Read, insert, update, delete | `devices`, `sessions`, `password_resets`, `email_changes`, `invites`, `occurrences`, `picture_erasures`, `two_step`, `second_steps` |
+  | Read, insert, delete | `pictures`, `recovery_codes` |
 
   It cannot delete a row of the first group. In `devices` and `invites` it could, although a removal there only marks the row: that is left to the code. It cannot change the schema.
 - **The role's name** is a setting of the migration (`migrate.app-role`, default `homeganizr_app`). The migration fails with a clear message when the role does not exist, and refuses a name that is the migrating user's own.
@@ -87,11 +87,11 @@ flowchart LR
 
 ### Sessions
 
-A session is a random 32-byte value; only its SHA-256 is stored. It lasts 30 days after its last use (`last_used_at` is written at most about once an hour), and never more than 90 days after it started: see [[#How long a session lasts, and how many]]. Setting up the household, signing in, joining by invite or choosing a new password issues a new one. Signing out deletes that one. The web cookie is `__Host-homeganizr_session` with HttpOnly, SameSite=Lax, Path=/ and Secure. When `session.cookie-secure` is turned off, which only the development tasks do, it is `homeganizr_session` without Secure. The reader accepts only the name that matches the setting. The cookie reader ignores the cookie on a state-changing request from another site, so a request that needs a session receives 401 `not_signed_in`. Sign-in, the first-run setup, sign-out and the WebSocket handshake refuse cross-origin requests with 403 `cross_origin`. Expired sessions, expired password reset links and devices unused for 90 days are swept on a timer (`sweep.interval`, default 1h, at least 1m), at start-up and then at each interval, in batches of 1,000. A Warn is logged at start-up when the cookie is insecure.
+A session is a random 32-byte value; only its SHA-256 is stored. It lasts 30 days after its last use (`last_used_at` is written at most about once an hour), and never more than 90 days after it started: see [[#How long a session lasts, and how many]]. Setting up the household, signing in, joining by invite or choosing a new password issues a new one. For a member with two-step sign-in on, signing in and choosing a new password do not: only the code step does ([[#Two-step sign-in]]). Signing out deletes that one. The web cookie is `__Host-homeganizr_session` with HttpOnly, SameSite=Lax, Path=/ and Secure. When `session.cookie-secure` is turned off, which only the development tasks do, it is `homeganizr_session` without Secure. The reader accepts only the name that matches the setting. The cookie reader ignores the cookie on a state-changing request from another site, so a request that needs a session receives 401 `not_signed_in`. Sign-in, the first-run setup, sign-out and the WebSocket handshake refuse cross-origin requests with 403 `cross_origin`. Expired sessions, expired password reset links and devices unused for 90 days are swept on a timer (`sweep.interval`, default 1h, at least 1m), at start-up and then at each interval, in batches of 1,000. A Warn is logged at start-up when the cookie is insecure.
 
 ### Sessions on a phone or a tablet
 
-The app on a phone or a tablet has no browser to keep a cookie. It keeps the same two cookies itself, the session cookie and the devices cookie, and sends them in the `Cookie` header. The server has no second way in for it: sign-in, sign-out, renewal, the live connection and [[#Signing out everywhere else]] follow the rules above, unchanged. The member-facing rules are in [[product#The app on a phone or a tablet]].
+The app on a phone or a tablet has no browser to keep a cookie. It keeps the same two cookies itself, the session cookie and the devices cookie, and sends them in the `Cookie` header. During the code step it also holds the cookie of [[#Two-step sign-in]], in memory only. The server has no second way in for it: sign-in, sign-out, renewal, the live connection and [[#Signing out everywhere else]] follow the rules above, unchanged. The member-facing rules are in [[product#The app on a phone or a tablet]].
 
 - **Where they are kept.** In the Keychain on iOS and in Android's secure storage, never in the app's ordinary preferences.
 - **One server.** What is stored belongs to one server address. The app follows no redirect, so a server cannot send the cookies elsewhere. Before a change of the server address the app tries to sign out of the old server, for 3 seconds at most; the change then erases them whether or not the server answered (from the screen of an app too old for its server, the app does not try: that server refuses its requests, see [[product#The app on a phone or a tablet]]), and nothing typed for one server is sent to another, also when a request was waiting during the change.
@@ -112,13 +112,13 @@ The member-facing rules are in [[product#Joining and signing in]] ("Staying sign
 | Unused | 30 days after the last use | Yes, at each renewal (about once an hour of use) |
 | Absolute | 90 days after the session started | Never |
 
-- **The start is when the password, or an emailed link, was last given** on that device: `sessions.created_at`, which nothing updates. Renewal extends the same row and never issues a new one, so a renewed session keeps its start.
+- **The start is when the password, or an emailed link, was last given** on that device (when the code was given, for a member with two-step sign-in on): `sessions.created_at`, which nothing updates. Renewal extends the same row and never issues a new one, so a renewed session keeps its start.
 - **Enforced where a session is read, not only where it is written.** `expires_at` is never set past the absolute end, at creation and at each renewal. The lookup that authenticates a request or a socket also refuses, and deletes, a session whose start is more than 90 days old whatever its `expires_at` says.
 - **In the code.** The renewal query clamps the new `expires_at` to the row's own `created_at` plus the absolute length, so no caller can write past it. The "Signed in" of the device list takes the absolute end into account as well. The sweep is unchanged and goes by `expires_at` alone: a session past its absolute end that nobody presents again is deleted when its `expires_at` passes, at most 30 days later, and is refused at any use before that. The length has one source, the Go constant, passed to SQL as a parameter; a test fails if SQL writes it as a literal. The session cookie is kept for the lesser of 30 days and what is left of the 90. It is sent again at each renewal by a request and with every accepted live handshake ([[live-updates#Session checks]]).
 - **Neither length is a setting.** Both are constants (`SessionLifetime`, `SessionMaxLife`), as the 30 days always were: a self-hoster has nothing to configure (decision). 90 days matches how long a device is remembered ([[#Remembered devices]]).
 - **A background refresh of the phone app renews the session too.** With [[product#Notifications]] on, the app reads the tasks in the background, and each read renews as a request does. The app stops these reads 7 days after it was last opened, so an unopened phone's session ends about 37 days after its last opening. Ending it at 30 would need the server to tell these reads from a member's use, which it does not.
 - **An open socket keeps a session alive, up to the absolute end.** The timed check of [[live-updates#Session checks]] goes through the same lookup and renews as a request does, at most about once an hour. A connection is closed after 24 hours so that the browser reconnects and receives its cookies again. A window left open is sent `session.ended` within one check interval of the absolute end, or of the unused end if its connection was lost for 30 days.
-- **The one operation that replaces a session without a password**, [[#Signing out everywhere else]], gives the new session the start of the one it replaces. No sequence of requests made with a session cookie yields a session that outlives the 90 days of the sign-in it came from.
+- **The one operation that replaces a session without a password**, [[#Signing out everywhere else]], gives the new session the start of the one it replaces. No sequence of requests made with a session cookie yields a session that outlives the 90 days of the sign-in it came from. For a member with two-step sign-in on, a password change does the same: the new session keeps the start of the one it replaces, since no code was given.
 - **After the absolute end** the device is still remembered (its own 90 days count from its last use), so the member signs in again there on the remembered path, outside every wait.
 
 **How many.** There is no session counter. A member's live sessions are bounded by three rules that already hold ([[#Remembered devices]]): every operation that starts a session attaches a device, a device has at most one session (the unique index on `sessions.device_id`), and a member has at most 10 current devices, counted under the member's row lock when a session starts. Adding a second limit beside these was decided against. [[#Agent tokens]] are not sessions and are counted on their own.
@@ -127,7 +127,7 @@ The member-facing rules are in [[product#Joining and signing in]] ("Staying sign
 
 The member-facing rules are in [[product#Devices]]. A remembered device answers one problem: the waits of [[#Sign-in limits]] are keyed on things a stranger can spend (an email, a network address), so a stranger could hold a member up. A device that has already signed in holds a secret the stranger does not have, and its tries are counted on that secret instead. Orchestrator's decisions, 2026-12-13, for the owner to confirm.
 
-**The marker.** Every operation that creates a session (the first-run setup, sign-in, joining by invite, choosing a new password) also creates or renews a device and hands the browser a marker: a random 32-byte value, of which only the SHA-256 is stored, unique. A marker is never a credential: no operation reads a member from it without the password.
+**The marker.** Every operation that creates a session (the first-run setup, sign-in, joining by invite, choosing a new password, and the code step of [[#Two-step sign-in]] in place of the second and the fourth) also creates or renews a device and hands the browser a marker: a random 32-byte value, of which only the SHA-256 is stored, unique. A marker is never a credential: no operation reads a member from it without the password.
 
 - **The cookie** is `__Host-homeganizr_devices`, HttpOnly, Secure, SameSite=Strict, Path=/, kept 90 days from when it was last written. It is written when a session starts and written again, unchanged, each time the session is renewed (about once an hour of use) and with every accepted live handshake ([[live-updates#Session checks]]), so the browser's copy never runs out before the server's 90 days from the last use; `homeganizr_devices` without Secure when `session.cookie-secure` is off, as for the session cookie, and the reader accepts only the name that matches the setting. It is read by sign-in, by the operations that create a session, to keep the other members' markers when they write theirs, and by the session's renewal, which only sends back what it was given.
 - **One browser, several members.** The cookie holds up to five markers, one per member who signed in there, the most recent last; a sixth drops the first. A shared computer therefore remembers each person. Markers that no longer work (a device removed, a password since reset) stay in the cookie until room is needed: when a sixth marker would not fit, the sign-in that has just succeeded looks up which of the presented markers still belong to a current device and drops one that does not before it drops the oldest. That look-up runs only after a right password and only when the cookie is full, so a refused request never runs it. A value that is malformed, too long or holds more than five markers is ignored whole, as if absent.
@@ -144,11 +144,12 @@ flowchart TD
     P -- yes --> W[Wait answer]
     P -- no --> H[Password checked, outside the admission caps]
     H -- wrong --> C[Counted on the device only] --> X[401 invalid_credentials]
-    H -- right --> S[Device count cleared, marker replaced,<br/>new session for this device]
+    H -- right, two-step sign-in off --> S[Device count cleared, marker replaced,<br/>new session for this device]
+    H -- right, two-step sign-in on --> C2[Try given back, a code is needed:<br/>see Two-step sign-in]
 ```
 
 - **The remembered path touches none of the counts of [[#Sign-in limits]]**, whatever the outcome. The pauses for the email, the pair, the address and the /48 do not apply to it, a wrong try from it adds to none of them, and a right password from it clears none of them.
-- **Its tries are counted on the device row**, with the ladder of the email-and-address pair (5 wrong tries, then pauses of 1, 2, 4, 8 and 15 minutes; a right password or an hour without a wrong try starts again). The count lives on the row, so a restart of the server keeps it. A try is counted before the password is hashed and under the row's lock, so tries sent together cannot exceed the ladder. A try that arrives while the same device already has one being checked gets the wait answer with a one-second wait and is not counted. If the try being checked has started a pause, the second one is told that wait instead.
+- **Its tries are counted on the device row**, with the ladder of the email-and-address pair (5 wrong tries, then pauses of 1, 2, 4, 8 and 15 minutes; a right password or an hour without a wrong try starts again; with two-step sign-in on, a right code in place of a right password: [[#Two-step sign-in]]). The count lives on the row, so a restart of the server keeps it. A try is counted before the password is hashed and under the row's lock, so tries sent together cannot exceed the ladder. A try that arrives while the same device already has one being checked gets the wait answer with a one-second wait and is not counted. If the try being checked has started a pause, the second one is told that wait instead.
 - **Password hashing.** A try from a remembered device is not subject to `passwords.max-per-address` or `passwords.max-waiting` ([[#Passwords]]): someone on the member's own address, or a crowd filling the waiting room, cannot have it refused. It still waits its turn for one of the `passwords.max-concurrent` hashes, and one device has at most one try in flight.
 - **The bound on guesses.** The guesses against one member's email are `sign-in.email-limit` per window from devices that are not remembered, counted exactly as before, plus the ladder of each of that member's devices, of which there are at most 10. Nothing a stranger does without a marker changes the second term, and a marker is only ever issued after the right password or a link sent to the member's address.
 
@@ -168,7 +169,7 @@ flowchart TD
 |---|---|---|
 | The member removes it from the list | Kept, marked with when and by whom; the marker's hash is erased | Deleted; `session.ended` reaches its windows |
 | The member signs out everywhere else ([[#Signing out everywhere else]]) | Every device of the member but the one that asked is marked, with when and by whom, and its hash erased, in one statement | All of the member's sessions are deleted, the asking device's included, which gets a new one in the same transaction; `session.ended` reaches every window of the old ones |
-| A new password chosen from an emailed link | All the member's devices marked and their hashes erased, in the reset's transaction; the resetting browser gets a new device | All deleted, as before |
+| A new password chosen from an emailed link | All the member's devices marked and their hashes erased, in the reset's transaction; the resetting browser gets a new device (after the code step, with two-step sign-in on) | All deleted, as before |
 | The member is removed from the household | All marked and their hashes erased, in the removal's transaction | All deleted, as before |
 | 90 days without use | Deleted by the sweep, on the same timer as expired sessions | Long expired |
 | An eleventh device | The one used longest ago is deleted | Deleted |
@@ -226,7 +227,7 @@ The member-facing rules are in [[product#Devices]] ("The password, asked again")
 
 - **One check for both**, `AccountService.ConfirmPassword`, made before anything is created or sent.
 - **Wrong tries are counted on the session's device row**, by the code of the remembered sign-in path and on the same columns: one ladder for the device, whether a try was made at sign-in or here. A try is counted before the password is hashed and under the row's lock.
-- **Only a right password clears the count and the pause**, at sign-in or here, besides the ladder's own hour without a wrong try. Nothing a session cookie can do alone touches them: signing out everywhere else keeps them through the new session, a device cannot remove itself, and a session cannot get a second device or shed its own without the password. So whoever holds a copied session has that one device's ladder against the password (about a dozen tries in the first hour, then four an hour; about seven an hour at most by pausing for an hour between rounds, which is the ladder's own reset) and no other way to start it again. The larger bound on guesses against a member's password stays the one of the ordinary sign-in, per email ([[#Sign-in limits]]).
+- **Only a right password clears the count and the pause**, at sign-in or here, besides the ladder's own hour without a wrong try. With [[#Two-step sign-in]] on, a right password clears nothing: only a right code does. Nothing a session cookie can do alone touches them: signing out everywhere else keeps them through the new session, a device cannot remove itself, and a session cannot get a second device or shed its own without the password. So whoever holds a copied session has that one device's ladder against the password (about a dozen tries in the first hour, then four an hour; about seven an hour at most by pausing for an hour between rounds, which is the ladder's own reset) and no other way to start it again. The larger bound on guesses against a member's password stays the one of the ordinary sign-in, per email ([[#Sign-in limits]]).
 - **No way round the count.** The check refuses to run at all if it has nowhere to count.
 - **Hashing** uses the shared queue with the admission of a remembered device ([[#Passwords]]); one device has one try in flight, so a second request sent at the same moment is asked to wait a second.
 - **Answers.** 422 `wrong_password` on the field `/password`; 429 `too_many_attempts` with `Retry-After` while the device waits; 400 `invalid_request` for a missing, empty or over-long value (1 to 256 characters). None of them is 401: a wrong password never signs the member out.
@@ -292,7 +293,7 @@ Every count of this section is kept in Valkey when the server has its address (`
 | Email, from anywhere | `sign-in.email-limit` (50) per `sign-in.email-window` (1h, at most 1h) |
 | A whole IPv6 /48 | `sign-in.network-limit` (200) an hour |
 
-- **The pause** is 1 minute, doubling with each further wrong try up to 15. A count is forgotten after an hour without a wrong try. A right password clears the pair, and takes its own try back from the other counts.
+- **The pause** is 1 minute, doubling with each further wrong try up to 15. A count is forgotten after an hour without a wrong try. A right password clears the pair, and takes its own try back from the other counts. With two-step sign-in on, a right password only takes its own try back; the right code clears the pair ([[#Two-step sign-in]]).
 - **Tries per email are counted in 65,536 fixed places.** The place of an email is a keyed hash of its [[#The stored form of an email|stored form]], with a key made at each start. A place is never thrown away to make room, so a flood of invented emails cannot make the server forget the count of a member's email, and the count is the same whether the email has an account or not. Two emails can fall in the same place and then share its count.
 - **The other counts** (address, pair, network) are in a map of 100,000 entries. When it is full, the entries that count nothing go first, then the least recently touched. A full map never refuses a request.
 - **The setup code** ([[#First run]]) is counted on the same address and /48 keys: 20 wrong tries per address and 200 per /48 an hour, with the same pauses. A right code gives its try back.
@@ -316,6 +317,52 @@ Every count of this section is kept in Valkey when the server has its address (`
 - **While Valkey is away, memory has its own counts.** A pause held in Valkey does not apply until Valkey is back, and the tries made meanwhile are counted from zero. Someone who can stop Valkey gets the tries of a fresh start, not unlimited tries. A try counted just before Valkey goes cannot be given back, and stays until its count ends.
 - **Two emails in one place share a count**, so a member can meet a pause that another email earned. With at most five members and 65,536 places this is rare, and a remembered device does not meet it.
 - **An address's own count can be forgotten early** when the map of 100,000 entries turns over. That takes about as many distinct addresses within the hour. The count per email, which bounds the guesses against a member, is not in that map.
+
+### Two-step sign-in
+
+The member-facing rules are in [[product#Two-step sign-in]]. Migration `00007_two_step.sql` adds three tables; no setting is added, every number below is a constant.
+
+**Storage.**
+
+| Table | Holds |
+|---|---|
+| `two_step` | One row per member with a set-up or with two-step sign-in on: the secret (20 random bytes), `expires_at` for an unconfirmed set-up or `confirmed_at` once on (exactly one is set), `last_step` (the last accepted time step), `wrong_codes` and `codes_wait_until`. |
+| `recovery_codes` | The SHA-256 of each recovery code, deleted when used. Removed with the `two_step` row. |
+| `second_steps` | A sign-in that waits for its code: the hashes of the two halves of the proof, the member, the remembered device if the password came from one, the failures, and the expiry. Removed with the `two_step` row. |
+
+- **The secret is stored as it is.** The server must read it to check a code, and it has no secret of its own to protect it with. A database dump therefore holds these secrets, and whoever has one can make the codes ([[deployment#Start, upgrade, back up, restore]]). The secret is in one API answer (`startMyTwoStep`) and recovery codes are in two (`confirmMyTwoStep`, `replaceMyRecoveryCodes`); nothing gives them again, and no event, log line or agent tool carries them.
+- **Codes** follow RFC 6238: 6 digits, 30 seconds, HMAC-SHA-1, one step of tolerance each way. Only a time step later than `last_step` is accepted, under the row's lock, so a code never works twice, also when two requests race. The code that confirms a set-up cannot sign in afterwards. Spaces and hyphens are ignored.
+- **Recovery codes** are 80 random bits each, shown as `XXXX-XXXX-XXXX-XXXX`; case, spaces and hyphens do not count.
+
+**The two steps.**
+
+```mermaid
+sequenceDiagram
+    participant Person
+    participant API
+    Person->>API: POST /api/v1/session (email, password)
+    API-->>Person: 202 second_step_needed, proof in the body, second-step cookie
+    Note over API: no session, no device yet
+    Person->>API: POST /api/v1/session/second-step (proof, code)
+    API-->>Person: 200 Me, session cookie, device remembered
+```
+
+- **The password step** answers 202 `second_step_needed` instead of creating a session. A wrong password answers exactly as before, so nothing tells a stranger that two-step sign-in is on.
+- **The proof** has two random halves: one in the answer's body, one in the cookie `__Host-homeganizr_second_step` (HttpOnly, SameSite=Strict, Path=/, 5 minutes). Only their hashes are stored. It is bound to that cookie, to the member and to the remembered device the password came from, works once and for the code step only. The app on a phone keeps the cookie in memory only.
+- **The code step**, `completeSignIn`, is the only path that signs these members in: the only one that starts a session or remembers a device for someone who has no session. [[#Signing out everywhere else]] and a password change replace the session of a signed-in member without a code, and keep its start. 410 `second_step_over` for a proof that is unknown, used, expired or spent; 422 `wrong_code`; 429 `too_many_codes` or `too_many_attempts`.
+- **A password reset** for such a member changes the password, ends every session and forgets every device, then answers 202 the same way. It never removes the `two_step` row.
+- **A password change or reset ends** the member's unfinished set-ups and waiting sign-ins. So do removing the member and deleting the account. The sweep removes expired ones.
+
+**Limits.**
+
+- **5 wrong codes end a proof**; the fifth answers 410. Wrong recovery codes count here.
+- **Wrong app codes are counted on the member's row**: from the 10th, the app's codes wait 15 minutes, then 30 minutes, 1, 2, 4, 8, 16 and 24 hours. Neither time nor a new password clears the count; a right app code does, and so does turning two-step sign-in off. A recovery code neither waits on this count nor clears it. During a wait the code is not looked at. This closes slow guessing by someone who has the password (from the security review).
+- **Sign-in limits at the code step.** On a device that is not remembered, a wrong code counts on the email, the pair, the address and the network, but pauses on these do not hold a code back: otherwise a stranger who knows only the email could make the right code be refused (from the security review). On a remembered device, the wrong code counts on the device and the device's pause holds the code back. An unknown proof counts as a wrong try for the network address.
+- **A right password clears no count** for these members; its own try is only given back. A right code clears the device's count, or the pair's.
+- **The forms on Me** (turn off, new recovery codes) count the password and the code as one try on the device.
+- **The owner's reset**, `turnOffMemberTwoStep`, asks for the owner's password, at most 10 an hour for the household: 409 `own_two_step` on the owner's own row, 409 `two_step_off`. It removes the row, the recovery codes and the waiting sign-ins, and keeps the member's sessions, devices and password.
+- **The server command** `homeganizr two-step-off EMAIL` does the same from the server, as the application role, without the app running ([[deployment#Start, upgrade, back up, restore]]). Open screens get no event from it.
+- **Every operation here is `x-mcp: false`.** The member list carries `two_step_sign_in` only when true and never for an agent.
 
 ### Where the counts live
 
@@ -350,6 +397,7 @@ What a demo is for a visitor is in [[product#Demo servers]]; its settings are in
 - **The erase function.** `demo_erase_household()` runs with the rights of the tables' owner, since the application role may delete neither the household nor its members. It locks every table of the household, checks for itself that the household is a demo's and refuses any other. A request that was reading ends as one that is not signed in any more. It waits a short time for each lock and gives up after about four seconds, so a change in progress is never ended as one side of a deadlock. A new table must be added to the function by a new migration; a test fails until it is.
 - **The seed and the reset.** The demo service fills the empty database and runs the reset at the interval and at each start. The files of pictures are left to the job that erases them.
 - **Shared accounts.** Visitors sign in as the same two members. On a `public` demo a member may therefore have 500 devices, and the list a visitor reads shows only their own.
+- **Two-step sign-in on a demo.** A `public` demo refuses turning it on or off, new recovery codes and the owner's reset; a reset of the demo erases the three tables of [[#Two-step sign-in]].
 - **Limits per client address on a `public` demo**, beside the usual ones: 20 sign-ins an hour on new devices (40 for an IPv6 /48), 20 live connections, and the limits on changes counted for each member and address together instead of for each member alone. For live connections and for changes, the addresses of one IPv6 /48 block count as one address.
 
 ## First run
@@ -404,12 +452,12 @@ The member-facing rules are in [[product#Forgotten password]]. A reset follows t
 | Operation | Address | Who | Notes |
 |---|---|---|---|
 | Ask for a link | `POST /api/v1/password-reset-requests` | Public | Email. 202 with no body, whatever the address. 400 `invalid_request`, 403 `cross_origin`, 422 `invalid_email` (shape only), 429, 503 `unavailable`. The session is neither read nor changed. |
-| Choose a new password | `POST /api/v1/password-resets` | Public | Token and password; 201 with the `Me` resource and the session cookie. 400 `invalid_request`, 403 `cross_origin`, 409 `password_reset_already_signed_in` (session and link both left as they are), 410 `password_reset_link_unusable`, 422 `password_too_short`, 429, 503 `unavailable`. |
+| Choose a new password | `POST /api/v1/password-resets` | Public | Token and password; 201 with the `Me` resource and the session cookie, or 202 `second_step_needed` with the second-step cookie and no session for a member with two-step sign-in on ([[#Two-step sign-in]]). 400 `invalid_request`, 403 `cross_origin`, 409 `password_reset_already_signed_in` (session and link both left as they are), 410 `password_reset_link_unusable`, 422 `password_too_short`, 429, 503 `unavailable`. |
 
 - **The request learns nothing about the address.** It checks the shape of the email, charges the limits, reserves a place in the mail queue for reset mail (16 places, 503 when full) and answers 202. It does the same work and counts the same way for a member's address and for any other. Only the mail worker looks the address up, after the answer has gone. For an address without a current member (unknown, a removed member, or only a waiting invite) the worker sends nothing, stores nothing and logs nothing.
 - **Storage.** `password_resets` holds the token's SHA-256 as its key, the member, when it was created and when it stops working (`password-resets.lifetime`, default 1h, between 5m and 24h). A link is created in a transaction that holds the member's row and requires a current member with a live credential. The rows follow the member: removing a member deletes their links in the same transaction, and a link cannot be created for a member whose removal has committed. One window remains: a removal that commits after the link is stored and before the mail leaves still lets that one message go out; its link is already deleted and answers 410.
 - **A newer link replaces the earlier ones only once the mail is accepted.** The worker stores the new link, sends the message, and after the mail server accepts it deletes that member's links created before this one. A newer link is never retired by an older message, even when the older message is accepted last. If the send fails or is cut short by a shutdown, the worker deletes the new link and leaves the earlier ones alone. Several links for one member can therefore be live for a moment; each works once.
-- **Choosing the password** runs in one transaction (`service/password_reset.go`): it holds the member's row (`FOR NO KEY UPDATE`, first in the lock order, so a removal under way wins and the answer is 410, and so it takes turns with the retiring of earlier links), claims the link by its hash and checks its expiry on the server's clock, writes the new Argon2id verifier, deletes all the member's links and all their sessions, expired ones included, and the new session is created. It waits for a session that another transaction holds. It cannot deadlock with the session sweep, which passes over held sessions; the wait is bounded by the statement timeout, after which the answer is 500 and the link still works. Any failure rolls the claim back, so a link is never spent by a reset that did not happen: a database failure answers 500 and the same link works again.
+- **Choosing the password** runs in one transaction (`service/password_reset.go`): it holds the member's row (`FOR NO KEY UPDATE`, first in the lock order, so a removal under way wins and the answer is 410, and so it takes turns with the retiring of earlier links), claims the link by its hash and checks its expiry on the server's clock, writes the new Argon2id verifier, deletes all the member's links and all their sessions, expired ones included, ends their unfinished set-ups and waiting sign-ins, and creates the new session, or for a member with [[#Two-step sign-in]] on stores a sign-in that waits for a code. It waits for a session that another transaction holds. It cannot deadlock with the session sweep, which passes over held sessions; the wait is bounded by the statement timeout, after which the answer is 500 and the link still works. Any failure rolls the claim back, so a link is never spent by a reset that did not happen: a database failure answers 500 and the same link works again.
 - **A sign-in under way cannot outlive a reset.** After checking the password, sign-in holds the member's row and then the credential (`FOR SHARE`) and is refused with the ordinary 401 `invalid_credentials` if the verifier is no longer the one it checked. Writing the new password waits for such a sign-in, and the reset then deletes its session. A try refused this way, or because the member was removed meanwhile, stays counted as a wrong try. Any other failure after the password check (the database, a client that left) gives the try back. Once the session is committed, the sign-in succeeds. The database receives the hash of the token, never the token. After commit the member's other open windows receive `session.ended` ([[live-updates#Session checks]]). [[#Agent tokens]] are not touched.
 - **One answer for a link that cannot be used.** Unknown, used, replaced, too old, or for a member since removed: always 410 `password_reset_link_unusable`.
 - **Limits**, counted with the sign-in limits ([[#Where the counts live]]). Per recipient address: one message a minute and `password-resets.recipient-limit` (5) an hour; past that the message is suppressed and the answer is still 202. Per network address (an IPv6 address counts as its /64): `password-resets.request-limit` (5) requests an hour; per IPv6 /48: `password-resets.request-network-limit` (50); past either, 429 with `Retry-After`, whatever the email. Choosing a password is limited to 20 tries per address and 200 per /48 an hour, plus 10 tries an hour per token.
@@ -438,8 +486,12 @@ sequenceDiagram
     end
     Person->>API: token and a new password
     alt link usable
-        API->>API: one transaction: claim the link, set the password, end all sessions and links, new session
-        API-->>Person: 201, signed in on this device
+        API->>API: one transaction: claim the link, set the password, end all sessions and links
+        alt two-step sign-in off
+            API-->>Person: 201, new session, signed in on this device
+        else two-step sign-in on
+            API-->>Person: 202, a code is needed
+        end
     else unknown, used, replaced, too old, member removed
         API-->>Person: 410
     end
@@ -456,7 +508,7 @@ The member-facing rules are in [[product#Me]]. Every operation here is new; none
 | See, ask for, cancel an email change | `GET`, `POST`, `DELETE /api/v1/me/email-change` | The member; asking needs the password | 422 `email_unchanged`, `invalid_email`. |
 | Confirm an email change | `POST /api/v1/email-confirmations` | Public, with `token` and `password` | 410 `email_change_link_unusable` for every reason the link cannot be used. |
 
-- **The password change** gives this device a new session with a new absolute start, ends the member's other sessions, forgets their other devices, and ends their reset links and a waiting email change, as a reset does ([[#Password reset]]). Agent tokens stay. It is refused with 503 `unavailable` when the notice mail cannot be queued.
+- **The password change** gives this device a new session with a new absolute start (the start of the old session, for a member with two-step sign-in on), ends the member's other sessions, forgets their other devices, and ends their reset links and a waiting email change, as a reset does ([[#Password reset]]). Agent tokens stay. It is refused with 503 `unavailable` when the notice mail cannot be queued.
 - **Wrong passwords** use the counts that exist: the device's count when signed in ([[#Remembered devices]]), and the sign-in counts on the confirmation page ([[#Sign-in limits]]). There is no second set.
 
 ### Changing the email
@@ -474,7 +526,7 @@ The member-facing rules are in [[product#Me]]. Every operation here is new; none
 
 Member and invite reads, limits and uniqueness rules apply to current rows. See the [[product#Principles|deletion rule]].
 
-Removed places, items, members and invites stay in their tables, marked, and every query leaves them out. Triggers refuse a new reference to a removed member: on credentials, devices, sessions, password reset links, agent tokens, a task's assignee and an occurrence's actor. The audit fields can still name a former member. The task editor's [[scheduling#Completion history|completion history]] is read in one snapshot, and a completion by a removed member keeps its date and carries no member id.
+Removed places, items, members and invites stay in their tables, marked, and every query leaves them out. Triggers refuse a new reference to a removed member: on credentials, devices, sessions, password reset links, agent tokens, two-step sign-in, a task's assignee and an occurrence's actor. The audit fields can still name a former member. The task editor's [[scheduling#Completion history|completion history]] is read in one snapshot, and a completion by a removed member keeps its date and carries no member id.
 
 The member-facing rules are in [[product#Members and invites]]. An invite is a random token sent by email, of which only the hash is stored, carried in the URL fragment of a public screen (`/join`), and exchanged together with a password for a member and a session.
 

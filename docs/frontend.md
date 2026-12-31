@@ -107,6 +107,8 @@ What belongs to one member is on Me (`/me`), and House keeps the household ([[pr
 - **Panels** are the page sections House used, numbered again on both screens. An address of House with the anchor of a moved panel is sent to Me.
 - **The confirmation page** of an email change is public, like the reset page: the token comes after `#`, is taken before the app starts and is held in memory only.
 - **Live.** `email_change.changed` makes the Email panel read again.
+- **Two-step sign-in** ([[product#Two-step sign-in]]) is the fourth panel. It reads its state from `GET /api/v1/me/two-step`, not from the `Me` resource, and reads again on `me.updated`. The QR code is drawn on the device from the link the server gives; nothing is sent elsewhere. On a phone or a tablet, "Open in an authenticator app" opens that `otpauth` link, the only kind of link it may open. The secret and the recovery codes live in the panel's state only and are gone when it closes.
+- **The code step** at sign-in and after a password reset is its own screen. The proof from the password step is held in the screen's state only, on the web and on phones; on a phone the second-step cookie is kept in memory, never in the stored server record, and dropped when a session starts or the server changes.
 
 ## Reminders on a phone or a tablet
 
