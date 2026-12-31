@@ -297,7 +297,7 @@ The database operator sets `log_parameter_max_length` for the application role o
 
 ## Known limits
 
-A removed member's name and email and a withdrawn invite's name and email stay in the database under the [[product#Principles|deletion rule]]. They disappear from the app and are unavailable to agents. Removing a member clears their password verifier from the live database. How to erase a person's retained data on request is an open question for a real deployment. See [[tenancy#Members and invites]].
+Removing a member, or a member deleting their account, erases their name, email and other personal data from the live database ([[tenancy#Members and invites]]). Some places can still name the person. Text that members typed in tasks, steps, places or items stays. An invite still waiting at an address they had before a change of email stays until the owner withdraws it. A withdrawn invite's name and email stay in its marked row until the next removal of a member. A backup made earlier still holds everything, and restoring it makes the person a member again. PostgreSQL's own log can quote a failing row.
 
 There is no way back to an earlier schema that keeps the data. The down step of the first migration drops every table, and with them all the data; the down step of the second drops the items of every task. After an upgrade, an earlier version refuses the database. Back up before an upgrade, and restore the backup to go back.
 
