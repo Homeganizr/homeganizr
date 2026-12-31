@@ -143,7 +143,7 @@ Wiring, at startup, from configuration:
 
 | Concern | Choice |
 |---|---|
-| Command line and configuration | Cobra and Viper. Subcommands `serve`, `migrate`, `version`. |
+| Command line and configuration | Cobra and Viper. Subcommands `serve`, `migrate`, `version`, and `two-step-off` ([[tenancy#Two-step sign-in]]). |
 | HTTP server | Go standard library `net/http` with the chi router |
 | Server code generation | oapi-codegen, strict-server mode, from `api/openapi.yaml` |
 | Request validation | kin-openapi's `openapi3filter`, called from the request pipeline against the operation the router matched, with the project's strict JSON decoder. Same document as the generated code. |

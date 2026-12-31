@@ -100,6 +100,10 @@ Six pages show the feature of [[places]]. It is built. `index.html` links to eac
 
 Not drawn: dragging (the handles work with the arrow keys), loading, busy and failed-save states, the place choice inside the task editor (it uses `choose.html`), and a real QR code.
 
+### Two-step sign-in
+
+Not drawn in the mockups. The QR code is dark on a light ground in every theme, with its quiet zone, at most 240 wide, so a phone's camera reads it on the dark arcade screen. The key is shown in groups of four characters. The recovery codes appear once in one box, side by side where there is room, with a single "Copy" key that copies them one per line. See [[product#Two-step sign-in]].
+
 ### Mockup verification
 
 The scripted checks used headless Chrome. Safari, Firefox, physical phones and screen readers are outside that coverage.

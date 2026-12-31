@@ -37,5 +37,6 @@ To go back after a change succeeded, you must restore the backup that you made b
 ## Notes for specific versions
 
 - Version `0.0.2` is faulty. Do not upgrade to it. Go from `0.0.1` to `0.0.3` or later. If your server is already on `0.0.2`, the same upgrade repairs it. A server that was first installed with `0.0.2` upgrades normally.
+- Version `0.0.10` needs app `0.0.10` or later on phones and tablets. Update the apps first, or members see "This app is too old for the server".
 - Version `0.0.7` needs app `0.0.7` or later on phones and tablets. Update the apps first, or members see "This app is too old for the server".
 - A server installed with `0.0.5` or earlier keeps working with its old files, and counts limits in memory. To keep the counts after a restart, use the new `compose.yaml`, or add `HOMEGANIZR_VALKEY_URL: redis://homeganizr-valkey:6379/0` to the environment of the `homeganizr` service.
