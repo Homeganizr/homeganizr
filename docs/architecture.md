@@ -1,6 +1,6 @@
 # Homeganizr — architecture
 
-Status: The Go API and the Flutter app serve the [[product#Screens in v1|implemented screens]]. Sign-in, live updates, the scheduling engine and operator observability are in use. A member's agent uses the household through [[mcp#Member access|MCP with a personal access token]].
+Status: The Go API and the Flutter app serve the [[product#Screens in v1|implemented screens]]. Sign-in, live updates, the scheduling engine and operator observability are in use. A member's agent uses the household through [[mcp#Member access|MCP]], with a connection the member approved or a personal access token.
 
 This note describes the backend's layers, conventions and dependencies. The linked notes cover the parts that have their own rules.
 
@@ -52,7 +52,7 @@ Dependencies point downward only.
 | Storage | The database implementation of the repositories. |
 | Events | A publisher interface the services call after a change. Delivers to WebSocket connections. |
 
-HTTP and MCP enter the same pipeline. The public MCP health tool reaches its handler. A household tool call without a member stops in the pipeline with `not_signed_in`.
+HTTP and MCP enter the same pipeline. The public MCP health tool reaches its handler. A request to `/mcp` without a token is refused before MCP with 401 `not_signed_in`, the call of the health tool excepted ([[mcp#Member access]]); on a `public` demo it reaches the pipeline, where a household tool call without a member stops with `not_signed_in`.
 
 ```mermaid
 flowchart TD
@@ -119,6 +119,7 @@ Wiring, at startup, from configuration:
 - The public HTTP router sets `Cache-Control: no-store` on responses for `/api` and paths under `/api/`, including refusals and errors.
 - The same server serves the web app, built into the binary (`backend/internal/webui/`), on the same address as the API. It never answers inside `/api` or `/mcp`: an unknown path there gets the API's own not-found answer. A `GET` for any other path that is no file answers the page, so that a reload on a client route works. A missing file answers 404 with `no-store` and never the page, so a stale script or a missing font never receives HTML: that is any path below a top folder of the build, and any path whose last part has a dot.
 - Caching of the web app: Flutter's build does not put a hash in every file name, so every file, the page (`index.html`) included, is sent with `no-cache` and an `ETag` made from its content, and answers 304 when the browser's copy matches, also when a compressing proxy has turned the tag into its weak form. Only `fallback_fonts/**`, whose names carry a version and a hash, is sent with `public, max-age=31536000, immutable`. There is no service worker, so none can keep an old build alive after an upgrade. Web responses carry `X-Content-Type-Options: nosniff`; the page also carries `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and a Content-Security-Policy. The policy is `pagePolicy` in `backend/internal/webui/webui.go`, with the reason for each line beside it: everything comes from the app's own origin, scripts may run WebAssembly (the app and its drawing engine are compiled to it), images and frames may be `blob:` (pictures being chosen, and the label, which is printed from a hidden frame), and nothing may frame the page. A loosening of it is explained in that file. The first visit transfers about 3.9 MB compressed and a second visit about 5 KB (measured on the production stack, 2026-12-24).
+- The OAuth paths for assistants, `/oauth/*` and `/.well-known/oauth-*`, are outside the contract too, served by `backend/internal/oauthweb/` ([[mcp#Connecting with OAuth]]).
 - `/mcp-setup.md` is a public page outside the contract, served by the backend and not by the web app ([[mcp#The page of connection instructions]]).
 - A demo server ([[product#Demo servers]]) is the same binary with `HOMEGANIZR_DEMO_MODE` set. The contract marks each operation that a `public` demo refuses with `x-public-demo: refused`; the shared pipeline answers 403 `not_in_public_demo` for them, over HTTP and over MCP alike. The demo service (`backend/internal/service/demo.go`, with its seed beside it) fills the household and runs the reset job. A `public` demo counts its limits per client address as well ([[tenancy#Demo servers]]).
 - The app on a phone or a tablet is a second client of the same API, at the address the member types. It uses the routes and the session cookie of the web app and sends neither `Origin` nor `Sec-Fetch-Site`; the contract has no route of its own for it ([[tenancy#Sessions on a phone or a tablet]]).
@@ -197,6 +198,8 @@ Wiring, at startup, from configuration:
 | `backend/internal/logtest/` | Test helper that captures log lines so tests can assert them. |
 | `backend/internal/api/` | The request pipeline shared by HTTP and MCP: validation, exact property names, error answers. |
 | `backend/internal/mcp/` | MCP server and tools. `fixture/` holds the test harness and generated code. |
+| `backend/internal/oauthweb/` | The OAuth paths for assistants and the approval page (HTML and CSS built in). |
+| `backend/internal/oauthclient/` | What a client says about itself: the registered form of a `client_id`, and the reading of a metadata document. |
 | `backend/internal/toolcatalog/` | The generated list of member tools with their group and whether they change something, for the [[mcp#Member access|tool policy]] and the House screen. |
 | `backend/tools/repogen/` | The repository-layer generator. |
 | `backend/tools/mcpgen/` | The MCP tool generator. |

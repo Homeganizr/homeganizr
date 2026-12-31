@@ -27,7 +27,7 @@ Members connect an AI assistant on a page of your server. Do this in the proxy, 
 - Let `/oauth/` and `/.well-known/oauth-` through without the proxy's own password. Assistants call these addresses, and members open the page there. If another program answers under `/.well-known/`, for example for certificates, pass only the paths that start with `/.well-known/oauth-` to the app.
 - Set `HOMEGANIZR_PUBLIC_WEB_ORIGIN` to the address that members use. The app gives this address to assistants, whatever the request says.
 - Do not add a `Content-Security-Policy` or a `Refresh` header of your own.
-- Let the app open HTTPS connections to the internet. Some assistants describe themselves on a website of their own, and the app reads it when a member connects one. The app never connects to an address inside your network for this. Without a way out, these assistants cannot connect. The others can.
+- Let the app open HTTPS connections to the internet. Some assistants describe themselves on a website of their own, and the app reads it when a member connects one. The app refuses private addresses for this, so it does not read from your own network. One exception: a device of yours that has a public IPv6 address counts as the internet. Without a way out, these assistants cannot connect. The others can.
 
 ## Trusted proxies
 
