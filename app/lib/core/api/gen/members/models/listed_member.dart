@@ -27,10 +27,13 @@ class const ListedMember({
   /// True for the household's owner: the member who set it up, until they make another member the owner.
   @JsonKey(required: true, disallowNullValue: true) required final bool owner,
 
+  /// Whether the member has two-step sign-in on. Given to the app only: an agent's answer leaves it out.
+  @JsonKey(name: "two_step_sign_in", disallowNullValue: true, includeIfNull: false) final bool? twoStepSignIn,
+
   @JsonKey(readValue: ListedMember._extras, fromJson: ListedMember._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$ListedMember {
-  static const _knownKeys = <String>{"id", "name", "colour", "owner"};
+  static const _knownKeys = <String>{"id", "name", "colour", "owner", "two_step_sign_in"};
 
   factory ListedMember.fromJson(Map<String, Object?> json) => _$ListedMemberFromJson(json);
 

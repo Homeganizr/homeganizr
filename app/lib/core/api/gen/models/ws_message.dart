@@ -90,7 +90,7 @@ sealed class WSMessage {
     required String version,
   }) = WSHello;
 
-  /// Sent to every connection of one member when that member's own record changed (their settings, their name, colour or email, or whether they are the household's owner), the one that caused it included. Carries the member's resource as getMe returns it.
+  /// Sent to every connection of one member when that member's own record changed (their settings, their name, colour or email, their two-step sign-in, or whether they are the household's owner), the one that caused it included. Carries the member's resource as getMe returns it.
   const factory WSMessage.asWSMeUpdated({required Me me}) = WSMeUpdated;
 
   /// Sent to the connections of one session when it was signed out or ran out. Carries nothing; the server then closes the connection.
@@ -105,7 +105,7 @@ sealed class WSMessage {
   /// Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, the list of tasks, an open task, and an open item, which lists the tasks that name it. Pausing, resuming and deleting a task send it too.
   const factory WSMessage.asWSTasksChanged() = WSTasksChanged;
 
-  /// Sent to every connection of the household when its members changed (a person joined with an invite, a member was removed or deleted their account, one changed their name or colour, or another became the owner), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers.
+  /// Sent to every connection of the household when its members changed (a person joined with an invite, a member was removed or deleted their account, one changed their name or colour, turned two-step sign-in on or off, or another became the owner), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers.
   const factory WSMessage.asWSMembersChanged() = WSMembersChanged;
 
   /// Sent to every connection of the household's owner when the waiting invites changed (one was added, sent again, withdrawn or used to join), and when the household gets another owner. A signal only, carrying nothing: the browser reads the invites again with listInvites.
@@ -163,7 +163,7 @@ class const WSHello({
   Map<String, Object?> toJson() => {..._$WSHelloToJson(this), "type": "hello"};
 }
 
-/// Sent to every connection of one member when that member's own record changed (their settings, their name, colour or email, or whether they are the household's owner), the one that caused it included. Carries the member's resource as getMe returns it.
+/// Sent to every connection of one member when that member's own record changed (their settings, their name, colour or email, their two-step sign-in, or whether they are the household's owner), the one that caused it included. Carries the member's resource as getMe returns it.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const WSMeUpdated({@JsonKey(required: true, disallowNullValue: true) required final Me me})
@@ -260,7 +260,7 @@ class const WSTasksChanged() with _$WSTasksChanged implements WSMessage {
   Map<String, Object?> toJson() => {..._$WSTasksChangedToJson(this), "type": "tasks.changed"};
 }
 
-/// Sent to every connection of the household when its members changed (a person joined with an invite, a member was removed or deleted their account, one changed their name or colour, or another became the owner), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers.
+/// Sent to every connection of the household when its members changed (a person joined with an invite, a member was removed or deleted their account, one changed their name or colour, turned two-step sign-in on or off, or another became the owner), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const WSMembersChanged() with _$WSMembersChanged implements WSMessage {

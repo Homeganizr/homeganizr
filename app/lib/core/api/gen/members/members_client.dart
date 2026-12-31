@@ -10,6 +10,7 @@ import 'models/create_invite_request.dart' as models show CreateInviteRequest;
 import 'models/invite.dart' as models show Invite;
 import 'models/invites.dart' as models show Invites;
 import 'models/members.dart' as models show Members;
+import 'models/turn_off_member_two_step_request.dart' as models show TurnOffMemberTwoStepRequest;
 
 class MembersClient {
   MembersClient(this._transport);
@@ -89,6 +90,56 @@ class MembersClient {
     await _transport.request<dynamic>(
       "/api/v1/members/" + Uri.encodeComponent(memberId),
       options: _options,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Turn off another member's two-step sign-in
+  ///
+  /// For a member who lost their authenticator app and their recovery codes: turns their two-step sign-in off, so that their password alone signs them in. Owner only, with the owner's own password, and never for the owner themselves (turnOffMyTwoStep). The member's secret and recovery codes are deleted; their sessions, devices and password stay as they are. Nobody can turn it on for another member. Every connection of the member receives me.updated, every connection of the household members.changed. Wrong passwords are counted like those of createAgentToken, on the device. At most 10 an hour in a household (code too_many_requests).
+  Future<void> turnOffMemberTwoStep({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The id of a member of the household, as listMembers gives it.
+    required String memberId,
+    required models.TurnOffMemberTwoStepRequest body,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(memberId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/members/" + Uri.encodeComponent(memberId) + "/two-step-removal",
+      options: _options,
+      data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
   }
