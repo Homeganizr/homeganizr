@@ -17,13 +17,18 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/testdb"
 )
 
+// erasing is how many migrations come before the one that erases the members
+// removed earlier.
+func erasing() int {
+	return slices.IndexFunc(migrations, func(name string) bool { return strings.HasSuffix(name, "_erase_removed_members.sql") })
+}
+
 // beforeErasing is a database with every migration before the one that erases
 // the members removed earlier, and a household whose owner is Sam.
 func beforeErasing(t *testing.T) (url string, conn *sql.DB) {
 	t.Helper()
 	files := fstest.MapFS{}
-	last := slices.IndexFunc(migrations, func(name string) bool { return strings.HasSuffix(name, "_erase_removed_members.sql") })
-	for _, name := range migrations[:last] {
+	for _, name := range migrations[:erasing()] {
 		data, err := fs.ReadFile(db.Migrations, "migrations/"+name)
 		require.NoError(t, err)
 		files[name] = &fstest.MapFile{Data: data}
@@ -132,7 +137,9 @@ func TestTheUpgradeErasesTheMembersRemovedBefore(t *testing.T) {
 	refused(t, conn, checkViolation, "members_name_check", `UPDATE members SET name = 'Kim' WHERE id = '`+kim+`'`)
 	refused(t, conn, checkViolation, "members_name_check", `UPDATE members SET name = '' WHERE owner`)
 
-	run(t, url, migrate.Down)
+	for range len(migrations) - erasing() {
+		run(t, url, migrate.Down)
+	}
 	assert.Equal(t, []string{"Former member", "Former member"}, rows(t, conn, `SELECT name FROM members WHERE deleted_at IS NOT NULL`))
 	run(t, url, migrate.Up)
 }
@@ -143,5 +150,5 @@ func TestTheUpgradeOfAHouseholdNobodyLeftErasesNothing(t *testing.T) {
 	exec(t, conn, insertInvite("max@example.com", "Max", "5"), `UPDATE invites SET deleted_at = now(), deleted_by = '`+owner+`'`)
 	before := tables(t, conn)
 	run(t, url, migrate.Up)
-	assert.Equal(t, before, tables(t, conn))
+	assert.Subset(t, tables(t, conn), before)
 }

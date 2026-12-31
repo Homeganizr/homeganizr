@@ -156,9 +156,9 @@ const (
 )
 
 // A database migrated by an earlier release ends with the schema a new one
-// gets, its rows kept, and the app can use what is new in it. Going back undoes
-// the rules on removed members, takes two-step sign-in, the demo and the changes
-// of email away, then the steps, and another gives each task the first of its
+// gets, its rows kept, and the app can use what is new in it. Going back takes
+// the connections of assistants away, undoes the rules on removed members, takes
+// two-step sign-in, the demo and the changes of email away, then the steps, and another gives each task the first of its
 // places again.
 func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 	file := func(name string) *fstest.MapFile {
@@ -227,10 +227,9 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 			exec(t, app,
 				`UPDATE task_places SET position = 1 WHERE task_id = '`+atRoom+`'`,
 				`INSERT INTO task_places (id, task_id, place_id, position, created_at) VALUES (gen_random_uuid(), '`+atRoom+`', '`+shelf+`', 0, now())`)
-			run(t, url, migrate.Down)
-			run(t, url, migrate.Down)
-			run(t, url, migrate.Down)
-			run(t, url, migrate.Down)
+			for range 5 {
+				run(t, url, migrate.Down)
+			}
 			assert.Equal(t, []string{"t"}, rows(t, db, `SELECT CASE WHEN to_regclass('email_changes') IS NULL THEN 't' ELSE 'f' END`))
 			run(t, url, migrate.Down)
 			assert.Equal(t, []string{"gone"}, rows(t, db, `SELECT CASE WHEN to_regclass('task_steps') IS NULL AND to_regclass('step_ticks') IS NULL
@@ -251,12 +250,14 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 }
 
 // The latest release had none of the migrations for a demo server, for two-step
-// sign-in and for erasing removed members. An upgrade keeps its members and how they sign in,
-// nobody has two-step sign-in on, its household is not a demo's, and three
-// steps back is that release's schema again.
+// sign-in, for erasing removed members and for the connections of assistants. An
+// upgrade keeps its members, how they sign in and their tokens, nobody has
+// two-step sign-in on or an assistant connected, its household is not a demo's,
+// and as many steps back is that release's schema again.
 func TestADatabaseOfTheLatestReleaseUpgrades(t *testing.T) {
+	const released = 5 // the migrations of the latest release
 	files := fstest.MapFS{}
-	for _, name := range migrations[:len(migrations)-3] {
+	for _, name := range migrations[:released] {
 		data, err := fs.ReadFile(db.Migrations, "migrations/"+name)
 		require.NoError(t, err)
 		files[name] = &fstest.MapFile{Data: data}
@@ -276,24 +277,28 @@ func TestADatabaseOfTheLatestReleaseUpgrades(t *testing.T) {
 	require.NoError(t, err)
 	exec(t, conn, insertHousehold,
 		`INSERT INTO members (id, name, colour, language, owner, created_at, updated_at) VALUES ('`+owner+`', 'Sam', 'magenta', 'en', true, now(), now())`,
-		`INSERT INTO credentials (member_id, email, password_hash, created_at, updated_at) VALUES ('`+owner+`', 'sam@example.com', '$argon2id$x', now(), now())`)
+		`INSERT INTO credentials (member_id, email, password_hash, created_at, updated_at) VALUES ('`+owner+`', 'sam@example.com', '$argon2id$x', now(), now())`,
+		`INSERT INTO agent_tokens (id, member_id, token_hash, name, access, tools, created_at, expires_at)
+			VALUES ('`+bins+`', '`+owner+`', sha256('x'), 'Bot', 'read', '{get_now}', now(), now() + interval '30 days')`)
 	before := schemaOf(t, conn)
-	kept := `SELECT concat_ws(' ', m.name, c.email, c.password_hash) FROM members m JOIN credentials c ON c.member_id = m.id`
+	kept := `SELECT concat_ws(' ', m.name, c.email, c.password_hash, a.name, a.token_hash, a.revoked_at)
+		FROM members m JOIN credentials c ON c.member_id = m.id JOIN agent_tokens a ON a.member_id = m.id`
 	members := rows(t, conn, kept)
 	require.Len(t, members, 1)
 
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 3)
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), len(migrations)-released)
 	assert.Equal(t, want, schemaOf(t, conn))
 	assert.Equal(t, members, rows(t, conn, kept))
 	app := open(t, testdb.AppURL(t, url))
 	assert.Equal(t, []string{"0"}, rows(t, app, `SELECT count(*) FROM two_step`), "nobody has it on")
+	assert.Equal(t, []string{"0"}, rows(t, app, `SELECT count(*) FROM oauth_connections`), "nobody has one")
 	refused(t, app, notADemo, "", eraseDemo)
 	refused(t, app, checkViolation, "household_demo_marker_is_final", `UPDATE household SET demo_seeded_at = now()`)
 	assert.Equal(t, members, rows(t, conn, kept))
 
-	run(t, url, migrate.Down)
-	run(t, url, migrate.Down)
-	run(t, url, migrate.Down)
+	for range len(migrations) - released {
+		run(t, url, migrate.Down)
+	}
 	assert.Equal(t, unnumbered(before), unnumbered(schemaOf(t, conn)))
 	assert.Equal(t, members, rows(t, conn, kept))
 }
