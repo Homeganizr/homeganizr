@@ -932,5 +932,19 @@
   "deleteAccountOwner": "Este hogar es tuyo. Antes de poder eliminar tu cuenta, traspásalo a otra persona en la pantalla houseCasahouse.",
   "deleteAccountLast": "En este hogar solo quedas tú, así que tu cuenta no se puede eliminar en la app. Para borrarlo todo, borra los datos en el servidor de tu hogar.",
   "deleteAccountLoading": "Cargando los miembros…",
-  "deleteAccountLoadFailed": "No se pudieron cargar los miembros."
+  "deleteAccountLoadFailed": "No se pudieron cargar los miembros.",
+  "demoBanner": "Esto es una demo. Todo vuelve a estar como al principio: {day}, {time}.",
+  "demoRefused": "Esto está desactivado en la demo, porque la comparten muchas personas.",
+  "demoMembers": "Los miembros y las invitaciones no se pueden cambiar en la demo, porque la comparten muchas personas.",
+  "demoDevices": "En la demo no se puede quitar un dispositivo ni cerrar su sesión, porque la comparten muchas personas.",
+  "demoNoEmail": "Esta demo no envía ningún correo.",
+  "demoForgot": "Esta demo no envía ningún correo, así que no hay enlace para elegir una contraseña nueva.",
+  "demoEmailChange": "Esta demo no envía ningún correo, así que una dirección de correo nueva se queda pendiente. Inicias sesión como antes.",
+  "demoInvited": "Invitación creada para {name}. Esta demo no envía ningún correo.",
+  "demoAccountDeleted": "Tu cuenta se ha eliminado. Esta demo no envía ningún correo.",
+  "demoSignInTitle": "Inicia sesión en la demo",
+  "demoSignInEmail": "Correo: b{email}b",
+  "demoSignInPassword": "Contraseña: b{password}b",
+  "demoFill": "Rellenar los dos campos",
+  "demoFilled": "El correo y la contraseña ya están escritos."
 }

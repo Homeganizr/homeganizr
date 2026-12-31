@@ -8,6 +8,7 @@ import '../../core/form/form_problem.dart';
 import '../../core/form/trim_spaces.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_health.dart';
 import '../../design/design.dart';
 import '../../shell/password_again.dart';
 import '../../shell/password_controller.dart';
@@ -81,7 +82,8 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
           for (final TextEditingController field in [_name, _email, _password]) {
             field.clear();
           }
-          announce(context.l10n.membersInvited(name: name));
+          final texts = context.l10n;
+          announce(ref.read(demoProvider) == null ? texts.membersInvited(name: name) : texts.demoInvited(name: name));
           // Ready for the next one.
           if (_mayMoveFocus(from)) _problem.focusAfterAnswer(AddMemberField.name);
         case Refused():
@@ -115,6 +117,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
+    final isDemo = ref.watch(demoProvider) != null;
     return Focus(
       focusNode: _form,
       canRequestFocus: false,
@@ -145,7 +148,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
             ArcadeTextInput(
               id: 'member.email',
               label: texts.membersEmailLabel,
-              hint: texts.membersEmailHint,
+              hint: isDemo ? texts.demoNoEmail : texts.membersEmailHint,
               controller: _email,
               focusNode: _problem.node(AddMemberField.email),
               error: _problem.at(AddMemberField.email),

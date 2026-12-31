@@ -338,6 +338,7 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `dialog.delete`, `button.delete.keep`, `button.delete.confirm` | A confirmation and its keys |
 | `section.<id>` | A part of a screen, under its own heading |
 | `toggle.reminders.tasks`, `.daily` and `.things`, `select.reminders.hour`, `choice.reminders.whose`, `note.reminders` | The notifications on the Me screen of a phone: the three switches, the hour, whose tasks, and the note when the system does not allow them |
+| `note.demo`, `note.demo.<what>`, `button.demo-fill` | On a demo: the line on every screen, the note in the place of what a public demo refuses (`note.demo.password`), and the key that fills in the sign-in |
 | `heading.<id>` (`heading.page` is the title of the screen), `note.<id>`, `loading.<id>` | A heading, the place of a note, a loading line |
 
 In Playwright: `page.locator('[flt-semantics-identifier="button.save"]')`. In a widget test: `find.bySemanticsIdentifier('button.save')`.
@@ -377,6 +378,7 @@ ShellPage(
 | `keyboardStillIn`, `moveKeyboard`, `neighboursOf`, `FocusPlace` (`keep_focus.dart`) | Where the focus goes when its control goes away or an answer comes late. |
 | `PasswordAgainField` | The member's password, asked again by a form that opens a way into the household or changes how they sign in, with `passwordAgainProblem` and `passwordRefusal`. Import `shell/password_again.dart`. |
 | `AgentSection`, `ListRead` | A part of the panels about agents, and what a list in a panel shows while it is read. Import `shell/agent_section.dart` and `shell/list_read.dart`. |
+| `DemoNote`, `DemoBanner` | On a demo server. See [A demo](#a-demo). Import `shell/demo_note.dart`. |
 | `PasswordController`, `FreshPasswordField` | A password that can be emptied for good. Import `shell/password_controller.dart`. |
 
 **The keys of a form** (Save, Cancel) are one `FormKeys`. Give it to the page, and put the same widget in the content on a computer:
@@ -647,7 +649,7 @@ Answer<TaskList> build() => query(rereadOn: {LiveEvent.tasks, LiveEvent.places})
 
 ### An app that is too old
 
-A server can work with newer apps only. `TooOld` (`core/server/app_version.dart`) learns it in two ways: `minimumVersionProvider` asks the server's health once at the start and once after each change of server, and any request can be answered 426 with the code `app_too_old`. It is held in memory only. It ends when the server changes or the app starts again.
+A server can work with newer apps only. `TooOld` (`core/server/app_version.dart`) learns it in two ways: `minimumVersionProvider` reads the server's health (`serverHealthProvider`, asked at the start and after each change of server), and any request can be answered 426 with the code `app_too_old`. It is held in memory only. It ends when the server changes or the app starts again.
 
 While it lasts:
 
@@ -656,6 +658,16 @@ While it lasts:
 - The session and its cookies stay. The refusal is a `TooOldAnswer`, a kind of cancelled `NoAnswer`: a screen has nothing to do for it, and a language that waits for its save goes on waiting.
 
 A test sets the version with `appVersionProvider.overrideWithValue('1.0.0')`. Without it a test has no version, as a development build in a browser has none.
+
+### A demo
+
+A server can be a demo: its household is made up, it sends no email, and at a regular time everything goes back to how it began. `core/server/server_health.dart` reads the server's health, once for this and for the version, and asks again when that time has passed and after a session that ended by itself. A failure is silent: without an answer the app is that of a normal server.
+
+- `demoProvider` is null on a normal server. Where a text promises an email, show in a demo a text that promises none.
+- `isPublicDemoProvider` is true when many people share the one account. The server then refuses the operations marked `x-public-demo: refused` in the contract. In the place of the form or the key of such an operation, show a `DemoNote`. The app may not know that the server is a demo, so the place must also show the server's words for the refusal `not_in_public_demo`, and no general line.
+- `DemoBanner` is the line that every screen of a demo has. `ShellPage` and `AuthLayout` bring it. A screen with a `Scaffold` of its own puts it there itself.
+
+In a test, `onDemo` (`test/features/demo.dart`) makes the server a demo.
 
 ### Before sign-out
 

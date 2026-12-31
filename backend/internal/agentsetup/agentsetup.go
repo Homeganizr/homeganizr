@@ -25,9 +25,40 @@ const Path = "/mcp-setup.md"
 //go:embed page.md
 var page string
 
+// What the page of a demo server says on top (demo.mode).
+const (
+	demoNote = `## This server is a demo
+
+Everything in it goes back to how it began at a set time. Access tokens stop working then. The tool ` + "`get_health`" + ` tells you when: ` + "`demo.resets_at`" + `. No email leaves this server.
+
+`
+	publicDemoNote = `## This server is a public demo
+
+Many people share it, so nobody can make an access token here: an agent cannot connect. To try Homeganizr with an agent, run a server of your own.
+
+`
+)
+
+// Kind is the kind of server the page is about.
+type Kind int
+
+const (
+	Normal Kind = iota
+	Demo
+	PublicDemo
+)
+
 // New serves the page of the install at origin (scheme and host, no path),
-// running version. It answers GET and HEAD.
-func New(origin, version string) http.Handler {
+// running version. It answers GET and HEAD. The page of a demo says so.
+func New(origin, version string, kind Kind) http.Handler {
+	page := page
+	switch kind {
+	case Demo:
+		page = strings.Replace(page, "## The connection\n", demoNote+"## The connection\n", 1)
+	case PublicDemo:
+		page = strings.Replace(page, "## The connection\n", publicDemoNote+"## The connection\n", 1)
+	case Normal:
+	}
 	body := []byte(strings.NewReplacer(
 		"{{address}}", origin+"/mcp",
 		"{{me}}", origin+"/me",

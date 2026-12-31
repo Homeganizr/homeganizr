@@ -4,8 +4,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/server/server_health.dart';
 import '../../../core/session/session_epoch.dart';
 import '../../../design/design.dart';
+import '../../../shell/demo_note.dart';
 import '../../../shell/shell.dart';
 import '../camera_problem.dart';
 import 'picture_device.dart';
@@ -148,6 +150,8 @@ class _PictureFieldState extends ConsumerState<PictureField> {
     final image = widget.image;
     final shown = image != null;
     final touch = ref.watch(pictureDeviceProvider).hasCamera;
+    // A public demo takes no picture. One that is there can be removed.
+    final isPublic = ref.watch(isPublicDemoProvider);
     final note = widget.sending ? null : _refusal ?? widget.note;
     final keys = Padding(
       key: const ValueKey('keys'),
@@ -156,7 +160,7 @@ class _PictureFieldState extends ConsumerState<PictureField> {
         spacing: 12,
         runSpacing: 12,
         children: [
-          if (touch)
+          if (touch && !isPublic)
             ArcadeButton(
               key: const ValueKey('camera'),
               id: 'picture.camera',
@@ -166,24 +170,25 @@ class _PictureFieldState extends ConsumerState<PictureField> {
               busy: _off,
               onPressed: () => unawaited(_choose(camera: true)),
             ),
-          ArcadeButton(
-            key: const ValueKey('file'),
-            id: 'picture.file',
-            label: touch
-                ? texts.pictureChooseFile
-                : shown
-                ? texts.pictureReplace
-                : texts.pictureAdd,
-            semanticLabel: !shown
-                ? null
-                : touch
-                ? texts.pictureChooseFileReplace
-                : texts.pictureReplaceName,
-            size: ButtonSize.sm,
-            busy: _off,
-            focusNode: _fileKey,
-            onPressed: () => unawaited(_choose(camera: false)),
-          ),
+          if (!isPublic)
+            ArcadeButton(
+              key: const ValueKey('file'),
+              id: 'picture.file',
+              label: touch
+                  ? texts.pictureChooseFile
+                  : shown
+                  ? texts.pictureReplace
+                  : texts.pictureAdd,
+              semanticLabel: !shown
+                  ? null
+                  : touch
+                  ? texts.pictureChooseFileReplace
+                  : texts.pictureReplaceName,
+              size: ButtonSize.sm,
+              busy: _off,
+              focusNode: _fileKey,
+              onPressed: () => unawaited(_choose(camera: false)),
+            ),
           if (shown)
             ArcadeButton(
               key: const ValueKey('remove'),
@@ -226,8 +231,15 @@ class _PictureFieldState extends ConsumerState<PictureField> {
                         label: texts.pictureOf(name: widget.name),
                       ),
                     ),
-                  keys,
-                  if (!shown)
+                  if (shown || !isPublic) keys,
+                  if (isPublic)
+                    Padding(
+                      key: const ValueKey('demo'),
+                      padding: EdgeInsets.only(top: shown ? 12 : 0),
+                      // It has the focus of the keys that are not there, for when "Remove" goes with the picture.
+                      child: FocusTarget(node: _fileKey, child: const DemoNote('picture')),
+                    )
+                  else if (!shown)
                     Padding(
                       key: const ValueKey('hint'),
                       padding: const EdgeInsets.only(top: 12),

@@ -11,8 +11,10 @@ import '../../core/household/day_label.dart';
 import '../../core/household/tool_labels.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_health.dart';
 import '../../design/design.dart';
 import '../../shell/agent_section.dart';
+import '../../shell/demo_note.dart';
 import '../../shell/password_again.dart';
 import '../../shell/password_controller.dart';
 import '../../shell/shell.dart';
@@ -153,6 +155,7 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
     final texts = context.l10n;
     final limits = ref.watch(agentLimitsStateProvider.select((answer) => answer.data));
     final goodUntil = _goodUntil;
+    final isPublic = ref.watch(isPublicDemoProvider);
     return AgentSection(
       id: 'token-new',
       title: texts.agentsFormTitle,
@@ -168,6 +171,8 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
                   heading: _onceHeading,
                   onDone: _done,
                 )
+              : isPublic
+              ? const DemoNote('token')
               : ListenableBuilder(
                   listenable: Listenable.merge([_problem, _creating]),
                   builder: (context, _) => _form(texts, limits),

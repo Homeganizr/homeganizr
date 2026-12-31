@@ -138,6 +138,7 @@ void main() {
 
   for (final (status, code) in [
     (400, 'upload_interrupted'),
+    (403, 'not_in_public_demo'),
     (409, 'too_many_pictures'),
     (413, 'payload_too_large'),
     (415, 'unsupported_media_type'),

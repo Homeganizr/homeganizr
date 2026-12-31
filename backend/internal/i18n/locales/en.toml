@@ -621,6 +621,10 @@ other = "You're not signed in. Sign in and try again."
 description = "Any request of an app whose version is older than the oldest one its server works with. The app covers itself with one screen that asks for the update, on a phone, a tablet or in a browser. Updating is the only thing that helps. Never blaming: the person did nothing wrong."
 other = "This app is too old for your server. Update the app to go on."
 
+[error.not_in_public_demo.refused]
+description = "Any screen or agent of a public demo server, which anyone can open with the same sign-in: an action that could lock other visitors out, reach other people or publish something (changing the password or the email, deleting the account, inviting or removing someone, the household's settings, access tokens, sending a picture). Says why it does nothing here. Never blaming."
+other = "This is a public demo that many people share, so this is switched off here."
+
 [error.invalid_credentials.wrong]
 description = "Sign-in screen: the email and password do not belong together. The same text whether the email has an account or not, so it never tells which one was wrong. Never blaming."
 other = "That email and password don't go together. Check them and try again."

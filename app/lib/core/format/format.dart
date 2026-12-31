@@ -87,6 +87,12 @@ String dayOnDevice(DateTime at) {
   return dayOfUtc(DateTime.utc(local.year, local.month, local.day));
 }
 
+/// The device's own time of a moment, as the server writes a time (`20:00`): give it to [Format.time].
+String timeOnDevice(DateTime at) {
+  final local = at.toLocal();
+  return '${'${local.hour}'.padLeft(2, '0')}:${'${local.minute}'.padLeft(2, '0')}';
+}
+
 class Format {
   /// Without a [timeFormat], the one of the language: 12-hour in English, 24-hour in the others.
   Format(this.language, {TimeFormat? timeFormat})

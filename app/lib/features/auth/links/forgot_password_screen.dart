@@ -9,7 +9,9 @@ import 'package:go_router/go_router.dart';
 import '../../../core/form/form_problem.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/write.dart';
+import '../../../core/server/server_health.dart';
 import '../../../design/design.dart';
+import '../../../shell/demo_note.dart';
 import '../auth_layout.dart';
 import '../auth_writes.dart';
 import '../form_note.dart';
@@ -27,11 +29,18 @@ class ForgotPasswordScreen extends ConsumerStatefulWidget {
 }
 
 class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
-  late final _email = TextEditingController(text: ref.read(typedEmailProvider));
+  late final TextEditingController _email;
   final _node = FocusNode();
   final _sending = OnceGuard();
   FormNote<_Field>? _note;
   bool _sent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Now: in a demo no field uses it, and `dispose` may not read a provider.
+    _email = TextEditingController(text: ref.read(typedEmailProvider));
+  }
 
   @override
   void dispose() {
@@ -78,6 +87,29 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     final texts = context.l10n;
     final gaps = AuthGaps.compact(context);
     void toSignIn() => context.go('/signin');
+
+    final back = ArcadeButton.link(
+      id: 'signin',
+      label: texts.screensForgotBackToSignIn,
+      url: '/signin',
+      block: true,
+      onPressed: toSignIn,
+    );
+
+    // A demo sends no email, so a link would never come.
+    if (ref.watch(demoProvider) != null) {
+      return AuthLayout(
+        onBack: toSignIn,
+        id: 'demo',
+        title: texts.screensForgotTitle,
+        children: [
+          SizedBox(height: gaps.form),
+          DemoNote('forgot', text: texts.demoForgot),
+          SizedBox(height: gaps.start),
+          back,
+        ],
+      );
+    }
 
     if (_sent) {
       return AuthLayout(
@@ -160,13 +192,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           ),
         ),
         SizedBox(height: gaps.field),
-        ArcadeButton.link(
-          id: 'signin',
-          label: texts.screensForgotBackToSignIn,
-          url: '/signin',
-          block: true,
-          onPressed: toSignIn,
-        ),
+        back,
       ],
     );
   }

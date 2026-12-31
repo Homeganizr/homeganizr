@@ -29,8 +29,8 @@ func withLiveFault(wrap func(handler.Live) handler.Live) stackOption {
 // does.
 type revokingLive struct{ handler.Live }
 
-func (r revokingLive) Reserve(id auth.Identity) (*events.Reservation, error) {
-	slot, err := r.Live.Reserve(id)
+func (r revokingLive) Reserve(id auth.Identity, client string) (*events.Reservation, error) {
+	slot, err := r.Live.Reserve(id, client)
 	if err == nil {
 		slot.Release()
 	}

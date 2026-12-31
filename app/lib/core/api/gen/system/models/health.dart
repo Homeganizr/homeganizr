@@ -2,6 +2,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'demo.dart';
 import 'health_status.dart';
 
 part 'health.freezed.dart';
@@ -19,10 +20,13 @@ class const Health({
   @JsonKey(name: "minimum_app_version", required: true, disallowNullValue: true)
   required final String minimumAppVersion,
 
+  /// This server is a demo (absent when it is not). Its household is made up, no email is sent, and everything goes back to how it began at resets_at.
+  @JsonKey(disallowNullValue: true, includeIfNull: false) final Demo? demo,
+
   @JsonKey(readValue: Health._extras, fromJson: Health._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$Health {
-  static const _knownKeys = <String>{"status", "version", "minimum_app_version"};
+  static const _knownKeys = <String>{"status", "version", "minimum_app_version", "demo"};
 
   factory Health.fromJson(Map<String, Object?> json) => _$HealthFromJson(json);
 

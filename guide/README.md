@@ -47,3 +47,4 @@ For the person who installs Homeganizr. You need to be able to use a terminal an
 8. [Backups](hosting/backups.md)
 9. [Phone apps](hosting/phone-apps.md)
 10. [When something goes wrong](hosting/troubleshooting.md)
+11. [Demo server](hosting/demo.md)

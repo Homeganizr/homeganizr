@@ -105,7 +105,7 @@ func (s *ItemService) Search(ctx context.Context, text string) (found []Found, m
 	if !ok {
 		return nil, false, errNotSignedIn
 	}
-	if err := allowed(s.SearchLimiter, id.MemberID, LimitSearch); err != nil {
+	if err := allowed(ctx, s.SearchLimiter, id.MemberID, LimitSearch); err != nil {
 		return nil, false, err
 	}
 	leave, err := s.SearchGate.enter(ctx)

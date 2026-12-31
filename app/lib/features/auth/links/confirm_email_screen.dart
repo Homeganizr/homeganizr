@@ -10,6 +10,7 @@ import '../../../core/form/form_problem.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/write.dart';
 import '../../../core/routing/gates.dart';
+import '../../../core/server/server_health.dart';
 import '../../../core/session/session.dart';
 import '../../../design/design.dart';
 import '../../../shell/password.dart';
@@ -107,6 +108,7 @@ class _ConfirmEmailScreenState extends ConsumerState<ConfirmEmailScreen> {
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final links = ref.watch(emailLinksProvider);
+    final isDemo = ref.watch(demoProvider) != null;
     final (known, signedIn) = ref.watch(sessionProvider.select((s) => (s is! SessionUnknown, s is SignedIn)));
     if (!known) return const SessionGate(member: false, child: SizedBox.shrink());
     return ListenableBuilder(
@@ -133,7 +135,7 @@ class _ConfirmEmailScreenState extends ConsumerState<ConfirmEmailScreen> {
           return AuthLayout(
             id: 'unusable',
             title: texts.screensResetUnusableTitle,
-            intro: texts.screensConfirmEmailUnusable,
+            intro: isDemo ? texts.demoNoEmail : texts.screensConfirmEmailUnusable,
             strongIntro: true,
             children: [
               const SizedBox(height: 24),

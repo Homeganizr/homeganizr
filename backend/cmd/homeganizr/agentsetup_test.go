@@ -78,3 +78,16 @@ func TestTheAgentSetupPageIsReadOnlyAndRevalidated(t *testing.T) {
 	assert.NotEqual(t, http.StatusOK, post.Code)
 	assert.NotContains(t, post.Body.String(), "Authorization")
 }
+
+// Only a demo says so, on top of the page.
+func TestTheAgentSetupPageOfADemo(t *testing.T) {
+	t.Parallel()
+	normal := newAppStack(t, demoConfig("")).askSetup(t, http.MethodGet, "web.example.test").Body.String()
+	assert.NotContains(t, normal, "demo")
+	store := newAppStack(t, demoConfig("store")).askSetup(t, http.MethodGet, "web.example.test").Body.String()
+	assert.Contains(t, store, "## This server is a demo\n")
+	assert.Contains(t, store, "`demo.resets_at`")
+	public := newAppStack(t, demoConfig("public")).askSetup(t, http.MethodGet, "web.example.test").Body.String()
+	assert.Contains(t, public, "## This server is a public demo\n")
+	assert.NotContains(t, public, testPassword)
+}

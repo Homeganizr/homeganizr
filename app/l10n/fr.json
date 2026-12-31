@@ -1111,5 +1111,21 @@
     "last": "Il ne reste que toi dans ce foyer, ton compte ne peut donc pas être supprimé dans l'appli. Pour tout supprimer, supprime les données sur le serveur de ton foyer.",
     "loading": "Chargement des membres…",
     "loadFailed": "Impossible de charger les membres."
+  },
+  "demo": {
+    "banner": "C'est une démo. Le {{day}} à {{time}}, tout redevient comme au début.",
+    "refused": "Cette action est désactivée dans la démo, car beaucoup de personnes la partagent.",
+    "members": "Dans la démo, on ne peut modifier ni les membres ni les invitations, car beaucoup de personnes la partagent.",
+    "devices": "Dans la démo, on ne peut ni retirer ni déconnecter un appareil, car beaucoup de personnes la partagent.",
+    "noEmail": "Cette démo n'envoie aucun e-mail.",
+    "forgot": "Cette démo n'envoie aucun e-mail : il n'y a donc pas de lien pour choisir un nouveau mot de passe.",
+    "emailChange": "Cette démo n'envoie aucun e-mail : une nouvelle adresse reste donc en attente. Tu te connectes comme avant.",
+    "invited": "Invitation créée pour {{name}}. Cette démo n'envoie aucun e-mail.",
+    "accountDeleted": "Ton compte est supprimé. Cette démo n'envoie aucun e-mail.",
+    "signInTitle": "Connexion à la démo",
+    "signInEmail": "E-mail : <b>{{email}}</b>",
+    "signInPassword": "Mot de passe : <b>{{password}}</b>",
+    "fill": "Remplir les deux champs",
+    "filled": "L'e-mail et le mot de passe sont saisis."
   }
 }

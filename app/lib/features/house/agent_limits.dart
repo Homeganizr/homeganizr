@@ -10,9 +10,11 @@ import '../../core/household/agent_limits.dart';
 import '../../core/household/tool_labels.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_health.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
 import '../../shell/agent_section.dart';
+import '../../shell/demo_note.dart';
 import '../../shell/list_read.dart';
 import '../../shell/shell.dart';
 import 'agent_limit_writes.dart';
@@ -77,13 +79,16 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
   Widget _limits(BuildContext context, AgentSettings settings) {
     final texts = context.l10n;
     final owner = ref.watch(meProvider.select((me) => me?.member.owner ?? false));
+    // In a public demo the owner reads the limits, as the others do.
+    final isPublic = ref.watch(isPublicDemoProvider);
+    final canChange = owner && !isPublic;
     final off = {for (final tool in settings.disabledTools) tool.value};
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: ArcadeSpace.s3,
       children: [
-        if (owner) ...[
+        if (canChange) ...[
           _LimitSwitch(
             id: 'agents',
             label: texts.agentsLimitsMasterSwitch,
@@ -97,13 +102,14 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
           if (!settings.enabled) ArcadeText(texts.agentsLimitsOffLine, style: context.type.body),
         ] else ...[
           ArcadeText(settings.enabled ? texts.agentsLimitsOnLine : texts.agentsLimitsOffLine, style: context.type.body),
-          ArcadeText(_inWords(texts, settings, off), style: context.type.body),
+          ArcadeText(_inWords(texts, settings, off, owner: owner), style: context.type.body),
+          if (owner) const DemoNote('agent-limits'),
         ],
         AgentKeys(
           children: [
             ArcadeButton(
               id: 'agents.tools',
-              label: owner ? texts.agentsLimitsChooseTools : texts.agentsLimitsSeeTools,
+              label: canChange ? texts.agentsLimitsChooseTools : texts.agentsLimitsSeeTools,
               size: ButtonSize.sm,
               expanded: _open,
               onPressed: () => setState(() => _open = !_open),
@@ -117,10 +123,10 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
                 AgentToolGroupBox(
                   key: ValueKey(group.id),
                   name: group.name,
-                  heading: !owner,
+                  heading: !canChange,
                   children: [
                     for (final tool in group.tools)
-                      owner
+                      canChange
                           ? Align(
                               key: ValueKey(tool.name),
                               alignment: AlignmentDirectional.centerStart,
@@ -154,7 +160,7 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
   }
 
   /// "Switched off: Delete a task. Only the owner of the household changes this."
-  String _inWords(AppLocalizations texts, AgentSettings settings, Set<String> off) {
+  String _inWords(AppLocalizations texts, AgentSettings settings, Set<String> off, {required bool owner}) {
     final names = [
       for (final tool in settings.tools)
         if (off.contains(tool.name)) toolLabel(texts, tool.name),
@@ -162,7 +168,7 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
     final tools = names.isEmpty
         ? texts.agentsLimitsAllAllowed
         : texts.agentsLimitsSomeOff(tools: ref.watch(formatProvider).list(names));
-    return '$tools ${texts.agentsLimitsOwnerOnly}';
+    return owner ? tools : '$tools ${texts.agentsLimitsOwnerOnly}';
   }
 }
 

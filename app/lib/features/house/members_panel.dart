@@ -14,8 +14,10 @@ import '../../core/l10n/l10n.dart';
 import '../../core/query/confirm_write.dart';
 import '../../core/query/query.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_health.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
+import '../../shell/demo_note.dart';
 import '../../shell/list_read.dart';
 import '../../shell/shell.dart';
 import 'add_member_form.dart';
@@ -117,7 +119,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
         if (invite.deliveryFailed && !failedBefore.contains(invite.id))
           context.l10n.membersDeliveryFailedName(name: invite.name),
     ];
-    if (said.isNotEmpty) announce(said.join(' '));
+    if (said.isNotEmpty && ref.read(demoProvider) == null) announce(said.join(' '));
   }
 
   Future<void> _sendAgain(Invite invite) async {
@@ -127,7 +129,8 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     switch (outcome) {
       case Done():
         _form.clear();
-        announce(context.l10n.membersSendingAgain(name: invite.name));
+        final texts = context.l10n;
+        announce(ref.read(demoProvider) == null ? texts.membersSendingAgain(name: invite.name) : texts.demoNoEmail);
       case Refused():
         note(inviteRefusal(context.l10n, outcome));
       case Dropped():
@@ -204,6 +207,8 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     final texts = context.l10n;
     final me = ref.watch(meProvider)?.member;
     final owner = me?.owner ?? false;
+    final isPublic = ref.watch(isPublicDemoProvider);
+    final canChange = owner && !isPublic;
     final members = ref.watch(householdMembersProvider);
     // To watch the invites is to ask for them.
     final invites = owner ? ref.watch(waitingInvitesProvider) : const Answer<List<Invite>>();
@@ -231,7 +236,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
                 failed: texts.membersInvitesLoadFailed,
                 retry: texts.membersRetry,
                 onRetry: () => ref.read(waitingInvitesProvider.notifier).tryAgain(),
-                place: _name,
+                place: canChange ? _name : _place,
                 framed: true,
                 builder: (context, _) => const SizedBox.shrink(),
               ),
@@ -244,15 +249,16 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
               failed: texts.membersLoadFailed,
               retry: texts.membersRetry,
               onRetry: () => ref.read(householdMembersProvider.notifier).tryAgain(),
-              place: owner ? _name : _place,
+              place: canChange ? _name : _place,
               framed: true,
               builder: (context, list) => RowList(
                 children: [
-                  for (final member in list) _memberRow(member, isMe: member.id == me?.id, owner: owner),
+                  for (final member in list) _memberRow(member, isMe: member.id == me?.id, canChange: canChange),
                   for (final invite in invites.data ?? const <Invite>[])
                     _InviteRow(
                       invite,
                       key: ValueKey('invite.${invite.id}'),
+                      canChange: canChange,
                       resendNode: _node(invite.id, _Key.resend),
                       withdrawNode: _node(invite.id, _Key.withdraw),
                       onResend: () => _sendAgain(invite),
@@ -269,14 +275,21 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
                 child: _note.words == null ? null : Note(_note.words!, look: NoteLook.field),
               ),
             ),
-            if (owner) ...[const SizedBox(height: ArcadeSpace.s4), AddMemberForm(problem: _form, onSend: _note.start)],
+            if (owner) ...[
+              const SizedBox(height: ArcadeSpace.s4),
+              if (isPublic)
+                // For the form and for the keys of all the rows.
+                DemoNote('members', text: texts.demoMembers)
+              else
+                AddMemberForm(problem: _form, onSend: _note.start),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _memberRow(ListedMember member, {required bool isMe, required bool owner}) {
+  Widget _memberRow(ListedMember member, {required bool isMe, required bool canChange}) {
     final texts = context.l10n;
     return ArcadeRow(
       key: ValueKey('member.${member.id}'),
@@ -288,7 +301,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
         if (member.owner) Tag(texts.membersOwnerTag, tint: TagTint.role),
       ],
       keys: [
-        if (owner && !isMe) ...[
+        if (canChange && !isMe) ...[
           Builder(
             builder: (row) => ArcadeButton(
               id: 'member.make-owner.${member.id}',
@@ -322,6 +335,7 @@ class _InviteRow extends ConsumerStatefulWidget {
   const _InviteRow(
     this.invite, {
     super.key,
+    required this.canChange,
     required this.resendNode,
     required this.withdrawNode,
     required this.onResend,
@@ -329,6 +343,9 @@ class _InviteRow extends ConsumerStatefulWidget {
   });
 
   final Invite invite;
+
+  /// Whether the row has its two keys.
+  final bool canChange;
   final FocusNode resendNode;
   final FocusNode withdrawNode;
   final Future<void> Function() onResend;
@@ -353,7 +370,11 @@ class _InviteRowState extends ConsumerState<_InviteRow> {
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final invite = widget.invite;
-    final failed = invite.deliveryFailed ? texts.membersDeliveryFailed : null;
+    final aboutEmail = ref.watch(demoProvider) != null
+        ? texts.demoNoEmail
+        : invite.deliveryFailed
+        ? texts.membersDeliveryFailed
+        : null;
     final day = ref.watch(dayLabelProvider);
     return ListenableBuilder(
       listenable: Listenable.merge([_resending, _withdrawing]),
@@ -369,30 +390,32 @@ class _InviteRowState extends ConsumerState<_InviteRow> {
             texts.membersLinkGoodUntil(date: day.long(invite.expiresAt))
           else
             texts.membersLinkRunOut,
-          ?failed,
+          ?aboutEmail,
         ],
         keys: [
-          ArcadeButton(
-            id: 'invite.resend.${invite.id}',
-            label: texts.membersResendKey,
-            semanticLabel: texts.membersResendName(name: invite.name),
-            semanticHint: failed,
-            variant: ButtonVariant.secondary,
-            size: ButtonSize.sm,
-            focusNode: widget.resendNode,
-            busy: _resending.busy,
-            onPressed: () => unawaited(_resending.run(widget.onResend)),
-          ),
-          ArcadeButton(
-            id: 'invite.withdraw.${invite.id}',
-            label: texts.membersWithdrawKey,
-            semanticLabel: texts.membersWithdrawName(name: invite.name),
-            variant: ButtonVariant.discard,
-            size: ButtonSize.sm,
-            focusNode: widget.withdrawNode,
-            busy: _withdrawing.busy,
-            onPressed: () => unawaited(_withdrawing.run(widget.onWithdraw)),
-          ),
+          if (widget.canChange) ...[
+            ArcadeButton(
+              id: 'invite.resend.${invite.id}',
+              label: texts.membersResendKey,
+              semanticLabel: texts.membersResendName(name: invite.name),
+              semanticHint: aboutEmail,
+              variant: ButtonVariant.secondary,
+              size: ButtonSize.sm,
+              focusNode: widget.resendNode,
+              busy: _resending.busy,
+              onPressed: () => unawaited(_resending.run(widget.onResend)),
+            ),
+            ArcadeButton(
+              id: 'invite.withdraw.${invite.id}',
+              label: texts.membersWithdrawKey,
+              semanticLabel: texts.membersWithdrawName(name: invite.name),
+              variant: ButtonVariant.discard,
+              size: ButtonSize.sm,
+              focusNode: widget.withdrawNode,
+              busy: _withdrawing.busy,
+              onPressed: () => unawaited(_withdrawing.run(widget.onWithdraw)),
+            ),
+          ],
         ],
       ),
     );

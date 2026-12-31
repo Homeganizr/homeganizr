@@ -297,7 +297,7 @@ func (s *ItemService) change(ctx context.Context, invalid error, fn func(ctx con
 	if !ok {
 		return false, errNotSignedIn
 	}
-	if err := allowed(s.Limiter, id.MemberID, LimitPlaceWrites); err != nil {
+	if err := allowed(ctx, s.Limiter, id.MemberID, LimitPlaceWrites); err != nil {
 		return false, err
 	}
 	if invalid != nil {

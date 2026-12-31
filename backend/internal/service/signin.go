@@ -64,6 +64,10 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 	if !right {
 		return SignedIn{}, ErrInvalidCredentials
 	}
+	if err := s.countSharedSignIn(ctx, client, now); err != nil {
+		try.right(ctx)
+		return SignedIn{}, err
+	}
 	out, err := s.openSession(ctx, cred, nil, now)
 	// Refused as for a wrong password (the member was removed, or the
 	// password changed, since it was checked), the try stays counted. Any

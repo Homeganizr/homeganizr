@@ -31,6 +31,7 @@ var plainStrings = map[string]bool{
 	"Pictures.Dir":       true,
 	"Pictures.S3.Region": true,
 	"Pictures.S3.Bucket": true,
+	"Demo.Mode":          true,
 }
 
 const (

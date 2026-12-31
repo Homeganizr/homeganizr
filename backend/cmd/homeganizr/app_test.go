@@ -116,6 +116,12 @@ type appStack struct {
 	// can set up under normal settings and put the part it tests under
 	// others.
 	publicWith func(config.HTTPConfig) http.Handler
+	// demo is the reset job of a demo server, started and not running: tests
+	// call it directly. Nil on a normal server.
+	demo *service.Demo
+	// asPublicDemo builds the public handler of this same app refusing what a
+	// public demo does.
+	asPublicDemo func() http.Handler
 	// liveChecks runs the live connections' session checks: they run
 	// when a test ticks them, not on real time.
 	liveChecks *eventstest.Ticks
@@ -195,6 +201,9 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 	}
 	a, err := wireApp(ctx, wired)
 	require.NoError(t, err)
+	if a.demo != nil {
+		require.NoError(t, a.demo.Start(ctx))
+	}
 	require.NoError(t, a.setup.Announce(ctx))
 	mailCtx, stopMail := context.WithCancel(ctx)
 	mailDone := make(chan struct{})
@@ -229,7 +238,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		cookieName = api.InsecureSessionCookieName
 	}
 	return appStack{
-		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients, agentsetup.New(wired.publicOrigin, "t"), nil), metrics: m, pinger: p, logs: rec},
+		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients, agentsetup.New(wired.publicOrigin, "t", setupPageKind(cfg.Demo)), nil), metrics: m, pinger: p, logs: rec},
 		clock:         c,
 		owner:         owner,
 		pool:          pool,
@@ -251,7 +260,15 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 			}
 		},
 		publicWith: func(h config.HTTPConfig) http.Handler {
-			return newPublicHandler(apiHandler, srv, m, h, logger, a.clients, agentsetup.New(wired.publicOrigin, "t"), nil)
+			return newPublicHandler(apiHandler, srv, m, h, logger, a.clients, agentsetup.New(wired.publicOrigin, "t", setupPageKind(cfg.Demo)), nil)
+		},
+		demo: a.demo,
+		asPublicDemo: func() http.Handler {
+			auth, m := a.auth, observability.NewMetrics()
+			auth.publicDemo = true
+			apiHandler, srv, err := newAPI(a.handler, m, cfg.HTTP, logger, "t", auth)
+			require.NoError(t, err)
+			return newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients, nil, nil)
 		},
 		liveChecks: checks,
 		livePings:  pings,

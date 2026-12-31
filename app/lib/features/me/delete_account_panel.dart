@@ -8,8 +8,10 @@ import '../../core/form/form_problem.dart';
 import '../../core/household/members.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_health.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
+import '../../shell/demo_note.dart';
 import '../../shell/list_read.dart';
 import '../../shell/password_again.dart';
 import '../../shell/password_controller.dart';
@@ -46,7 +48,9 @@ class _DeleteAccountPanelState extends ConsumerState<DeleteAccountPanel> {
       title: texts.deleteAccountTitle,
       child: FocusPlace(
         node: _place,
-        child: isOwner
+        child: ref.watch(isPublicDemoProvider)
+            ? const DemoNote('delete-account')
+            : isOwner
             ? ListRead(
                 id: 'delete-account',
                 answer: ref.watch(householdMembersProvider),

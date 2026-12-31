@@ -1,5 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/l10n/l10n.dart';
+import 'package:homeganizr/core/server/server_health.dart';
 import 'package:homeganizr/design/design.dart';
 import 'package:homeganizr/features/auth/auth_layout.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,14 +13,17 @@ void main() {
 
   Future<void> show(WidgetTester tester, String id, String title, {bool compact = true}) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: arcadeTheme(),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: AuthLayout(
-          id: id,
-          compact: compact,
-          title: title,
-          children: [ArcadeButton(id: 'send', label: 'Send', onPressed: () {})],
+      ProviderScope(
+        overrides: [demoProvider.overrideWithValue(null)],
+        child: MaterialApp(
+          theme: arcadeTheme(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: AuthLayout(
+            id: id,
+            compact: compact,
+            title: title,
+            children: [ArcadeButton(id: 'send', label: 'Send', onPressed: () {})],
+          ),
         ),
       ),
     );

@@ -8,22 +8,22 @@ part of 'minimum_version.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Asks the server once which versions of the app it works with: at the start, and after each change of server.
-/// `HomeganizrApp` starts it, and nothing waits for it. Without an answer nothing happens: the server refuses the
-/// requests of an app that is too old all the same.
+/// Compares the version of this app with the oldest one that the server works with, each time that the server says it
+/// ([ServerHealth]). `HomeganizrApp` starts it, and with it the question to the server. Nothing waits for it. Without an
+/// answer nothing happens: the server refuses the requests of an app that is too old all the same.
 
 @ProviderFor(minimumVersion)
 final minimumVersionProvider = MinimumVersionProvider._();
 
-/// Asks the server once which versions of the app it works with: at the start, and after each change of server.
-/// `HomeganizrApp` starts it, and nothing waits for it. Without an answer nothing happens: the server refuses the
-/// requests of an app that is too old all the same.
+/// Compares the version of this app with the oldest one that the server works with, each time that the server says it
+/// ([ServerHealth]). `HomeganizrApp` starts it, and with it the question to the server. Nothing waits for it. Without an
+/// answer nothing happens: the server refuses the requests of an app that is too old all the same.
 
 final class MinimumVersionProvider extends $FunctionalProvider<void, void, void>
     with $Provider<void> {
-  /// Asks the server once which versions of the app it works with: at the start, and after each change of server.
-  /// `HomeganizrApp` starts it, and nothing waits for it. Without an answer nothing happens: the server refuses the
-  /// requests of an app that is too old all the same.
+  /// Compares the version of this app with the oldest one that the server works with, each time that the server says it
+  /// ([ServerHealth]). `HomeganizrApp` starts it, and with it the question to the server. Nothing waits for it. Without an
+  /// answer nothing happens: the server refuses the requests of an app that is too old all the same.
   MinimumVersionProvider._()
     : super(
         from: null,
@@ -57,4 +57,4 @@ final class MinimumVersionProvider extends $FunctionalProvider<void, void, void>
   }
 }
 
-String _$minimumVersionHash() => r'a172761c53c30c1afe37a61662ae0e6fef537b72';
+String _$minimumVersionHash() => r'1e129f7804e57002276e74b118adf076a3c52723';

@@ -23,7 +23,8 @@ import (
 // Why a connection is refused before it opens.
 var (
 	// ErrTooManyConnections: the member already holds
-	// Config.MaxConnectionsPerMember connections.
+	// Config.MaxConnectionsPerMember connections, or the client
+	// Config.MaxConnectionsPerClient.
 	ErrTooManyConnections = errors.New("the member holds the most live connections allowed")
 	// ErrStopped: the hub is shutting down.
 	ErrStopped = errors.New("the live hub is shutting down")
@@ -76,6 +77,9 @@ type Config struct {
 	Version string
 	// MaxConnectionsPerMember is how many connections one member may hold.
 	MaxConnectionsPerMember int
+	// MaxConnectionsPerClient is how many one client address may hold; 0 for
+	// no such limit.
+	MaxConnectionsPerClient int
 	// PingInterval is how often a connection is pinged; one that does not
 	// answer within it is dropped.
 	PingInterval time.Duration
@@ -128,6 +132,8 @@ type Hub struct {
 	mu sync.Mutex
 	// members counts each member's connections, reserved ones included.
 	members map[uuid.UUID]int
+	// clients counts the same per client address, when there is a limit on it.
+	clients map[string]int
 	// Pending reservations can be revoked but cannot receive broadcasts.
 	pending map[*Reservation]struct{}
 	conns   map[*conn]struct{}
@@ -189,7 +195,7 @@ func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.
 	return &Hub{
 		cfg: cfg, encode: encode, sessions: sessions, metrics: m,
 		now: cfg.Now, grace: shutdownGrace,
-		members: map[uuid.UUID]int{}, pending: map[*Reservation]struct{}{}, conns: map[*conn]struct{}{},
+		members: map[uuid.UUID]int{}, clients: map[string]int{}, pending: map[*Reservation]struct{}{}, conns: map[*conn]struct{}{},
 		pauses: map[uuid.UUID]*deliveryPause{}, writes: map[*conn]chan struct{}{},
 	}, nil
 }
@@ -236,15 +242,18 @@ func (h *Hub) stopAll() (open []*conn, pending int) {
 type Reservation struct {
 	hub *Hub
 	id  auth.Identity
+	// client is the address counted, "" when none is.
+	client string
 	// Guarded by hub.mu.
 	released bool
 	revoked  closeReason
 	cancel   context.CancelFunc
 }
 
-// Reserve takes a place for a connection of id's member, or refuses with
+// Reserve takes a place for a connection of id's member from client (an
+// address in the form limits are kept by), or refuses with
 // ErrTooManyConnections or ErrStopped.
-func (h *Hub) Reserve(id auth.Identity) (*Reservation, error) {
+func (h *Hub) Reserve(id auth.Identity, client string) (*Reservation, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.stopped {
@@ -253,7 +262,16 @@ func (h *Hub) Reserve(id auth.Identity) (*Reservation, error) {
 	if h.members[id.MemberID] >= h.cfg.MaxConnectionsPerMember {
 		return nil, ErrTooManyConnections
 	}
-	res := &Reservation{hub: h, id: id}
+	if h.cfg.MaxConnectionsPerClient <= 0 {
+		client = ""
+	}
+	if client != "" {
+		if h.clients[client] >= h.cfg.MaxConnectionsPerClient {
+			return nil, ErrTooManyConnections
+		}
+		h.clients[client]++
+	}
+	res := &Reservation{hub: h, id: id, client: client}
 	h.pending[res] = struct{}{}
 	h.members[id.MemberID]++
 	return res, nil
@@ -278,6 +296,11 @@ func (r *Reservation) release() {
 	delete(h.pending, r)
 	if h.members[r.id.MemberID]--; h.members[r.id.MemberID] == 0 {
 		delete(h.members, r.id.MemberID)
+	}
+	if r.client != "" {
+		if h.clients[r.client]--; h.clients[r.client] == 0 {
+			delete(h.clients, r.client)
+		}
 	}
 }
 

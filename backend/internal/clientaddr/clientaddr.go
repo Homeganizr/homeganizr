@@ -131,6 +131,15 @@ func Key(a netip.Addr) string {
 	}
 }
 
+// WidestKey is the one form for a limit kept once per client: its NetworkKey,
+// or its Key when it has no wider network.
+func WidestKey(a netip.Addr) string {
+	if n := NetworkKey(a); n != "" {
+		return n
+	}
+	return Key(a)
+}
+
 // NetworkKey is the wider network an address belongs to, for the limit kept
 // per network on top of the one per address: an IPv6 address's /48, the
 // usual allocation to one site, so that the many /64s one subscriber or one

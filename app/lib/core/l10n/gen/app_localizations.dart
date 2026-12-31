@@ -5692,6 +5692,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The members could not be loaded.'**
   String get deleteAccountLoadFailed;
+
+  /// demo.banner
+  ///
+  /// In en, this message translates to:
+  /// **'This is a demo. On {day} at {time}, everything goes back to how it began.'**
+  String demoBanner({required String day, required String time});
+
+  /// demo.refused
+  ///
+  /// In en, this message translates to:
+  /// **'This is switched off in the demo, because many people share it.'**
+  String get demoRefused;
+
+  /// demo.members
+  ///
+  /// In en, this message translates to:
+  /// **'Members and invites can\'t be changed in the demo, because many people share it.'**
+  String get demoMembers;
+
+  /// demo.devices
+  ///
+  /// In en, this message translates to:
+  /// **'Devices can\'t be removed or signed out in the demo, because many people share it.'**
+  String get demoDevices;
+
+  /// demo.noEmail
+  ///
+  /// In en, this message translates to:
+  /// **'No email is sent from this demo.'**
+  String get demoNoEmail;
+
+  /// demo.forgot
+  ///
+  /// In en, this message translates to:
+  /// **'No email is sent from this demo, so there is no link to choose a new password.'**
+  String get demoForgot;
+
+  /// demo.emailChange
+  ///
+  /// In en, this message translates to:
+  /// **'No email is sent from this demo, so a new address stays waiting. You sign in as before.'**
+  String get demoEmailChange;
+
+  /// demo.invited
+  ///
+  /// In en, this message translates to:
+  /// **'{name} invited. No email is sent from this demo.'**
+  String demoInvited({required String name});
+
+  /// demo.accountDeleted
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is deleted. No email is sent from this demo.'**
+  String get demoAccountDeleted;
+
+  /// demo.signInTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to the demo'**
+  String get demoSignInTitle;
+
+  /// demo.signInEmail
+  ///
+  /// In en, this message translates to:
+  /// **'Email: b{email}b'**
+  String demoSignInEmail({required String email});
+
+  /// demo.signInPassword
+  ///
+  /// In en, this message translates to:
+  /// **'Password: b{password}b'**
+  String demoSignInPassword({required String password});
+
+  /// demo.fill
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in both'**
+  String get demoFill;
+
+  /// demo.filled
+  ///
+  /// In en, this message translates to:
+  /// **'The email and the password are filled in.'**
+  String get demoFilled;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' show Scaffold;
 
 import '../core/l10n/l10n.dart';
 import '../design/design.dart';
+import 'demo_note.dart';
 import 'menu.dart';
 import 'notes/new_version_slot.dart';
 import 'notes/picture_slot.dart';
@@ -128,7 +129,7 @@ class _ShellPageState extends State<ShellPage> {
                 ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [const NewVersionSlot(), const SignOutSlot(), const PictureSlot(), content],
+            children: [const DemoBanner(), const NewVersionSlot(), const SignOutSlot(), const PictureSlot(), content],
           ),
         ),
       ),

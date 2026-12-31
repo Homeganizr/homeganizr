@@ -9,7 +9,9 @@ import '../../core/l10n/l10n.dart';
 import '../../core/query/confirm_write.dart';
 import '../../core/query/query.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_health.dart';
 import '../../design/design.dart';
+import '../../shell/demo_note.dart';
 import '../../shell/list_read.dart';
 import '../../shell/shell.dart';
 import 'device_writes.dart';
@@ -161,6 +163,7 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final answer = ref.watch(myDevicesProvider);
+    final isPublic = ref.watch(isPublicDemoProvider);
     ref.listen(myDevicesProvider, _onDevices);
     return Panel(
       id: 'devices',
@@ -179,20 +182,23 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
               retry: texts.devicesRetry,
               onRetry: ref.read(myDevicesProvider.notifier).tryAgain,
               place: _place,
-              builder: (context, devices) => _DeviceList(devices, removeNode: _node, onRemove: _remove),
+              builder: (context, devices) =>
+                  _DeviceList(devices, removeNode: _node, onRemove: isPublic ? null : _remove),
             ),
             // It needs no list, so it is there while the list loads and when it could not be read.
             Padding(
               padding: const EdgeInsets.only(top: ArcadeSpace.s3, right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ArcadeButton(
-                  id: 'devices.sign-out-others',
-                  label: texts.devicesSignOutOthersKey,
-                  size: ButtonSize.sm,
-                  onPressed: () => unawaited(_signOutOthers()),
-                ),
-              ),
+              child: isPublic
+                  ? DemoNote('devices', text: texts.demoDevices)
+                  : Align(
+                      alignment: Alignment.centerLeft,
+                      child: ArcadeButton(
+                        id: 'devices.sign-out-others',
+                        label: texts.devicesSignOutOthersKey,
+                        size: ButtonSize.sm,
+                        onPressed: () => unawaited(_signOutOthers()),
+                      ),
+                    ),
             ),
             NoteRegion(
               id: 'devices.answer',
@@ -218,7 +224,9 @@ class _DeviceList extends ConsumerWidget {
 
   final List<Device> devices;
   final FocusNode Function(String id) removeNode;
-  final _OnRemove onRemove;
+
+  /// Null: the devices have no "Remove" key.
+  final _OnRemove? onRemove;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -264,7 +272,7 @@ class _DeviceRow extends StatelessWidget {
   /// "12 December"
   final String lastUsed;
   final FocusNode? removeNode;
-  final _OnRemove onRemove;
+  final _OnRemove? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -278,7 +286,7 @@ class _DeviceRow extends StatelessWidget {
       ],
       lines: [texts.devicesLastUsed(date: DayLabel.together(lastUsed))],
       keys: [
-        if (!device.current)
+        if (onRemove case final onRemove? when !device.current)
           ArcadeButton(
             id: 'device.${device.id}.remove',
             label: texts.devicesRemoveKey,

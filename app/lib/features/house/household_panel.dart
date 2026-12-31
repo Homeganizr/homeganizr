@@ -7,8 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/device/time_zones.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_health.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
+import '../../shell/demo_note.dart';
 import '../../shell/shell.dart';
 import 'agent_limits.dart';
 import 'settings_writes.dart';
@@ -125,6 +127,8 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
     final current = currentZoneName(me.household.timeZone);
     final city = zoneCity(current);
     final chosen = _chosen;
+    final isPublic = ref.watch(isPublicDemoProvider);
+    final canChange = me.member.owner && !isPublic;
     return FocusPlace(
       node: _place,
       child: Column(
@@ -134,7 +138,7 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
             // The city ends the line in every language.
             plainText(texts.householdZoneLine(zone: '')).trimRight(),
             strong: city,
-            action: me.member.owner
+            action: canChange
                 ? ArcadeButton(
                     id: 'time-zone.change',
                     label: texts.screensSetupZoneChange,
@@ -147,7 +151,12 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
                   )
                 : null,
           ),
-          if (me.member.owner && chosen != null) ...[
+          if (me.member.owner && isPublic)
+            const Padding(
+              padding: EdgeInsets.only(top: ArcadeSpace.s2),
+              child: DemoNote('time-zone'),
+            ),
+          if (canChange && chosen != null) ...[
             const SizedBox(height: ArcadeSpace.s3),
             Focus(
               canRequestFocus: false,

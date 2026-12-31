@@ -67,6 +67,7 @@ type Household struct {
 	AgentAccessEnabled   bool
 	AgentDisabledTools   []string
 	AgentSettingsVersion int64
+	DemoSeededAt         *time.Time
 }
 
 type Invite struct {

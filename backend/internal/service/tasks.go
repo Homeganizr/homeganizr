@@ -386,7 +386,7 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, erro
 	if !ok {
 		return SavedTask{}, errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return SavedTask{}, err
 	}
 	fields, err := cleanTask(in)
@@ -512,7 +512,7 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 	if !ok {
 		return SavedTask{}, errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return SavedTask{}, err
 	}
 	fields, err := cleanTask(in)
@@ -666,7 +666,7 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 	if !ok {
 		return Following{}, errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return Following{}, err
 	}
 	nextID, err := uuid.NewV7()
@@ -761,7 +761,7 @@ func (s *TaskService) SetStepTicked(ctx context.Context, occurrenceID, stepID uu
 	if !ok {
 		return errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return err
 	}
 	var taskID uuid.UUID
@@ -834,7 +834,7 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 	if !ok {
 		return errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return err
 	}
 	var taskID, removed uuid.UUID
@@ -1052,11 +1052,11 @@ func (s *TaskService) checkRoom(ctx context.Context) error {
 }
 
 // allow takes one write from the member's bucket.
-func (s *TaskService) allow(member uuid.UUID) error {
+func (s *TaskService) allow(ctx context.Context, member uuid.UUID) error {
 	if s.Limiter == nil {
 		return nil
 	}
-	if ok, retry := s.Limiter.Allow(member); !ok {
+	if ok, retry := s.Limiter.Allow(ctx, member); !ok {
 		return &TooManyError{Limit: LimitTaskWrites, RetryAfter: retry}
 	}
 	return nil

@@ -227,6 +227,7 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 				`UPDATE task_places SET position = 1 WHERE task_id = '`+atRoom+`'`,
 				`INSERT INTO task_places (id, task_id, place_id, position, created_at) VALUES (gen_random_uuid(), '`+atRoom+`', '`+shelf+`', 0, now())`)
 			run(t, url, migrate.Down)
+			run(t, url, migrate.Down)
 			assert.Equal(t, []string{"t"}, rows(t, db, `SELECT CASE WHEN to_regclass('email_changes') IS NULL THEN 't' ELSE 'f' END`))
 			run(t, url, migrate.Down)
 			assert.Equal(t, []string{"gone"}, rows(t, db, `SELECT CASE WHEN to_regclass('task_steps') IS NULL AND to_regclass('step_ticks') IS NULL
@@ -246,9 +247,9 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 	}
 }
 
-// The latest release had every migration but the one that lets a change of
-// email wait. An upgrade keeps its members and how they sign in, the app can
-// store such a change, and one step back is that release's schema again.
+// The latest release had every migration but the one for a demo server. An
+// upgrade keeps its members and how they sign in, its household is not a
+// demo's, and one step back is that release's schema again.
 func TestADatabaseOfTheLatestReleaseUpgrades(t *testing.T) {
 	files := fstest.MapFS{}
 	for _, name := range migrations[:len(migrations)-1] {
@@ -281,8 +282,9 @@ func TestADatabaseOfTheLatestReleaseUpgrades(t *testing.T) {
 	assert.Equal(t, want, schemaOf(t, conn))
 	assert.Equal(t, members, rows(t, conn, kept))
 	app := open(t, testdb.AppURL(t, url))
-	exec(t, app, `INSERT INTO email_changes (member_id, token_hash, email, created_at, expires_at)
-		VALUES ('`+owner+`', decode(repeat('ab', 32), 'hex'), 'new@example.com', now(), now() + interval '1 hour')`)
+	refused(t, app, notADemo, "", eraseDemo)
+	refused(t, app, checkViolation, "household_demo_marker_is_final", `UPDATE household SET demo_seeded_at = now()`)
+	assert.Equal(t, members, rows(t, conn, kept))
 
 	run(t, url, migrate.Down)
 	assert.Equal(t, before, schemaOf(t, conn))
