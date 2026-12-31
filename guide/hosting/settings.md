@@ -130,7 +130,6 @@ The app also reads these settings, but `compose.yaml` does not pass them from `.
 | `HOMEGANIZR_TASKS_WRITE_RATE_PER_MINUTE`, `HOMEGANIZR_TASKS_WRITE_BURST` | `60`, `20` |
 | `HOMEGANIZR_TASKS_UNDO_WINDOW` | `10s` |
 | `HOMEGANIZR_TASKS_ROLL_FORWARD_INTERVAL` | `1m` |
-| `HOMEGANIZR_DEMO_MODE` and the other `HOMEGANIZR_DEMO_` settings: see [Demo server](demo.md) | empty |
 | `HOMEGANIZR_REPOSITORY_CACHE_ENABLED`, `HOMEGANIZR_REPOSITORY_METRICS_ENABLED` | `true` |
 
 The stack sets the database addresses (`HOMEGANIZR_DATABASE_URL`, `HOMEGANIZR_MIGRATE_DATABASE_URL`), `HOMEGANIZR_MIGRATE_APP_ROLE` and `HOMEGANIZR_PICTURES_DIR` itself.
