@@ -31,4 +31,5 @@ Rules for this vault:
 - **One topic per document, when a document grows.** A new topic that stands on its own gets its own file, a row in the table above, and links to and from the documents it relates to. Small linked documents make a useful graph; one long document makes a single dot.
 - Every document starts with a status line saying what is built and what is only planned.
 - The orchestrator is the only writer. Everyone else reports what needs to change.
+- The guide for members and for the person who runs a server is not part of this vault. It is in `guide/` at the root of the repository, in plain Markdown, and a change to behaviour or to a setting updates it in the same pull request (see `AGENTS.md`).
 - The vault tracks shared settings in `.obsidian/app.json` and core plugin choices in `.obsidian/core-plugins.json`. Workspace layout, appearance and cache files are local.

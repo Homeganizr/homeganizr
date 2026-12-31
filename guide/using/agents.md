@@ -20,6 +20,12 @@ An agent is an AI assistant or a script. It connects with MCP (Model Context Pro
 
 The app shows the token only once. If you lose it, revoke it and make a new one. You can have 10 active tokens. You cannot change a token after you make it.
 
+## Tell your agent how to connect
+
+Your server has a page that tells an agent how to connect. In "Agents", press "Copy link" and give the link to your agent. In a browser you can also press "Open the page" to read it.
+
+The page says to use the address of your server with `/mcp` at the end, and to send the token in a header: `Authorization: Bearer`, then the token. Your server does not use OAuth or an API key header. The page holds no token. You still give the token to your agent yourself.
+
 ## What an agent can do
 
 An agent can read your tasks, places, items and lists, and the members. With "Read and write" it can also add and change tasks, places and items, mark tasks done, and change your name, colour, language and time format. It can delete tasks, places and items.

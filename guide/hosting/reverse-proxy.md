@@ -15,6 +15,7 @@ Set the proxy up like this:
 - Pass the `Host` and `Origin` headers without changes. Add the visitor address to `X-Forwarded-For`.
 - Allow the WebSocket upgrade (a connection that stays open) on `/api/v1/live`. Keep a silent connection open for more than 30 seconds.
 - Pass `/mcp` with its `Authorization` header. Do not add the proxy's own password on this path.
+- Let `/mcp-setup.md` through without the proxy's own password too. It is a public page that tells an agent how to connect, and it holds no secret.
 - Allow request bodies of about 11 MB and requests of up to 3 minutes on the picture paths, under `/api/v1/places/` and `/api/v1/items/`.
 - Turn on gzip or Brotli compression, also for `text/javascript`, `application/wasm`, `application/json` and `font/ttf`.
 - Pass `ETag`, `If-None-Match` and `Content-Security-Policy` without changes. Add no cache rules of your own.
