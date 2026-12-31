@@ -23,6 +23,21 @@ type Agents interface {
 	RevokeToken(ctx context.Context, id uuid.UUID) error
 }
 
+// Connections is what the handler needs from the service that connects
+// assistants with OAuth. Connecting one is not in the contract
+// (internal/oauthweb).
+type Connections interface {
+	List(ctx context.Context) ([]store.OAuthConnection, error)
+	End(ctx context.Context, id uuid.UUID) error
+}
+
+// WithConnections gives the handler the service that connects assistants. It
+// returns h.
+func (h *Handler) WithConnections(connections Connections) *Handler {
+	h.connections = connections
+	return h
+}
+
 // WithAgents gives the handler the agent access service. It returns h.
 func (h *Handler) WithAgents(agents Agents) *Handler {
 	h.agents = agents
@@ -34,6 +49,7 @@ func (h *Handler) WithAgents(agents Agents) *Handler {
 const (
 	codeTooManyTokens       = "too_many_tokens"
 	codeAgentTokenNotFound  = "agent_token_not_found"
+	codeConnectionNotFound  = "agent_connection_not_found"
 	codeUnknownTool         = "unknown_tool"
 	codeToolNeedsReadWrite  = "tool_needs_read_write"
 	codeToolSwitchedOff     = "tool_switched_off"
@@ -179,6 +195,36 @@ func (h *Handler) RevokeAgentToken(ctx context.Context, req gen.RevokeAgentToken
 		})), nil
 	case errors.As(err, &tooMany):
 		return gen.RevokeAgentToken429JSONResponse{TooManyRequestsJSONResponse: tooManyPlaces(ctx, tooMany)}, nil
+	}
+	return nil, err
+}
+
+func (h *Handler) ListAgentConnections(ctx context.Context, _ gen.ListAgentConnectionsRequestObject) (gen.ListAgentConnectionsResponseObject, error) {
+	connections, err := h.connections.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]gen.AgentConnection, 0, len(connections))
+	for _, c := range connections {
+		out = append(out, gen.AgentConnection{
+			Id: c.ID, Name: c.ClientName, Site: c.ClientSite, Access: gen.AgentAccess(c.Access), CreatedAt: c.CreatedAt, LastUsedAt: c.LastUsedAt,
+		})
+	}
+	return gen.ListAgentConnections200JSONResponse(out), nil
+}
+
+func (h *Handler) EndAgentConnection(ctx context.Context, req gen.EndAgentConnectionRequestObject) (gen.EndAgentConnectionResponseObject, error) {
+	err := h.connections.End(ctx, req.AgentConnectionId)
+	var tooMany *service.TooManyError
+	switch {
+	case err == nil:
+		return gen.EndAgentConnection204Response{}, nil
+	case errors.Is(err, service.ErrConnectionNotFound):
+		return gen.EndAgentConnection404JSONResponse(refuse(ctx, refusal{
+			status: http.StatusNotFound, code: codeConnectionNotFound, id: i18n.ErrorAgentConnectionNotFound,
+		})), nil
+	case errors.As(err, &tooMany):
+		return gen.EndAgentConnection429JSONResponse{TooManyRequestsJSONResponse: tooManyPlaces(ctx, tooMany)}, nil
 	}
 	return nil, err
 }

@@ -1141,3 +1141,120 @@ other = "Choisis un nouveau mot de passe"
 ["mail.link_line"]
 description = "Courriel\u00a0: la ligne en texte brut qui porte un lien, avec le libellé avant les deux points et le lien après."
 other = "{{.Text}}\u00a0: {{.Link}}"
+
+["connect.title"]
+other = "Connecter un assistant"
+
+["connect.assistant"]
+other = "Assistant"
+
+["connect.from"]
+other = "Vient de"
+
+["connect.unchecked"]
+other = "Homeganizr n'a pas pu vérifier qui a créé cet assistant\u00a0: ce nom est seulement celui qu'il se donne."
+
+["connect.goes_to"]
+other = "Ta réponse est envoyée à"
+
+["connect.this_computer"]
+other = "Un programme sur cet ordinateur"
+
+["connect.started_by_you"]
+other = "Ne continue que si c'est toi qui viens de lancer cette connexion."
+
+["connect.asks"]
+other = "Il demande à"
+
+["connect.asks_read"]
+other = "Voir tout ce qu'il y a dans ta maison, en ton nom"
+
+["connect.asks_write"]
+other = "Voir et modifier tout ce qu'il y a dans ta maison, en ton nom"
+
+["connect.sign_in_intro"]
+other = "Connecte-toi pour continuer. Rien n'est connecté tant que tu n'as pas donné ton accord sur la page suivante."
+
+["connect.email"]
+other = "E-mail"
+
+["connect.password"]
+other = "Mot de passe"
+
+["connect.continue"]
+other = "Continuer"
+
+["connect.code_intro"]
+other = "Ton mot de passe est bon. Saisis maintenant un code de ton application d'authentification, ou l'un de tes codes de récupération."
+
+["connect.code"]
+other = "Code"
+
+["connect.signed_in_as"]
+other = "Tu es sur le compte de"
+
+["connect.choose"]
+other = "Ce qu'il pourra faire"
+
+["connect.read_only"]
+other = "Lecture seule"
+
+["connect.read_only_hint"]
+other = "Il voit tout et ne modifie rien."
+
+["connect.read_write"]
+other = "Lecture et écriture"
+
+["connect.read_write_hint"]
+other = "Il peut aussi ajouter, modifier et supprimer."
+
+["connect.access_off"]
+other = "L'accès des agents est désactivé pour ton foyer. Tu peux donner ton accord maintenant, mais l'assistant ne pourra rien faire tant qu'il n'est pas réactivé."
+
+["connect.end_any_time"]
+other = "Tu peux lui retirer l'accès à tout moment sur l'écran Moi."
+
+["connect.approve"]
+other = "Autoriser"
+
+["connect.refuse"]
+other = "Refuser"
+
+["connect.approved"]
+other = "C'est autorisé"
+
+["connect.refused"]
+other = "Rien n'a été connecté"
+
+["connect.go_back"]
+other = "Revenir à l'assistant"
+
+["connect.stopped"]
+other = "Impossible de continuer"
+
+["connect.detail"]
+other = "Pour la personne qui développe l'assistant\u00a0:"
+
+["connect.bad_request"]
+other = "L'assistant t'a envoyé ici avec une demande que ce serveur ne peut pas utiliser. Rien n'a été connecté."
+
+["connect.over"]
+other = "Cette page n'est plus valable. Recommence depuis ton assistant."
+
+["connect.unreadable"]
+other = "Ce serveur n'a pas pu lire sur son site qui est cet assistant. Rien n'a été connecté. Réessaie dans un instant."
+
+["connect.unusable"]
+other = "Ce que l'assistant dit de lui-même ne correspond pas à sa demande. Rien n'a été connecté."
+
+["connect.too_many"]
+other = "Tu as déjà 10 assistants connectés. Retire l'accès de l'un d'eux sur l'écran Moi, puis recommence depuis ton assistant."
+
+["connect.too_many_new"]
+other = "Tu as connecté beaucoup d'assistants ces derniers temps. Réessaie plus tard."
+
+["connect.failed"]
+other = "Quelque chose n'a pas marché sur ce serveur. Rien n'a été connecté. Réessaie dans un instant."
+
+["error.agent_connection_not_found.missing"]
+other = "Cet assistant n'est plus dans ta liste."

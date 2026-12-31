@@ -554,14 +554,25 @@ func (s *AgentService) RevokeToken(ctx context.Context, tokenID uuid.UUID) error
 // or the network, it is a *TooManyError saying how long until the hour is
 // over.
 func (s *AgentService) AuthenticateToken(ctx context.Context, token, address, network string) (auth.Identity, error) {
-	if hash, ok := agentTokenHash(token); ok {
-		id, err := s.identify(ctx, hash, true)
-		if !errors.Is(err, auth.ErrNotSignedIn) {
-			return id, err
-		}
+	id, err := s.identifyToken(ctx, token, true)
+	switch {
+	case err == nil:
+		return id, nil
+	case errors.Is(err, errAccessTokenRanOut):
+		// No sign of a guess: an assistant's access token runs out every hour,
+		// and the refusal is how it learns that it needs the next one.
+		return auth.Identity{}, auth.ErrNotSignedIn
+	case errors.Is(err, auth.ErrNotSignedIn):
+		return auth.Identity{}, s.failedUse(ctx, Client{Address: address, Network: network})
 	}
+	return auth.Identity{}, err
+}
+
+// failedUse counts a token, or a code for one, that identified nobody: up to the
+// limit auth.ErrNotSignedIn, past it a *TooManyError.
+func (s *AgentService) failedUse(ctx context.Context, client Client) error {
 	now := s.accounts.now()
-	_, err := s.failures.count(ctx, now, clientLimits(LimitAgentTokens, Client{Address: address, Network: network},
+	_, err := s.failures.count(ctx, now, clientLimits(LimitAgentTokens, client,
 		s.cfg.FailureLimit, s.cfg.FailureNetworkLimit, agentTokenFailureWindow)...)
 	// A failed use, logged a few times a minute at most. The line never
 	// carries the token, nor which case it was.
@@ -570,11 +581,24 @@ func (s *AgentService) AuthenticateToken(ctx context.Context, token, address, ne
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "agent token uses paused",
 				slog.String(keyLimit, LimitAgentTokens), slog.Int(keyRefused, n), observability.Millis(observability.KeyRetryInMS, refused.RetryAfter))
 		}
-		return auth.Identity{}, refused
+		return refused
 	}
 	if n := s.warn.note("refused", now); n > 0 {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "agent token refused",
 			slog.String(keyLimit, LimitAgentTokens), slog.Int(keyRefused, n))
+	}
+	return auth.ErrNotSignedIn
+}
+
+// identifyToken finds the member behind a personal access token, or behind the
+// access token of a connected assistant (connect.go). auth.ErrNotSignedIn when it
+// identifies nobody.
+func (s *AgentService) identifyToken(ctx context.Context, token string, renew bool) (auth.Identity, error) {
+	if hash, ok := agentTokenHash(token); ok {
+		return s.identify(ctx, hash, renew)
+	}
+	if hash, ok := accessTokenHash(token); ok {
+		return s.identifyConnection(ctx, hash, renew)
 	}
 	return auth.Identity{}, auth.ErrNotSignedIn
 }
@@ -588,11 +612,7 @@ func (s *AgentService) Authenticate(ctx context.Context, proof auth.Proof, renew
 	if proof.Kind != auth.KindAgentToken {
 		return auth.Identity{}, false, auth.ErrNotSignedIn
 	}
-	hash, ok := agentTokenHash(proof.Value)
-	if !ok {
-		return auth.Identity{}, false, auth.ErrNotSignedIn
-	}
-	id, err := s.identify(ctx, hash, renew)
+	id, err := s.identifyToken(ctx, proof.Value, renew)
 	return id, false, err
 }
 

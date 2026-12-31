@@ -55,10 +55,10 @@ type taskPlaceView struct {
 }
 
 type taskView struct {
-	ID         string  `json:"id"`
-	Title      string  `json:"title"`
-	Notes      *string `json:"notes"`
-	AssigneeID *string `json:"assignee_id"`
+	ID         string          `json:"id"`
+	Title      string          `json:"title"`
+	Notes      *string         `json:"notes"`
+	AssigneeID *string         `json:"assignee_id"`
 	Places     []taskPlaceView `json:"places"`
 	Schedule   struct {
 		Kind string `json:"kind"`

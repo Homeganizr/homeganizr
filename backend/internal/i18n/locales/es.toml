@@ -1143,3 +1143,120 @@ other = "Elige una contraseña nueva"
 ["mail.link_line"]
 description = "Correo: la línea de texto plano que lleva un enlace, con la etiqueta antes de los dos puntos y el enlace después."
 other = "{{.Text}}: {{.Link}}"
+
+["connect.title"]
+other = "Conectar un asistente"
+
+["connect.assistant"]
+other = "Asistente"
+
+["connect.from"]
+other = "Viene de"
+
+["connect.unchecked"]
+other = "Homeganizr no ha podido comprobar quién hizo este asistente: el nombre es solo el que él se da."
+
+["connect.goes_to"]
+other = "Tu respuesta va a"
+
+["connect.this_computer"]
+other = "Un programa de este ordenador"
+
+["connect.started_by_you"]
+other = "Sigue solo si acabas de iniciar esto tú."
+
+["connect.asks"]
+other = "Pide"
+
+["connect.asks_read"]
+other = "Ver todo lo que hay en tu casa, en tu nombre"
+
+["connect.asks_write"]
+other = "Ver y cambiar todo lo que hay en tu casa, en tu nombre"
+
+["connect.sign_in_intro"]
+other = "Inicia sesión para seguir. Nada se conecta hasta que lo apruebes en la página siguiente."
+
+["connect.email"]
+other = "Correo electrónico"
+
+["connect.password"]
+other = "Contraseña"
+
+["connect.continue"]
+other = "Continuar"
+
+["connect.code_intro"]
+other = "Tu contraseña es correcta. Ahora escribe un código de tu aplicación de autenticación o uno de tus códigos de recuperación."
+
+["connect.code"]
+other = "Código"
+
+["connect.signed_in_as"]
+other = "Has iniciado sesión como"
+
+["connect.choose"]
+other = "Qué podrá hacer"
+
+["connect.read_only"]
+other = "Solo lectura"
+
+["connect.read_only_hint"]
+other = "Lo ve todo y no cambia nada."
+
+["connect.read_write"]
+other = "Lectura y escritura"
+
+["connect.read_write_hint"]
+other = "También puede añadir, cambiar y eliminar."
+
+["connect.access_off"]
+other = "El acceso de los agentes está desactivado en tu hogar. Puedes aprobarlo ahora, pero el asistente no podrá hacer nada hasta que se vuelva a activar."
+
+["connect.end_any_time"]
+other = "Puedes quitarle el acceso cuando quieras en la pantalla Yo."
+
+["connect.approve"]
+other = "Aprobar"
+
+["connect.refuse"]
+other = "Rechazar"
+
+["connect.approved"]
+other = "Aprobado"
+
+["connect.refused"]
+other = "No se ha conectado nada"
+
+["connect.go_back"]
+other = "Volver al asistente"
+
+["connect.stopped"]
+other = "No se puede seguir"
+
+["connect.detail"]
+other = "Para quien desarrolla el asistente:"
+
+["connect.bad_request"]
+other = "El asistente te ha enviado aquí con una petición que este servidor no puede usar. No se ha conectado nada."
+
+["connect.over"]
+other = "Esta página ya no sirve. Vuelve a empezar desde tu asistente."
+
+["connect.unreadable"]
+other = "Este servidor no ha podido leer en su sitio web quién es el asistente. No se ha conectado nada. Inténtalo de nuevo en un momento."
+
+["connect.unusable"]
+other = "Lo que el asistente dice de sí mismo no encaja con su petición. No se ha conectado nada."
+
+["connect.too_many"]
+other = "Ya tienes 10 asistentes conectados. Quita el acceso de uno en la pantalla Yo y vuelve a empezar desde tu asistente."
+
+["connect.too_many_new"]
+other = "Has conectado muchos asistentes últimamente. Inténtalo más tarde."
+
+["connect.failed"]
+other = "Algo ha fallado en este servidor. No se ha conectado nada. Inténtalo de nuevo en un momento."
+
+["error.agent_connection_not_found.missing"]
+other = "Este asistente ya no está en tu lista."

@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/device"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
@@ -23,6 +25,19 @@ import (
 // which no account can have, counts as a wrong try from the network address
 // and gets ErrInvalidEmail.
 func (s *AccountService) SignIn(ctx context.Context, email, password string, client Client) (SignedIn, error) {
+	return s.signIn(ctx, email, password, client, nil)
+}
+
+// opener is what a sign-in is for when it is not for a session: the approval of
+// an assistant (connect.go). It runs in the transaction that found the password,
+// and the code of a member who has two-step sign-in on, right, with the member's
+// row held; the sign-in then starts no session and remembers no device. Tries
+// count as they do for a session.
+type opener func(ctx context.Context, memberID uuid.UUID) error
+
+// signIn is SignIn, or with open a sign-in for something else: its SignedIn is
+// then empty, or holds the way to the second step.
+func (s *AccountService) signIn(ctx context.Context, email, password string, client Client, open opener) (SignedIn, error) {
 	// It acts for nobody yet, whatever session the browser still holds.
 	ctx = auth.Without(ctx)
 	now := s.now()
@@ -38,7 +53,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 	// (devices.go). Any other request, whatever it presents, is an ordinary
 	// one.
 	if len(device.From(ctx).Markers) > 0 {
-		if out, handled, err := s.signInRemembered(ctx, email, password, now); handled {
+		if out, handled, err := s.signInRemembered(ctx, email, password, now, open); handled {
 			return out, err
 		}
 	}
@@ -68,7 +83,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 		try.right(ctx)
 		return SignedIn{}, err
 	}
-	out, err := s.openSession(ctx, cred, nil, now)
+	out, err := s.openSession(ctx, cred, nil, now, open)
 	switch {
 	case errors.Is(err, ErrInvalidCredentials):
 		// Refused as for a wrong password (the member was removed, or the
@@ -120,8 +135,8 @@ func (s *AccountService) checkPassword(ctx context.Context, password string, cre
 // when the password no longer opens one: since it was checked, the member was
 // removed, the password was changed, or the device was forgotten. For a member
 // who has two-step sign-in on it starts none: it returns the way to the second
-// step.
-func (s *AccountService) openSession(ctx context.Context, cred store.Credential, known *store.Device, now time.Time) (SignedIn, error) {
+// step. With open it runs that in place of starting one.
+func (s *AccountService) openSession(ctx context.Context, cred store.Credential, known *store.Device, now time.Time, open opener) (SignedIn, error) {
 	token, tokenHash, err := newSessionToken()
 	if err != nil {
 		return SignedIn{}, err
@@ -153,6 +168,9 @@ func (s *AccountService) openSession(ctx context.Context, cred store.Credential,
 			second, err = s.beginSecondStep(ctx, cred.MemberID, known, now)
 			return err
 		}
+		if open != nil {
+			return open(ctx, cred.MemberID)
+		}
 		if grant, err = s.startSession(ctx, cred.MemberID, tokenHash, now, known); err != nil {
 			return err
 		}
@@ -168,6 +186,9 @@ func (s *AccountService) openSession(ctx context.Context, cred store.Credential,
 	if second != nil {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "sign-in waits for a code", memberAttr(cred.MemberID))
 		return SignedIn{SecondStep: second}, nil
+	}
+	if open != nil {
+		return SignedIn{}, nil
 	}
 	s.sessionStarted(ctx, cred.MemberID, grant)
 	attrs := []slog.Attr{slog.String(observability.KeyMemberID, cred.MemberID.String())}

@@ -373,6 +373,10 @@ func (s *PasswordResetService) Reset(ctx context.Context, token, password string
 		if err := a.TwoStep.DropWaiting(ctx, reset.MemberID); err != nil {
 			return err
 		}
+		// And an assistant that waits for their approval, for the same reason.
+		if err := a.Connections.DropApprovals(ctx, reset.MemberID); err != nil {
+			return err
+		}
 		on, err := a.hasTwoStep(ctx, reset.MemberID)
 		if err != nil {
 			return err

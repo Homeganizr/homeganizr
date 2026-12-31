@@ -218,6 +218,10 @@ func (s *OwnAccountService) ChangePassword(ctx context.Context, password, newPas
 		if err := a.TwoStep.DropWaiting(ctx, id.MemberID); err != nil {
 			return err
 		}
+		// And an assistant that waits for their approval, for the same reason.
+		if err := a.Connections.DropApprovals(ctx, id.MemberID); err != nil {
+			return err
+		}
 		var err error
 		if out, err = a.keepOnlyThisDevice(ctx, id, tokenHash, now, true); err != nil {
 			return err

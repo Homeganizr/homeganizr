@@ -1520,3 +1520,164 @@ other = "Choose a new password"
 ["mail.link_line"]
 description = "Mail: the plain-text line that carries a link, with the label before the colon and the link after it."
 other = "{{.Text}}: {{.Link}}"
+
+# ---------------------------------------------------------------------------
+# The page of the server on which a member signs in and connects an AI assistant.
+# It is plain HTML, outside the app.
+# ---------------------------------------------------------------------------
+
+["connect.title"]
+description = "The page of the server on which a member connects an AI assistant to the house: its heading and the title of the browser tab."
+other = "Connect an assistant"
+
+["connect.assistant"]
+description = "Page to connect an assistant: the label above the assistant's name, or above the site that describes it."
+other = "Assistant"
+
+["connect.from"]
+description = "Page to connect an assistant: the label above the website the assistant comes from, such as claude.ai. The server checked it."
+other = "Comes from"
+
+["connect.unchecked"]
+description = "Page to connect an assistant: nobody can tell who made it, and its name is only what it says itself. It comes right before 'connect.started_by_you'. A calm warning, not an alarm."
+other = "Homeganizr could not check who made this assistant: the name is only what it calls itself."
+
+["connect.goes_to"]
+description = "Page to connect an assistant: the label above where the browser goes after the member answered: a website, or 'connect.this_computer'."
+other = "Your answer goes to"
+
+["connect.this_computer"]
+description = "Page to connect an assistant, under 'connect.goes_to': a program on the computer the member is using."
+other = "A program on this computer"
+
+["connect.started_by_you"]
+description = "Page to connect an assistant: a calm warning, since somebody else could have sent the member here."
+other = "Go on only if you just started this yourself."
+
+["connect.asks"]
+description = "Page to connect an assistant: the label above what the assistant asks for: 'connect.asks_read' or 'connect.asks_write'."
+other = "It asks to"
+
+["connect.asks_read"]
+description = "Page to connect an assistant, under 'connect.asks': it wants to read only."
+other = "See everything in your home, as you"
+
+["connect.asks_write"]
+description = "Page to connect an assistant, under 'connect.asks': it wants to read and to change things."
+other = "See and change everything in your home, as you"
+
+["connect.sign_in_intro"]
+description = "Page to connect an assistant, above the email and the password. The member signs in here each time, also when the app is open."
+other = "Sign in to go on. Nothing is connected until you approve on the next page."
+
+["connect.email"]
+description = "Page to connect an assistant: the label of the field for the member's email."
+other = "Email"
+
+["connect.password"]
+description = "Page to connect an assistant: the label of the field for the member's password."
+other = "Password"
+
+["connect.continue"]
+description = "Page to connect an assistant: the button under the password, and under the code."
+other = "Continue"
+
+["connect.code_intro"]
+description = "Page to connect an assistant: the second step, for a member who has two-step sign-in on."
+other = "Your password is right. Now type a code from your authenticator app, or one of your recovery codes."
+
+["connect.code"]
+description = "Page to connect an assistant: the label of the field for the code of the second step."
+other = "Code"
+
+["connect.signed_in_as"]
+description = "Page to connect an assistant: right before the member's name and email, on the page where they approve."
+other = "You are signed in as"
+
+["connect.choose"]
+description = "Page to connect an assistant: above the choice between 'connect.read_only' and 'connect.read_write'."
+other = "What it can do"
+
+["connect.read_only"]
+description = "Page to connect an assistant: the choice that lets it change nothing. The same words as for an access token on the Me screen."
+other = "Read-only"
+
+["connect.read_only_hint"]
+description = "Page to connect an assistant, under 'connect.read_only'."
+other = "It sees everything and changes nothing."
+
+["connect.read_write"]
+description = "Page to connect an assistant: the choice that lets it change things. The same words as for an access token on the Me screen."
+other = "Read and write"
+
+["connect.read_write_hint"]
+description = "Page to connect an assistant, under 'connect.read_write'."
+other = "It can also add, change and delete things."
+
+["connect.access_off"]
+description = "Page to connect an assistant: the household has switched agent access off, on the House screen, so the assistant can do nothing until it is on again. The member can still approve."
+other = "Agent access is off for your household. You can approve now, but the assistant can do nothing until it is on again."
+
+["connect.end_any_time"]
+description = "Page to connect an assistant, above the buttons. 'Me' is the name of the screen in the app."
+other = "You can end its access at any time on the Me screen."
+
+["connect.approve"]
+description = "Page to connect an assistant: the button that connects it."
+other = "Approve"
+
+["connect.refuse"]
+description = "Page to connect an assistant: the button that does not connect it."
+other = "Refuse"
+
+["connect.approved"]
+description = "Page to connect an assistant: shown for a moment after the member approved, while the browser goes back to the assistant."
+other = "Approved"
+
+["connect.refused"]
+description = "Page to connect an assistant: shown for a moment after the member refused, while the browser goes back to the assistant."
+other = "Nothing was connected"
+
+["connect.go_back"]
+description = "Page to connect an assistant: the link to the assistant, for a browser that does not go there by itself."
+other = "Back to the assistant"
+
+["connect.stopped"]
+description = "Page to connect an assistant: the heading when it cannot go on. The reason is below."
+other = "This cannot go on"
+
+["connect.detail"]
+description = "Page to connect an assistant: right before a technical reason in English, for the person who writes the assistant."
+other = "For the developer of the assistant:"
+
+["connect.bad_request"]
+description = "Page to connect an assistant: the address it was opened with is incomplete or wrong. A technical reason follows."
+other = "The assistant sent you here with a request that this server cannot use. Nothing was connected."
+
+["connect.over"]
+description = "Page to connect an assistant: the page waited more than 10 minutes, was answered already, or was opened in another browser or tab."
+other = "This page is over. Start again from your assistant."
+
+["connect.unreadable"]
+description = "Page to connect an assistant, after the sign-in: the server could not reach the website that describes the assistant."
+other = "This server could not read who the assistant is from its website. Nothing was connected. Try again in a moment."
+
+["connect.unusable"]
+description = "Page to connect an assistant, after the sign-in: what the assistant says about itself does not fit its request, or needs something this server does not have. A technical reason follows."
+other = "What the assistant says about itself does not fit its request. Nothing was connected."
+
+["connect.too_many"]
+description = "Page to connect an assistant, after the member approved: they have 10 connected assistants, the most possible."
+other = "You already have 10 connected assistants. End the access of one on the Me screen, then start again from your assistant."
+
+["connect.too_many_new"]
+description = "Page to connect an assistant, after the member approved: they connected very many assistants within 30 days."
+other = "You connected many assistants lately. Try again later."
+
+["connect.failed"]
+description = "Page to connect an assistant: the server failed. No detail is given."
+other = "Something went wrong on this server. Nothing was connected. Try again in a moment."
+
+["error.agent_connection_not_found.missing"]
+description = "Me screen, Agents panel: the member ends the access of an assistant that is not theirs or does not exist."
+other = "This assistant is not in your list any more."

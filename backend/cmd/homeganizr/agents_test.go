@@ -302,25 +302,9 @@ func TestEachCarrierBelongsToItsEndpoint(t *testing.T) {
 		http.StatusUnauthorized, "not_signed_in")
 
 	// /mcp with only the cookie: nobody.
-	ts := httptest.NewServer(s.public)
-	t.Cleanup(ts.Close)
-	session, err := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil).Connect(t.Context(), &sdk.StreamableClientTransport{
-		Endpoint: ts.URL + "/mcp", HTTPClient: &http.Client{Transport: cookieTransport{cookie: cookieHeader(ada.cookie)}},
-	}, nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = session.Close() })
-	assert.Equal(t, []string{"get_health"}, listTools(t, session), "only the public tools")
-	assert.Equal(t, "not_signed_in", toolCode(t, session, "get_me", nil))
-	isError, _ := useTool(t, session, "get_health", nil)
-	assert.False(t, isError, "the public tool works")
-}
-
-type cookieTransport struct{ cookie string }
-
-func (c cookieTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	r = r.Clone(r.Context())
-	r.Header.Set("Cookie", c.cookie)
-	return http.DefaultTransport.RoundTrip(r)
+	rec := s.rawMCP(t, "Cookie", cookieHeader(ada.cookie))
+	requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
+	assert.Contains(t, rec.Header().Get("WWW-Authenticate"), "resource_metadata=")
 }
 
 // Whatever is wrong with a token, the answer is the same 401.
@@ -355,7 +339,7 @@ func TestEveryBadTokenGetsOneAnswer(t *testing.T) {
 	} {
 		rec := s.rawMCP(t, headers...)
 		require.Equal(t, http.StatusUnauthorized, rec.Code, "%s: %s", name, rec.Body.String())
-		assert.Equal(t, `Bearer error="invalid_token"`, rec.Header().Get("WWW-Authenticate"), name)
+		assert.Equal(t, `Bearer error="invalid_token", resource_metadata="https://web.example.test/.well-known/oauth-protected-resource/mcp", scope="read write"`, rec.Header().Get("WWW-Authenticate"), name)
 		if first == "" {
 			first = rec.Body.String()
 		}
@@ -473,11 +457,6 @@ func TestLimitsAndScopeDecideTheTools(t *testing.T) {
 	isError, text := useTool(t, narrow, "get_now", nil)
 	assert.False(t, isError, text)
 	assert.Contains(t, listTools(t, reader), "list_tasks")
-
-	// A token without a header: nobody, the public tools only.
-	nobody := agent(t, base, "")
-	assert.Equal(t, []string{"get_health"}, listTools(t, nobody))
-	assert.Equal(t, "not_signed_in", toolCode(t, nobody, "get_now", nil))
 }
 
 // Creating a token: what is refused, the cap, and the lifetimes.
