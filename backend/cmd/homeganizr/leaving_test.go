@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -53,7 +54,7 @@ func (s appStack) idOf(t *testing.T, b *browser) uuid.UUID {
 func (s appStack) theOwner(t *testing.T) uuid.UUID {
 	t.Helper()
 	rows, err := s.owner.Query(t.Context(), `SELECT m.id FROM members m JOIN credentials c ON c.member_id = m.id
-		WHERE m.owner AND m.deleted_at IS NULL AND c.retired_at IS NULL`)
+		WHERE m.owner AND m.deleted_at IS NULL`)
 	require.NoError(t, err)
 	defer rows.Close()
 	var ids []uuid.UUID
@@ -73,12 +74,29 @@ func (s appStack) noHalfRemoval(t *testing.T) {
 	t.Helper()
 	var n int
 	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT
-		(SELECT count(*) FROM members m JOIN credentials c ON c.member_id = m.id WHERE (m.deleted_at IS NULL) <> (c.retired_at IS NULL))
+		(SELECT count(*) FROM members m LEFT JOIN credentials c ON c.member_id = m.id WHERE (m.deleted_at IS NULL) <> (c.member_id IS NOT NULL))
 		+ (SELECT count(*) FROM members m JOIN sessions s ON s.member_id = m.id WHERE m.deleted_at IS NOT NULL)
-		+ (SELECT count(*) FROM members m JOIN devices d ON d.member_id = m.id WHERE m.deleted_at IS NOT NULL AND d.removed_at IS NULL)
-		+ (SELECT count(*) FROM members m JOIN agent_tokens a ON a.member_id = m.id WHERE m.deleted_at IS NOT NULL AND a.revoked_at IS NULL)
+		+ (SELECT count(*) FROM members m JOIN devices d ON d.member_id = m.id WHERE m.deleted_at IS NOT NULL)
+		+ (SELECT count(*) FROM members m JOIN agent_tokens a ON a.member_id = m.id WHERE m.deleted_at IS NOT NULL)
 		+ (SELECT count(*) FROM members m JOIN tasks k ON k.assignee_id = m.id WHERE m.deleted_at IS NOT NULL)`).Scan(&n))
 	assert.Zero(t, n, "no half state")
+}
+
+// holding are the tables with a row that holds the text, whatever its case.
+func (s appStack) holding(t *testing.T, text string) []string {
+	t.Helper()
+	rows, err := s.owner.Query(t.Context(), `SELECT relname::text FROM pg_class
+		WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND relname NOT LIKE 'goose_db_version%' ORDER BY 1`)
+	require.NoError(t, err)
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	var found []string
+	for _, table := range tables {
+		if s.rows(t, table+` r WHERE strpos(lower(to_jsonb(r)::text), '`+strings.ToLower(text)+`') > 0`) > 0 {
+			found = append(found, table)
+		}
+	}
+	return found
 }
 
 func TestAMemberDeletesTheirAccount(t *testing.T) {
@@ -95,7 +113,11 @@ func TestAMemberDeletesTheirAccount(t *testing.T) {
 	resetLink := resetToken(t, s.mailbox.receive(t))
 	confirmLink := s.askedEmail(t, laptop, "kim@example.com", "new@example.com")
 	kim := tasksAPI{s.appStack, laptop.session()}
-	assigned := kim.create(t, taskBody(t, "Kim's", "noDate", "", map[string]any{"assignee_id": kimID}))
+	s.clock.Advance(time.Minute) // past the wait between two emails to one address
+	membersAPI{s.appStack, ada.session()}.invite(t, "Kim", "kim@example.com") // nothing says that they are a member
+	s.mailbox.receive(t)
+	require.Subset(t, s.holding(t, "kim"), []string{"members", "credentials", "invites"})
+	assigned := kim.create(t, taskBody(t, "Bins", "noDate", "", map[string]any{"assignee_id": kimID}))
 	adaLive, laptopLive, phoneLive := s.open(t, ada.session()), s.open(t, laptop.session()), s.open(t, phone.session())
 	copied := laptop.copyOf()
 
@@ -105,7 +127,12 @@ func TestAMemberDeletesTheirAccount(t *testing.T) {
 	assert.Nil(t, laptop.session(), "the session cookie is cleared")
 	assert.Equal(t, "session.ended", laptopLive.next(t).typ)
 	assert.Equal(t, "session.ended", phoneLive.next(t).typ)
-	assert.ElementsMatch(t, []string{"members.changed", "tasks.changed"}, []string{adaLive.next(t).typ, adaLive.next(t).typ})
+	assert.ElementsMatch(t, []string{"members.changed", "tasks.changed", "invites.changed"},
+		[]string{adaLive.next(t).typ, adaLive.next(t).typ, adaLive.next(t).typ})
+	assert.Empty(t, membersAPI{s.appStack, ada.session()}.invites(t))
+	for _, private := range []string{"kim", "new@example.com", "Bot"} {
+		assert.Empty(t, s.holding(t, private), private)
+	}
 	assert.False(t, s.signedIn(t, copied))
 	assert.False(t, s.signedIn(t, phone))
 	assert.Equal(t, http.StatusUnauthorized, s.rawMCP(t, "Authorization", "Bearer "+secret).Code)

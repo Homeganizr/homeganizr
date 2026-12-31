@@ -469,10 +469,12 @@ func TestAMarkerOfAGoneDeviceDoesNotGetPastAPause(t *testing.T) {
 			require.NotNil(t, deviceCookie(rec), "joining remembers the device")
 			samID := decodeMe(t, rec).Member.Id
 
+			var before uuid.UUID
+			require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT id FROM devices WHERE member_id = $1`, samID).Scan(&before))
 			old := act(t, s, ada, joined, samID, ada)
-			var marked bool
-			require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT bool_or(removed_at IS NOT NULL AND marker_hash IS NULL) FROM devices WHERE member_id = $1`, samID).Scan(&marked))
-			assert.True(t, marked, "the member's devices were marked and their hashes erased")
+			var remembered int
+			require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT count(*) FROM devices WHERE id = $1 AND marker_hash IS NOT NULL`, before).Scan(&remembered))
+			assert.Zero(t, remembered, "the device was removed with its hash, or erased with its member")
 			s.exhaustEmail(t, "sam@example.com", 8)
 			requireRefusal(t, s.signInAs(t, old, home, "sam@example.com", testPassword), http.StatusTooManyRequests, "too_many_attempts")
 		})

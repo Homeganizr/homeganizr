@@ -61,8 +61,8 @@ type CreateInviteRow struct {
 	DeliveryFailed bool
 }
 
-// Invites. A withdrawn invite is kept, marked: every query here leaves it
-// out. A used one is deleted.
+// Invites. A withdrawn invite is kept, marked, until a member is removed: every
+// other query here leaves it out. A used one is deleted.
 func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (CreateInviteRow, error) {
 	row := q.db.QueryRow(ctx, createInvite,
 		arg.ID,
@@ -83,6 +83,19 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Cre
 		&i.DeliveryFailed,
 	)
 	return i, err
+}
+
+const deleteInvitesOfMember = `-- name: DeleteInvitesOfMember :exec
+DELETE FROM invites
+WHERE deleted_at IS NOT NULL OR email = (SELECT c.email FROM credentials AS c WHERE c.member_id = $1)
+`
+
+// For a member who is removed, before their credential goes: the invite that
+// waits at their address, and every withdrawn one. They can have changed their
+// email after they joined, so nothing says which of those was theirs.
+func (q *Queries) DeleteInvitesOfMember(ctx context.Context, memberID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteInvitesOfMember, memberID)
+	return err
 }
 
 const failInviteResend = `-- name: FailInviteResend :one

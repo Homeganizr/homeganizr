@@ -869,9 +869,8 @@ type removal struct {
 	refused func(ctx context.Context) error
 }
 
-// remove retires a member and their credentials, ends their sessions
-// and tokens, and leaves their tasks to nobody. What they did stays
-// recorded, naming nobody. It is the one way out of the household, whoever
+// remove erases a member with their credentials, sessions and tokens, and
+// leaves their tasks to nobody. What they did stays recorded, naming nobody. It is the one way out of the household, whoever
 // acts.
 // The locks follow the order of every change to tasks: the tasks lock,
 // then the rows of the tasks given to the member, then the member's row. A
@@ -883,6 +882,8 @@ type removal struct {
 func (s *MembershipService) remove(ctx context.Context, memberID uuid.UUID, r removal) error {
 	var finish func(disconnect bool)
 	disconnect := false
+	var uninvited bool // an invite waited at their address, and went with them
+	var owner uuid.UUID
 	defer func() {
 		if finish != nil {
 			finish(disconnect)
@@ -903,11 +904,17 @@ func (s *MembershipService) remove(ctx context.Context, memberID uuid.UUID, r re
 				return err
 			}
 		}
+		if uninvited, err = s.invitedToo(ctx, memberID); err != nil {
+			return err
+		}
 		err = s.accounts.Members.Delete(ctx, memberID, actor, s.accounts.now())
 		if errors.Is(err, store.ErrNotFound) {
 			return r.refused(ctx)
 		}
 		if err != nil {
+			return err
+		}
+		if owner, err = s.currentOwner(ctx); err != nil {
 			return err
 		}
 		// DB changes remain invisible while we drain ordinary writes.
@@ -935,7 +942,25 @@ func (s *MembershipService) remove(ctx context.Context, memberID uuid.UUID, r re
 	s.accounts.publish(ctx, events.ToMember(memberID), events.Message{Type: events.TypeSessionEnded})
 	s.accounts.publish(ctx, events.ToHousehold(), events.Message{Type: events.TypeMembersChanged})
 	s.accounts.publish(ctx, events.ToHousehold(), events.Message{Type: events.TypeTasksChanged})
+	if uninvited {
+		s.accounts.publish(ctx, events.ToMember(owner), events.Message{Type: events.TypeInvitesChanged})
+	}
 	return nil
+}
+
+// invitedToo says, inside a transaction, whether an invite waits at the address
+// of the member. There can be one: whoever invites is not told that the address
+// has an account. False when the member is not there.
+func (s *MembershipService) invitedToo(ctx context.Context, memberID uuid.UUID) (bool, error) {
+	credential, err := s.accounts.Credentials.GetByMember(ctx, memberID)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	count, err := s.invites.Headcount(ctx, credential.Email)
+	return count.Invited, err
 }
 
 func (s *MembershipService) confirmMemberRemoval(ctx context.Context, memberID uuid.UUID) (bool, error) {

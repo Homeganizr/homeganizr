@@ -24,7 +24,7 @@ func (r *CredentialRepository) Create(ctx context.Context, c store.Credential, a
 		return err
 	}
 	err = q.CreateCredential(ctx, gen.CreateCredentialParams{
-		MemberID: c.MemberID, Email: c.Email, PasswordHash: &c.PasswordHash, CreatedAt: at,
+		MemberID: c.MemberID, Email: c.Email, PasswordHash: c.PasswordHash, CreatedAt: at,
 	})
 	if uniqueViolation(err, credentialsEmailKey) {
 		return store.ErrEmailInUse

@@ -241,8 +241,8 @@ const lockMembers = `-- name: LockMembers :exec
 SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.members', 0))
 `
 
-// Members. A removed member is kept, marked: every query here leaves them
-// out.
+// Members. A removed member is kept, marked and emptied: every query here
+// leaves them out.
 // Serialises additions to the household so its headcount and choice of
 // colour are consistent with concurrent invites and joins.
 func (q *Queries) LockMembers(ctx context.Context) error {
@@ -264,7 +264,8 @@ func (q *Queries) LockOwnerToChange(ctx context.Context, id uuid.UUID) (uuid.UUI
 }
 
 const markMemberRemoved = `-- name: MarkMemberRemoved :exec
-UPDATE members SET deleted_at = $1::timestamptz, deleted_by = $2::uuid
+UPDATE members SET deleted_at = $1::timestamptz, deleted_by = $2::uuid,
+    name = '', colour = 'magenta', language = 'en', time_format = NULL, updated_at = $1::timestamptz
 WHERE id = $3 AND deleted_at IS NULL
 `
 
@@ -274,6 +275,8 @@ type MarkMemberRemovedParams struct {
 	ID    uuid.UUID
 }
 
+// The row stays for what refers to it, with nothing that says who it was. The
+// colour and the language are not theirs: a row has to have one.
 func (q *Queries) MarkMemberRemoved(ctx context.Context, arg MarkMemberRemovedParams) error {
 	_, err := q.db.Exec(ctx, markMemberRemoved, arg.At, arg.Actor, arg.ID)
 	return err

@@ -69,4 +69,6 @@ Press "Remove", then "Remove device" to confirm, to sign out and forget a device
 
 You are signed out on every device, and your agent tokens stop working. Your tasks stay in the household, with nobody on them. You get an email about it. You cannot undo this.
 
+Your name and your email address are erased from the server, with your password, your devices and your agent tokens. What you did stays in the history of a task, as done by "Former member". Text that someone typed in a task, a place or an item stays as it is, also when it contains your name. A backup made before you deleted your account still holds your name and your address, for as long as that backup is kept.
+
 The owner must first [make another member the owner](house.md). The last member of a household cannot delete their account in the app. To remove everything, remove the data on the server.

@@ -1,5 +1,5 @@
--- Members. A removed member is kept, marked: every query here leaves them
--- out.
+-- Members. A removed member is kept, marked and emptied: every query here
+-- leaves them out.
 
 -- name: LockMembers :exec
 -- Serialises additions to the household so its headcount and choice of
@@ -78,5 +78,8 @@ SELECT id FROM members WHERE id = $1 AND owner AND deleted_at IS NULL FOR UPDATE
 UPDATE members SET owner = @owner, updated_at = @updated_at WHERE id = @id AND deleted_at IS NULL;
 
 -- name: MarkMemberRemoved :exec
-UPDATE members SET deleted_at = @at::timestamptz, deleted_by = @actor::uuid
+-- The row stays for what refers to it, with nothing that says who it was. The
+-- colour and the language are not theirs: a row has to have one.
+UPDATE members SET deleted_at = @at::timestamptz, deleted_by = @actor::uuid,
+    name = '', colour = 'magenta', language = 'en', time_format = NULL, updated_at = @at::timestamptz
 WHERE id = @id AND deleted_at IS NULL;

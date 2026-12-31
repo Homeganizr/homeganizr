@@ -704,14 +704,7 @@ func TestRemovingAMember(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "kim@example.com", testPassword)).Code)
 	assert.Len(t, ada.members(t), 1)
-	var email string
-	var retired time.Time
-	var erased bool
-	require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT email, retired_at, password_hash IS NULL
-		FROM credentials WHERE member_id = $1`, kimMe.Member.Id).Scan(&email, &retired, &erased))
-	assert.Equal(t, "kim@example.com", email)
-	assert.Equal(t, s.clock.Now(), retired.UTC())
-	assert.True(t, erased, "the retired email remains without its verifier")
+	assert.Equal(t, 1, s.rows(t, "credentials"), "only the owner's")
 
 	adaTasks := tasksAPI{s.appStack, ada.cookie}
 	rec := adaTasks.do(t, http.MethodGet, "/api/v1/tasks/"+assigned.ID, "")
@@ -740,8 +733,8 @@ func TestRemovingAMember(t *testing.T) {
 	_, again := s.join(t, inviteToken(t, s.mailbox.receive(t)), newPassword)
 	assert.Equal(t, gen.MemberColour("yellow"), again.Member.Colour)
 	assert.NotEqual(t, kimMe.Member.Id, again.Member.Id)
-	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, email, testPassword)).Code)
-	signedIn := s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, email, newPassword))
+	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "kim@example.com", testPassword)).Code)
+	signedIn := s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "kim@example.com", newPassword))
 	require.Equal(t, http.StatusOK, signedIn.Code, signedIn.Body.String())
 	assert.Equal(t, again.Member.Id, decodeMe(t, signedIn).Member.Id)
 
@@ -830,9 +823,10 @@ func TestMemberRemovalCommitOutcomes(t *testing.T) {
 				},
 			}
 			accounts := &service.AccountService{AccountDeps: service.AccountDeps{
-				Tx: postgres.NewTransactor(fault, postgres.WithClock(s.clock.Now)), Members: postgres.NewMemberRepository(), Events: s.hub, Now: s.clock.Now,
+				Tx: postgres.NewTransactor(fault, postgres.WithClock(s.clock.Now)), Members: postgres.NewMemberRepository(),
+				Credentials: postgres.NewCredentialRepository(), Events: s.hub, Now: s.clock.Now,
 			}}
-			membership := service.NewMembershipService(accounts, nil, "", nil, postgres.NewTaskRepository(), s.hub, service.MembershipConfig{})
+			membership := service.NewMembershipService(accounts, nil, "", postgres.NewInviteRepository(), postgres.NewTaskRepository(), s.hub, service.MembershipConfig{})
 			err := membership.RemoveMember(ctx, kimMe.Member.Id)
 			kim := membersAPI{s.appStack, kimCookie}
 			switch {

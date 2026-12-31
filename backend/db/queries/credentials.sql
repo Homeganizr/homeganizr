@@ -1,6 +1,5 @@
--- How members sign in, and their sessions. A removed member's credential is
--- kept, retired: every query here leaves it out. Sessions are deleted when
--- they end.
+-- How members sign in, and their sessions. A credential is deleted when its
+-- member is removed, a session when it ends.
 
 -- name: CreateCredential :exec
 INSERT INTO credentials (member_id, email, password_hash, created_at, updated_at)
@@ -8,33 +7,32 @@ VALUES ($1, $2, $3, $4, $4);
 
 -- name: GetCredentialByEmail :one
 -- The email is the stored form, compared as it is.
-SELECT member_id, email, password_hash::text AS password_hash
+SELECT member_id, email, password_hash
 FROM credentials
-WHERE email = $1 AND retired_at IS NULL;
+WHERE email = $1;
 
 -- name: GetCredentialByMember :one
-SELECT member_id, email, password_hash::text AS password_hash
+SELECT member_id, email, password_hash
 FROM credentials
-WHERE member_id = $1 AND retired_at IS NULL;
+WHERE member_id = $1;
 
 -- name: HoldCredentialVerifier :one
 -- Holds the member's credential until the transaction ends, if its verifier
 -- is still the one given.
 SELECT member_id FROM credentials
-WHERE member_id = @member_id AND retired_at IS NULL AND password_hash = @password_hash::text
+WHERE member_id = @member_id AND password_hash = @password_hash
 FOR SHARE;
 
 -- name: SetPassword :execrows
-UPDATE credentials SET password_hash = @password_hash::text, updated_at = @at
-WHERE member_id = @member_id AND retired_at IS NULL;
+UPDATE credentials SET password_hash = @password_hash, updated_at = @at
+WHERE member_id = @member_id;
 
 -- name: SetEmail :execrows
 UPDATE credentials SET email = @email, updated_at = @at
-WHERE member_id = @member_id AND retired_at IS NULL;
+WHERE member_id = @member_id;
 
--- name: RetireCredential :exec
-UPDATE credentials SET retired_at = @at::timestamptz, password_hash = NULL
-WHERE member_id = @member_id AND retired_at IS NULL;
+-- name: DeleteCredential :exec
+DELETE FROM credentials WHERE member_id = $1;
 
 -- name: CreateSession :exec
 INSERT INTO sessions (token_hash, member_id, device_id, created_at, last_used_at, expires_at)

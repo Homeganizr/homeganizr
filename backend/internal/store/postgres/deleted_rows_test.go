@@ -24,12 +24,8 @@ func (d testDB) staysAsItIs(t *testing.T, table string, id uuid.UUID, fn func())
 	t.Helper()
 	row := func() string {
 		t.Helper()
-		key := "id"
-		if table == "credentials" {
-			key = "member_id"
-		}
 		var out string
-		require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT to_jsonb(r)::text FROM `+table+` r WHERE `+key+` = $1`, id).Scan(&out))
+		require.NoError(t, d.owner.QueryRow(t.Context(), `SELECT to_jsonb(r)::text FROM `+table+` r WHERE id = $1`, id).Scan(&out))
 		return out
 	}
 	before := row()
@@ -49,8 +45,6 @@ func TestARemovedMemberIsNeitherFoundNorChanged(t *testing.T) {
 	d := newTestDB(t)
 	sam := d.household(t, "sam@example.com")
 	kim := d.addMember(t, "Kim", "lime")
-	d.addCredential(t, kim, "kim@example.com")
-	_, marker := d.device(t, kim, "kim's phone")
 	token := d.addToken(t, kim, tokenHash("kim"), at)
 	task, occ := d.addTask(t, store.TaskFields{Title: "Bins", Schedule: onDay, AssigneeID: &kim})
 	paused, pausedOcc := d.addRepeating(t, store.TaskFields{Title: "Plants", AssigneeID: &kim})
@@ -61,10 +55,9 @@ func TestARemovedMemberIsNeitherFoundNorChanged(t *testing.T) {
 		_, err := NewTaskRepository().Pause(ctx, paused.ID, at)
 		return err
 	}))
-	d.exec(t, `UPDATE members SET deleted_at = $2, deleted_by = $3 WHERE id = $1`, kim, at, sam)
-	d.exec(t, `UPDATE credentials SET retired_at = $2, password_hash = NULL WHERE member_id = $1`, kim, at)
+	d.exec(t, `UPDATE members SET deleted_at = $2, deleted_by = $3, name = '' WHERE id = $1`, kim, at, sam)
 
-	members, credentials, tokens := NewMemberRepository(), NewCredentialRepository(), NewAgentTokenRepository()
+	members, tokens := NewMemberRepository(), NewAgentTokenRepository()
 	d.staysAsItIs(t, "members", kim, func() {
 		d.refused(t, map[string]func(ctx context.Context) error{
 			"Get":              func(ctx context.Context) error { _, err := members.Get(ctx, kim); return err },
@@ -75,18 +68,6 @@ func TestARemovedMemberIsNeitherFoundNorChanged(t *testing.T) {
 			"Delete, as actor": func(ctx context.Context) error { return members.Delete(ctx, sam, kim, at) },
 			"UpdatePreferences": func(ctx context.Context) error {
 				_, err := members.UpdatePreferences(ctx, kim, store.MemberPreferences{Language: "fr"}, at)
-				return err
-			},
-		})
-	})
-	d.staysAsItIs(t, "credentials", kim, func() {
-		d.refused(t, map[string]func(ctx context.Context) error{
-			"FindByEmail":  func(ctx context.Context) error { _, err := credentials.FindByEmail(ctx, "kim@example.com"); return err },
-			"GetByMember":  func(ctx context.Context) error { _, err := credentials.GetByMember(ctx, kim); return err },
-			"HoldVerifier": func(ctx context.Context) error { return credentials.HoldVerifier(ctx, kim, "$argon2id$member") },
-			"SetPassword":  func(ctx context.Context) error { return credentials.SetPassword(ctx, kim, "$argon2id$new", at) },
-			"the device they sign in from": func(ctx context.Context) error {
-				_, err := NewDeviceRepository().FindForSignIn(ctx, "kim@example.com", [][]byte{marker}, at)
 				return err
 			},
 		})
@@ -144,9 +125,6 @@ func TestARemovedMemberIsNeitherFoundNorChanged(t *testing.T) {
 		_, err := NewTaskRepository().Update(ctx, task.ID, store.TaskFields{Title: "Bins", Schedule: onDay, AssigneeID: &kim}, at)
 		return err
 	}), store.ErrMemberNotFound, "a task")
-
-	// Their email is free for another member.
-	d.addCredential(t, d.addMember(t, "Kim again", "sky"), "kim@example.com")
 }
 
 func TestARemovedDeviceIsNeitherFoundNorChanged(t *testing.T) {

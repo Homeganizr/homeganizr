@@ -22,6 +22,8 @@ The service `backup` shows as unhealthy in `docker compose ps` after a failed ni
 
 A dump holds everything, including the hashes of passwords (scrambled forms of them) and the keys of two-step sign-in as they are. Whoever has the keys can make the codes. Keep it secret and copy it to another computer.
 
+A dump also holds the name and the address of each person who deleted their account, or was removed, after it was made. If you restore such a dump, that person is a member again: remove them again.
+
 ## Restore
 
 A restore works only into a new, empty server. It refuses a database that already holds data.

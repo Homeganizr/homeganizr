@@ -53,13 +53,12 @@ VALUES ($1, $2, $3, $4, $4)
 type CreateCredentialParams struct {
 	MemberID     uuid.UUID
 	Email        string
-	PasswordHash *string
+	PasswordHash string
 	CreatedAt    time.Time
 }
 
-// How members sign in, and their sessions. A removed member's credential is
-// kept, retired: every query here leaves it out. Sessions are deleted when
-// they end.
+// How members sign in, and their sessions. A credential is deleted when its
+// member is removed, a session when it ends.
 func (q *Queries) CreateCredential(ctx context.Context, arg CreateCredentialParams) error {
 	_, err := q.db.Exec(ctx, createCredential,
 		arg.MemberID,
@@ -93,6 +92,15 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 		arg.LastUsedAt,
 		arg.ExpiresAt,
 	)
+	return err
+}
+
+const deleteCredential = `-- name: DeleteCredential :exec
+DELETE FROM credentials WHERE member_id = $1
+`
+
+func (q *Queries) DeleteCredential(ctx context.Context, memberID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteCredential, memberID)
 	return err
 }
 
@@ -202,9 +210,9 @@ func (q *Queries) DeleteSessionsOfMember(ctx context.Context, memberID uuid.UUID
 }
 
 const getCredentialByEmail = `-- name: GetCredentialByEmail :one
-SELECT member_id, email, password_hash::text AS password_hash
+SELECT member_id, email, password_hash
 FROM credentials
-WHERE email = $1 AND retired_at IS NULL
+WHERE email = $1
 `
 
 type GetCredentialByEmailRow struct {
@@ -222,9 +230,9 @@ func (q *Queries) GetCredentialByEmail(ctx context.Context, email string) (GetCr
 }
 
 const getCredentialByMember = `-- name: GetCredentialByMember :one
-SELECT member_id, email, password_hash::text AS password_hash
+SELECT member_id, email, password_hash
 FROM credentials
-WHERE member_id = $1 AND retired_at IS NULL
+WHERE member_id = $1
 `
 
 type GetCredentialByMemberRow struct {
@@ -300,7 +308,7 @@ func (q *Queries) GetSessionWithMember(ctx context.Context, tokenHash []byte) (G
 
 const holdCredentialVerifier = `-- name: HoldCredentialVerifier :one
 SELECT member_id FROM credentials
-WHERE member_id = $1 AND retired_at IS NULL AND password_hash = $2::text
+WHERE member_id = $1 AND password_hash = $2
 FOR SHARE
 `
 
@@ -341,24 +349,9 @@ func (q *Queries) HoldSessionLive(ctx context.Context, arg HoldSessionLiveParams
 	return token_hash, err
 }
 
-const retireCredential = `-- name: RetireCredential :exec
-UPDATE credentials SET retired_at = $1::timestamptz, password_hash = NULL
-WHERE member_id = $2 AND retired_at IS NULL
-`
-
-type RetireCredentialParams struct {
-	At       time.Time
-	MemberID uuid.UUID
-}
-
-func (q *Queries) RetireCredential(ctx context.Context, arg RetireCredentialParams) error {
-	_, err := q.db.Exec(ctx, retireCredential, arg.At, arg.MemberID)
-	return err
-}
-
 const setEmail = `-- name: SetEmail :execrows
 UPDATE credentials SET email = $1, updated_at = $2
-WHERE member_id = $3 AND retired_at IS NULL
+WHERE member_id = $3
 `
 
 type SetEmailParams struct {
@@ -376,8 +369,8 @@ func (q *Queries) SetEmail(ctx context.Context, arg SetEmailParams) (int64, erro
 }
 
 const setPassword = `-- name: SetPassword :execrows
-UPDATE credentials SET password_hash = $1::text, updated_at = $2
-WHERE member_id = $3 AND retired_at IS NULL
+UPDATE credentials SET password_hash = $1, updated_at = $2
+WHERE member_id = $3
 `
 
 type SetPasswordParams struct {
