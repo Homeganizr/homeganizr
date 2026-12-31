@@ -1,12 +1,12 @@
 #!/bin/sh
-# Decides whether a change touches only documents and agent files.
+# Decides whether a change touches only documents, the public guide and agent files.
 #
 # Reads the changed paths, one per line, on standard input (the output of `git diff --no-renames --name-only`: without --no-renames a
 # file moved into docs/ is listed only under its new path and hides the code that left).
 # Prints exactly one word on standard output: "docs-only" or "code". The reasons go to standard error.
 #
 # A deny-list of what counts as documentation, not an allow-list of code: the change is docs-only only if EVERY path is
-#   docs/**, .claude/**, .agents/**, or AGENTS.md, README.md, CLAUDE.md at the repository root.
+#   docs/**, guide/**, .claude/**, .agents/**, or AGENTS.md, README.md, CLAUDE.md at the repository root.
 # Everything else is code: .github/**, .githooks/**, a new top-level folder, app/README.md, README.md.bak.
 # It fails towards running everything: no paths at all, a path that git had to quote (odd characters), an absolute path
 # or one with "..", all mean "code".
@@ -22,7 +22,7 @@ while IFS= read -r path || [ -n "$path" ]; do
       echo code
       exit 0
       ;;
-    docs/?* | .claude/?* | .agents/?* | AGENTS.md | README.md | CLAUDE.md) ;;
+    docs/?* | guide/?* | .claude/?* | .agents/?* | AGENTS.md | README.md | CLAUDE.md) ;;
     *)
       echo "code: $path" >&2
       echo code
