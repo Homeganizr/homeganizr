@@ -97,6 +97,13 @@ func TestARemovedMemberLeavesNothingThatSaysWhoTheyWere(t *testing.T) {
 		d.addInvite(t, "quill.old@example.com", inviteHash("old"))
 		d.exec(t, `UPDATE invites SET name = 'Quill', deleted_at = $1, deleted_by = $2`, at, sam)
 		d.addInvite(t, "quill@example.com", inviteHash("waiting"))
+		// Lee asked for their address, and Max for another one.
+		lee, other := d.addMember(t, "Lee", "sky"), d.addMember(t, "Max", "violet")
+		for member, email := range map[uuid.UUID]string{lee: "quill@example.com", other: "max.new@example.com"} {
+			require.NoError(t, d.in(t, func(ctx context.Context) error {
+				return NewEmailChangeRepository().Put(ctx, store.EmailChange{MemberID: member, Email: email, ExpiresAt: at.Add(time.Hour)}, bytes32(email), at)
+			}))
+		}
 		others := d.addInvite(t, "max@example.com", inviteHash("max"))
 		d.addTask(t, store.TaskFields{Title: "Bins", Schedule: onDay, AssigneeID: &kim})
 		task, acted := d.addTask(t, store.TaskFields{Title: "Plants", Schedule: noDate})
@@ -121,6 +128,7 @@ func TestARemovedMemberLeavesNothingThatSaysWhoTheyWere(t *testing.T) {
 		assert.Equal(t, []string{"members"}, d.holding(t, kim.String()), "their id")
 		assert.Equal(t, []string{""}, d.strings(t, `SELECT concat(name, time_format) FROM members WHERE id = $1`, kim))
 		assert.Equal(t, []string{others.ID.String()}, d.strings(t, `SELECT id::text FROM invites`), "another person's invite waits as before")
+		assert.Equal(t, []string{other.String()}, d.strings(t, `SELECT member_id::text FROM email_changes`), "another person's change waits as before")
 		for _, table := range []string{"credentials", "devices", "sessions", "agent_tokens"} {
 			assert.Equal(t, []string{sam.String()}, d.strings(t, `SELECT member_id::text FROM `+table), table)
 		}

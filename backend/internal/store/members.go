@@ -122,7 +122,8 @@ type MemberRepository interface {
 	HoldToRemove(ctx context.Context, id uuid.UUID) error
 	// Delete removes the member and erases what says who they were: their name,
 	// how they sign in, their devices, sessions, links and agent tokens, the
-	// invite that waits at their address and every withdrawn one. Their row
+	// invite that waits at their address, every withdrawn one, and a change of
+	// email to their address that another member asked for. Their row
 	// stays, emptied, for what refers to it. Their tasks are left to nobody, and
 	// the occurrences they acted on name nobody. It first holds the rows of the tasks given to them, then
 	// the member's row: the caller holds the tasks lock (TaskRepository.Lock)

@@ -8,11 +8,15 @@
 -- The invites to an address that a removed member had, unless the owner sent
 -- one since. The withdrawn ones all go: a member can have changed their email
 -- after they joined, so nothing says which of them was theirs, and the app never
--- reads one.
+-- reads one. An invite sent again since, but whose email was refused, goes too:
+-- nothing says when that was tried.
 DELETE FROM invites AS i
 WHERE (i.deleted_at IS NOT NULL AND EXISTS (SELECT 1 FROM members WHERE deleted_at IS NOT NULL))
     OR EXISTS (SELECT 1 FROM credentials AS c
         WHERE c.email = i.email AND c.retired_at >= coalesce(i.next_sent_at, i.sent_at));
+-- A member can have asked for that address before the other one was removed.
+-- Their link could not work.
+DELETE FROM email_changes AS e USING credentials AS c WHERE c.email = e.email AND c.retired_at >= e.created_at;
 DELETE FROM credentials WHERE retired_at IS NOT NULL;
 DELETE FROM agent_tokens USING members WHERE members.id = agent_tokens.member_id AND members.deleted_at IS NOT NULL;
 -- With the sessions on them.

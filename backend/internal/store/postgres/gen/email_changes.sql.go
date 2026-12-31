@@ -24,6 +24,19 @@ func (q *Queries) DeleteEmailChange(ctx context.Context, memberID uuid.UUID) (in
 	return result.RowsAffected(), nil
 }
 
+const deleteEmailChangesOfMember = `-- name: DeleteEmailChangesOfMember :exec
+DELETE FROM email_changes
+WHERE email_changes.member_id = $1 OR email = (SELECT c.email FROM credentials AS c WHERE c.member_id = $1)
+`
+
+// For a member who is removed, before their credential goes: their own change,
+// and one to their address that another member asked for, whose link could not
+// work while the address was taken.
+func (q *Queries) DeleteEmailChangesOfMember(ctx context.Context, memberID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteEmailChangesOfMember, memberID)
+	return err
+}
+
 const deleteExpiredEmailChanges = `-- name: DeleteExpiredEmailChanges :execrows
 WITH due AS (
     SELECT c.member_id FROM email_changes c

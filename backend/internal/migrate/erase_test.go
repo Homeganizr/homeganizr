@@ -108,6 +108,11 @@ func TestTheUpgradeErasesTheMembersRemovedBefore(t *testing.T) {
 		// Sent since: the owner wants this person back.
 		insertInvite("zoe@example.com", "Zoe again", "1"),
 		insertInvite("max@example.com", "Max", "5"))
+	change := func(member, email, asked string) string {
+		return `INSERT INTO email_changes (member_id, token_hash, email, created_at, expires_at) VALUES ('` + member + `', sha256('` + email + `'), '` + email + `',
+			now() - interval '` + asked + ` days', now() - interval '` + asked + ` days' + interval '1 day')`
+	}
+	exec(t, conn, insertMember(filter, "Max", "sky"), change(owner, "kim@example.com", "3"), change(filter, "zoe@example.com", "0"))
 	sams := rows(t, conn, `SELECT to_jsonb(m)::text FROM members m WHERE owner`)
 
 	run(t, url, migrate.Up)
@@ -115,7 +120,7 @@ func TestTheUpgradeErasesTheMembersRemovedBefore(t *testing.T) {
 	for _, text := range []string{"kim", "before@example.com", "Zoe laptop"} {
 		assert.Empty(t, holding(t, conn, text), text)
 	}
-	assert.Equal(t, []string{"invites"}, holding(t, conn, "zoe"))
+	assert.ElementsMatch(t, []string{"invites", "email_changes"}, holding(t, conn, "zoe"), "asked for since")
 	assert.Equal(t, []string{"max@example.com", "zoe@example.com"}, rows(t, conn, `SELECT email FROM invites ORDER BY email`))
 	assert.Equal(t, []string{"en", "en"}, rows(t, conn, `SELECT concat(name, language, time_format) FROM members WHERE deleted_at IS NOT NULL`))
 	assert.Equal(t, sams, rows(t, conn, `SELECT to_jsonb(m)::text FROM members m WHERE owner`))

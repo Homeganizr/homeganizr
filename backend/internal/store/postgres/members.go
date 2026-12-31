@@ -206,14 +206,16 @@ func (r *MemberRepository) Delete(ctx context.Context, id, actor uuid.UUID, at t
 		func() error { return q.ClearTaskStepsDeleter(ctx, id) },
 		func() error { return q.ClearTaskItemsDeleter(ctx, id) },
 		func() error { return q.ClearOccurrencesActor(ctx, id) },
-		// Before the credential, which says their address, and which somebody
-		// who joins with that invite waits for while they hold the invite.
+		// Before the credential, which says their address. Somebody who joins
+		// with that invite, or uses a change to that address, holds its row while
+		// they look whether the address is taken: the other way round, each
+		// would wait for the other.
 		func() error { return q.DeleteInvitesOfMember(ctx, id) },
+		func() error { return q.DeleteEmailChangesOfMember(ctx, id) },
 		func() error { return q.DeleteCredential(ctx, id) },
 		func() error { return q.DeleteDevicesOfMember(ctx, id) },
 		func() error { _, err := q.DeleteSessionsOfMember(ctx, id); return err },
 		func() error { return q.DeletePasswordResetsOfMember(ctx, id) },
-		func() error { _, err := q.DeleteEmailChange(ctx, id); return err },
 		// With the recovery codes and the sign-ins that wait for a code.
 		func() error { _, err := q.DeleteTwoStep(ctx, id); return err },
 		func() error { return q.DeleteTwoStepSetup(ctx, id) },
