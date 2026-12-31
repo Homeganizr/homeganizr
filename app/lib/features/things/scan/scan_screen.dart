@@ -9,6 +9,7 @@ import '../../../core/device/device.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/server/server_origin.dart';
 import '../../../design/design.dart';
+import '../../../shell/demo_note.dart';
 import '../../../shell/shell.dart';
 import '../camera_problem.dart';
 import 'code_reader.dart';
@@ -170,6 +171,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        const DemoBanner(),
         ScreenHeading(
           title: texts.scanKey,
           child: Heading(texts.scanKey, look: HeadingLook.h2, level: 1, id: 'page'),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/l10n/l10n.dart';
 import '../../design/design.dart';
+import '../../shell/demo_note.dart';
 import '../../shell/shell.dart';
 import 'auth_stage.dart';
 
@@ -168,6 +169,7 @@ class _AuthLayoutState extends State<AuthLayout> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const DemoBanner(),
               if (widget.kicker case final kicker? when isWide) SmallLabel(kicker, tint: Tint.yellow),
               if (widget.kicker != null) SizedBox(height: gaps.heading),
               ScreenHeading(

@@ -4639,5 +4639,84 @@
   "deleteAccountLoadFailed": "The members could not be loaded.",
   "@deleteAccountLoadFailed": {
     "description": "deleteAccount.loadFailed"
+  },
+  "demoBanner": "This is a demo. On {day} at {time}, everything goes back to how it began.",
+  "@demoBanner": {
+    "description": "demo.banner",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "demoRefused": "This is switched off in the demo, because many people share it.",
+  "@demoRefused": {
+    "description": "demo.refused"
+  },
+  "demoMembers": "Members and invites can't be changed in the demo, because many people share it.",
+  "@demoMembers": {
+    "description": "demo.members"
+  },
+  "demoDevices": "Devices can't be removed or signed out in the demo, because many people share it.",
+  "@demoDevices": {
+    "description": "demo.devices"
+  },
+  "demoNoEmail": "No email is sent from this demo.",
+  "@demoNoEmail": {
+    "description": "demo.noEmail"
+  },
+  "demoForgot": "No email is sent from this demo, so there is no link to choose a new password.",
+  "@demoForgot": {
+    "description": "demo.forgot"
+  },
+  "demoEmailChange": "No email is sent from this demo, so a new address stays waiting. You sign in as before.",
+  "@demoEmailChange": {
+    "description": "demo.emailChange"
+  },
+  "demoInvited": "{name} invited. No email is sent from this demo.",
+  "@demoInvited": {
+    "description": "demo.invited",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "demoAccountDeleted": "Your account is deleted. No email is sent from this demo.",
+  "@demoAccountDeleted": {
+    "description": "demo.accountDeleted"
+  },
+  "demoSignInTitle": "Sign in to the demo",
+  "@demoSignInTitle": {
+    "description": "demo.signInTitle"
+  },
+  "demoSignInEmail": "Email: b{email}b",
+  "@demoSignInEmail": {
+    "description": "demo.signInEmail",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "demoSignInPassword": "Password: b{password}b",
+  "@demoSignInPassword": {
+    "description": "demo.signInPassword",
+    "placeholders": {
+      "password": {
+        "type": "String"
+      }
+    }
+  },
+  "demoFill": "Fill in both",
+  "@demoFill": {
+    "description": "demo.fill"
+  },
+  "demoFilled": "The email and the password are filled in.",
+  "@demoFilled": {
+    "description": "demo.filled"
   }
 }

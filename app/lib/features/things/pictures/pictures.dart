@@ -62,7 +62,7 @@ ImageProvider storedPicture(WidgetRef ref, Picture picture, {required bool large
 /// A picture that is chosen and not sent. A photo of a phone is far larger than the room it is shown in.
 ImageProvider chosenPicture(PickedPicture picture) => ResizeImage(MemoryImage(picture.bytes), width: 1000);
 
-/// The refusals whose words, the server's, say what is wrong with the file or why it cannot be taken now.
+/// The refusals whose words, the server's, say what is wrong with the file or why it cannot be taken now or here.
 const _spoken = {
   'unsupported_media_type',
   'unsupported_picture',
@@ -72,6 +72,7 @@ const _spoken = {
   'too_many_pictures',
   'too_many_requests',
   'upload_interrupted',
+  'not_in_public_demo',
 };
 
 /// What to say when a picture was not saved.

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' show Scaffold;
 import '../core/l10n/l10n.dart';
 import '../core/session/session.dart';
 import '../design/design.dart';
+import 'demo_note.dart';
 import 'places.dart';
 import 'shell_head.dart';
 import 'shell_page.dart';
@@ -49,7 +50,10 @@ class NotFoundScreen extends ConsumerWidget {
           padding: EdgeInsets.symmetric(horizontal: side, vertical: ArcadeSpace.s7) + MediaQuery.paddingOf(context),
           child: Align(
             alignment: Alignment.topCenter,
-            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: content),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const DemoBanner(), content]),
+            ),
           ),
         ),
       ),

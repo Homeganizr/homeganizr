@@ -1084,5 +1084,21 @@
     "last": "You are the only member of this household, so your account cannot be deleted in the app. To remove everything, remove the data on the server that runs your household.",
     "loading": "Loading the members…",
     "loadFailed": "The members could not be loaded."
+  },
+  "demo": {
+    "banner": "This is a demo. On {{day}} at {{time}}, everything goes back to how it began.",
+    "refused": "This is switched off in the demo, because many people share it.",
+    "members": "Members and invites can't be changed in the demo, because many people share it.",
+    "devices": "Devices can't be removed or signed out in the demo, because many people share it.",
+    "noEmail": "No email is sent from this demo.",
+    "forgot": "No email is sent from this demo, so there is no link to choose a new password.",
+    "emailChange": "No email is sent from this demo, so a new address stays waiting. You sign in as before.",
+    "invited": "{{name}} invited. No email is sent from this demo.",
+    "accountDeleted": "Your account is deleted. No email is sent from this demo.",
+    "signInTitle": "Sign in to the demo",
+    "signInEmail": "Email: <b>{{email}}</b>",
+    "signInPassword": "Password: <b>{{password}}</b>",
+    "fill": "Fill in both",
+    "filled": "The email and the password are filled in."
   }
 }

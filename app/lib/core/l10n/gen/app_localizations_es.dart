@@ -3323,4 +3323,54 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get deleteAccountLoadFailed => 'No se pudieron cargar los miembros.';
+
+  @override
+  String demoBanner({required String day, required String time}) {
+    return 'Esto es una demo. Todo vuelve a estar como al principio: $day, $time.';
+  }
+
+  @override
+  String get demoRefused => 'Esto está desactivado en la demo, porque la comparten muchas personas.';
+
+  @override
+  String get demoMembers => 'Los miembros y las invitaciones no se pueden cambiar en la demo, porque la comparten muchas personas.';
+
+  @override
+  String get demoDevices => 'En la demo no se puede quitar un dispositivo ni cerrar su sesión, porque la comparten muchas personas.';
+
+  @override
+  String get demoNoEmail => 'Esta demo no envía ningún correo.';
+
+  @override
+  String get demoForgot => 'Esta demo no envía ningún correo, así que no hay enlace para elegir una contraseña nueva.';
+
+  @override
+  String get demoEmailChange => 'Esta demo no envía ningún correo, así que una dirección de correo nueva se queda pendiente. Inicias sesión como antes.';
+
+  @override
+  String demoInvited({required String name}) {
+    return 'Invitación creada para $name. Esta demo no envía ningún correo.';
+  }
+
+  @override
+  String get demoAccountDeleted => 'Tu cuenta se ha eliminado. Esta demo no envía ningún correo.';
+
+  @override
+  String get demoSignInTitle => 'Inicia sesión en la demo';
+
+  @override
+  String demoSignInEmail({required String email}) {
+    return 'Correo: b$emailb';
+  }
+
+  @override
+  String demoSignInPassword({required String password}) {
+    return 'Contraseña: b$passwordb';
+  }
+
+  @override
+  String get demoFill => 'Rellenar los dos campos';
+
+  @override
+  String get demoFilled => 'El correo y la contraseña ya están escritos.';
 }

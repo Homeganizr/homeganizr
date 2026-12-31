@@ -182,12 +182,13 @@ void main() {
       });
     }
 
-    phoneTest('an app without a known version says nothing, asks nothing and is not stopped', own: null, (core) async {
+    phoneTest('an app without a known version says nothing and is not stopped', own: null, (core) async {
       core.server.handlers[_health] = _healthOf('9.0.0');
       await openApp(core, '/now', me: member());
       await core.done(sendAtOnce(ref, 'GET', '/api/v1/me'));
       expect(find.text(_title), findsNothing);
-      expect(core.server.count(_health), 0);
+      // Whether the server is a demo is asked all the same.
+      expect(core.server.count(_health), 1);
       expect(core.server.sent.where((request) => request.headers.containsKey(appVersionHeader)), isEmpty);
     });
   });

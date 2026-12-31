@@ -3323,4 +3323,54 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get deleteAccountLoadFailed => 'Impossible de charger les membres.';
+
+  @override
+  String demoBanner({required String day, required String time}) {
+    return 'C\'est une démo. Le $day à $time, tout redevient comme au début.';
+  }
+
+  @override
+  String get demoRefused => 'Cette action est désactivée dans la démo, car beaucoup de personnes la partagent.';
+
+  @override
+  String get demoMembers => 'Dans la démo, on ne peut modifier ni les membres ni les invitations, car beaucoup de personnes la partagent.';
+
+  @override
+  String get demoDevices => 'Dans la démo, on ne peut ni retirer ni déconnecter un appareil, car beaucoup de personnes la partagent.';
+
+  @override
+  String get demoNoEmail => 'Cette démo n\'envoie aucun e-mail.';
+
+  @override
+  String get demoForgot => 'Cette démo n\'envoie aucun e-mail : il n\'y a donc pas de lien pour choisir un nouveau mot de passe.';
+
+  @override
+  String get demoEmailChange => 'Cette démo n\'envoie aucun e-mail : une nouvelle adresse reste donc en attente. Tu te connectes comme avant.';
+
+  @override
+  String demoInvited({required String name}) {
+    return 'Invitation créée pour $name. Cette démo n\'envoie aucun e-mail.';
+  }
+
+  @override
+  String get demoAccountDeleted => 'Ton compte est supprimé. Cette démo n\'envoie aucun e-mail.';
+
+  @override
+  String get demoSignInTitle => 'Connexion à la démo';
+
+  @override
+  String demoSignInEmail({required String email}) {
+    return 'E-mail : b$emailb';
+  }
+
+  @override
+  String demoSignInPassword({required String password}) {
+    return 'Mot de passe : b$passwordb';
+  }
+
+  @override
+  String get demoFill => 'Remplir les deux champs';
+
+  @override
+  String get demoFilled => 'L\'e-mail et le mot de passe sont saisis.';
 }

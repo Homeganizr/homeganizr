@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/form/form_problem.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_health.dart';
 import '../../design/design.dart';
+import '../../shell/demo_note.dart';
 import '../../shell/password.dart';
 import '../../shell/password_again.dart';
 import '../../shell/password_controller.dart';
@@ -83,6 +85,14 @@ class _PasswordPanelState extends ConsumerState<PasswordPanel> {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
+    if (ref.watch(isPublicDemoProvider)) {
+      return Panel(
+        id: 'password',
+        number: widget.number,
+        title: texts.passwordTitle,
+        child: const DemoNote('password'),
+      );
+    }
     return Panel(
       id: 'password',
       number: widget.number,

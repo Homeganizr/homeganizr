@@ -8,8 +8,10 @@ import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/form/form_problem.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_health.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
+import '../../shell/demo_note.dart';
 import '../../shell/list_read.dart';
 import '../../shell/password_again.dart';
 import '../../shell/password_controller.dart';
@@ -70,7 +72,7 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
         case Done(:final data):
           _email.clear();
           _password.clear();
-          announce('${plainText(texts.emailWaiting(email: data.email))} ${texts.emailWaitingNote}');
+          announce('${plainText(texts.emailWaiting(email: data.email))} ${_waitingNote(texts)}');
         case Refused(:final words):
           final isHere = keyboardStillIn(_place);
           if (passwordRefusal(texts, outcome, failed: texts.emailFailed) case final refused?) {
@@ -108,6 +110,8 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
     final type = context.type;
     final email = ref.watch(meProvider.select((me) => me?.member.email));
     final change = ref.watch(myEmailChangeProvider);
+    final isDemo = ref.watch(demoProvider) != null;
+    final isPublic = ref.watch(isPublicDemoProvider);
     // The note is about the change that was there.
     ref.listen(myEmailChangeProvider.select((answer) => answer.data?.waiting?.email), (_, _) {
       if (_notCancelled != null) setState(() => _notCancelled = null);
@@ -143,50 +147,58 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
                 },
               ),
               const SizedBox(height: ArcadeSpace.s4),
-              ArcadeTextInput(
-                id: 'email.new',
-                label: texts.emailNewLabel,
-                hint: texts.emailNewHint,
-                controller: _email,
-                focusNode: _problem.node(_Field.email),
-                error: _problem.at(_Field.email),
-                busy: _sending.busy,
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                textInputAction: TextInputAction.go,
-                onChanged: (_) => _problem.changed(_Field.email),
-                onSubmitted: (_) {
-                  _problem.focus(_Field.email);
-                  _send();
-                },
-              ),
-              const SizedBox(height: 10),
-              PasswordGroup(
-                onDisposeAction: AutofillContextAction.cancel,
-                child: PasswordAgainField(
-                  id: 'email.password',
-                  hint: texts.emailPasswordHint,
-                  controller: _password,
-                  focusNode: _problem.node(_Field.password),
-                  error: _problem.at(_Field.password),
+              if (isPublic)
+                const DemoNote('email')
+              else ...[
+                ArcadeTextInput(
+                  id: 'email.new',
+                  label: texts.emailNewLabel,
+                  hint: isDemo ? texts.demoEmailChange : texts.emailNewHint,
+                  controller: _email,
+                  focusNode: _problem.node(_Field.email),
+                  error: _problem.at(_Field.email),
                   busy: _sending.busy,
-                  onChanged: () => _problem.changed(_Field.password),
-                  onSubmitted: _send,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.go,
+                  onChanged: (_) => _problem.changed(_Field.email),
+                  onSubmitted: (_) {
+                    _problem.focus(_Field.email);
+                    _send();
+                  },
                 ),
-              ),
-              NoteRegion(
-                id: 'email',
-                gap: ArcadeSpace.s3,
-                child: _problem.general == null ? null : Note(_problem.general!, look: NoteLook.field),
-              ),
-              const SizedBox(height: ArcadeSpace.s4),
-              PanelKey(id: 'email.send', label: texts.emailSendKey, busy: _sending.busy, onPressed: _send),
+                const SizedBox(height: 10),
+                PasswordGroup(
+                  onDisposeAction: AutofillContextAction.cancel,
+                  child: PasswordAgainField(
+                    id: 'email.password',
+                    hint: texts.emailPasswordHint,
+                    controller: _password,
+                    focusNode: _problem.node(_Field.password),
+                    error: _problem.at(_Field.password),
+                    busy: _sending.busy,
+                    onChanged: () => _problem.changed(_Field.password),
+                    onSubmitted: _send,
+                  ),
+                ),
+                NoteRegion(
+                  id: 'email',
+                  gap: ArcadeSpace.s3,
+                  child: _problem.general == null ? null : Note(_problem.general!, look: NoteLook.field),
+                ),
+                const SizedBox(height: ArcadeSpace.s4),
+                PanelKey(id: 'email.send', label: texts.emailSendKey, busy: _sending.busy, onPressed: _send),
+              ],
             ],
           ),
         ),
       ),
     );
   }
+
+  /// What there is to do. A demo sends no link to open.
+  String _waitingNote(AppLocalizations texts) =>
+      ref.read(demoProvider) == null ? texts.emailWaitingNote : texts.demoEmailChange;
 
   Widget _waiting(AppLocalizations texts, EmailChange change, TextSpan Function(List<InlineSpan> children) strong) =>
       Padding(
@@ -202,7 +214,7 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
                 style: context.type.body,
               ),
               const SizedBox(height: ArcadeSpace.s2),
-              ArcadeText(texts.emailWaitingNote, style: context.type.bodyDim),
+              ArcadeText(_waitingNote(texts), style: context.type.bodyDim),
               const SizedBox(height: ArcadeSpace.s3),
               Align(
                 alignment: AlignmentDirectional.centerStart,

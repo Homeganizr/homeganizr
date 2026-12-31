@@ -3296,4 +3296,54 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountLoadFailed => 'The members could not be loaded.';
+
+  @override
+  String demoBanner({required String day, required String time}) {
+    return 'This is a demo. On $day at $time, everything goes back to how it began.';
+  }
+
+  @override
+  String get demoRefused => 'This is switched off in the demo, because many people share it.';
+
+  @override
+  String get demoMembers => 'Members and invites can\'t be changed in the demo, because many people share it.';
+
+  @override
+  String get demoDevices => 'Devices can\'t be removed or signed out in the demo, because many people share it.';
+
+  @override
+  String get demoNoEmail => 'No email is sent from this demo.';
+
+  @override
+  String get demoForgot => 'No email is sent from this demo, so there is no link to choose a new password.';
+
+  @override
+  String get demoEmailChange => 'No email is sent from this demo, so a new address stays waiting. You sign in as before.';
+
+  @override
+  String demoInvited({required String name}) {
+    return '$name invited. No email is sent from this demo.';
+  }
+
+  @override
+  String get demoAccountDeleted => 'Your account is deleted. No email is sent from this demo.';
+
+  @override
+  String get demoSignInTitle => 'Sign in to the demo';
+
+  @override
+  String demoSignInEmail({required String email}) {
+    return 'Email: b$emailb';
+  }
+
+  @override
+  String demoSignInPassword({required String password}) {
+    return 'Password: b$passwordb';
+  }
+
+  @override
+  String get demoFill => 'Fill in both';
+
+  @override
+  String get demoFilled => 'The email and the password are filled in.';
 }

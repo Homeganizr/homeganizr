@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/gen/homeganizr_api.dart' show DemoSignIn;
 import '../../core/api/server_message.dart';
 import '../../core/form/form_problem.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/server/server_health.dart';
 import '../../core/session/not_saved.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
@@ -100,6 +102,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
+  /// The sign-in of a public demo, which the server gives to everybody. It is only typed for the person.
+  void _fill(DemoSignIn signIn) {
+    _email.text = signIn.email;
+    _password.text = signIn.password;
+    setState(() => _note = null);
+    announce(context.l10n.demoFilled);
+  }
+
   /// The email typed here goes along in memory, never in the address.
   void _forgot() {
     ref.read(typedEmailProvider.notifier).keep(_email.text);
@@ -112,8 +122,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     final type = context.type;
     final gaps = AuthGaps.sunset(context);
     final note = _note;
-    // A pause is answered the same for every email, and so is this way out of it.
-    final wayOut = _paused && note?.words(texts) != null
+    final demo = ref.watch(demoProvider);
+    final signIn = ref.watch(isPublicDemoProvider) ? demo?.signIn : null;
+    // A pause is answered the same for every email, and so is this way out of it. A demo sends no email.
+    final hasWayOut = _paused && demo == null;
+    final wayOut = hasWayOut && note?.words(texts) != null
         ? TextSpan(
             children: richText(texts.screensSignInPausedWayOut, {
               'reset': (children) => TextLink.span(
@@ -137,6 +150,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       intro: texts.screensSignInIntro,
       children: [
         const _OpeningNotes(),
+        if (signIn != null) ...[SizedBox(height: gaps.form), _DemoSignIn(signIn, onFill: () => _fill(signIn))],
         FormNoteRegion(id: 'signin', note: note, more: wayOut, above: gaps.form, below: gaps.field),
         // Open while the request is on its way: what is typed after Enter is not lost.
         PasswordGroup(
@@ -152,7 +166,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 controller: _email,
                 focusNode: _nodes[_Field.email],
                 invalidBecause: switch (note.about(_Field.email, texts)) {
-                  final words? when _paused => '$words ${plainText(texts.screensSignInPausedWayOut)}',
+                  final words? when hasWayOut => '$words ${plainText(texts.screensSignInPausedWayOut)}',
                   final words => words,
                 },
                 keyboardType: TextInputType.emailAddress,
@@ -200,9 +214,40 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         const SizedBox(height: 26),
         const DashedRule(),
         const SizedBox(height: 18),
-        ArcadeText(texts.screensSignInHelp, style: type.small),
+        ArcadeText(demo == null ? texts.screensSignInHelp : texts.demoNoEmail, style: type.small),
         if (!kIsWeb) ...[const SizedBox(height: 14), const ServerLine()],
       ],
+    );
+  }
+}
+
+/// The email and the password of a public demo, and the key that types them.
+class _DemoSignIn extends StatelessWidget {
+  const _DemoSignIn(this.signIn, {required this.onFill});
+
+  final DemoSignIn signIn;
+  final VoidCallback onFill;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = context.l10n;
+    TextSpan strong(List<InlineSpan> children) => TextSpan(style: context.type.bodyStrong, children: children);
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      identifier: 'note.demo.sign-in',
+      child: Note.rich(
+        TextSpan(
+          children: [
+            ...richText(texts.demoSignInEmail(email: signIn.email), {'b': strong}),
+            const TextSpan(text: '\n'),
+            ...richText(texts.demoSignInPassword(password: signIn.password), {'b': strong}),
+          ],
+        ),
+        look: NoteLook.aside,
+        title: texts.demoSignInTitle,
+        action: ArcadeButton(id: 'demo-fill', label: texts.demoFill, size: ButtonSize.sm, onPressed: onFill),
+      ),
     );
   }
 }
@@ -231,6 +276,7 @@ class _OpeningNotesState extends ConsumerState<_OpeningNotes> {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
+    final isDemo = ref.watch(demoProvider) != null;
     final lost = ref.watch(notSavedProvider);
     final isSetUp = ref.watch(sessionProvider.select((session) => session is SignedOut && session.afterFirstRun));
     final isDeleted = ref.watch(sessionProvider.select((session) => session is SignedOut && session.accountDeleted));
@@ -243,7 +289,7 @@ class _OpeningNotesState extends ConsumerState<_OpeningNotes> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: ArcadeSpace.s2,
               children: [
-                if (isDeleted) Note(texts.screensSignInAccountDeleted),
+                if (isDeleted) Note(isDemo ? texts.demoAccountDeleted : texts.screensSignInAccountDeleted),
                 if (isSetUp) Note(texts.screensSignInAlreadySetUp),
                 for (final kind in NotSaved.values)
                   if (lost.contains(kind))

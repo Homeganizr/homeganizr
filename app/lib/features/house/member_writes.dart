@@ -64,6 +64,7 @@ String inviteRefusal(AppLocalizations texts, Refused<Object?> refused) => switch
   'already_invited' => texts.membersNoteAlreadyInvited,
   'household_full' => texts.membersNoteFull,
   'invite_not_found' => texts.membersNoteGone,
+  'not_in_public_demo' => refused.words ?? texts.demoRefused,
   'invite_daily_limit' => texts.membersNoteDayLimit,
   // The server is busy for a moment, in its own words.
   'unavailable' => refused.words ?? texts.membersNoteFailed,

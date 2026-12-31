@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/routing/gates.dart';
+import '../../../core/server/server_health.dart';
 import '../../../core/session/session.dart';
 import '../../../design/design.dart';
 import '../auth_layout.dart';
@@ -72,19 +73,20 @@ class _AlreadySignedIn extends StatelessWidget {
 }
 
 /// One screen for every link that cannot be used, whatever the reason.
-class _Unusable extends StatelessWidget {
+class _Unusable extends ConsumerWidget {
   const _Unusable(this.page, {required this.signedIn});
 
   final LinkPage page;
   final bool signedIn;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final texts = context.l10n;
     return AuthLayout(
       id: 'unusable',
       title: page.unusableTitle(texts),
-      intro: page.unusableIntro(texts),
+      // Another link would come by email.
+      intro: ref.watch(demoProvider) == null ? page.unusableIntro(texts) : texts.demoNoEmail,
       strongIntro: true,
       children: [
         const SizedBox(height: 24),
