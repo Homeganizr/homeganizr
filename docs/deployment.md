@@ -232,7 +232,11 @@ To try the stack without a proxy, call `http://homeganizr:8080` from a container
 
 ## Demo servers
 
-A demo server lets people try the app on a household that the server makes up, and resets itself ([[product#Demo servers]]). Most operators never need one. The steps are in the guide, `guide/hosting/demo.md`.
+A demo server lets people try the app on a household that the server makes up, and resets itself ([[product#Demo servers]]). Most operators never need one.
+
+**Demo mode is for the project's own use and is not in the public guide** (owner's decision, 2026-12-31). No page under `guide/` describes it or names its settings; this section and [[tenancy#Demo servers]] are where it is written down.
+
+To set one up: install the stack on another computer than a real household's server (on one computer, a second copy of the stack in another folder is the same Compose project and would use the same volumes), put the settings below in the environment of the `homeganizr` service with a `compose.override.yaml` next to `compose.yaml`, keep `HOMEGANIZR_DEMO_PASSWORD` in `.env`, and run `docker compose up -d`. Demo mode is not in version `0.0.9` or earlier.
 
 | Setting | Default | Meaning |
 |---|---|---|
