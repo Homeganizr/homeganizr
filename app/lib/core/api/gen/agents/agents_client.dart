@@ -4,6 +4,7 @@ import 'dart:convert' as convert;
 
 import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
+import 'models/agent_connections.dart' as models show AgentConnections;
 import 'models/agent_settings.dart' as models show AgentSettings;
 import 'models/agent_tokens.dart' as models show AgentTokens;
 import 'models/create_agent_token_request.dart' as models show CreateAgentTokenRequest;
@@ -219,6 +220,87 @@ class AgentsClient {
     );
     await _transport.request<dynamic>(
       "/api/v1/agent-tokens/" + Uri.encodeComponent(agentTokenId),
+      options: _options,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// List the assistants connected as the member
+  ///
+  /// Returns the assistants that the signed-in member let in on the server's own approval page (OAuth), the newest first: those whose connection still works. One that was ended, ran out, or was not used for 90 days is not listed. Nobody sees another member's connections, the owner included. Personal access tokens are not here (see listAgentTokens).
+  Future<models.AgentConnections> listAgentConnections({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/agent-connections",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.AgentConnections.fromJson(response.data);
+  }
+
+  /// End an assistant's connection
+  ///
+  /// Ends one of the signed-in member's connections: the assistant's next call is refused, and it can only come back through the approval page. Ending one that has ended already changes nothing. Every connection of the member receives an agent_tokens.changed message. Limited per member (changes to agent access count together).
+  Future<void> endAgentConnection({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The id of one of the member's connections, as listAgentConnections gives it.
+    required String agentConnectionId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(agentConnectionId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/agent-connections/" + Uri.encodeComponent(agentConnectionId),
       options: _options,
       cancelToken: cancelToken,
     );

@@ -117,7 +117,7 @@ sealed class WSMessage {
   /// Sent to every connection of the household when its limits on agents changed (agent access switched on or off, a tool switched on or off), the one that caused it included. A signal only, carrying nothing: the browser reads them again with getAgentSettings.
   const factory WSMessage.asWSAgentSettingsChanged() = WSAgentSettingsChanged;
 
-  /// Sent to every connection of one member when their access tokens changed (one was created or revoked), the one that caused it included. A signal only, carrying nothing: the browser reads them again with listAgentTokens.
+  /// Sent to every connection of one member when their access tokens changed (one was created or revoked) or an assistant's connection did (one was approved, or ended), the one that caused it included. A signal only, carrying nothing: the browser reads them again with listAgentTokens and listAgentConnections.
   const factory WSMessage.asWSAgentTokensChanged() = WSAgentTokensChanged;
 
   /// Sent to every connection of one member when their devices changed (one signed in, signed out, was removed or was forgotten), the one that caused it included. A signal only, carrying nothing: the browser reads them again with listDevices.
@@ -336,7 +336,7 @@ class const WSAgentSettingsChanged() with _$WSAgentSettingsChanged implements WS
   Map<String, Object?> toJson() => {..._$WSAgentSettingsChangedToJson(this), "type": "agent_settings.changed"};
 }
 
-/// Sent to every connection of one member when their access tokens changed (one was created or revoked), the one that caused it included. A signal only, carrying nothing: the browser reads them again with listAgentTokens.
+/// Sent to every connection of one member when their access tokens changed (one was created or revoked) or an assistant's connection did (one was approved, or ended), the one that caused it included. A signal only, carrying nothing: the browser reads them again with listAgentTokens and listAgentConnections.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
 class const WSAgentTokensChanged() with _$WSAgentTokensChanged implements WSMessage {
