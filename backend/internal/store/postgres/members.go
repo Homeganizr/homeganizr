@@ -220,6 +220,9 @@ func (r *MemberRepository) Delete(ctx context.Context, id, actor uuid.UUID, at t
 		func() error { _, err := q.DeleteTwoStep(ctx, id); return err },
 		func() error { return q.DeleteTwoStepSetup(ctx, id) },
 		func() error { return q.DeleteAgentTokensOfMember(ctx, id) },
+		// The approvals first: they refer to the connections.
+		func() error { return q.DeleteOAuthApprovalsOfMember(ctx, id) },
+		func() error { return q.DeleteOAuthConnectionsOfMember(ctx, id) },
 		func() error {
 			return q.MarkMemberRemoved(ctx, gen.MarkMemberRemovedParams{At: at, Actor: actor, ID: id})
 		},

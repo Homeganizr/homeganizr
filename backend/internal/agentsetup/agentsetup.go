@@ -29,12 +29,12 @@ var page string
 const (
 	demoNote = `## This server is a demo
 
-Everything in it goes back to how it began at a set time. Access tokens stop working then. The tool ` + "`get_health`" + ` tells you when: ` + "`demo.resets_at`" + `. No email leaves this server.
+Everything in it goes back to how it began at a set time. Access tokens and connections stop working then. The tool ` + "`get_health`" + ` tells you when: ` + "`demo.resets_at`" + `. No email leaves this server.
 
 `
 	publicDemoNote = `## This server is a public demo
 
-Many people share it, so nobody can make an access token here: an agent cannot connect. To try Homeganizr with an agent, run a server of your own.
+Many people share it, so nobody can approve a connection or make an access token here: an agent cannot connect. To try Homeganizr with an agent, run a server of your own.
 
 `
 )

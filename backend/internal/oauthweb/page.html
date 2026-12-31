@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.T "title"}} · Homeganizr</title>
+<style>{{.Style}}</style>
+</head>
+<body>
+<main>
+<p class="brand">Homeganizr</p>
+{{- if eq .Kind "stop"}}
+<h1>{{.T "stopped"}}</h1>
+<p role="alert">{{.Problem}}</p>
+{{- if .Detail}}
+<p class="small">{{.T "detail"}} <span lang="en">{{.Detail}}</span></p>
+{{- end}}
+{{- else if eq .Kind "back"}}
+<h1>{{if .Approved}}{{.T "approved"}}{{else}}{{.T "refused"}}{{end}}</h1>
+<p><a class="key main" href="{{.BackURL}}">{{.T "goBack"}}</a></p>
+{{- else}}
+<h1>{{.T "title"}}</h1>
+<dl>
+<dt>{{.T "assistant"}}</dt>
+<dd class="name"><bdi>{{.Assistant}}</bdi></dd>
+{{- if .Site}}
+<dt>{{.T "from"}}</dt>
+<dd><bdi>{{.Site}}</bdi></dd>
+{{- end}}
+<dt>{{.T "goesTo"}}</dt>
+<dd>{{if .BackHost}}<bdi>{{.BackHost}}</bdi>{{else}}{{.T "thisComputer"}}{{end}}</dd>
+<dt>{{.T "asks"}}</dt>
+<dd>{{if .Write}}{{.T "asksWrite"}}{{else}}{{.T "asksRead"}}{{end}}</dd>
+</dl>
+{{- if not .Site}}
+<p class="note">{{.T "unchecked"}} {{.T "startedBy"}}</p>
+{{- else if not .BackHost}}
+<p class="note">{{.T "startedBy"}}</p>
+{{- end}}
+<form method="post" action="{{.Action}}">
+<input type="hidden" name="step" value="{{.Kind}}">
+{{- if .Problem}}
+<p class="problem" id="problem" role="alert">{{.Problem}}</p>
+{{- end}}
+{{- if eq .Kind "password"}}
+<p>{{.T "intro"}}</p>
+<label for="email">{{.T "email"}}</label>
+<input id="email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="320" required value="{{.Email}}"{{if .Problem}} aria-describedby="problem"{{end}}>
+<label for="password">{{.T "password"}}</label>
+<input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required{{if .Problem}} aria-describedby="problem"{{end}}>
+<p class="keys"><button class="key main">{{.T "continue"}}</button></p>
+{{- else if eq .Kind "code"}}
+<input type="hidden" name="proof" value="{{.Proof}}">
+<p>{{.T "codeIntro"}}</p>
+<label for="code">{{.T "code"}}</label>
+<input id="code" name="code" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="64" required autofocus{{if .Problem}} aria-describedby="problem"{{end}}>
+<p class="keys"><button class="key main">{{.T "continue"}}</button></p>
+{{- else}}
+<input type="hidden" name="proof" value="{{.Proof}}">
+<p>{{.T "signedInAs"}} <bdi class="strong">{{.SignedInAs}}</bdi></p>
+<fieldset>
+<legend>{{.T "choose"}}</legend>
+<label class="choice"><input type="radio" name="access" value="read" checked><span><span class="strong">{{.T "readOnly"}}</span><br>{{.T "readOnlyHint"}}</span></label>
+{{- if .CanWrite}}
+<label class="choice"><input type="radio" name="access" value="read_write"><span><span class="strong">{{.T "readWrite"}}</span><br>{{.T "readWriteHint"}}</span></label>
+{{- end}}
+</fieldset>
+{{- if .AccessOff}}
+<p class="note">{{.T "accessOff"}}</p>
+{{- end}}
+<p>{{.T "endAnyTime"}}</p>
+<p class="keys"><button class="key" name="answer" value="refuse">{{.T "refuse"}}</button>
+<button class="key main" name="answer" value="approve">{{.T "approve"}}</button></p>
+{{- end}}
+</form>
+{{- end}}
+</main>
+</body>
+</html>

@@ -23,6 +23,7 @@ class ArcadeRow extends StatelessWidget {
     required this.name,
     this.url,
     this.onOpen,
+    this.nameMaxLines,
     this.leading,
     this.tags = const [],
     this.lines = const [],
@@ -40,6 +41,9 @@ class ArcadeRow extends StatelessWidget {
   /// Where the name leads.
   final String? url;
   final VoidCallback? onOpen;
+
+  /// Cuts a [name] that is no link, with an ellipsis: for a name that somebody outside the household chose.
+  final int? nameMaxLines;
 
   /// A mark, a picture or a handle.
   final Widget? leading;
@@ -66,7 +70,7 @@ class ArcadeRow extends StatelessWidget {
     final colors = context.colors;
     final type = context.type;
     Widget link = onOpen == null
-        ? ArcadeText(name, style: type.rowName)
+        ? ArcadeText(name, style: type.rowName, maxLines: nameMaxLines)
         : Pressable(
             onPressed: onOpen,
             keys: PressKeys.link,

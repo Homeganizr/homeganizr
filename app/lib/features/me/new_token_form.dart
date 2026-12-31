@@ -188,6 +188,8 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ArcadeText(texts.agentsFormForToken, style: context.type.bodyDim),
+        const SizedBox(height: ArcadeSpace.s3),
         Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -305,7 +305,7 @@ func (s *AccountService) checkDevicePassword(ctx context.Context, deviceID uuid.
 // is hashed, under the row's lock, so tries sent together cannot exceed the
 // ladder, and a try during a pause is refused without being checked. On
 // success the device's count is cleared in the transaction that renews it.
-func (s *AccountService) signInRemembered(ctx context.Context, email, password string, now time.Time) (out SignedIn, handled bool, err error) {
+func (s *AccountService) signInRemembered(ctx context.Context, email, password string, now time.Time, open opener) (out SignedIn, handled bool, err error) {
 	hashes := device.Hashes(device.From(ctx).Markers)
 	if len(hashes) == 0 {
 		return SignedIn{}, false, nil
@@ -343,14 +343,15 @@ func (s *AccountService) signInRemembered(ctx context.Context, email, password s
 	if !right {
 		return SignedIn{}, true, ErrInvalidCredentials
 	}
-	out, err = s.openSession(ctx, cred, &dev, now)
+	out, err = s.openSession(ctx, cred, &dev, now, open)
 	switch {
 	case errors.Is(err, ErrInvalidCredentials):
 	case out.SecondStep != nil, err != nil && s.needsCode(ctx, cred.MemberID):
 		// As for an ordinary sign-in: given back, and no more.
 		s.settleDevice(ctx, dev, counted, false)
-	case err != nil:
-		// This failure says nothing against the password.
+	case err != nil, open != nil:
+		// A failure says nothing against the password; and with open no session
+		// renewed the device, which clears its count otherwise.
 		s.settleDevice(ctx, dev, counted, true)
 	}
 	return out, true, err

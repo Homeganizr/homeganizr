@@ -161,3 +161,12 @@ type TwoStepRepository struct {
 func NewTwoStepRepository(next store.TwoStepRepository) *TwoStepRepository {
 	return &TwoStepRepository{next: next}
 }
+
+// AgentConnectionRepository wraps a store.AgentConnectionRepository.
+type AgentConnectionRepository struct {
+	next store.AgentConnectionRepository
+}
+
+func NewAgentConnectionRepository(next store.AgentConnectionRepository) *AgentConnectionRepository {
+	return &AgentConnectionRepository{next: next}
+}

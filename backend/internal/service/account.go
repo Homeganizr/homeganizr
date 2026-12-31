@@ -145,6 +145,10 @@ type AccountDeps struct {
 	// TwoStep is the second step of signing in (second_step.go), swept with the
 	// rest.
 	TwoStep store.TwoStepRepository
+	// Connections are the assistants connected with OAuth and what waits for a
+	// member's approval (connect.go): the latter is swept with the rest, and
+	// ended by a new password.
+	Connections store.AgentConnectionRepository
 	// Devices remembers the browsers that signed in (devices.go).
 	Devices   store.DeviceRepository
 	Tx        Transactor

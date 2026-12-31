@@ -2102,7 +2102,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get agentsTitle => 'Agents';
 
   @override
-  String get agentsHint => 'Laisse un assistant IA ou un script utiliser la maison en ton nom, via MCP. Un jeton est à toi et ne marche que dans les limites du foyer.';
+  String get agentsHint => 'Laisse un assistant IA ou un script utiliser la maison en ton nom, via MCP. Ce que tu laisses entrer est à toi et ne marche que dans les limites du foyer.';
 
   @override
   String get agentsGroupsReading => 'Lecture';
@@ -2237,7 +2237,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get agentsLimitsMasterSwitch => 'Les agents peuvent utiliser le foyer';
 
   @override
-  String get agentsLimitsOffLine => 'Les agents ne peuvent pas utiliser le foyer pour le moment. Tu peux toujours créer et révoquer des jetons ; ils fonctionneront quand l\'accès des agents sera activé.';
+  String get agentsLimitsOffLine => 'Les agents ne peuvent pas utiliser le foyer pour le moment. Les jetons et les assistants connectés fonctionneront quand l\'accès des agents sera activé.';
 
   @override
   String get agentsLimitsOnLine => 'Les agents peuvent utiliser le foyer.';
@@ -2456,6 +2456,9 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get agentsFormForToken => 'Pour un assistant qui demande un jeton, crées-en un ici.';
+
+  @override
   String get agentsOnceTitle => 'Ton nouveau jeton';
 
   @override
@@ -2509,6 +2512,67 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get agentsSetupOpenLink => 'Ouvrir la page';
+
+  @override
+  String get agentsConnectLine => 'Donne cette adresse à ton assistant. Il t\'envoie vers une page de ce serveur, où tu te connectes et tu approuves.';
+
+  @override
+  String get agentsConnectAddressLabel => 'Adresse pour ton assistant';
+
+  @override
+  String get agentsConnectCopyName => 'Copier l\'adresse';
+
+  @override
+  String get agentsConnectCopyFailed => 'La copie n\'a pas marché ici. Sélectionne l\'adresse et copie-la.';
+
+  @override
+  String get agentsConnectionsTitle => 'Assistants connectés';
+
+  @override
+  String get agentsConnectionsLoading => 'Chargement de tes assistants…';
+
+  @override
+  String get agentsConnectionsLoadFailed => 'Impossible de charger tes assistants.';
+
+  @override
+  String get agentsConnectionsEmpty => 'Aucun assistant n\'est connecté.';
+
+  @override
+  String agentsConnectionsFrom({required String site}) {
+    return 'Vient de $site';
+  }
+
+  @override
+  String get agentsConnectionsUnchecked => 'Homeganizr n\'a pas pu vérifier qui l\'a créé.';
+
+  @override
+  String agentsConnectionsConnected({required String date}) {
+    return 'Connecté le $date';
+  }
+
+  @override
+  String get agentsConnectionsEndKey => 'Retirer l\'accès';
+
+  @override
+  String agentsConnectionsEndName({required String name}) {
+    return 'Retirer l\'accès de $name';
+  }
+
+  @override
+  String agentsConnectionsEndTitle({required String name}) {
+    return 'Retirer l\'accès de $name ?';
+  }
+
+  @override
+  String get agentsConnectionsEndText => 'Il s\'arrête de fonctionner tout de suite. Pour revenir, l\'assistant devra être approuvé de nouveau.';
+
+  @override
+  String get agentsConnectionsKeepKey => 'Garder l\'accès';
+
+  @override
+  String agentsConnectionsEndedSaid({required String name}) {
+    return 'Accès retiré pour $name.';
+  }
 
   @override
   String get householdTitle => 'Foyer';

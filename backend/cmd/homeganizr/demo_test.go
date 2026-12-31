@@ -94,7 +94,7 @@ var publicDemo = map[string]bool{
 	"setPlacePicture": true, "setItemPicture": true,
 
 	"getHealth": false, "getSetup": false, "setUpHousehold": false, "signIn": false, "completeSignIn": false, "getMyTwoStep": false, "signOut": false, "getMe": false, "updateMe": false, "updateMyProfile": false, "getMyEmailChange": false, "cancelMyEmailChange": false, "listDevices": false, "openLive": false,
-	"listMembers": false, "listInvites": false, "getAgentSettings": false, "listAgentTokens": false, "revokeAgentToken": false,
+	"listMembers": false, "listInvites": false, "getAgentSettings": false, "listAgentTokens": false, "revokeAgentToken": false, "listAgentConnections": false, "endAgentConnection": false,
 	"listPlaces": false, "createPlace": false, "renamePlace": false, "movePlace": false, "deletePlace": false, "reorderPlaces": false, "removePlacePicture": false,
 	"listItems": false, "createItem": false, "getItem": false, "updateItem": false, "moveItem": false, "deleteItem": false, "changeItemQuantity": false, "listExpiringItems": false, "listLowItems": false, "searchThings": false, "removeItemPicture": false, "getPicture": false,
 	"getNow": false, "getUpcoming": false, "listTasks": false, "createTask": false, "getTask": false, "updateTask": false, "deleteTask": false, "pauseTask": false, "resumeTask": false, "previewSchedule": false,

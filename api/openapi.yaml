@@ -3191,6 +3191,68 @@ paths:
                 $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/agent-connections:
+    get:
+      operationId: listAgentConnections
+      summary: List the assistants connected as the member
+      description: >-
+        Returns the assistants that the signed-in member let in on the
+        server's own approval page (OAuth), the newest first: those whose
+        connection still works. One that was ended, ran out, or was not used
+        for 90 days is not listed. Nobody sees another member's connections,
+        the owner included. Personal access tokens are not here (see
+        listAgentTokens).
+      tags: [agents]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The member's connections.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentConnections"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+  /api/v1/agent-connections/{agentConnectionId}:
+    parameters:
+      - $ref: "#/components/parameters/AgentConnectionId"
+    delete:
+      operationId: endAgentConnection
+      summary: End an assistant's connection
+      description: >-
+        Ends one of the signed-in member's connections: the assistant's next
+        call is refused, and it can only come back through the approval page.
+        Ending one that has ended already changes nothing. Every connection of
+        the member receives an agent_tokens.changed message. Limited per
+        member (changes to agent access count together).
+      tags: [agents]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: The connection has ended.
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          description: >-
+            The member has no such connection (code
+            agent_connection_not_found). A connection of another member gets
+            the same answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/devices:
     get:
       operationId: listDevices
@@ -4065,6 +4127,14 @@ components:
       schema:
         type: string
         format: uuid
+    AgentConnectionId:
+      name: agentConnectionId
+      in: path
+      required: true
+      description: The id of one of the member's connections, as listAgentConnections gives it.
+      schema:
+        type: string
+        format: uuid
     DeviceId:
       name: deviceId
       in: path
@@ -4716,9 +4786,10 @@ components:
       type: object
       description: >-
         Sent to every connection of one member when their access tokens
-        changed (one was created or revoked), the one that caused it
-        included. A signal only, carrying nothing: the browser reads them
-        again with listAgentTokens.
+        changed (one was created or revoked) or an assistant's connection did
+        (one was approved, or ended), the one that caused it included. A
+        signal only, carrying nothing: the browser reads them again with
+        listAgentTokens and listAgentConnections.
       additionalProperties: false
       required: [type]
       properties:
@@ -6940,6 +7011,47 @@ components:
       maxItems: 100
       items:
         $ref: "#/components/schemas/AgentToken"
+    AgentConnection:
+      type: object
+      description: >-
+        An assistant the member let in on the server's approval page. Never
+        any of its secrets.
+      required: [id, name, access, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: >-
+            What the assistant calls itself. The server cannot check it: show
+            it as text, never as a fact.
+          example: Claude Code
+        site:
+          type: string
+          description: >-
+            The host name of the web address that the assistant's description
+            was read from, which the server did check. Absent for an assistant
+            that registered itself, of which nothing is known for sure.
+          example: claude.ai
+        access:
+          $ref: "#/components/schemas/AgentAccess"
+        created_at:
+          type: string
+          format: date-time
+          description: When the assistant was connected.
+        last_used_at:
+          type: string
+          format: date-time
+          description: >-
+            When the assistant last used it, to within about an hour. Absent
+            when it was never used.
+    AgentConnections:
+      type: array
+      description: The member's connections that work, the newest first.
+      maxItems: 100
+      items:
+        $ref: "#/components/schemas/AgentConnection"
     BrowserFamily:
       type: string
       description: >-

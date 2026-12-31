@@ -1,8 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"math"
 	"net/http"
@@ -16,6 +19,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/toolcatalog"
 )
 
 // Access tokens (docs/product.md, "Agent access") reach the server one way
@@ -43,26 +47,47 @@ const codeInvalidToken = "invalid_token"
 // codeTooManyRequests answers a request that must wait.
 const codeTooManyRequests = "too_many_requests"
 
-// AgentTokenGate authenticates a request to the agent endpoint that carries
-// an Authorization header. Without one the request goes on as nobody's: the
-// public tools work and the others are refused. With one, the token must
-// identify a member, or the request is answered 401 with
-// WWW-Authenticate: Bearer and one fixed answer, whether the token is
+// maxPublicCall is the longest request that is read to see whether it is a call
+// of a public tool.
+const maxPublicCall = 4 << 10
+
+// AgentTokenGate authenticates a request to the agent endpoint.
+//
+// challenge returns the WWW-Authenticate value of a refusal, which tells an
+// assistant where to ask a member for access (OAuth, internal/oauthweb); it takes
+// the error code to name, or "". Where it returns "", nobody can be connected (a
+// public demo).
+//
+// Without an Authorization header the request is answered 401 with that
+// challenge, which is how an assistant that knows only the address learns the
+// way. Two requests go on as nobody's instead: a call of a public tool (the
+// health check), and every one where nobody can be connected; the tools that are
+// not public are then refused one by one.
+//
+// With the header, the token must identify a member, or the request is answered
+// 401 with one fixed answer, whether the token is
 // malformed, unknown, expired or revoked, or its member gone; an address
 // that failed too often is answered 429 with Retry-After. An accepted
 // request goes on as the member (auth.With), the token kept for the
 // pipeline's carrier.
 //
 // The token itself is never logged nor answered.
-func AgentTokenGate(a TokenAuthenticator) func(http.Handler) http.Handler {
+func AgentTokenGate(a TokenAuthenticator, challenge func(problem string) string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			values := r.Header.Values("Authorization")
+			ctx := r.Context()
 			if len(values) == 0 {
-				next.ServeHTTP(w, r)
+				value := challenge("")
+				if value == "" || callsPublicTool(r) {
+					next.ServeHTTP(w, r)
+					return
+				}
+				observability.Refused(ctx, http.StatusUnauthorized, codeNotSignedIn, "", i18n.Render(i18n.English, i18n.ErrorNotSignedIn, nil))
+				w.Header().Set("WWW-Authenticate", value)
+				writeJSONError(w, http.StatusUnauthorized, codeNotSignedIn, i18n.RenderContext(ctx, i18n.ErrorNotSignedIn, nil))
 				return
 			}
-			ctx := r.Context()
 			token := ""
 			if len(values) == 1 {
 				token = bearer(values[0])
@@ -73,7 +98,11 @@ func AgentTokenGate(a TokenAuthenticator) func(http.Handler) http.Handler {
 			switch {
 			case errors.Is(err, auth.ErrNotSignedIn):
 				// Logged, throttled, where the failure is counted.
-				w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+				value := challenge(codeInvalidToken)
+				if value == "" {
+					value = `Bearer error="invalid_token"`
+				}
+				w.Header().Set("WWW-Authenticate", value)
 				writeJSONError(w, http.StatusUnauthorized, codeInvalidToken, i18n.RenderContext(ctx, i18n.ErrorInvalidToken, nil))
 				return
 			case errors.As(err, &waiting):
@@ -101,6 +130,31 @@ func AgentTokenGate(a TokenAuthenticator) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// callsPublicTool tells whether the request is a call of a public tool, and
+// leaves its body to be read again. A body that is not one small JSON object is
+// none.
+func callsPublicTool(r *http.Request) bool {
+	if r.Method != http.MethodPost || r.Body == nil || r.ContentLength > maxPublicCall {
+		return false
+	}
+	body := r.Body
+	start, err := io.ReadAll(io.LimitReader(body, maxPublicCall+1))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(start), body), body}
+	if err != nil || len(start) > maxPublicCall {
+		return false
+	}
+	var message struct {
+		Method string `json:"method"`
+		Params struct {
+			Name string `json:"name"`
+		} `json:"params"`
+	}
+	return json.Unmarshal(start, &message) == nil && message.Method == "tools/call" && toolcatalog.Public(message.Params.Name)
 }
 
 // bearer returns the token of an Authorization header in the Bearer scheme

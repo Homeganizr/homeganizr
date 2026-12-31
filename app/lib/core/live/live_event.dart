@@ -11,7 +11,10 @@ enum LiveEvent {
   /// The household's time zone changed. An event for the tasks follows it.
   household,
   agentSettings,
+
+  /// The member's agent tokens or connected assistants.
   agentTokens,
+
   devices,
 
   /// The member asked for a change of their email, cancelled it, or their email changed.

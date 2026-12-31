@@ -26,6 +26,7 @@ const _refused = {
     'button.email.send',
     'field.token.name',
     'button.token.create',
+    'button.agents.address.copy',
     'button.devices.sign-out-others',
     'button.device.laptop.remove',
     'field.delete-account.password',
@@ -47,7 +48,7 @@ const _refused = {
 
 /// The notes in their place. The device list has one for its keys, and so has the list of members.
 const _notes = {
-  '/me': ['password', 'email', 'token', 'devices', 'delete-account'],
+  '/me': ['password', 'email', 'connect', 'token', 'devices', 'delete-account'],
   '/house': ['members', 'time-zone', 'agent-limits'],
   '/things/garage': ['picture'],
   '/things/items/new': ['picture'],
@@ -68,6 +69,7 @@ void _answer(Core core) => core.server.handlers.addAll({
   'GET /api/v1/devices': (_) => json(200, [here, laptop]),
   'GET /api/v1/agent-settings': (_) => json(200, agents.limits(off: ['delete_task'])),
   'GET /api/v1/agent-tokens': (_) => json(200, [agents.token('Claude')]),
+  'GET /api/v1/agent-connections': (_) => json(200, const <Object?>[]),
   'GET /api/v1/me/email-change': (_) => json(200, const <String, Object?>{}),
 });
 

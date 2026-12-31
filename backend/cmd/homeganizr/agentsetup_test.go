@@ -53,7 +53,7 @@ func TestTheAgentSetupPageIsTheSameForEveryCaller(t *testing.T) {
 	assert.Contains(t, page, "`https://web.example.test/mcp`", "the configured address, not the request's Host")
 	assert.Contains(t, page, "<https://web.example.test/me>")
 	assert.Contains(t, page, "Server version: `t`")
-	for _, fact := range []string{"streamable HTTP", "`Authorization: Bearer <YOUR_TOKEN>`", "not OAuth", "`x-api-key`", "`invalid_token`", "Batches are refused"} {
+	for _, fact := range []string{"streamable HTTP", "`Authorization: Bearer <YOUR_TOKEN>`", "Connect with OAuth", "`/.well-known/oauth-protected-resource/mcp`", "claude mcp add --transport http homeganizr https://web.example.test/mcp\n", "`not_signed_in`", "`x-api-key`", "`invalid_token`", "Batches are refused"} {
 		assert.Contains(t, page, fact)
 	}
 	for _, private := range []string{secret, cookie.Value, "Ada", "ada@example.com", "Europe/Paris", "Kitchen assistant", "evil.example", "{{"} {

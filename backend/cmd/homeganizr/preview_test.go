@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/text/language"
 
+	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
@@ -233,51 +234,20 @@ func TestPreviewAcceptsWholeNumbersWithAFraction(t *testing.T) {
 	}
 }
 
-// languageTransport sends every request with an Accept-Language header.
-type languageTransport struct{ lang string }
-
-func (l languageTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	r = r.Clone(r.Context())
-	r.Header.Set("Accept-Language", l.lang)
-	return http.DefaultTransport.RoundTrip(r)
-}
-
-// Over MCP nobody is signed in until access tokens exist: the tool answers
-// not_signed_in, in the language of the /mcp request's Accept-Language
-// header, and the preview is not made.
+// Over MCP nobody is signed in without a token: the endpoint answers
+// not_signed_in, in the language of the request's Accept-Language header, and
+// the preview is not made.
 func TestPreviewOverMCPNeedsSignIn(t *testing.T) {
 	t.Parallel()
-	cfg := testHTTPConfig()
-	cfg.MaxBodyBytes = 64 << 10
-	s := newAppStack(t, appConfig(cfg))
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, "ada@example.com", "en")
-	ts := httptest.NewServer(s.public)
-	t.Cleanup(ts.Close)
-
-	var args map[string]any
-	require.NoError(t, json.Unmarshal([]byte(`{"body":`+onceOnSaturday+`}`), &args))
 	for header, lang := range map[string]language.Tag{"fr": i18n.French, "es": i18n.Spanish, "en": i18n.English, "de": i18n.English} {
 		t.Run(header, func(t *testing.T) {
-			client := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil)
-			session, err := client.Connect(t.Context(), &sdk.StreamableClientTransport{
-				Endpoint:   ts.URL + "/mcp",
-				HTTPClient: &http.Client{Transport: languageTransport{lang: header}},
-			}, nil)
-			require.NoError(t, err)
-			t.Cleanup(func() { _ = session.Close() })
-
-			for name, arguments := range map[string]map[string]any{"preview_schedule": args, "get_me": {}} {
-				call, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: name, Arguments: arguments})
-				require.NoError(t, err)
-				assert.True(t, call.IsError, name)
-				require.NotEmpty(t, call.Content)
-				text, ok := call.Content[0].(*sdk.TextContent)
-				require.True(t, ok)
-				assert.Contains(t, text.Text, `"not_signed_in"`, name)
-				msg, err := json.Marshal(i18n.Render(lang, i18n.ErrorNotSignedIn, nil))
-				require.NoError(t, err)
-				assert.Contains(t, text.Text, string(msg), name)
-			}
+			rec := s.call(t, http.MethodPost, "/mcp",
+				`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"preview_schedule","arguments":{"body":`+onceOnSaturday+`}}}`,
+				"Accept", "application/json, text/event-stream", "Accept-Language", header)
+			requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
+			assert.Equal(t, i18n.Render(lang, i18n.ErrorNotSignedIn, nil), decoded[gen.Error](t, rec).Message)
 		})
 	}
 	assert.Empty(t, s.logs.Find("schedule previewed"), "no preview was made")

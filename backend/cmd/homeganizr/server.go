@@ -20,6 +20,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/mcp"
+	"github.com/homeganizr/homeganizr/backend/internal/oauthweb"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
@@ -54,6 +55,10 @@ import (
 // limit is the contract's and their time is http.upload-timeout (see
 // internal/api/upload.go).
 //
+// oauth connects assistants: what they need to find their way (/.well-known),
+// and the page on which a member approves (/oauth). It is not part of the
+// contract either, and has limits of its own. nil serves none.
+//
 // agentSetup serves the public page that tells an agent how to connect
 // (agentsetup.Path). Like /mcp it is not part of the HTTP API's contract. It
 // needs no sign-in and reads nothing of the request. nil serves none.
@@ -62,7 +67,7 @@ import (
 // alone. A GET or HEAD outside /api and /mcp goes to it: a path under /api or
 // /mcp that matches no route, and every other method, stay with the API's own
 // answers (see withWeb).
-func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *observability.Metrics, cfg config.HTTPConfig, logger *slog.Logger, clients *clientaddr.Resolver, agentSetup, web http.Handler) http.Handler {
+func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *observability.Metrics, cfg config.HTTPConfig, logger *slog.Logger, clients *clientaddr.Resolver, oauth *oauthweb.Server, agentSetup, web http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.NotFound(api.NotFound)
 	r.MethodNotAllowed(api.MethodNotAllowed)
@@ -78,6 +83,9 @@ func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *o
 	// Inline middleware runs after routing, so a refused body is still
 	// recorded under the route.
 	r.With(api.MaxBody(cfg.MaxBodyBytes)).Handle("/mcp", mcpServer.Handler())
+	if oauth != nil {
+		oauth.Routes(r)
+	}
 	if agentSetup != nil {
 		r.Method(http.MethodGet, agentsetup.Path, agentSetup)
 		r.Method(http.MethodHead, agentsetup.Path, agentSetup)

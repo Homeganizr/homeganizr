@@ -214,6 +214,12 @@ type waitingSignIn struct {
 // count again: a right password does not (SignIn), or whoever knows it could
 // guess codes without end.
 func (s *AccountService) CompleteSignIn(ctx context.Context, proof, code string, client Client) (SignedIn, error) {
+	return s.completeSignIn(ctx, proof, code, client, nil)
+}
+
+// completeSignIn is CompleteSignIn, or with open the end of a sign-in for
+// something else (signIn): its SignedIn is then empty.
+func (s *AccountService) completeSignIn(ctx context.Context, proof, code string, client Client, open opener) (SignedIn, error) {
 	// It acts for nobody yet, whatever session the browser still holds.
 	ctx = auth.Without(ctx)
 	now := s.now()
@@ -268,9 +274,14 @@ func (s *AccountService) CompleteSignIn(ctx context.Context, proof, code string,
 			}
 			known = &d
 		}
-		// Not startSession, which refuses a member who has two-step sign-in
-		// on: this is the one place where their code was right.
-		if grant, err = s.startSessionBorn(ctx, w.memberID, tokenHash, now, now, known, true); err != nil {
+		if open != nil {
+			err = open(ctx, w.memberID)
+		} else {
+			// Not startSession, which refuses a member who has two-step sign-in
+			// on: this is the one place where their code was right.
+			grant, err = s.startSessionBorn(ctx, w.memberID, tokenHash, now, now, known, true)
+		}
+		if err != nil {
 			return err
 		}
 		if taken == codeOfRecovery {
@@ -305,12 +316,19 @@ func (s *AccountService) CompleteSignIn(ctx context.Context, proof, code string,
 	if !opened {
 		return SignedIn{}, ErrWrongCode
 	}
-	s.sessionStarted(ctx, w.memberID, grant)
 	log := observability.FromContext(ctx)
 	if taken == codeOfRecovery {
 		log.LogAttrs(ctx, slog.LevelInfo, "recovery code used", memberAttr(w.memberID))
 		s.publish(ctx, events.ToMember(w.memberID), events.Message{Type: events.TypeMeUpdated, Payload: me})
 	}
+	if open != nil {
+		if w.dev != nil {
+			// No session renewed the device, which clears its count otherwise.
+			s.settleDevice(ctx, *w.dev, w.counted, true)
+		}
+		return SignedIn{}, nil
+	}
+	s.sessionStarted(ctx, w.memberID, grant)
 	attrs := []slog.Attr{memberAttr(w.memberID)}
 	if w.dev != nil {
 		attrs = append(attrs, slog.String(observability.KeyDeviceID, grant.deviceID.String()))

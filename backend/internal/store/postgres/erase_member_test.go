@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +55,37 @@ func (d testDB) remove(t *testing.T, member, actor uuid.UUID) error {
 	})
 }
 
+// connect gives the member an assistant with the name, connected with an
+// approval that is still there.
+func (d testDB) connect(t *testing.T, member uuid.UUID, name string) {
+	t.Helper()
+	secret := func(of string) []byte { return bytes32(member.String()[:20] + of) }
+	r, connection := NewAgentConnectionRepository(), newID()
+	require.NoError(t, d.in(t, func(ctx context.Context) error {
+		if err := r.CreateApproval(ctx, store.NewOAuthApproval{
+			ProofHash: secret("proof"), CookieHash: secret("cookie"), MemberID: member, ClientID: "hgc_x",
+			ReturnTo: "https://assistant.example/back", CodeChallenge: strings.Repeat("c", 43),
+			Asked: store.AgentAccessRead, CreatedAt: at, ExpiresAt: at.Add(time.Minute),
+		}); err != nil {
+			return err
+		}
+		if err := r.NameClient(ctx, secret("proof"), name, nil); err != nil {
+			return err
+		}
+		if err := r.Approve(ctx, secret("proof"), store.AgentAccessRead, secret("code"), at.Add(time.Minute)); err != nil {
+			return err
+		}
+		if err := r.CreateConnection(ctx, store.NewOAuthConnection{
+			ID: connection, MemberID: member, ClientID: "hgc_x", ClientName: name, Access: store.AgentAccessRead, Tools: []string{"get_now"},
+			FamilyHash: secret("family"), RefreshHash: secret("refresh"), RefreshExpiresAt: at.Add(time.Hour),
+			AccessHash: secret("access"), AccessExpiresAt: at.Add(time.Minute), CreatedAt: at, ExpiresAt: at.Add(time.Hour),
+		}); err != nil {
+			return err
+		}
+		return r.UseCode(ctx, secret("code"), connection)
+	}))
+}
+
 // A member who has something in every table that can hold something of theirs
 // is removed, by the owner or by themselves: no table names them or holds an
 // address of theirs, and none but their emptied row knows their id. A new table
@@ -92,6 +124,8 @@ func TestARemovedMemberLeavesNothingThatSaysWhoTheyWere(t *testing.T) {
 				ProofHash: bytes32("proof"), CookieHash: bytes32("cookie"), MemberID: kim, DeviceID: &phone, At: at, ExpiresAt: at.Add(time.Minute),
 			})
 		}))
+		d.connect(t, kim, "Quill's assistant")
+		d.connect(t, sam, "Sam's assistant")
 		// Withdrawn before they joined with another address, which they then
 		// changed; and one that waits at the address they have now.
 		d.addInvite(t, "quill.old@example.com", inviteHash("old"))
@@ -116,7 +150,7 @@ func TestARemovedMemberLeavesNothingThatSaysWhoTheyWere(t *testing.T) {
 		for _, table := range theirs {
 			require.NotZero(t, count(t, t.Context(), d.owner, `SELECT count(*) FROM `+table+` WHERE member_id = $1`, kim), "the test gives the member a row in %s", table)
 		}
-		require.Subset(t, d.holding(t, "quill"), []string{"members", "credentials", "email_changes", "invites", "agent_tokens"})
+		require.Subset(t, d.holding(t, "quill"), []string{"members", "credentials", "email_changes", "invites", "agent_tokens", "oauth_connections", "oauth_approvals"})
 
 		actor := sam
 		if byThemselves {
@@ -129,7 +163,7 @@ func TestARemovedMemberLeavesNothingThatSaysWhoTheyWere(t *testing.T) {
 		assert.Equal(t, []string{""}, d.strings(t, `SELECT concat(name, time_format) FROM members WHERE id = $1`, kim))
 		assert.Equal(t, []string{others.ID.String()}, d.strings(t, `SELECT id::text FROM invites`), "another person's invite waits as before")
 		assert.Equal(t, []string{other.String()}, d.strings(t, `SELECT member_id::text FROM email_changes`), "another person's change waits as before")
-		for _, table := range []string{"credentials", "devices", "sessions", "agent_tokens"} {
+		for _, table := range []string{"credentials", "devices", "sessions", "agent_tokens", "oauth_connections", "oauth_approvals"} {
 			assert.Equal(t, []string{sam.String()}, d.strings(t, `SELECT member_id::text FROM `+table), table)
 		}
 		require.NoError(t, d.in(t, func(ctx context.Context) error {

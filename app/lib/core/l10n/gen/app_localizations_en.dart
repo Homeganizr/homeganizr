@@ -2078,7 +2078,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentsTitle => 'Agents';
 
   @override
-  String get agentsHint => 'Let an AI assistant or a script use the house as you, through MCP. A token is yours and works only within the household\'s limits.';
+  String get agentsHint => 'Let an AI assistant or a script use the house as you, through MCP. What you let in is yours and works only within the household\'s limits.';
 
   @override
   String get agentsGroupsReading => 'Reading';
@@ -2213,7 +2213,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentsLimitsMasterSwitch => 'Agents can use the household';
 
   @override
-  String get agentsLimitsOffLine => 'Agents cannot use the household right now. You can still make and revoke tokens; they work once agent access is switched on.';
+  String get agentsLimitsOffLine => 'Agents cannot use the household right now. Tokens and connected assistants work once agent access is switched on.';
 
   @override
   String get agentsLimitsOnLine => 'Agents can use the household.';
@@ -2430,6 +2430,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get agentsFormForToken => 'For an assistant that asks for a token, make one here.';
+
+  @override
   String get agentsOnceTitle => 'Your new token';
 
   @override
@@ -2483,6 +2486,67 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentsSetupOpenLink => 'Open the page';
+
+  @override
+  String get agentsConnectLine => 'Give this address to your assistant. It sends you to a page of this server, where you sign in and approve.';
+
+  @override
+  String get agentsConnectAddressLabel => 'Address for your assistant';
+
+  @override
+  String get agentsConnectCopyName => 'Copy address';
+
+  @override
+  String get agentsConnectCopyFailed => 'Copying did not work here. Select the address and copy it yourself.';
+
+  @override
+  String get agentsConnectionsTitle => 'Connected assistants';
+
+  @override
+  String get agentsConnectionsLoading => 'Loading your assistants…';
+
+  @override
+  String get agentsConnectionsLoadFailed => 'Your assistants could not be loaded.';
+
+  @override
+  String get agentsConnectionsEmpty => 'No assistant is connected.';
+
+  @override
+  String agentsConnectionsFrom({required String site}) {
+    return 'From $site';
+  }
+
+  @override
+  String get agentsConnectionsUnchecked => 'Homeganizr could not check who made it.';
+
+  @override
+  String agentsConnectionsConnected({required String date}) {
+    return 'Connected $date';
+  }
+
+  @override
+  String get agentsConnectionsEndKey => 'End access';
+
+  @override
+  String agentsConnectionsEndName({required String name}) {
+    return 'End access for $name';
+  }
+
+  @override
+  String agentsConnectionsEndTitle({required String name}) {
+    return 'End access for $name?';
+  }
+
+  @override
+  String get agentsConnectionsEndText => 'It stops working at once. To come back, the assistant has to be approved again.';
+
+  @override
+  String get agentsConnectionsKeepKey => 'Keep access';
+
+  @override
+  String agentsConnectionsEndedSaid({required String name}) {
+    return 'Access ended for $name.';
+  }
 
   @override
   String get householdTitle => 'Household';

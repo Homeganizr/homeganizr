@@ -683,7 +683,7 @@
   },
   "agents": {
     "title": "Agents",
-    "hint": "Laisse un assistant IA ou un script utiliser la maison en ton nom, via MCP. Un jeton est à toi et ne marche que dans les limites du foyer.",
+    "hint": "Laisse un assistant IA ou un script utiliser la maison en ton nom, via MCP. Ce que tu laisses entrer est à toi et ne marche que dans les limites du foyer.",
     "groups": {
       "reading": "Lecture",
       "tasks": "Tâches",
@@ -733,7 +733,7 @@
     "limits": {
       "title": "Ce que les agents peuvent faire",
       "masterSwitch": "Les agents peuvent utiliser le foyer",
-      "offLine": "Les agents ne peuvent pas utiliser le foyer pour le moment. Tu peux toujours créer et révoquer des jetons ; ils fonctionneront quand l'accès des agents sera activé.",
+      "offLine": "Les agents ne peuvent pas utiliser le foyer pour le moment. Les jetons et les assistants connectés fonctionneront quand l'accès des agents sera activé.",
       "onLine": "Les agents peuvent utiliser le foyer.",
       "ownerOnly": "Seul le propriétaire du foyer peut changer ça.",
       "allAllowed": "Tous les outils sont autorisés.",
@@ -799,7 +799,8 @@
       "createKey": "Créer le jeton",
       "noteNeedsName": "Donne un nom au jeton.",
       "noteFailed": "Ça n'a pas marché. Réessaie dans un instant.",
-      "created": "Jeton {{name}} créé. Il s'affiche une seule fois, ci-dessous."
+      "created": "Jeton {{name}} créé. Il s'affiche une seule fois, ci-dessous.",
+      "forToken": "Pour un assistant qui demande un jeton, crées-en un ici."
     },
     "once": {
       "title": "Ton nouveau jeton",
@@ -821,6 +822,27 @@
       "copied": "Lien copié",
       "copyFailed": "La copie n'a pas marché ici. La page est à l'adresse {{link}}",
       "openLink": "Ouvrir la page"
+    },
+    "connect": {
+      "line": "Donne cette adresse à ton assistant. Il t'envoie vers une page de ce serveur, où tu te connectes et tu approuves.",
+      "addressLabel": "Adresse pour ton assistant",
+      "copyName": "Copier l'adresse",
+      "copyFailed": "La copie n'a pas marché ici. Sélectionne l'adresse et copie-la."
+    },
+    "connections": {
+      "title": "Assistants connectés",
+      "loading": "Chargement de tes assistants…",
+      "loadFailed": "Impossible de charger tes assistants.",
+      "empty": "Aucun assistant n'est connecté.",
+      "from": "Vient de {{site}}",
+      "unchecked": "Homeganizr n'a pas pu vérifier qui l'a créé.",
+      "connected": "Connecté le {{date}}",
+      "endKey": "Retirer l'accès",
+      "endName": "Retirer l'accès de {{name}}",
+      "endTitle": "Retirer l'accès de {{name}} ?",
+      "endText": "Il s'arrête de fonctionner tout de suite. Pour revenir, l'assistant devra être approuvé de nouveau.",
+      "keepKey": "Garder l'accès",
+      "endedSaid": "Accès retiré pour {{name}}."
     }
   },
   "household": {

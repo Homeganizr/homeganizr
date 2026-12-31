@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,12 +49,15 @@ func (f *tokens) AuthenticateToken(_ context.Context, token, address, network st
 	return auth.Identity{}, auth.ErrNotSignedIn
 }
 
+// nobody is the challenge of a server that connects nobody.
+func nobody(string) string { return "" }
+
 // gated serves the gate in front of a handler that records its context, the
 // client address resolved as clientaddr does.
 func gated(t *testing.T, a TokenAuthenticator) (http.Handler, *seen) {
 	t.Helper()
 	s := &seen{}
-	h := AgentTokenGate(a)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := AgentTokenGate(a, nobody)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.ctx = r.Context()
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -204,7 +209,7 @@ func TestATokenIdentityOnlyServesAgentOperations(t *testing.T) {
 func TestTheGatesIdentityNeverReachesAnOperationNotOfferedToAgents(t *testing.T) {
 	id := auth.Identity{MemberID: uuid.New(), Agent: &auth.AgentGrant{TokenID: uuid.New()}}
 	p, s := authPipeline(t, fakeAuth{id: id}, AgentTokenCarrier{})
-	h := clientaddr.New(nil).Middleware(AgentTokenGate(&tokens{id: id})(p))
+	h := clientaddr.New(nil).Middleware(AgentTokenGate(&tokens{id: id}, nobody)(p))
 	get := func(target string) *httptest.ResponseRecorder {
 		t.Helper()
 		s.ctx = nil
@@ -222,5 +227,42 @@ func TestTheGatesIdentityNeverReachesAnOperationNotOfferedToAgents(t *testing.T)
 		require.Equal(t, http.StatusNoContent, get(target).Code, target)
 		_, ok := auth.From(s.ctx)
 		assert.False(t, ok, "%s: no identity", target)
+	}
+}
+
+// Without a token an assistant is told where to ask for access, and only a call
+// of the health check goes on, its body whole.
+func TestTheGateTellsWhereToAskForAccess(t *testing.T) {
+	challenge := func(problem string) string { return "Bearer " + problem }
+	health := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_health"}}`
+	for name, c := range map[string]struct {
+		method, body, authorization string
+		want                        int
+		challenge                   string
+	}{
+		"initialize":       {method: http.MethodPost, body: `{"jsonrpc":"2.0","id":1,"method":"initialize"}`, want: http.StatusUnauthorized, challenge: "Bearer "},
+		"list the tools":   {method: http.MethodPost, body: `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, want: http.StatusUnauthorized, challenge: "Bearer "},
+		"another tool":     {method: http.MethodPost, body: strings.Replace(health, "get_health", "get_home", 1), want: http.StatusUnauthorized, challenge: "Bearer "},
+		"no body":          {method: http.MethodPost, want: http.StatusUnauthorized, challenge: "Bearer "},
+		"a GET":            {method: http.MethodGet, body: health, want: http.StatusUnauthorized, challenge: "Bearer "},
+		"too long to look": {method: http.MethodPost, body: health + strings.Repeat(" ", maxPublicCall), want: http.StatusUnauthorized, challenge: "Bearer "},
+		"the health check": {method: http.MethodPost, body: health, want: http.StatusOK},
+		"a bad token":      {method: http.MethodPost, body: health, authorization: "Bearer bad", want: http.StatusUnauthorized, challenge: "Bearer invalid_token"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := AgentTokenGate(&tokens{}, challenge)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(w, r.Body)
+			}))
+			r := httptest.NewRequestWithContext(t.Context(), c.method, "/mcp", strings.NewReader(c.body))
+			if c.authorization != "" {
+				r.Header.Set("Authorization", c.authorization)
+			}
+			rec := send(t, h, r)
+			assert.Equal(t, c.want, rec.Code)
+			assert.Equal(t, c.challenge, rec.Header().Get("WWW-Authenticate"))
+			if c.want == http.StatusOK {
+				assert.Equal(t, c.body, rec.Body.String())
+			}
+		})
 	}
 }

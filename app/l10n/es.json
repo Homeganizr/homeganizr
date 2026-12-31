@@ -683,7 +683,7 @@
   },
   "agents": {
     "title": "Agentes",
-    "hint": "Deja que un asistente de IA o un script use la casa en tu nombre, mediante MCP. Un token es tuyo y solo funciona dentro de los límites del hogar.",
+    "hint": "Deja que un asistente de IA o un script use la casa en tu nombre, mediante MCP. Lo que dejas entrar es tuyo y solo funciona dentro de los límites del hogar.",
     "groups": {
       "reading": "Lectura",
       "tasks": "Tareas",
@@ -733,7 +733,7 @@
     "limits": {
       "title": "Lo que pueden hacer los agentes",
       "masterSwitch": "Los agentes pueden usar el hogar",
-      "offLine": "Los agentes no pueden usar el hogar ahora mismo. Aún puedes crear y revocar tokens; funcionarán cuando se active el acceso de los agentes.",
+      "offLine": "Los agentes no pueden usar el hogar ahora mismo. Los tokens y los asistentes conectados funcionarán cuando se active el acceso de los agentes.",
       "onLine": "Los agentes pueden usar el hogar.",
       "ownerOnly": "Solo el propietario del hogar puede cambiar esto.",
       "allAllowed": "Todas las herramientas están permitidas.",
@@ -799,7 +799,8 @@
       "createKey": "Crear token",
       "noteNeedsName": "Ponle un nombre al token.",
       "noteFailed": "No funcionó. Inténtalo de nuevo en un momento.",
-      "created": "Token {{name}} creado. Se muestra una sola vez, abajo."
+      "created": "Token {{name}} creado. Se muestra una sola vez, abajo.",
+      "forToken": "Para un asistente que pide un token, crea uno aquí."
     },
     "once": {
       "title": "Tu token nuevo",
@@ -821,6 +822,27 @@
       "copied": "Enlace copiado",
       "copyFailed": "Aquí no funcionó la copia. La página está en {{link}}",
       "openLink": "Abrir la página"
+    },
+    "connect": {
+      "line": "Da esta dirección a tu asistente. Te envía a una página de este servidor, donde inicias sesión y lo apruebas.",
+      "addressLabel": "Dirección para tu asistente",
+      "copyName": "Copiar dirección",
+      "copyFailed": "Aquí no se ha podido copiar. Selecciona la dirección y cópiala."
+    },
+    "connections": {
+      "title": "Asistentes conectados",
+      "loading": "Cargando tus asistentes…",
+      "loadFailed": "No se han podido cargar tus asistentes.",
+      "empty": "No hay ningún asistente conectado.",
+      "from": "De {{site}}",
+      "unchecked": "Homeganizr no ha podido comprobar quién lo creó.",
+      "connected": "Conectado el {{date}}",
+      "endKey": "Quitar acceso",
+      "endName": "Quitar acceso a {{name}}",
+      "endTitle": "¿Quitar acceso a {{name}}?",
+      "endText": "Deja de funcionar de inmediato. Para volver, hay que aprobar al asistente de nuevo.",
+      "keepKey": "Mantener acceso",
+      "endedSaid": "Acceso quitado a {{name}}."
     }
   },
   "household": {

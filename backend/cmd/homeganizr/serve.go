@@ -23,6 +23,8 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/mail"
 	"github.com/homeganizr/homeganizr/backend/internal/mcp"
+	"github.com/homeganizr/homeganizr/backend/internal/oauthclient"
+	"github.com/homeganizr/homeganizr/backend/internal/oauthweb"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
@@ -127,7 +129,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	default:
 		log.LogAttrs(ctx, slog.LevelInfo, "serving the web app built into the binary")
 	}
-	public := newPublicHandler(apiHandler, mcpServer, metrics, cfg.HTTP, log, app.clients, agentsetup.New(origin, version, setupPageKind(cfg.Demo)), web)
+	public := newPublicHandler(apiHandler, mcpServer, metrics, cfg.HTTP, log, app.clients, app.oauth, agentsetup.New(origin, version, setupPageKind(cfg.Demo)), web)
 
 	var lc net.ListenConfig
 	publicLn, err := lc.Listen(ctx, "tcp", cfg.Addr)
@@ -336,6 +338,9 @@ const (
 type app struct {
 	handler *handler.Handler
 	auth    apiAuth
+	// oauth connects assistants: the page a member approves on, and the
+	// endpoints beside it.
+	oauth   *oauthweb.Server
 	clients *clientaddr.Resolver
 	sweeper service.Sweeper
 	// rollForwarder brings tasks up to date as days turn; its Run must run
@@ -391,6 +396,9 @@ type wiring struct {
 	publicOrigin string
 	// limits keeps the counts of the sign-in and mail limits; nil: in memory.
 	limits store.LimitStore
+	// assistants reads the descriptions of assistants from the web: nil in
+	// serve; a test answers without a network.
+	assistants service.ClientReader
 	// wrapDevices wraps the devices' storage: nil in serve; a test puts a
 	// fault or a pause between two of the service's statements.
 	wrapDevices func(store.DeviceRepository) store.DeviceRepository
@@ -574,6 +582,16 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		func(r store.AgentTokenRepository) store.AgentTokenRepository {
 			return cache.NewAgentTokenRepository(r)
 		})
+	connections := wire(c, store.AgentConnectionRepository(postgres.NewAgentConnectionRepository()),
+		func(r store.AgentConnectionRepository, l querylog.QueryLog) store.AgentConnectionRepository {
+			return querylog.NewAgentConnectionRepository(r, l)
+		},
+		func(r store.AgentConnectionRepository, g prometheus.Registerer) store.AgentConnectionRepository {
+			return querymetrics.NewAgentConnectionRepository(r, g)
+		},
+		func(r store.AgentConnectionRepository) store.AgentConnectionRepository {
+			return cache.NewAgentConnectionRepository(r)
+		})
 	demos := wire(c, store.DemoRepository(postgres.NewDemoRepository()),
 		func(r store.DemoRepository, l querylog.QueryLog) store.DemoRepository {
 			return querylog.NewDemoRepository(r, l)
@@ -610,7 +628,8 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Sessions:  sessions,
 		Tx:        tx,
 		Passwords: passwords, Now: now, Events: hub,
-		PasswordResets: passwordResets, EmailChanges: emailChanges, TwoStep: twoStep, Devices: devices, Places: places, Limits: w.limits,
+		PasswordResets: passwordResets, EmailChanges: emailChanges, TwoStep: twoStep, Connections: connections,
+		Devices: devices, Places: places, Limits: w.limits,
 	}, service.AccountConfig{
 		EmailLimit:   cfg.SignIn.EmailLimit,
 		EmailWindow:  cfg.SignIn.EmailWindow,
@@ -673,6 +692,16 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			FailureLimit: cfg.AgentTokens.FailureLimit, FailureNetworkLimit: cfg.AgentTokens.FailureNetworkLimit,
 			CreationLimit: cfg.AgentTokens.CreationLimit,
 		})
+	var clients service.ClientReader = oauthclient.NewFetcher()
+	if w.assistants != nil {
+		clients = w.assistants
+	}
+	connect := service.NewConnectService(agents, clients)
+	deviceCookie := api.NewDeviceCookie(cfg.Session.CookieSecure)
+	oauth := oauthweb.New(oauthweb.Config{
+		Origin: w.publicOrigin, Connect: connect, Devices: deviceCookie, SecureCookies: cfg.Session.CookieSecure,
+		DocumentationPath: agentsetup.Path, PublicDemo: cfg.Demo.Public(),
+	})
 	setup := service.NewSetup(accounts, string(cfg.Setup.Code))
 	var demo *service.Demo
 	if cfg.Demo.On() {
@@ -693,7 +722,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version).WithDemo(demo), schedules, accounts, cookie).
 			WithLive(live).WithPlaces(placeService).WithItems(itemService).WithPictures(pictureService).WithTasks(taskService).WithMembers(memberService).
-			WithSetup(setup).WithMembership(membership).WithAgents(agents).WithHouseholds(householdService).
+			WithSetup(setup).WithMembership(membership).WithAgents(agents).WithConnections(connect).WithHouseholds(householdService).
 			WithPasswordResets(resets).WithDevices(deviceService).WithOwnAccount(ownAccount).
 			WithTwoStep(service.NewTwoStepService(accounts)),
 		setup: setup, resetMail: resetMail, inviteMail: inviteMail,
@@ -703,11 +732,12 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			// tool call through the agent endpoint, which its gate accepted.
 			carriers: []api.Carrier{cookie, api.AgentTokenCarrier{}},
 			policy:   service.AgentPolicy{Agents: agents},
-			gate:     api.AgentTokenGate(agents),
-			devices:  api.NewDeviceCookie(cfg.Session.CookieSecure),
+			gate:     api.AgentTokenGate(agents, oauth.Challenge),
+			devices:  deviceCookie,
 
 			publicDemo: cfg.Demo.Public(),
 		},
+		oauth:   oauth,
 		clients: clientaddr.New(trusted),
 		sweeper: service.Sweeper{Accounts: accounts, Interval: cfg.Sweep.Interval},
 		rollForwarder: service.RollForwarder{

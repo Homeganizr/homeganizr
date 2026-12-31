@@ -4,12 +4,17 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/household/agent_limits.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/server/server_health.dart';
 import '../../design/design.dart';
+import '../../shell/demo_note.dart';
+import 'agent_connections.dart';
 import 'agent_setup_hint.dart';
 import 'agent_tokens.dart';
+import 'connect_assistant.dart';
 import 'new_token_form.dart';
 
-/// What agent access is, where the household's limits are, the member's own tokens, and "New token".
+/// What agent access is, where the household's limits are, how to connect an assistant, the assistants that are
+/// connected, the member's own tokens, and "New token".
 class AgentsPanel extends ConsumerWidget {
   const AgentsPanel({super.key, required this.number});
 
@@ -19,6 +24,7 @@ class AgentsPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = context.l10n;
     final off = ref.watch(agentLimitsStateProvider.select((answer) => answer.data?.enabled == false));
+    final isPublic = ref.watch(isPublicDemoProvider);
     return Panel(
       id: 'agents',
       number: number,
@@ -47,9 +53,16 @@ class AgentsPanel extends ConsumerWidget {
                 style: context.type.bodyDim,
               ),
               if (off) ArcadeText(texts.agentsLimitsOffLine, style: context.type.bodyDim),
-              const AgentSetupHint(id: 'agents.setup'),
+              // A public demo lets nobody connect, so it invites nobody.
+              if (isPublic)
+                const DemoNote('connect')
+              else ...[
+                const ConnectAssistant(),
+                const AgentSetupHint(id: 'agents.setup'),
+              ],
             ],
           ),
+          const AgentConnectionsSection(),
           const AgentTokensSection(),
           const NewTokenForm(),
         ],

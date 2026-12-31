@@ -5,7 +5,8 @@
 # Caddy, running in Docker) reaches the app through an existing Docker network
 # that you name in .env, and it is the only way in: nothing here publishes a port
 # on the host. The proxy must forward Host and Origin unchanged, the WebSocket
-# upgrade on /api/v1/live, and /mcp with its Authorization header.
+# upgrade on /api/v1/live, /mcp with its Authorization header, and /oauth/ and
+# /.well-known/oauth-*, where AI assistants are connected.
 #
 # The proxy must also let pictures through. People send photos of up to 10 MB, and a proxy often
 # refuses a body above 1 MB or gives up after 60 seconds: allow 11 MB (for example, in Nginx,

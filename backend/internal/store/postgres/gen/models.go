@@ -114,6 +114,47 @@ type Member struct {
 	DeletedBy  *uuid.UUID
 }
 
+type OauthApproval struct {
+	ProofHash     []byte
+	CookieHash    []byte
+	MemberID      uuid.UUID
+	ClientID      string
+	ClientName    *string
+	ClientSite    *string
+	ReturnTo      string
+	State         string
+	CodeChallenge string
+	Asked         string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+	Access        *string
+	CodeHash      []byte
+	CodeExpiresAt *time.Time
+	ConnectionID  *uuid.UUID
+}
+
+type OauthConnection struct {
+	ID               uuid.UUID
+	MemberID         uuid.UUID
+	ClientID         string
+	ClientName       string
+	ClientSite       *string
+	Access           string
+	Tools            []string
+	FamilyHash       []byte
+	RefreshHash      []byte
+	RefreshExpiresAt time.Time
+	UsedRefreshHash  []byte
+	RotationSalt     []byte
+	RotatedAt        *time.Time
+	AccessHash       []byte
+	AccessExpiresAt  time.Time
+	CreatedAt        time.Time
+	ExpiresAt        time.Time
+	LastUsedAt       *time.Time
+	RevokedAt        *time.Time
+}
+
 type Occurrence struct {
 	ID        uuid.UUID
 	TaskID    uuid.UUID

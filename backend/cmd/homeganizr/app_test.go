@@ -238,7 +238,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		cookieName = api.InsecureSessionCookieName
 	}
 	return appStack{
-		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients, agentsetup.New(wired.publicOrigin, "t", setupPageKind(cfg.Demo)), nil), metrics: m, pinger: p, logs: rec},
+		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients, a.oauth, agentsetup.New(wired.publicOrigin, "t", setupPageKind(cfg.Demo)), nil), metrics: m, pinger: p, logs: rec},
 		clock:         c,
 		owner:         owner,
 		pool:          pool,
@@ -260,7 +260,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 			}
 		},
 		publicWith: func(h config.HTTPConfig) http.Handler {
-			return newPublicHandler(apiHandler, srv, m, h, logger, a.clients, agentsetup.New(wired.publicOrigin, "t", setupPageKind(cfg.Demo)), nil)
+			return newPublicHandler(apiHandler, srv, m, h, logger, a.clients, a.oauth, agentsetup.New(wired.publicOrigin, "t", setupPageKind(cfg.Demo)), nil)
 		},
 		demo: a.demo,
 		asPublicDemo: func() http.Handler {
@@ -268,7 +268,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 			auth.publicDemo = true
 			apiHandler, srv, err := newAPI(a.handler, m, cfg.HTTP, logger, "t", auth)
 			require.NoError(t, err)
-			return newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients, nil, nil)
+			return newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients, a.oauth, nil, nil)
 		},
 		liveChecks: checks,
 		livePings:  pings,
@@ -291,6 +291,9 @@ func (s stack) callContext(t *testing.T, ctx context.Context, method, target, bo
 		req.Header.Set("Content-Type", "application/json")
 	}
 	for i := 0; i+1 < len(headers); i += 2 {
+		if headers[i] == "Content-Type" { // in place of the one above
+			req.Header.Del(headers[i])
+		}
 		req.Header.Add(headers[i], headers[i+1])
 	}
 	rec := httptest.NewRecorder()

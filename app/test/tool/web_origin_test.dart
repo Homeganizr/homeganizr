@@ -73,6 +73,13 @@ void main() {
     expect(body, 'GET /mcp-setup.md ');
   });
 
+  test('passes the sign-in of an assistant and what it reads about it on to the server', () async {
+    for (final path in ['/oauth/authorize', '/.well-known/oauth-protected-resource/mcp']) {
+      final (_, body) = await send('GET', path);
+      expect(body, 'GET $path ', reason: path);
+    }
+  });
+
   test('passes an API request on with the Host and Origin of the browser', () async {
     final (response, body) = await send(
       'POST',

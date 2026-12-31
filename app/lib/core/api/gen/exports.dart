@@ -2,6 +2,8 @@
 
 export 'agents/agents_client.dart';
 export 'agents/models/agent_access.dart';
+export 'agents/models/agent_connection.dart';
+export 'agents/models/agent_connections.dart';
 export 'agents/models/agent_settings.dart';
 export 'agents/models/agent_token.dart';
 export 'agents/models/agent_token_name.dart';
