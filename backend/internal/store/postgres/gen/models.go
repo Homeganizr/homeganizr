@@ -254,10 +254,12 @@ type TaskStep struct {
 }
 
 type TwoStep struct {
-	MemberID    uuid.UUID
-	Secret      []byte
-	CreatedAt   time.Time
-	ExpiresAt   *time.Time
-	ConfirmedAt *time.Time
-	LastStep    int64
+	MemberID       uuid.UUID
+	Secret         []byte
+	CreatedAt      time.Time
+	ExpiresAt      *time.Time
+	ConfirmedAt    *time.Time
+	LastStep       int64
+	WrongCodes     int32
+	CodesWaitUntil *time.Time
 }

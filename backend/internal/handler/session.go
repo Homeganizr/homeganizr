@@ -209,12 +209,15 @@ func wrongPassword() refusal {
 // tooManyAttempts is the answer to a request that asked for the password
 // again, when it is refused for a while: the device waits after too many wrong
 // passwords (code too_many_attempts, as at sign-in) or the member writes too
-// fast (code too_many_requests). Both carry Retry-After.
+// fast (code too_many_requests). The codes of the member's authenticator app wait on
+// their own (code too_many_codes). All carry Retry-After.
 func tooManyAttempts(ctx context.Context, e *service.TooManyError) gen.TooManyRequestsOrAttemptsJSONResponse {
 	r := refusal{status: http.StatusTooManyRequests, code: codeTooManyRequests, id: i18n.ErrorTooManyRequests}
 	switch e.Limit {
 	case service.LimitSignIn:
 		r = refusal{status: http.StatusTooManyRequests, code: codeTooManyAttempts, id: i18n.ErrorTooManyAttempts}
+	case service.LimitTwoStepCodes:
+		r = refusal{status: http.StatusTooManyRequests, code: codeTooManyCodes, id: i18n.ErrorTooManyCodes}
 	case service.LimitPasswordChange, service.LimitEmailChange, service.LimitOwnerChange, service.LimitTwoStepRemoval:
 		r.id = i18n.ErrorTooManyAccountChanges
 	}

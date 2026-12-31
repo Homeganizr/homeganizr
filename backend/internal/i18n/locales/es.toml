@@ -1003,6 +1003,9 @@ other = "Este paso ha terminado. Vuelve a iniciar sesión con tu correo y tu con
 ["error.wrong_code.again"]
 other = "Ese código no ha funcionado. Cada código sirve una sola vez: inténtalo de nuevo con otro."
 
+["error.too_many_codes.wait"]
+other = "Demasiados intentos con códigos de la app. Usa un código de recuperación o inténtalo más tarde. La espera puede durar hasta un día."
+
 ["error.two_step_on.already"]
 other = "El inicio de sesión en dos pasos ya está activado."
 

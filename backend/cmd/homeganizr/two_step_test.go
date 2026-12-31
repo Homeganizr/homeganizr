@@ -883,3 +883,139 @@ func TestTheServersCommandTurnsItOff(t *testing.T) { //nolint:paralleltest // it
 	_, _, err = run("ada@example.com")
 	require.ErrorContains(t, err, "already off")
 }
+
+// wrongFrom gives one wrong code at sign-in from an address, after the right
+// password, and returns the answer.
+func (s appStack) wrongFrom(t *testing.T, app authenticator, addr, password string) *httptest.ResponseRecorder {
+	t.Helper()
+	b := newBrowser()
+	rec := s.signInAs(t, b, addr, "ada@example.com", password)
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	return s.codeStep(t, b, addr, decoded[gen.SecondStep](t, rec).Proof, app.wrong(t))
+}
+
+// Whoever knows the password cannot guess codes for as long as they like: not
+// from many addresses, not slowly, not through a new password.
+func TestCodesOfTheAppWaitAfterTenWrongOnes(t *testing.T) {
+	t.Parallel()
+	s, ada, app := withTwoStep(t, proxiedConfig())
+	s.clock.Advance(2 * time.Hour)
+	addr := func(i int) string { return fmt.Sprintf("203.0.113.%d", i%250+1) }
+	const free = 10
+	for i := range free - 1 {
+		requireRefusal(t, s.wrongFrom(t, app, addr(i), testPassword), http.StatusUnprocessableEntity, "wrong_code")
+	}
+	// The forms of Me count with the sign-ins.
+	requireRefusal(t, s.asBrowser(t, ada, http.MethodPost, twoStepOffPath, withPasswordAndCode(t, testPassword, app.wrong(t))), http.StatusUnprocessableEntity, "wrong_code")
+
+	// Everywhere, the right code waits too, and the proof is still good.
+	b := newBrowser()
+	proof := s.passwordStep(t, b, home, "ada@example.com")
+	for range 6 {
+		rec := s.codeStep(t, b, home, proof, app.next(t))
+		requireRefusal(t, rec, http.StatusTooManyRequests, "too_many_codes")
+		assert.NotEmpty(t, rec.Header().Get("Retry-After"))
+	}
+	remembered := ada.devicesOnly()
+	requireRefusal(t, s.codeStep(t, remembered, home, s.passwordStep(t, remembered, home, "ada@example.com"), app.next(t)), http.StatusTooManyRequests, "too_many_codes")
+	for _, path := range []string{twoStepOffPath, twoStepCodesPath} {
+		requireRefusal(t, s.asBrowser(t, ada, http.MethodPost, path, withPasswordAndCode(t, testPassword, app.next(t))), http.StatusTooManyRequests, "too_many_codes")
+	}
+	// A recovery code never waits, and leaves the count as it is.
+	assert.Equal(t, http.StatusOK, s.codeStep(t, b, home, proof, app.recovery[0]).Code)
+
+	// Three days of guessing at every chance: the waits grow to a day.
+	judged := 0
+	for i := range 3 * 24 * 4 {
+		s.clock.Advance(15 * time.Minute)
+		if s.wrongFrom(t, app, addr(i), testPassword).Code == http.StatusUnprocessableEntity {
+			judged++
+		}
+	}
+	assert.Equal(t, 8, judged)
+
+	// A new password does not start it again; a right code does.
+	s.askedReset(t, "ada@example.com")
+	b = newBrowser()
+	rec := s.resetPassword(t, resetToken(t, s.mailbox.receive(t)), newPassword)
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	b.learn(rec)
+	requireRefusal(t, s.codeStep(t, b, home, decoded[gen.SecondStep](t, rec).Proof, app.next(t)), http.StatusTooManyRequests, "too_many_codes")
+	s.clock.Advance(24 * time.Hour)
+	b = newBrowser()
+	rec = s.signInAs(t, b, home, "ada@example.com", newPassword)
+	require.Equal(t, http.StatusOK, s.codeStep(t, b, home, decoded[gen.SecondStep](t, rec).Proof, app.next(t)).Code)
+	for i := range free {
+		requireRefusal(t, s.wrongFrom(t, app, addr(100+i), newPassword), http.StatusUnprocessableEntity, "wrong_code")
+	}
+}
+
+// Codes sent together, each with a proof of its own, are not more than ten.
+func TestWrongCodesOfManyProofsSentTogether(t *testing.T) {
+	t.Parallel()
+	s, _, app := withTwoStep(t, proxiedConfig())
+	const racers = 16
+	browsers, proofs := make([]*browser, racers), make([]string, racers)
+	at := func(i int) string { return fmt.Sprintf("198.51.100.%d", i+1) }
+	for i := range racers {
+		browsers[i] = newBrowser()
+		proofs[i] = s.passwordStep(t, browsers[i], at(i), "ada@example.com")
+	}
+	wrong, statuses := app.wrong(t), make([]int, racers)
+	var wg sync.WaitGroup
+	for i := range racers {
+		wg.Go(func() { statuses[i] = s.codeStep(t, browsers[i], at(i), proofs[i], wrong).Code })
+	}
+	wg.Wait()
+	judged := 0
+	for _, status := range statuses {
+		if status == http.StatusUnprocessableEntity {
+			judged++
+		} else {
+			assert.Equal(t, http.StatusTooManyRequests, status)
+		}
+	}
+	assert.Equal(t, 10, judged)
+}
+
+// The pauses that wrong passwords start, a stranger's or the member's own, do not
+// hold back the code after the link of a forgotten password.
+func TestTheResetLinkGoesRoundThePausesOfWrongPasswords(t *testing.T) {
+	t.Parallel()
+	cfg := proxiedConfig()
+	cfg.SignIn.EmailLimit = 8
+	s, ada, app := withTwoStep(t, cfg)
+	for range service.PairThreshold {
+		requireRefusal(t, s.signInAs(t, newBrowser(), home, "ada@example.com", "guess"), http.StatusUnauthorized, "invalid_credentials")
+	}
+	for i := range 4 {
+		s.signInAs(t, newBrowser(), fmt.Sprintf("203.0.113.%d", i+1), "ada@example.com", "guess")
+	}
+	for _, addr := range []string{home, "203.0.113.99"} {
+		requireRefusal(t, s.signInAs(t, newBrowser(), addr, "ada@example.com", testPassword), http.StatusTooManyRequests, "too_many_attempts")
+	}
+	s.askedReset(t, "ada@example.com")
+	b := ada.devicesOnly()
+	rec := s.resetPassword(t, resetToken(t, s.mailbox.receive(t)), newPassword)
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	b.learn(rec)
+	proof := decoded[gen.SecondStep](t, rec).Proof
+	requireRefusal(t, s.codeStep(t, b, home, proof, app.wrong(t)), http.StatusUnprocessableEntity, "wrong_code")
+	assert.Equal(t, http.StatusOK, s.codeStep(t, b, home, proof, app.next(t)).Code)
+}
+
+// With two-step sign-in, a new password is not a sign-in: the session still ends
+// 90 days after the last code.
+func TestANewPasswordDoesNotMakeTheSessionYounger(t *testing.T) {
+	t.Parallel()
+	s, ada, _ := withTwoStep(t, proxiedConfig())
+	born := func() (at time.Time) {
+		require.NoError(t, s.owner.QueryRow(t.Context(), `SELECT created_at FROM sessions`).Scan(&at))
+		return at
+	}
+	before := born()
+	s.clock.Advance(5 * 24 * time.Hour)
+	rec := s.asBrowser(t, ada, http.MethodPut, "/api/v1/me/password", jsonFields(t, map[string]string{"password": testPassword, "new_password": newPassword}))
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	assert.True(t, before.Equal(born()))
+}

@@ -10,15 +10,21 @@ SET secret = excluded.secret, created_at = excluded.created_at, expires_at = exc
 WHERE two_step.confirmed_at IS NULL;
 
 -- name: GetTwoStep :one
-SELECT member_id, secret, expires_at, confirmed_at, last_step FROM two_step WHERE member_id = $1;
+SELECT member_id, secret, expires_at, confirmed_at, last_step, wrong_codes, codes_wait_until FROM two_step WHERE member_id = $1;
 
 -- name: ConfirmTwoStep :execrows
 UPDATE two_step SET confirmed_at = @at::timestamptz, expires_at = NULL, last_step = @step
 WHERE member_id = @member_id AND confirmed_at IS NULL;
 
 -- name: UseTwoStepCode :execrows
--- A code of a step that is not after the last one accepted changes nothing.
-UPDATE two_step SET last_step = @step WHERE member_id = @member_id AND confirmed_at IS NOT NULL AND last_step < @step;
+-- A code of a step that is not after the last one accepted changes nothing. One
+-- that is taken starts the count of wrong codes again.
+UPDATE two_step SET last_step = @step, wrong_codes = 0, codes_wait_until = NULL
+WHERE member_id = @member_id AND confirmed_at IS NOT NULL AND last_step < @step;
+
+-- name: SaveWrongCodes :execrows
+UPDATE two_step SET wrong_codes = @wrong_codes, codes_wait_until = sqlc.narg(codes_wait_until)
+WHERE member_id = @member_id AND confirmed_at IS NOT NULL;
 
 -- name: DeleteTwoStep :execrows
 -- With the recovery codes and the sign-ins that wait. Counts one that was on.

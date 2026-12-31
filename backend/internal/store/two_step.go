@@ -21,6 +21,10 @@ type TwoStep struct {
 	ConfirmedAt *time.Time
 	// LastStep is the time step of the last code that was accepted.
 	LastStep int64
+	// WrongCodes is how many wrong codes of the app were given since the last
+	// right one, and CodesWaitUntil when the next one is looked at.
+	WrongCodes     int
+	CodesWaitUntil *time.Time
 }
 
 // SecondStep is a sign-in whose password was right and that waits for a code.
@@ -56,9 +60,13 @@ type TwoStepRepository interface {
 	// Confirm turns the member's set-up on, with the step of the code that
 	// did it. ErrNotFound when there is no set-up.
 	Confirm(ctx context.Context, memberID uuid.UUID, step int64, at time.Time) error
-	// UseCode writes step as the last one accepted; ErrNotFound when it is not
-	// after the last one, or when it is not on.
+	// UseCode writes step as the last one accepted, and starts the count of
+	// wrong codes again; ErrNotFound when it is not after the last one, or when
+	// it is not on.
 	UseCode(ctx context.Context, memberID uuid.UUID, step int64) error
+	// SaveWrongCodes writes the count of wrong codes and until when the next
+	// one waits, if it does; ErrNotFound when it is not on.
+	SaveWrongCodes(ctx context.Context, memberID uuid.UUID, wrong int, until *time.Time) error
 	// Delete deletes the two-step sign-in of a member who has it on, with
 	// their recovery codes and the sign-ins that wait, and says whether it
 	// was on.

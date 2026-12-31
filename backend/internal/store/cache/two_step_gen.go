@@ -96,6 +96,12 @@ func (r *TwoStepRepository) ReplaceRecoveryCodes(ctx context.Context, memberID u
 	return r.next.ReplaceRecoveryCodes(ctx, memberID, hashes)
 }
 
+// SaveWrongCodes passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TwoStepRepository) SaveWrongCodes(ctx context.Context, memberID uuid.UUID, wrong int, until *time.Time) error {
+	return r.next.SaveWrongCodes(ctx, memberID, wrong, until)
+}
+
 // UseCode passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *TwoStepRepository) UseCode(ctx context.Context, memberID uuid.UUID, step int64) error {

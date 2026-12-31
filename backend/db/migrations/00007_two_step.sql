@@ -8,8 +8,11 @@
 -- first code until expires_at, and is on once confirmed_at is written. The
 -- secret has to be kept as it is: the server makes the codes from it to compare
 -- them. last_step is the time step of the last code that was accepted: only a
--- later one is accepted, so that no code is used twice. The row is deleted when
--- two-step sign-in is turned off, and with it all that hangs on it.
+-- later one is accepted, so that no code is used twice. wrong_codes is how many
+-- wrong codes of the app were given since the last right one, whoever gave them
+-- and from wherever, and codes_wait_until is when the next one is looked at
+-- after too many. The row is deleted when two-step sign-in is turned off, and
+-- with it all that hangs on it.
 CREATE TABLE two_step (
     member_id    uuid PRIMARY KEY REFERENCES members (id),
     secret       bytea NOT NULL CHECK (octet_length(secret) = 20),
@@ -17,6 +20,8 @@ CREATE TABLE two_step (
     expires_at   timestamptz,
     confirmed_at timestamptz CHECK (isfinite(confirmed_at)),
     last_step    bigint NOT NULL DEFAULT 0 CHECK (last_step >= 0),
+    wrong_codes  integer NOT NULL DEFAULT 0 CHECK (wrong_codes >= 0),
+    codes_wait_until timestamptz CHECK (isfinite(codes_wait_until)),
     CONSTRAINT two_step_waits_or_is_on CHECK ((expires_at IS NULL) = (confirmed_at IS NOT NULL)),
     CONSTRAINT two_step_setup_lifetime CHECK (expires_at > created_at AND expires_at <= created_at + interval '1 hour')
 );

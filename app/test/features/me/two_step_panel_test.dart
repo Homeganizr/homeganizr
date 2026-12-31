@@ -233,7 +233,7 @@ void main() {
     expect(await undoneIn(core, 'two-step.password'), isEmpty);
   });
 
-  for (final (status, code) in [(422, 'wrong_code'), (429, 'too_many_attempts')]) {
+  for (final (status, code) in [(422, 'wrong_code'), (429, 'too_many_attempts'), (429, 'too_many_codes')]) {
     screenTest('$code keeps the key on the screen, and empties the code', (core) async {
       core.server.handlers[_confirm] = (_) => refusal(status, code);
       await open(core);
@@ -316,22 +316,24 @@ void main() {
     expect(saidIn(core.tester), contains('Two-step sign-in is off.'));
   });
 
-  screenTest('a wrong code keeps the password, and a missing one is not sent', (core) async {
-    core.server.handlers[_turnOff] = (_) => refusal(422, 'wrong_code');
-    await open(core, left: 3);
-    await press(core, 'button.two-step.turn-off');
-    await press(core, 'button.two-step.turn-off.confirm');
-    expect(inPart('note.field.two-step.password', 'Type your password'), findsOneWidget);
-    await typeIn(core, 'two-step.password', _password);
-    await press(core, 'button.two-step.turn-off.confirm');
-    expect(inPart('note.field.two-step.code', 'Type the 6 digits'), findsOneWidget);
-    expect(core.server.count(_turnOff), 0);
-    await typeIn(core, 'two-step.code', '123456');
-    await press(core, 'button.two-step.turn-off.confirm');
-    expect(inPart('note.field.two-step.code', 'Server words.'), findsOneWidget);
-    expect(typedIn(core, 'two-step.password'), _password);
-    expect(typedIn(core, 'two-step.code'), isEmpty);
-  });
+  for (final (status, code) in [(422, 'wrong_code'), (429, 'too_many_codes')]) {
+    screenTest('$code keeps the password, and a missing one is not sent', (core) async {
+      core.server.handlers[_turnOff] = (_) => refusal(status, code);
+      await open(core, left: 3);
+      await press(core, 'button.two-step.turn-off');
+      await press(core, 'button.two-step.turn-off.confirm');
+      expect(inPart('note.field.two-step.password', 'Type your password'), findsOneWidget);
+      await typeIn(core, 'two-step.password', _password);
+      await press(core, 'button.two-step.turn-off.confirm');
+      expect(inPart('note.field.two-step.code', 'Type the 6 digits'), findsOneWidget);
+      expect(core.server.count(_turnOff), 0);
+      await typeIn(core, 'two-step.code', '123456');
+      await press(core, 'button.two-step.turn-off.confirm');
+      expect(inPart('note.field.two-step.code', 'Server words.'), findsOneWidget);
+      expect(typedIn(core, 'two-step.password'), _password);
+      expect(typedIn(core, 'two-step.code'), isEmpty);
+    });
+  }
 
   screenTest('a change in another window shows by itself, and closes what was open', (core) async {
     await open(core, left: 3);

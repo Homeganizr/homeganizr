@@ -27,6 +27,7 @@ type TwoStep interface {
 const (
 	codeSecondStepOver   = "second_step_over"
 	codeWrongCode        = "wrong_code"
+	codeTooManyCodes     = "too_many_codes"
 	codeTwoStepOn        = "two_step_on"
 	codeTwoStepOff       = "two_step_off"
 	codeTwoStepSetupOver = "two_step_setup_over"
@@ -66,7 +67,7 @@ func (h *Handler) CompleteSignIn(ctx context.Context, req gen.CompleteSignInRequ
 		return gen.CompleteSignIn422JSONResponse(refuse(ctx, wrongCode())), nil
 	case errors.As(err, &tooMany):
 		return gen.CompleteSignIn429JSONResponse{
-			Body:    refuse(ctx, refusal{status: http.StatusTooManyRequests, code: codeTooManyAttempts, id: i18n.ErrorTooManyAttempts}),
+			Body:    tooManyAttempts(ctx, tooMany).Body,
 			Headers: gen.CompleteSignIn429ResponseHeaders{RetryAfter: retryAfter(tooMany.RetryAfter)},
 		}, nil
 	}

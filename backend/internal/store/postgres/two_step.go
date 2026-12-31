@@ -29,7 +29,10 @@ func (r *TwoStepRepository) Get(ctx context.Context, memberID uuid.UUID) (store.
 		return store.TwoStep{}, err
 	}
 	row, err := q.GetTwoStep(ctx, memberID)
-	return store.TwoStep(row), notFound(err)
+	return store.TwoStep{
+		MemberID: row.MemberID, Secret: row.Secret, ExpiresAt: row.ExpiresAt, ConfirmedAt: row.ConfirmedAt, LastStep: row.LastStep,
+		WrongCodes: int(row.WrongCodes), CodesWaitUntil: row.CodesWaitUntil,
+	}, notFound(err)
 }
 
 func (r *TwoStepRepository) Confirm(ctx context.Context, memberID uuid.UUID, step int64, at time.Time) error {
@@ -46,6 +49,14 @@ func (r *TwoStepRepository) UseCode(ctx context.Context, memberID uuid.UUID, ste
 		return err
 	}
 	return changedOne(q.UseTwoStepCode(ctx, gen.UseTwoStepCodeParams{MemberID: memberID, Step: step}))
+}
+
+func (r *TwoStepRepository) SaveWrongCodes(ctx context.Context, memberID uuid.UUID, wrong int, until *time.Time) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	return changedOne(q.SaveWrongCodes(ctx, gen.SaveWrongCodesParams{MemberID: memberID, WrongCodes: clampInt32(wrong), CodesWaitUntil: until}))
 }
 
 func (r *TwoStepRepository) Delete(ctx context.Context, memberID uuid.UUID) (bool, error) {

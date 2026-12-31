@@ -25,7 +25,27 @@ const (
 	SecondStepLifetime = 5 * time.Minute
 	// secondStepTries is how many wrong codes end it.
 	secondStepTries = 5
+
+	// LimitTwoStepCodes names the limit on the wrong codes of a member's
+	// authenticator app: freeWrongCodes since the last right one, then each
+	// further one makes the next wait, for firstCodeWait at first, twice as long
+	// each time, up to maxCodeWait. Neither time nor a new password starts the
+	// count again: whoever knows the password could otherwise guess for as long
+	// as they like, and one code in some 300,000 is right.
+	LimitTwoStepCodes = "two_step_codes"
+	freeWrongCodes    = 10
+	firstCodeWait     = 15 * time.Minute
+	maxCodeWait       = 24 * time.Hour
 )
+
+// codeWait is how long the next code of the app waits after wrong ones.
+func codeWait(wrong int) time.Duration {
+	if wrong < freeWrongCodes {
+		return 0
+	}
+	// Seven doublings are past the maximum.
+	return min(firstCodeWait<<min(wrong-freeWrongCodes, 7), maxCodeWait)
+}
 
 // Why a code is refused.
 var (
@@ -111,6 +131,12 @@ const (
 // or with recovery one of their recovery codes. It runs inside a transaction
 // that holds the member's row, so that of two requests with one code a single
 // one finds it unused. ErrTwoStepOff when the member has no two-step sign-in.
+//
+// A wrong code of the app is counted for the member, and after too many the next
+// one is not looked at for a while (*TooManyError of LimitTwoStepCodes). Only
+// someone who gave the right password gets here, so a stranger cannot make the
+// member wait. A recovery code is too long to guess: it never waits, and stays
+// the way in for a member whose codes do.
 func (s *AccountService) takeCode(ctx context.Context, memberID uuid.UUID, typed string, recovery bool) (acceptedCode, error) {
 	two, err := s.TwoStep.Get(ctx, memberID)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && two.ConfirmedAt == nil) {
@@ -121,9 +147,13 @@ func (s *AccountService) takeCode(ctx context.Context, memberID uuid.UUID, typed
 	}
 	if code, ok := appCode(typed); ok {
 		// The time is read here: the wait for the member's row can be long.
-		step, ok := matchTOTP(two.Secret, code, s.now(), two.LastStep)
+		now := s.now()
+		if two.CodesWaitUntil != nil && now.Before(*two.CodesWaitUntil) {
+			return codeWrong, &TooManyError{Limit: LimitTwoStepCodes, RetryAfter: two.CodesWaitUntil.Sub(now)}
+		}
+		step, ok := matchTOTP(two.Secret, code, now, two.LastStep)
 		if !ok {
-			return codeWrong, nil
+			return codeWrong, s.countWrongCode(ctx, two, now)
 		}
 		err := s.TwoStep.UseCode(ctx, memberID, step)
 		if errors.Is(err, store.ErrNotFound) {
@@ -142,16 +172,28 @@ func (s *AccountService) takeCode(ctx context.Context, memberID uuid.UUID, typed
 	return codeOfRecovery, nil
 }
 
-// waitingSignIn is a sign-in that waits for a code, as CompleteSignIn found it,
-// with its try counted.
+// countWrongCode counts a wrong code of the member's app.
+func (s *AccountService) countWrongCode(ctx context.Context, two store.TwoStep, now time.Time) error {
+	wrong := two.WrongCodes + 1
+	var until *time.Time
+	if wait := codeWait(wrong); wait > 0 {
+		at := now.Add(wait)
+		until = &at
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "codes of an authenticator app paused",
+			memberAttr(two.MemberID), observability.Millis(keyPauseMS, wait))
+	}
+	return s.TwoStep.SaveWrongCodes(ctx, two.MemberID, wrong, until)
+}
+
+// waitingSignIn is a sign-in that waits for a code, as CompleteSignIn found it.
 type waitingSignIn struct {
 	memberID  uuid.UUID
+	email     string
 	proofHash []byte
 	// dev is the remembered device the password was given from, and counted its
-	// count with this try; nil for an ordinary sign-in, whose try is try.
+	// count with this try; nil for an ordinary sign-in.
 	dev     *store.Device
 	counted store.Tries
-	try     countedTry
 }
 
 // CompleteSignIn starts the session of a member who gave their password (SignIn,
@@ -163,12 +205,14 @@ type waitingSignIn struct {
 // used, run out, or ended by secondStepTries wrong codes, by a new password or
 // by turning two-step sign-in off. ErrWrongCode for a code that is not right.
 //
-// A wrong code counts as a wrong password: on the remembered device the password
-// was given from, or under the email, its pair with the address, the address and
-// the network (*TooManyError while one of them waits). It is counted before it
-// is looked at, so codes sent together cannot exceed the ladder. Only a right
-// code starts the count again: a right password does not (SignIn), or whoever
-// knows the password could guess codes without end.
+// A wrong code counts for the member (takeCode; *TooManyError while their codes
+// wait), and as a wrong password too: on the remembered device the password was
+// given from, which then waits as well, or under the email, its pair with the
+// address, the address and the network. The pauses of these four do not hold a
+// code back: a stranger who guesses passwords can cause them, and the link of a
+// forgotten password has to stay the way round them. Only a right code starts a
+// count again: a right password does not (SignIn), or whoever knows it could
+// guess codes without end.
 func (s *AccountService) CompleteSignIn(ctx context.Context, proof, code string, client Client) (SignedIn, error) {
 	// It acts for nobody yet, whatever session the browser still holds.
 	ctx = auth.Without(ctx)
@@ -247,13 +291,19 @@ func (s *AccountService) CompleteSignIn(ctx context.Context, proof, code string,
 		// The code was not judged, or its session did not start.
 		s.giveBackCode(ctx, w)
 		return SignedIn{}, err
-	case ended:
-		return SignedIn{}, ErrSecondStepOver
-	case !opened:
-		return SignedIn{}, ErrWrongCode
 	}
 	if w.dev == nil {
-		w.try.right(ctx)
+		// Counted only now that it was judged; a count that is paused already
+		// stays as it is.
+		if try, err := s.countTry(ctx, LimitSignIn, s.signInLimits(client, w.email), now); err == nil && opened {
+			try.right(ctx)
+		}
+	}
+	if ended {
+		return SignedIn{}, ErrSecondStepOver
+	}
+	if !opened {
+		return SignedIn{}, ErrWrongCode
 	}
 	s.sessionStarted(ctx, w.memberID, grant)
 	log := observability.FromContext(ctx)
@@ -270,13 +320,11 @@ func (s *AccountService) CompleteSignIn(ctx context.Context, proof, code string,
 }
 
 // findWaitingSignIn finds the sign-in that proof and the browser's cookie
-// belong to, and counts a try at its code. A pair that belongs to none is
-// counted as a wrong try from the network address.
+// belong to, and counts a try at its code on the remembered device, if the
+// password was given from one. A pair that belongs to none is counted as a wrong
+// try from the network address.
 func (s *AccountService) findWaitingSignIn(ctx context.Context, proof string, client Client, now time.Time) (waitingSignIn, error) {
-	var (
-		w    waitingSignIn
-		cred store.Credential
-	)
+	var w waitingSignIn
 	proofHash, known := sessionTokenHash(proof)
 	if cookieHash := secondStepCookie(ctx); known && cookieHash != nil {
 		err := s.Tx.Do(ctx, func(ctx context.Context) error {
@@ -289,7 +337,8 @@ func (s *AccountService) findWaitingSignIn(ctx context.Context, proof string, cl
 			}
 			w.memberID, w.proofHash = step.MemberID, proofHash
 			if step.DeviceID == nil {
-				cred, err = s.Credentials.GetByMember(ctx, step.MemberID)
+				cred, err := s.Credentials.GetByMember(ctx, step.MemberID)
+				w.email = cred.Email
 				return err
 			}
 			dev, err := s.Devices.GetForUpdate(ctx, step.MemberID, *step.DeviceID)
@@ -315,22 +364,15 @@ func (s *AccountService) findWaitingSignIn(ctx context.Context, proof string, cl
 		}
 		return waitingSignIn{}, ErrSecondStepOver
 	}
-	if w.dev == nil {
-		var err error
-		if w.try, err = s.countTry(ctx, LimitSignIn, s.signInLimits(client, cred.Email), now); err != nil {
-			return waitingSignIn{}, err
-		}
-	}
 	return w, nil
 }
 
-// giveBackCode takes back the try of a code that was not judged.
+// giveBackCode takes back the try, on a remembered device, of a code that was
+// not judged.
 func (s *AccountService) giveBackCode(ctx context.Context, w waitingSignIn) {
 	if w.dev != nil {
 		s.settleDevice(ctx, *w.dev, w.counted, false)
-		return
 	}
-	w.try.giveBack(ctx, triesNetwork, triesAddress, triesPair, triesEmail)
 }
 
 // secondStepCookie is the hash of the browser's half of the proof, or nil.

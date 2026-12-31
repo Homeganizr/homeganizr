@@ -106,7 +106,7 @@ class _TwoStepPanelState extends ConsumerState<TwoStepPanel> {
     final failed = texts.passwordFailed;
     final words = refused.words ?? failed;
     switch (refused.code) {
-      case 'wrong_code':
+      case 'wrong_code' || 'too_many_codes':
         _code.clear();
         _problem.show(words, _Field.code, isHere);
       // It changed elsewhere, or the key is too old: the state, which is read again, says how it is now.

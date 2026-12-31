@@ -591,8 +591,9 @@ type keptDevice struct {
 // to that session (auth.WithoutSessionGuard): it is its own check. passwordGiven
 // says that the member's password was right for this request: the new session
 // then starts now and the device's count of wrong tries starts again, as at a
-// sign-in (but with two-step sign-in, where only a code does that). Otherwise it takes the start of the one it replaces, and the count
-// stays. auth.ErrNotSignedIn when the session was ended meanwhile.
+// sign-in. Otherwise, and always for a member who has two-step sign-in on (a
+// sign-in takes their code too), it takes the start of the one it replaces, and
+// the count stays. auth.ErrNotSignedIn when the session was ended meanwhile.
 func (s *AccountService) keepOnlyThisDevice(ctx context.Context, id auth.Identity, tokenHash []byte, now time.Time, passwordGiven bool) (keptDevice, error) {
 	if err := s.Members.HoldExclusive(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
 		return keptDevice{}, auth.ErrNotSignedIn
@@ -631,15 +632,15 @@ func (s *AccountService) keepOnlyThisDevice(ctx context.Context, id auth.Identit
 	if !slices.ContainsFunc(out.ended, func(e store.EndedSession) bool { return bytes.Equal(e.TokenHash, id.SessionKey) }) {
 		return keptDevice{}, auth.ErrNotSignedIn
 	}
-	born := asking.CreatedAt
-	if passwordGiven {
-		born = now
-	}
 	twoStep, err := s.hasTwoStep(ctx, id.MemberID)
 	if err != nil {
 		return keptDevice{}, err
 	}
-	if out.grant, err = s.startSessionBorn(ctx, id.MemberID, tokenHash, now, born, &known, passwordGiven && !twoStep); errors.Is(err, store.ErrNotFound) {
+	asSignIn, born := passwordGiven && !twoStep, asking.CreatedAt
+	if asSignIn {
+		born = now
+	}
+	if out.grant, err = s.startSessionBorn(ctx, id.MemberID, tokenHash, now, born, &known, asSignIn); errors.Is(err, store.ErrNotFound) {
 		return keptDevice{}, auth.ErrNotSignedIn
 	} else if err != nil {
 		return keptDevice{}, err

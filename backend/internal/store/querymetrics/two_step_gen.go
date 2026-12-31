@@ -124,6 +124,13 @@ func (r *TwoStepRepository) ReplaceRecoveryCodes(ctx context.Context, memberID u
 	return err
 }
 
+func (r *TwoStepRepository) SaveWrongCodes(ctx context.Context, memberID uuid.UUID, wrong int, until *time.Time) error {
+	start := time.Now()
+	err := r.next.SaveWrongCodes(ctx, memberID, wrong, until)
+	r.c.observe("two_step", "SaveWrongCodes", start, err)
+	return err
+}
+
 func (r *TwoStepRepository) UseCode(ctx context.Context, memberID uuid.UUID, step int64) error {
 	start := time.Now()
 	err := r.next.UseCode(ctx, memberID, step)

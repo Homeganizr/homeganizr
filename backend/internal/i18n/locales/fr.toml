@@ -1001,6 +1001,9 @@ other = "Cette étape est terminée. Reconnecte-toi avec ton e-mail et ton mot d
 ["error.wrong_code.again"]
 other = "Ce code n'a pas fonctionné. Chaque code ne sert qu'une fois : réessaie avec un nouveau code."
 
+["error.too_many_codes.wait"]
+other = "Trop d'essais avec des codes de l'application. Utilise un code de récupération, ou réessaie plus tard. L'attente peut durer jusqu'à un jour."
+
 ["error.two_step_on.already"]
 other = "La connexion en deux étapes est déjà activée."
 

@@ -239,15 +239,17 @@ func (q *Queries) GetSecondStep(ctx context.Context, arg GetSecondStepParams) (G
 }
 
 const getTwoStep = `-- name: GetTwoStep :one
-SELECT member_id, secret, expires_at, confirmed_at, last_step FROM two_step WHERE member_id = $1
+SELECT member_id, secret, expires_at, confirmed_at, last_step, wrong_codes, codes_wait_until FROM two_step WHERE member_id = $1
 `
 
 type GetTwoStepRow struct {
-	MemberID    uuid.UUID
-	Secret      []byte
-	ExpiresAt   *time.Time
-	ConfirmedAt *time.Time
-	LastStep    int64
+	MemberID       uuid.UUID
+	Secret         []byte
+	ExpiresAt      *time.Time
+	ConfirmedAt    *time.Time
+	LastStep       int64
+	WrongCodes     int32
+	CodesWaitUntil *time.Time
 }
 
 func (q *Queries) GetTwoStep(ctx context.Context, memberID uuid.UUID) (GetTwoStepRow, error) {
@@ -259,6 +261,8 @@ func (q *Queries) GetTwoStep(ctx context.Context, memberID uuid.UUID) (GetTwoSte
 		&i.ExpiresAt,
 		&i.ConfirmedAt,
 		&i.LastStep,
+		&i.WrongCodes,
+		&i.CodesWaitUntil,
 	)
 	return i, err
 }
@@ -320,6 +324,25 @@ func (q *Queries) PutTwoStepSetup(ctx context.Context, arg PutTwoStepSetupParams
 	return result.RowsAffected(), nil
 }
 
+const saveWrongCodes = `-- name: SaveWrongCodes :execrows
+UPDATE two_step SET wrong_codes = $1, codes_wait_until = $2
+WHERE member_id = $3 AND confirmed_at IS NOT NULL
+`
+
+type SaveWrongCodesParams struct {
+	WrongCodes     int32
+	CodesWaitUntil *time.Time
+	MemberID       uuid.UUID
+}
+
+func (q *Queries) SaveWrongCodes(ctx context.Context, arg SaveWrongCodesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveWrongCodes, arg.WrongCodes, arg.CodesWaitUntil, arg.MemberID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const useRecoveryCode = `-- name: UseRecoveryCode :execrows
 DELETE FROM recovery_codes WHERE member_id = $1 AND code_hash = $2
 `
@@ -338,7 +361,8 @@ func (q *Queries) UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams
 }
 
 const useTwoStepCode = `-- name: UseTwoStepCode :execrows
-UPDATE two_step SET last_step = $1 WHERE member_id = $2 AND confirmed_at IS NOT NULL AND last_step < $1
+UPDATE two_step SET last_step = $1, wrong_codes = 0, codes_wait_until = NULL
+WHERE member_id = $2 AND confirmed_at IS NOT NULL AND last_step < $1
 `
 
 type UseTwoStepCodeParams struct {
@@ -346,7 +370,8 @@ type UseTwoStepCodeParams struct {
 	MemberID uuid.UUID
 }
 
-// A code of a step that is not after the last one accepted changes nothing.
+// A code of a step that is not after the last one accepted changes nothing. One
+// that is taken starts the count of wrong codes again.
 func (q *Queries) UseTwoStepCode(ctx context.Context, arg UseTwoStepCodeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, useTwoStepCode, arg.Step, arg.MemberID)
 	if err != nil {

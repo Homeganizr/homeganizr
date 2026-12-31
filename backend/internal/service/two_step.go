@@ -250,7 +250,8 @@ func (s *TwoStepService) ReplaceRecoveryCodes(ctx context.Context, password, cod
 // withCode runs act in the transaction that uses up the code, for the signed-in
 // member who gives their password and a code (with recovery, also a recovery
 // code). The two are one try, counted on the device as a wrong password is
-// (*TooManyError while it waits), and only both right start the count again.
+// (*TooManyError while it waits, or while the codes of the member's app do), and
+// only both right start the count again.
 // ErrTwoStepOff, ErrWrongPassword or ErrWrongCode, and then nothing is done.
 func (s *TwoStepService) withCode(ctx context.Context, password, code string, recovery bool, act func(ctx context.Context, memberID uuid.UUID) error) (Me, acceptedCode, error) {
 	a := s.accounts

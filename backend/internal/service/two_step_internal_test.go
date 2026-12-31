@@ -120,3 +120,13 @@ func TestNoSessionStartsWithoutTheSecondStep(t *testing.T) {
 	_, err := s.startSession(t.Context(), uuid.New(), []byte("hash"), time.Now(), nil)
 	require.ErrorIs(t, err, errSecondStepSkipped)
 }
+
+// The wait after wrong codes grows up to a day, and never ends for good.
+func TestHowLongCodesWait(t *testing.T) {
+	t.Parallel()
+	for wrong, want := range map[int]time.Duration{
+		0: 0, 9: 0, 10: 15 * time.Minute, 11: 30 * time.Minute, 12: time.Hour, 16: 16 * time.Hour, 17: 24 * time.Hour, 18: 24 * time.Hour, 1 << 30: 24 * time.Hour,
+	} {
+		assert.Equal(t, want, codeWait(wrong), wrong)
+	}
+}

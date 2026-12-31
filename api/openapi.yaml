@@ -346,9 +346,13 @@ paths:
                 $ref: "#/components/schemas/Error"
         "429":
           description: >-
-            Too many wrong tries (code too_many_attempts), as at signIn. The
-            code was not looked at. The Retry-After header says how many
-            seconds to wait.
+            Too many wrong tries from this device or address (code
+            too_many_attempts), as at signIn; or too many wrong codes of the
+            member's authenticator app, from anywhere (code too_many_codes):
+            after 10 since the last right one, the next waits 15 minutes, then
+            30 and so on up to a day. A recovery code never waits for those.
+            The code was not looked at, and the proof still works. The
+            Retry-After header says how many seconds to wait.
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -4447,7 +4451,9 @@ components:
         operation says what its limit counts), or too many wrong passwords or
         codes from this device (code too_many_attempts): the device's wrong tries are
         counted together with its wrong tries at sign-in, and after five in a
-        row it waits 1 minute, then 2, 4, 8 and at most 15. Nothing was
+        row it waits 1 minute, then 2, 4, 8 and at most 15. Where a code of
+        an authenticator app is asked for, too many wrong ones from anywhere
+        make the next wait too (code too_many_codes), as at completeSignIn. Nothing was
         created or sent, and the member stays signed in. The Retry-After
         header says how many seconds to wait.
       headers:
