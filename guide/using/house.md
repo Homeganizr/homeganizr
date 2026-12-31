@@ -25,6 +25,16 @@ A household holds up to five people, waiting invites included. The server limits
 
 Press "Remove" next to the member, then "Remove member" to confirm. The person can no longer sign in. Their tasks stay, with nobody on them. You cannot undo this.
 
+## Turn off two-step sign-in for a member (owner)
+
+The list shows "Two-step sign-in" next to each member who has it on. If a member lost their phone and their recovery codes, you can turn it off for them:
+
+1. Make sure that the request really comes from them.
+2. Press "Turn off two-step sign-in" next to the member.
+3. Type your password and press the key of the same name.
+
+The member then signs in with their password alone and can turn it on again on [Me](me.md). They stay signed in where they are. You cannot turn it on for someone else. You turn off your own on Me.
+
 ## Make another member the owner (owner)
 
 1. Press "Make owner" next to the member.

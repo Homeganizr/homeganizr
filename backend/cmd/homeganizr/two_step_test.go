@@ -868,6 +868,7 @@ func TestTheServersCommandTurnsItOff(t *testing.T) { //nolint:paralleltest // it
 	for email, want := range map[string]string{"nobody@example.com": "no member", "no-address": "not an email address"} {
 		out, logs, err := run(email)
 		require.ErrorContains(t, err, want)
+		assert.Contains(t, observability.Err(err).Value.String(), want, "what the person who ran it reads")
 		assert.NotContains(t, err.Error()+logs.Text()+out, email)
 	}
 	assert.True(t, s.twoStep(t, ada).Enabled)

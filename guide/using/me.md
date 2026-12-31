@@ -1,6 +1,6 @@
 ---
 title: The Me screen
-summary: Your name, colour, email, password, language and devices.
+summary: Your name, colour, email, password, two-step sign-in, language and devices.
 weight: 14
 ---
 
@@ -13,6 +13,7 @@ Press the key with your first letter to open "Me". Only you can change what is h
 | "Profile" | Change your name and "Colour". Two members cannot have the same colour. Press "Save". |
 | "Email" | Change the email that you sign in with. |
 | "Password" | Change your password. |
+| "Two-step sign-in" | Ask for a code from your phone at each sign-in. |
 | "Language" | See [Languages](languages.md). |
 | "Time format" | Choose "12-hour" or "24-hour". |
 | "Notifications" | Phone and tablet only. See [Notifications](notifications.md). |
@@ -33,6 +34,25 @@ Your email does not change until you do the last step. The old address gets a sh
 ## Change your password
 
 Type your current password and the new one. Press "Change password". This device stays signed in. Each other device is signed out.
+
+## Two-step sign-in
+
+With two-step sign-in, a password is not enough to sign in to your account. The app also asks for a code of 6 digits. An authenticator app on your phone shows this code and changes it every 30 seconds. Any app that reads a QR code for "TOTP" codes works, and many password managers do too. It is off until you turn it on.
+
+To turn it on:
+
+1. Under "Two-step sign-in", type your password and press "Turn on".
+2. Scan the QR code with your authenticator app, or copy the key into it. On a phone or tablet, you can also press "Open in an authenticator app".
+3. Type the code that the authenticator app shows and press "Confirm". You have 15 minutes.
+4. Copy the 10 recovery codes and keep them somewhere safe. The app shows them only this once.
+
+From then on, the app asks for a code at every sign-in, on every device. Devices that are signed in stay signed in. Agents work as before.
+
+A recovery code signs you in when you do not have your authenticator app. Each one works once. The panel shows how many are left. To replace them all, press "Make new recovery codes" and give your password and a code from your authenticator app.
+
+To turn it off, press "Turn off" and give your password and a code. A recovery code works here too. If you change phones, turn it off and on again to add the new one.
+
+If you lost your phone and your recovery codes, the owner can [turn it off for you](house.md). If you are the owner, the person who runs the server [can do it](../hosting/troubleshooting.md).
 
 ## Devices
 
