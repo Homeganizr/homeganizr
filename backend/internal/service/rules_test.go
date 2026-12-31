@@ -71,23 +71,23 @@ func TestMemberLimiter(t *testing.T) {
 	l := NewMemberLimiter(60, 3, func() time.Time { return now })
 	a, b := uuid.New(), uuid.New()
 	for range 3 {
-		ok, _ := l.Allow(a)
+		ok, _ := l.Allow(t.Context(), a)
 		assert.True(t, ok)
 	}
-	ok, wait := l.Allow(a)
+	ok, wait := l.Allow(t.Context(), a)
 	assert.False(t, ok)
 	assert.Equal(t, time.Second, wait)
-	ok, _ = l.Allow(b)
+	ok, _ = l.Allow(t.Context(), b)
 	assert.True(t, ok, "members do not share a bucket")
 
 	now = now.Add(time.Second)
-	ok, _ = l.Allow(a)
+	ok, _ = l.Allow(t.Context(), a)
 	assert.True(t, ok, "one a second refills")
-	ok, _ = l.Allow(a)
+	ok, _ = l.Allow(t.Context(), a)
 	assert.False(t, ok)
 
 	// Idle buckets are dropped.
 	now = now.Add(time.Hour)
-	l.Allow(b)
+	l.Allow(t.Context(), b)
 	assert.Len(t, l.buckets, 1)
 }

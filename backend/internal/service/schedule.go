@@ -83,7 +83,7 @@ func (s *ScheduleService) Preview(ctx context.Context, sch schedule.Schedule, ti
 	if !ok {
 		return SchedulePreview{}, errNotSignedIn
 	}
-	if allowed, retry := s.limiter.Allow(id.MemberID); !allowed {
+	if allowed, retry := s.limiter.Allow(ctx, id.MemberID); !allowed {
 		return SchedulePreview{}, &TooManyError{Limit: LimitPreview, RetryAfter: retry}
 	}
 	at, err := cleanTimeOfDay(timeOfDay, sch)
@@ -123,7 +123,7 @@ func (s *ScheduleService) PreviewEdit(ctx context.Context, taskID uuid.UUID, sch
 	if !ok {
 		return SchedulePreview{}, errNotSignedIn
 	}
-	if allowed, retry := s.limiter.Allow(id.MemberID); !allowed {
+	if allowed, retry := s.limiter.Allow(ctx, id.MemberID); !allowed {
 		return SchedulePreview{}, &TooManyError{Limit: LimitPreview, RetryAfter: retry}
 	}
 	if s.tasks == nil || s.occurrences == nil {

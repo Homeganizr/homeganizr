@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -34,16 +35,20 @@ const (
 
 func demoConfig(mode string) config.Config {
 	cfg := liveConfig()
+	cfg.HTTP.TrustedProxies = "192.0.2.1, 127.0.0.1, ::1" // X-Forwarded-For says who a visitor is
 	cfg.Demo = config.DemoConfig{
 		Mode: mode, ResetInterval: 24 * time.Hour, OwnerEmail: demoOwner, MemberEmail: demoMember, Password: testPassword,
 	}
 	return cfg
 }
 
+// visitors gives each visitor a network of their own.
+var visitors atomic.Int32
+
 func (s appStack) visitor(t *testing.T, email string) *browser {
 	t.Helper()
 	b := newBrowser()
-	rec := s.signInAs(t, b, home, email, testPassword)
+	rec := s.signInAs(t, b, fmt.Sprintf("2001:db8:%x::1", visitors.Add(1)), email, testPassword)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	return b
 }
@@ -336,6 +341,61 @@ func TestVisitorsOfAPublicDemoShareAnAccount(t *testing.T) {
 	rec := s.asBrowser(t, first, http.MethodGet, "/api/v1/devices", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, 1, strings.Count(rec.Body.String(), `"last_used_at"`), rec.Body.String())
+}
+
+// One visitor cannot use up what the others share: the devices of the account,
+// its live connections and its writes. A normal server counts per member only.
+func TestOneClientCannotUseUpAPublicDemo(t *testing.T) {
+	t.Parallel()
+	const other = "203.0.113.77"
+	cfg := demoConfig(config.DemoPublic)
+	cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst = 1, 2
+	s := newLiveStack(t, cfg)
+
+	var b *browser
+	for range service.SharedSignIns {
+		b = newBrowser()
+		require.Equal(t, http.StatusOK, s.signInAs(t, b, home, demoOwner, testPassword).Code)
+	}
+	full := s.signInAs(t, newBrowser(), home, demoMember, testPassword)
+	requireRefusal(t, full, http.StatusTooManyRequests, "too_many_attempts")
+	assert.NotEmpty(t, full.Header().Get("Retry-After"))
+	require.Equal(t, http.StatusOK, s.signInAs(t, b, home, demoOwner, testPassword).Code, "a known device takes no new place")
+	require.Equal(t, http.StatusOK, s.signInAs(t, newBrowser(), other, demoOwner, testPassword).Code)
+	s.clock.Advance(time.Hour)
+	require.Equal(t, http.StatusOK, s.signInAs(t, newBrowser(), home, demoOwner, testPassword).Code)
+
+	write := func(addr string) int {
+		return s.call(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "Now", "noDate", "", nil), "Cookie", b.header(), "X-Forwarded-For", addr).Code
+	}
+	assert.Equal(t, http.StatusCreated, write(home))
+	assert.Equal(t, http.StatusCreated, write(home))
+	assert.Equal(t, http.StatusTooManyRequests, write(home))
+	assert.Equal(t, http.StatusCreated, write(other))
+
+	var first *liveClient
+	for range demoConnectionsPerClient {
+		if l := s.open(t, b.session(), "X-Forwarded-For", home); first == nil {
+			first = l
+		}
+	}
+	_, resp, err := s.dial(t, b.session(), "X-Forwarded-For", home)
+	require.Error(t, err)
+	require.Equal(t, http.StatusTooManyRequests, resp.StatusCode)
+	s.open(t, b.session(), "X-Forwarded-For", other)
+	require.NoError(t, first.ws.CloseNow())
+	require.Eventually(t, func() bool {
+		ws, _, err := s.dial(t, b.session(), "X-Forwarded-For", home)
+		return ws != nil && err == nil
+	}, 5*time.Second, 20*time.Millisecond, "a closed connection gives its place back")
+}
+
+func TestANormalServerHasNoLimitPerClient(t *testing.T) {
+	t.Parallel()
+	s := newAppStack(t, demoConfig(config.DemoStore))
+	for range service.SharedSignIns + 2 {
+		require.Equal(t, http.StatusOK, s.signInAs(t, newBrowser(), home, demoOwner, testPassword).Code)
+	}
 }
 
 func TestADemoSendsNoEmail(t *testing.T) {

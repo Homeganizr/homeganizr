@@ -148,11 +148,11 @@ func NewAgentService(accounts *AccountService, tokens store.AgentTokenRepository
 }
 
 // allow takes one change from the member's bucket.
-func (s *AgentService) allow(member uuid.UUID) error {
+func (s *AgentService) allow(ctx context.Context, member uuid.UUID) error {
 	if s.limiter == nil {
 		return nil
 	}
-	if ok, retry := s.limiter.Allow(member); !ok {
+	if ok, retry := s.limiter.Allow(ctx, member); !ok {
 		return &TooManyError{Limit: LimitAgentWrites, RetryAfter: retry}
 	}
 	return nil
@@ -198,7 +198,7 @@ func (s *AgentService) UpdateSettings(ctx context.Context, change store.AgentSet
 	if !ok {
 		return store.AgentSettings{}, errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return store.AgentSettings{}, err
 	}
 	for _, name := range slices.Concat(change.SwitchOff, change.SwitchOn) {
@@ -321,7 +321,7 @@ func (s *AgentService) CreateToken(ctx context.Context, in NewAgentToken) (Creat
 	if !ok {
 		return CreatedAgentToken{}, errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return CreatedAgentToken{}, err
 	}
 	name, err := cleanTokenName(in.Name)
@@ -506,7 +506,7 @@ func (s *AgentService) RevokeToken(ctx context.Context, tokenID uuid.UUID) error
 	if !ok {
 		return errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return err
 	}
 	now := s.accounts.now()

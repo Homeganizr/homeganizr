@@ -125,7 +125,8 @@ type AccountConfig struct {
 	NetworkLimit int
 	// SharedAccounts: many strangers sign in as the same member (a public
 	// demo). A member then has up to SharedMaxDevices devices, and is shown
-	// only the one in use.
+	// only the one in use, and one client starts only SharedSignIns sessions
+	// an hour on new devices (countSharedSignIn).
 	SharedAccounts bool
 }
 
@@ -165,14 +166,17 @@ type AccountService struct {
 	// hashingWarn keeps the hashing queue's refusals to a few Warns, however
 	// many there are.
 	hashingWarn *warnLimiter
+	// sharedSignIns counts the sign-ins to shared accounts (devices.go).
+	sharedSignIns *requestLimiter
 }
 
 // NewAccountService returns the service.
 func NewAccountService(deps AccountDeps, cfg AccountConfig) *AccountService {
 	return &AccountService{
 		AccountDeps: deps, cfg: cfg,
-		tries:       newTryCounter(maxCounters),
-		hashingWarn: newWarnLimiter(hashingWarnEvery),
+		tries:         newTryCounter(maxCounters),
+		hashingWarn:   newWarnLimiter(hashingWarnEvery),
+		sharedSignIns: newRequestLimiter(deps.Limits, "shared_sign_ins"),
 	}
 }
 

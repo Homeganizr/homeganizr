@@ -45,7 +45,7 @@ func (s *HouseholdService) ChangeTimeZone(ctx context.Context, zone string) (sto
 		return store.Household{}, errNotSignedIn
 	}
 	t := s.Tasks
-	if err := t.allow(id.MemberID); err != nil {
+	if err := t.allow(ctx, id.MemberID); err != nil {
 		return store.Household{}, err
 	}
 	var h store.Household

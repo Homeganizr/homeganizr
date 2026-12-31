@@ -153,7 +153,7 @@ func (s *PictureService) set(ctx context.Context, of store.PictureOf, file io.Re
 	if !ok {
 		return store.Picture{}, errNotSignedIn
 	}
-	if err := allowed(s.UploadLimiter, id.MemberID, LimitPictures); err != nil {
+	if err := allowed(ctx, s.UploadLimiter, id.MemberID, LimitPictures); err != nil {
 		return store.Picture{}, err
 	}
 	leave, err := s.Gate.enter(ctx, id.MemberID)
@@ -329,7 +329,7 @@ func (s *PictureService) remove(ctx context.Context, of store.PictureOf, find fu
 	if !ok {
 		return errNotSignedIn
 	}
-	if err := allowed(s.Limiter, id.MemberID, LimitPlaceWrites); err != nil {
+	if err := allowed(ctx, s.Limiter, id.MemberID, LimitPlaceWrites); err != nil {
 		return err
 	}
 	var had bool

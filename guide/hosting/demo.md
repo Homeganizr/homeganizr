@@ -68,4 +68,10 @@ There is no first run and no setup code. Sign in with the first email as the own
 
 The server also resets the demo each time it starts. A reset signs everybody out and removes everything that visitors made, pictures and access tokens included.
 
-The limits on wrong sign-in tries work as on any server. Since visitors share the accounts, somebody who types many wrong passwords can pause the sign-in for the others, for up to an hour. If that happens often, raise `HOMEGANIZR_SIGN_IN_EMAIL_LIMIT`. If many people use the demo at the same time, also raise `HOMEGANIZR_TASKS_WRITE_RATE_PER_MINUTE` and `HOMEGANIZR_PLACES_WRITE_RATE_PER_MINUTE`, which count per member. See [Settings](settings.md).
+The limits on wrong sign-in tries work as on any server. Since visitors share the accounts, somebody who types many wrong passwords can pause the sign-in for the others, for up to an hour. If that happens often, raise `HOMEGANIZR_SIGN_IN_EMAIL_LIMIT`. See [Settings](settings.md).
+
+## What one visitor of a public demo can do
+
+So that one visitor cannot use up what everybody shares, a `public` server also counts by network address. One address can sign in 20 times an hour on new devices and keep 20 windows open at the same time, and the limits on changes count for each address instead of for each member. If your server is behind a reverse proxy, set `HOMEGANIZR_HTTP_TRUSTED_PROXIES`. Without it, all visitors have the address of the proxy and share these limits.
+
+This does not stop somebody who has many addresses. Such a person can still fill the demo or sign visitors out, until the next reset. A visitor can also change the names, the language and the time format of the shared accounts, and everybody who uses that account sees it until the reset.

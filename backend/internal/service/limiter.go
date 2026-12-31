@@ -1,24 +1,35 @@
 package service
 
 import (
+	"context"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 )
 
 // MemberLimiter is a token bucket per member, in this process's memory: a
 // member may make Burst requests at once, then RatePerMinute a minute. It
 // limits the schedule preview, which the task editor calls as the person
 // types. It protects the server from a runaway client; it does not guard a
-// secret (tries.go does).
+// secret (tries.go does). When many strangers share a member (PerClient), each
+// network they come from has a bucket of its own.
 type MemberLimiter struct {
 	mu        sync.Mutex
 	perSecond float64
 	burst     float64
 	now       func() time.Time
-	buckets   map[uuid.UUID]*bucket
+	perClient bool
+	buckets   map[bucketKey]*bucket
 	swept     time.Time
+}
+
+// bucketKey is whose bucket it is; client is "" unless perClient.
+type bucketKey struct {
+	member uuid.UUID
+	client string
 }
 
 type bucket struct {
@@ -37,21 +48,33 @@ func NewMemberLimiter(ratePerMinute, burst int, now func() time.Time) *MemberLim
 		perSecond: float64(ratePerMinute) / 60,
 		burst:     float64(max(burst, 1)),
 		now:       now,
-		buckets:   map[uuid.UUID]*bucket{},
+		buckets:   map[bucketKey]*bucket{},
 	}
+}
+
+// PerClient makes the limiter keep a bucket per member and client network (an
+// IPv4 address, an IPv6 /48), for a public demo, where one visitor must not use
+// up what the others may do. Call it before the first Allow. It returns l.
+func (l *MemberLimiter) PerClient() *MemberLimiter {
+	l.perClient = true
+	return l
 }
 
 // Allow takes one request from member's bucket. When it is empty it returns
 // false and how long until a request is allowed again.
-func (l *MemberLimiter) Allow(member uuid.UUID) (bool, time.Duration) {
+func (l *MemberLimiter) Allow(ctx context.Context, member uuid.UUID) (bool, time.Duration) {
+	key := bucketKey{member: member}
+	if l.perClient {
+		key.client = clientaddr.WidestKey(clientaddr.From(ctx))
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
 	l.sweep(now)
-	b, ok := l.buckets[member]
+	b, ok := l.buckets[key]
 	if !ok {
 		b = &bucket{tokens: l.burst, at: now}
-		l.buckets[member] = b
+		l.buckets[key] = b
 	}
 	if elapsed := now.Sub(b.at); elapsed > 0 {
 		b.tokens = min(l.burst, b.tokens+elapsed.Seconds()*l.perSecond)

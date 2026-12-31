@@ -11,6 +11,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
+	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
@@ -18,7 +19,7 @@ import (
 
 // Live is what the handler needs from the live hub.
 type Live interface {
-	Reserve(id auth.Identity) (*events.Reservation, error)
+	Reserve(id auth.Identity, client string) (*events.Reservation, error)
 }
 
 // WithLive gives the handler the live hub, which openLive needs. It returns
@@ -60,7 +61,7 @@ func (h *Handler) OpenLive(ctx context.Context, _ gen.OpenLiveRequestObject) (ge
 			status: http.StatusBadRequest, code: codeInvalidRequest, id: i18n.ErrorContractRequestMismatch,
 		})), nil
 	}
-	slot, err := h.live.Reserve(id)
+	slot, err := h.live.Reserve(id, clientaddr.WidestKey(clientaddr.From(ctx)))
 	switch {
 	case errors.Is(err, events.ErrTooManyConnections):
 		return gen.OpenLive429JSONResponse(refuse(ctx, refusal{

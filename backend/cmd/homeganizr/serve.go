@@ -36,6 +36,10 @@ import (
 
 const keyLayers = "layers"
 
+// demoConnectionsPerClient is how many live connections one client address may
+// hold on a public demo, whose visitors share those of one or two members.
+const demoConnectionsPerClient = 20
+
 func newServeCmd(version string, level *slog.LevelVar) *cobra.Command {
 	return &cobra.Command{
 		Use:   "serve",
@@ -565,13 +569,14 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	// The hub checks sessions through the account service, which publishes
 	// to the hub: the checker reaches the service once both exist.
 	var accounts *service.AccountService
-	maxConnections := cfg.Live.MaxConnectionsPerMember
+	maxConnections, perClient := cfg.Live.MaxConnectionsPerMember, 0
 	if cfg.Demo.Public() { // all its visitors are the same one or two members
-		maxConnections = max(maxConnections, service.SharedMaxDevices)
+		maxConnections, perClient = max(maxConnections, service.SharedMaxDevices), demoConnectionsPerClient
 	}
 	hub, err := events.NewHub(events.Config{
 		Version:                 w.version,
 		MaxConnectionsPerMember: maxConnections,
+		MaxConnectionsPerClient: perClient,
 		PingInterval:            cfg.Live.PingInterval,
 		SessionCheckInterval:    cfg.Live.SessionCheckInterval,
 		CheckTicker:             w.liveChecks,
@@ -594,29 +599,36 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 
 		SharedAccounts: cfg.Demo.Public(),
 	})
+	limiter := func(ratePerMinute, burst int) *service.MemberLimiter {
+		l := service.NewMemberLimiter(ratePerMinute, burst, now)
+		if cfg.Demo.Public() {
+			l.PerClient()
+		}
+		return l
+	}
 	schedules := service.NewScheduleService(now, households, tx,
-		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now)).WithTasks(tasks, occurrences)
+		limiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst)).WithTasks(tasks, occurrences)
 	placeService := &service.PlaceService{
 		Places: places, Pictures: pictures, Tasks: tasks, Members: members, Tx: tx, Now: now, Events: hub,
-		Limiter: service.NewMemberLimiter(cfg.Places.WriteRatePerMinute, cfg.Places.WriteBurst, now),
+		Limiter: limiter(cfg.Places.WriteRatePerMinute, cfg.Places.WriteBurst),
 	}
 	itemService := &service.ItemService{
 		Items: items, Places: places, Pictures: pictures, Members: members, Households: households, Tx: tx, Now: now, Events: hub,
 		Limiter:       placeService.Limiter,
-		SearchLimiter: service.NewMemberLimiter(service.SearchRatePerMinute, service.SearchBurst, now),
+		SearchLimiter: limiter(service.SearchRatePerMinute, service.SearchBurst),
 		SearchGate:    service.NewSearchGate(),
 	}
 	pictureService := &service.PictureService{
 		Pictures: pictures, Erasures: pictureErasures, Places: places, Items: items, Members: members, Files: w.pictures,
 		Tx: tx, Now: now, Events: hub,
 		Limiter:       placeService.Limiter,
-		UploadLimiter: service.NewMemberLimiter(cfg.Pictures.UploadRatePerMinute, cfg.Pictures.UploadBurst, now),
+		UploadLimiter: limiter(cfg.Pictures.UploadRatePerMinute, cfg.Pictures.UploadBurst),
 		Gate:          service.NewUploadGate(),
 		Max:           cfg.Pictures.MaxPerHousehold,
 	}
 	taskService := &service.TaskService{
 		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Tx: tx, Now: now, Events: hub,
-		Limiter:    service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
+		Limiter:    limiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst),
 		UndoWindow: cfg.Tasks.UndoWindow,
 	}
 	taskService.Items, itemService.Tasks = itemService, taskService
@@ -632,12 +644,12 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Lifetime: cfg.PasswordResets.Lifetime, RequestLimit: cfg.PasswordResets.RequestLimit,
 		RequestNetworkLimit: cfg.PasswordResets.RequestNetworkLimit, RecipientLimit: cfg.PasswordResets.RecipientLimit,
 	})
-	deviceService := service.NewDeviceService(accounts, service.NewMemberLimiter(service.DeviceWriteRatePerMinute, service.DeviceWriteBurst, now))
+	deviceService := service.NewDeviceService(accounts, limiter(service.DeviceWriteRatePerMinute, service.DeviceWriteBurst))
 	// The link of a change of email lasts as long as a reset link.
 	ownAccount := service.NewOwnAccountService(accounts, resetMail, w.publicOrigin, invites, membership, cfg.PasswordResets.Lifetime,
-		service.NewMemberLimiter(service.ProfileWriteRatePerMinute, service.ProfileWriteBurst, now))
+		limiter(service.ProfileWriteRatePerMinute, service.ProfileWriteBurst))
 	agents := service.NewAgentService(accounts, agentTokens,
-		service.NewMemberLimiter(cfg.AgentTokens.WriteRatePerMinute, cfg.AgentTokens.WriteBurst, now),
+		limiter(cfg.AgentTokens.WriteRatePerMinute, cfg.AgentTokens.WriteBurst),
 		service.AgentConfig{
 			FailureLimit: cfg.AgentTokens.FailureLimit, FailureNetworkLimit: cfg.AgentTokens.FailureNetworkLimit,
 			CreationLimit: cfg.AgentTokens.CreationLimit,

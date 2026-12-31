@@ -210,7 +210,7 @@ func (s *PlaceService) change(ctx context.Context, tasksToo bool, invalid error,
 	if !ok {
 		return false, errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return false, err
 	}
 	if invalid != nil {
@@ -266,17 +266,17 @@ func (s *PlaceService) lock(ctx context.Context, tasksToo bool) error {
 }
 
 // allow takes one write from the member's bucket.
-func (s *PlaceService) allow(member uuid.UUID) error {
-	return allowed(s.Limiter, member, LimitPlaceWrites)
+func (s *PlaceService) allow(ctx context.Context, member uuid.UUID) error {
+	return allowed(ctx, s.Limiter, member, LimitPlaceWrites)
 }
 
 // allowed takes one request from the member's bucket; a nil limiter limits
 // nothing.
-func allowed(limiter *MemberLimiter, member uuid.UUID, limit string) error {
+func allowed(ctx context.Context, limiter *MemberLimiter, member uuid.UUID, limit string) error {
 	if limiter == nil {
 		return nil
 	}
-	if ok, retry := limiter.Allow(member); !ok {
+	if ok, retry := limiter.Allow(ctx, member); !ok {
 		return &TooManyError{Limit: limit, RetryAfter: retry}
 	}
 	return nil

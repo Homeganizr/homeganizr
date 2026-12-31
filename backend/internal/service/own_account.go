@@ -103,7 +103,7 @@ func (s *OwnAccountService) UpdateProfile(ctx context.Context, name, colour *str
 		change.Colour = *colour
 	}
 	if s.limiter != nil {
-		if ok, retry := s.limiter.Allow(id.MemberID); !ok {
+		if ok, retry := s.limiter.Allow(ctx, id.MemberID); !ok {
 			return Me{}, &TooManyError{Limit: LimitProfileWrites, RetryAfter: retry}
 		}
 	}

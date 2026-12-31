@@ -243,7 +243,7 @@ func (s *TaskService) Pause(ctx context.Context, taskID uuid.UUID) (SavedTask, e
 	if !ok {
 		return SavedTask{}, errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return SavedTask{}, err
 	}
 	var task SavedTask
@@ -322,7 +322,7 @@ func (s *TaskService) Resume(ctx context.Context, taskID uuid.UUID) (SavedTask, 
 	if !ok {
 		return SavedTask{}, errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return SavedTask{}, err
 	}
 	occurrenceID, err := uuid.NewV7()
@@ -406,7 +406,7 @@ func (s *TaskService) Delete(ctx context.Context, taskID uuid.UUID) error {
 	if !ok {
 		return errNotSignedIn
 	}
-	if err := s.allow(id.MemberID); err != nil {
+	if err := s.allow(ctx, id.MemberID); err != nil {
 		return err
 	}
 	var closed uuid.UUID
