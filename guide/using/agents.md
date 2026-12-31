@@ -28,13 +28,13 @@ The page says to use the address of your server with `/mcp` at the end, and to s
 
 ## What an agent can do
 
-An agent can read your tasks, places, items and lists, and the members. With "Read and write" it can also add and change tasks, places and items, mark tasks done, and change your name, colour, language and time format. It can delete tasks, places and items.
+An agent can read your tasks, places, items and lists, and the members. With "Read and write" it can also do what you do on those screens: add, change and delete tasks, places and items; mark a task done, discard it, undo that, pause it and resume it; tick steps; change the quantity of an item; move and reorder places and items; set and remove pictures. It can also change your name, colour, language and time format.
 
 An agent cannot sign in, change your password or email, manage members or devices, make tokens or change the household settings.
 
 ## Revoke a token
 
-Press "Revoke" next to the token. It stops working at once. You cannot undo this.
+Press "Revoke" next to the token, then "Revoke token" to confirm. It stops working at once. You cannot undo this.
 
 ## Limits set by the owner
 

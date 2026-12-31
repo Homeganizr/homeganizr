@@ -62,7 +62,7 @@ The orchestrator hands each piece of work to a role. Each role's instructions ar
 | `design-reviewer` | Screenshots the built screen in a browser and compares it with the mockup |
 | `translator` | Fills in missing French and Spanish text after each change, looking at the screen each text appears on |
 | `integrator` | Git and GitHub mechanics: commits, pull requests and their descriptions, pre-push checks, issue and board upkeep |
-| `docs-checker` | Compares code with the docs and reports mismatches to the orchestrator |
+| `docs-checker` | Compares code with the docs and reports mismatches to the orchestrator, after a change to behaviour and before a release (see [[#The docs check]]) |
 
 ### Models
 
@@ -140,6 +140,29 @@ flowchart TD
 - Do not split an issue so that a pull request can close it. A partly fixed issue gets a comment saying what was fixed and stays open.
 - Run translation after any change to member-facing text, before QA. For a first translation of a new kind of text, have a separate fluent reviewer read it.
 - QA can exercise flows during development and review. Run the final walkthrough after the last fix, at phone and computer sizes. Request the walkthrough recording once, in that final brief. Keep the recording outside the repository and show it to the owner.
+
+### The docs check
+
+**The documents are checked against the code** (owner's decision, 2026-12-30). The `docs-checker` compares what the documents say with what the code does. It changes nothing and reports to the orchestrator.
+
+- **After a change to behaviour.** When a pull request has changed behaviour, a text on a screen or a setting, the `docs-checker` reads the notes in `docs/` and the pages in `guide/` that describe the change. When the documents are in the slice's pull request, the check runs before handover. When they come in a pull request of their own, the check runs before that pull request merges.
+- **Before a release.** No version tag is created until a check has read every note and guide page changed since the previous tag. Text that a check has already read at its current wording is not read again.
+- **Scope.** A check reads the changed text and the paragraphs it depends on, not the whole vault. A check of everything runs when the owner asks for one.
+- **Findings.** The orchestrator corrects a wrong document. When the code is wrong, or the documents do not settle the question, the finding is a code defect or a product decision: the orchestrator handles it as one, and the checker does not pick a side.
+- **In a cycle that merges without the owner**, the check does not hold a code merge. It holds the documents' pull request and the release.
+- **The report.** What the check could not verify is told to the owner with the release.
+
+```mermaid
+flowchart LR
+    Merge[Change to behaviour] --> Docs[Orchestrator writes the documents]
+    Docs --> Check[docs-checker compares them with the code]
+    Check -- wrong document --> Docs
+    Check -- code defect or product decision --> Orchestrator[Orchestrator decides or asks the owner]
+    Check -- no mismatch --> Ship[Documents merge]
+    Ship --> Tag{Every changed page checked?}
+    Tag -- yes --> Release[Version tag]
+    Tag -- no --> Check
+```
 
 ## Cycles that merge without the owner
 

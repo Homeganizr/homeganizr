@@ -13,7 +13,7 @@ Open [Me](me.md) and go to "Notifications". All switches are off at first. Your 
 | Switch | What you get |
 |---|---|
 | "A task at its time" | A notification at the time of a task that has a time. |
-| "Daily summary" | Once a day, the tasks of today. Nothing on a day with no task. |
+| "Daily summary" | Once a day, at the hour that you chose: the tasks of today that have no time, or a time at that hour or later. Nothing on a day with no such task. |
 | "Things to look at" | Once, when something new enters "Running low" or "Expiring soon". |
 
 Choose the hour of the daily notifications under "At". "Whose tasks" offers "Mine and nobody's", "Only mine" and "Everyone's".

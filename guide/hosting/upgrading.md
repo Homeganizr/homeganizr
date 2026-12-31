@@ -9,7 +9,7 @@ weight: 7
 An upgrade stops the app for a short time.
 
 1. Read the notes below for your versions.
-2. Make a backup: `docker compose run --rm backup now`.
+2. Make a backup. In `deploy/`, run `docker compose run --rm backup now`.
 3. Get the files of the new release. In the repository folder, run `git fetch --tags` and `git checkout v1.2.3`. Your `.env` stays.
 4. Set `HOMEGANIZR_IMAGE_TAG` in `deploy/.env` to the new version.
 5. In `deploy/`, run:
@@ -21,9 +21,18 @@ docker compose up -d
 docker compose ps
 ```
 
-The database changes run first. The app starts only when they end well. If they fail, set the earlier version again and run `docker compose up -d`.
+The database changes run first. The app starts only when they end well. If they fail, run `docker compose logs migrate` to see why.
 
-After a successful upgrade, the earlier version refuses the database. To go back, you must restore the backup that you made before the upgrade. See [Backups](backups.md).
+An upgrade can hold several database changes. As soon as one of them has succeeded, the earlier version refuses the database. So after a failed upgrade, you can set the earlier version again and run `docker compose up -d`, but it works only if no change succeeded.
+
+## Go back to the earlier version
+
+To go back after a change succeeded, you must restore the backup that you made before the upgrade.
+
+1. Check that the dump and the `pictures/` folder are in the backup folder, and that you have a copy of them on another computer.
+2. Get the files of the earlier release with `git checkout`, and set `HOMEGANIZR_IMAGE_TAG` in `deploy/.env` to the earlier version.
+3. In `deploy/`, run `docker compose down -v`. This deletes the database and the pictures on the server. The backup folder stays.
+4. Follow the steps of "Restore" in [Backups](backups.md), from step 3.
 
 ## Notes for specific versions
 

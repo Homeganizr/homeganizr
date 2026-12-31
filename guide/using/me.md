@@ -38,7 +38,7 @@ Type your current password and the new one. Press "Change password". This device
 
 A device that you signed in on is remembered, so that wrong guesses by other people do not hold you up. The list shows each browser or phone app and when you last used it. You can have 10. A device leaves the list after 90 days without use.
 
-Press "Remove" to sign out and forget a device. Press "Sign out everywhere else" to do this for every device except this one. Agent tokens stay.
+Press "Remove", then "Remove device" to confirm, to sign out and forget a device. Press "Sign out everywhere else", then the key of the same name to confirm, to do this for every device except this one. Agent tokens stay.
 
 ## Delete your account
 

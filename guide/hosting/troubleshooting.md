@@ -17,6 +17,7 @@ docker compose logs homeganizr
 |---|---|
 | The app restarts again and again | The log names the setting that is wrong. |
 | Nothing starts | Run `docker compose logs preflight`. It lists each bad password, proxy value or backup folder. |
+| The app does not start after an upgrade | Run `docker compose logs migrate`. It says which database change failed. See [Upgrades](upgrading.md). |
 | `postgres` is unhealthy on the first start | Run `docker compose logs postgres`. See [Install](install.md) before you delete anything. |
 | You cannot find the setup code | Look for `setup_code` in the log. A restart makes a new one. If you chose a code, it is not in the log. |
 | Emails do not arrive | Check the [email settings](email.md) and the log of your mail server. |
