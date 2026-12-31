@@ -25,7 +25,7 @@ A household holds up to five people, waiting invites included. The server limits
 
 Press "Remove" next to the member, then "Remove member" to confirm. The person can no longer sign in. Their tasks stay, with nobody on them. You cannot undo this.
 
-Their name and their email address are erased from the server, with their password, their devices and their agent tokens. An invite that waits for the same address is erased too. Text that someone typed in a task, a place or an item stays as it is, also when it contains their name. A backup made before the removal still holds their name and their address. You can invite the same address again: the person then joins as a new member.
+Their name and their email address are erased from the server, with their password, their devices, their agent tokens and their connected assistants. An invite that waits for the same address is erased too. Text that someone typed in a task, a place or an item stays as it is, also when it contains their name. A backup made before the removal still holds their name and their address. You can invite the same address again: the person then joins as a new member.
 
 ## Turn off two-step sign-in for a member (owner)
 

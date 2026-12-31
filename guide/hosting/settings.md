@@ -75,9 +75,9 @@ The app's own default for `HOMEGANIZR_VALKEY_URL` is empty. Never point two serv
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `HOMEGANIZR_AGENT_TOKENS_FAILURE_LIMIT` | `20` | Wrong tokens per hour from one network address. |
+| `HOMEGANIZR_AGENT_TOKENS_FAILURE_LIMIT` | `20` | Wrong tokens per hour from one network address. Wrong codes and tokens of connected assistants count too. |
 | `HOMEGANIZR_AGENT_TOKENS_FAILURE_NETWORK_LIMIT` | `200` | The same for one IPv6 block. |
-| `HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT` | `50` | Tokens one member can make in 30 days. |
+| `HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT` | `50` | Tokens one member can make in 30 days. Also how many assistants one member can connect in 30 days. |
 | `HOMEGANIZR_AGENT_TOKENS_WRITE_RATE_PER_MINUTE` | `10` | Changes to agent access per member per minute. |
 | `HOMEGANIZR_AGENT_TOKENS_WRITE_BURST` | `5` | Changes at once. |
 | `HOMEGANIZR_LIVE_PING_INTERVAL` | `30s` | How often the server checks an open window, at least `1s`. |

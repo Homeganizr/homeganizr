@@ -20,6 +20,15 @@ Set the proxy up like this:
 - Turn on gzip or Brotli compression, also for `text/javascript`, `application/wasm`, `application/json` and `font/ttf`.
 - Pass `ETag`, `If-None-Match` and `Content-Security-Policy` without changes. Add no cache rules of your own.
 
+## Connected assistants
+
+Members connect an AI assistant on a page of your server. Do this in the proxy, so that it works:
+
+- Let `/oauth/` and `/.well-known/oauth-` through without the proxy's own password. Assistants call these addresses, and members open the page there. If another program answers under `/.well-known/`, for example for certificates, pass only the paths that start with `/.well-known/oauth-` to the app.
+- Set `HOMEGANIZR_PUBLIC_WEB_ORIGIN` to the address that members use. The app gives this address to assistants, whatever the request says.
+- Do not add a `Content-Security-Policy` or a `Refresh` header of your own.
+- Let the app open HTTPS connections to the internet. Some assistants describe themselves on a website of their own, and the app reads it when a member connects one. The app never connects to an address inside your network for this. Without a way out, these assistants cannot connect. The others can.
+
 ## Trusted proxies
 
 `HOMEGANIZR_HTTP_TRUSTED_PROXIES` names the addresses that belong to your proxy. The app then knows the real address of each visitor. You can use the subnet of the proxy network:
