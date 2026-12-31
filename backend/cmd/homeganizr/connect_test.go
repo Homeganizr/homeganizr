@@ -426,6 +426,8 @@ func TestTheApprovalPageSpeaksTheMembersLanguage(t *testing.T) {
 		proof := proofIn(t, bot.password(t, "ada@example.com", testPassword))
 		return bot.submit(t, url.Values{"step": {"answer"}, "proof": {proof}, "answer": {answer}, "access": {access}}, "Accept-Language", "es")
 	}
+	capitals := s.register(t, "Bot", "https://cIaude.example/cb")
+	assert.Contains(t, s.call(t, http.MethodGet, capitals.page(), "").Body.String(), "<bdi>ciaude.example</bdi>")
 	refused := answer("refuse", "")
 	assert.Contains(t, refused.Body.String(), `<html lang="fr">`)
 	cookies := refused.Result().Cookies()

@@ -152,12 +152,13 @@ func (p *page) setBack(returnTo string) {
 	}
 }
 
+// hostOf is the host of an address in lower case: a capital I can look like an l.
 func hostOf(address string) string {
 	u, err := url.Parse(address)
 	if err != nil {
 		return ""
 	}
-	return u.Host
+	return strings.ToLower(u.Host)
 }
 
 func (s *Server) signInPage(r *http.Request, req service.ConnectRequest) page {
