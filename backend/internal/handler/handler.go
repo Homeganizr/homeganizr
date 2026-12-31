@@ -58,5 +58,20 @@ func (h *Handler) GetHealth(ctx context.Context, _ gen.GetHealthRequestObject) (
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "health check failed", observability.Err(err))
 		return gen.GetHealth503JSONResponse{Code: "unavailable", Message: i18n.RenderContext(ctx, i18n.ErrorUnavailableDependency, nil)}, nil
 	}
-	return gen.GetHealth200JSONResponse{Status: gen.Ok, Version: st.Version, MinimumAppVersion: appversion.Minimum}, nil
+	return gen.GetHealth200JSONResponse{Status: gen.Ok, Version: st.Version, MinimumAppVersion: appversion.Minimum, Demo: demoState(st.Demo)}, nil
+}
+
+// demoState is nil on a normal server: the answer then has no demo at all.
+func demoState(d *service.DemoState) *gen.Demo {
+	if d == nil {
+		return nil
+	}
+	out := &gen.Demo{Kind: gen.DemoStore, ResetsAt: d.ResetsAt}
+	if d.Public {
+		out.Kind = gen.DemoPublic
+	}
+	if d.SignIn != nil {
+		out.SignIn = &gen.DemoSignIn{Email: d.SignIn.Email, Password: d.SignIn.Password}
+	}
+	return out
 }

@@ -31,6 +31,9 @@ const (
 	// MaxDevices is how many current devices one member has: an eleventh
 	// takes the place of the one used longest ago.
 	MaxDevices = 10
+	// SharedMaxDevices is MaxDevices for the accounts of a public demo, whose
+	// visitors would otherwise sign each other out.
+	SharedMaxDevices = 500
 )
 
 // The limit on a member removing devices, kept in memory like
@@ -135,7 +138,7 @@ func (s *AccountService) startSessionBorn(ctx context.Context, memberID uuid.UUI
 			others = append(others, c.ID)
 		}
 	}
-	if over := len(others) - (MaxDevices - 1); over > 0 {
+	if over := len(others) - (s.maxDevices() - 1); over > 0 {
 		gone := others[:over]
 		if grant.ended, err = s.Devices.EndSessions(ctx, gone); err != nil {
 			return deviceGrant{}, err
@@ -181,6 +184,13 @@ func (s *AccountService) startSessionBorn(ctx context.Context, memberID uuid.UUI
 	}
 	grant.markers = device.Next(req.Markers, replaced, marker, live)
 	return grant, nil
+}
+
+func (s *AccountService) maxDevices() int {
+	if s.cfg.SharedAccounts {
+		return SharedMaxDevices
+	}
+	return MaxDevices
 }
 
 // liveMarkers tells which of the presented markers (all but replaced) belong to
@@ -411,7 +421,8 @@ func (s *DeviceService) List(ctx context.Context) ([]DeviceView, error) {
 		v := DeviceView{ID: r.ID, Browser: r.Browser, System: r.System, SignedIn: r.SignedIn, LastUsedAt: r.LastUsedAt, Current: r.ID == session.DeviceID}
 		if v.Current {
 			out = append([]DeviceView{v}, out...)
-		} else {
+		} else if !a.cfg.SharedAccounts { // the others are strangers'
+
 			out = append(out, v)
 		}
 	}

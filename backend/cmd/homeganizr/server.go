@@ -131,6 +131,7 @@ func newAPI(h gen.StrictServerInterface, metrics *observability.Metrics, cfg con
 		Authenticator: a.authenticator,
 		Carriers:      a.carriers,
 		Devices:       a.devices,
+		PublicDemo:    a.publicDemo,
 	})
 	if err != nil {
 		return nil, nil, err

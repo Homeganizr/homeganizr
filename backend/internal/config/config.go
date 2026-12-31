@@ -60,6 +60,7 @@ type Config struct {
 	Live            LiveConfig           `mapstructure:"live"`
 	PublicWebOrigin MaskedString         `mapstructure:"public-web-origin"`
 	SMTP            SMTPConfig           `mapstructure:"smtp"`
+	Demo            DemoConfig           `mapstructure:"demo"`
 }
 
 // LiveConfig is the live connection (GET /api/v1/live): the WebSocket that
@@ -450,6 +451,7 @@ func (c Config) Validate() error {
 			errs = append(errs, settingError{name, "must be positive"})
 		}
 	}
+	errs = append(errs, c.Demo.validate())
 	if _, err := clientaddr.ParseTrusted(c.HTTP.TrustedProxies); err != nil {
 		errs = append(errs, settingError{"http.trusted-proxies", "must list IP addresses or CIDR prefixes, separated by commas"})
 	}
@@ -470,7 +472,10 @@ func (c Config) ValidateServe() error {
 		errs = append(errs, errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL): the application role's connection"))
 	}
 	_, originErr := c.PublicOrigin()
-	_, smtpErr := c.SMTP.Sender()
+	var smtpErr error
+	if !c.Demo.On() { // a demo sends no email
+		_, smtpErr = c.SMTP.Sender()
+	}
 	return errors.Join(append(errs, originErr, smtpErr, c.Pictures.validate())...)
 }
 
@@ -519,6 +524,7 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.String("http.trusted-proxies", "", "comma-separated addresses or CIDR prefixes of reverse proxies whose X-Forwarded-For is believed (default: none)")
 	fs.Bool("session.cookie-secure", true, "send the session cookie over HTTPS only (turn off for plain-HTTP development)")
 	fs.String("setup.code", "", "the setup code the first run asks for, 12 to 256 characters (empty: the server makes one at each start and writes it in its log); no effect once the household exists")
+	addDemoFlags(fs)
 	fs.Int("preview.rate-per-minute", 120, "schedule previews a member may ask for per minute, after a burst")
 	fs.Int("preview.burst", 20, "schedule previews a member may ask for at once")
 	fs.Int("places.write-rate-per-minute", 60, "changes to places and items (add, rename, count, move, order, delete) a member may make per minute, after a burst")

@@ -143,3 +143,12 @@ type EmailChangeRepository struct {
 func NewEmailChangeRepository(next store.EmailChangeRepository) *EmailChangeRepository {
 	return &EmailChangeRepository{next: next}
 }
+
+// DemoRepository wraps a store.DemoRepository.
+type DemoRepository struct {
+	next store.DemoRepository
+}
+
+func NewDemoRepository(next store.DemoRepository) *DemoRepository {
+	return &DemoRepository{next: next}
+}

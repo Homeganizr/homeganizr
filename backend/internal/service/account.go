@@ -123,6 +123,10 @@ type AccountConfig struct {
 	// NetworkLimit wrong sign-in tries from one IPv6 /48 within
 	// NetworkWindow pause that /48 (tries.go).
 	NetworkLimit int
+	// SharedAccounts: many strangers sign in as the same member (a public
+	// demo). A member then has up to SharedMaxDevices devices, and is shown
+	// only the one in use.
+	SharedAccounts bool
 }
 
 // AccountDeps are the account service's collaborators.

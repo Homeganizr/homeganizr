@@ -21,6 +21,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
+	"github.com/homeganizr/homeganizr/backend/internal/mail"
 	"github.com/homeganizr/homeganizr/backend/internal/mcp"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
@@ -54,7 +55,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	log := observability.FromContext(ctx)
 	log.LogAttrs(ctx, slog.LevelInfo, "starting", slog.String(observability.KeyVersion, version))
 
-	sender, err := cfg.SMTP.Sender()
+	sender, err := mailSender(cfg)
 	if err != nil {
 		return err
 	}
@@ -113,6 +114,9 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	if err != nil {
 		return err
 	}
+	if err := prepareDemo(ctx, app, pool); err != nil {
+		return err
+	}
 	if err := app.setup.Announce(ctx); err != nil {
 		return fmt.Errorf("look for the household: %w", err)
 	}
@@ -131,7 +135,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	default:
 		log.LogAttrs(ctx, slog.LevelInfo, "serving the web app built into the binary")
 	}
-	public := newPublicHandler(apiHandler, mcpServer, metrics, cfg.HTTP, log, app.clients, agentsetup.New(origin, version), web)
+	public := newPublicHandler(apiHandler, mcpServer, metrics, cfg.HTTP, log, app.clients, agentsetup.New(origin, version, setupPageKind(cfg.Demo)), web)
 
 	var lc net.ListenConfig
 	publicLn, err := lc.Listen(ctx, "tcp", cfg.Addr)
@@ -172,6 +176,15 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 		defer close(erased)
 		observability.Guard(eraseCtx, func() { app.pictureEraser.Run(eraseCtx) })
 	}()
+	// And, on a demo server, the one that puts the demo back to how it began.
+	demoCtx, stopDemo := context.WithCancel(ctx)
+	demoDone := make(chan struct{})
+	go func() {
+		defer close(demoDone)
+		if app.demo != nil {
+			observability.Guard(demoCtx, func() { app.demo.Run(demoCtx) })
+		}
+	}()
 	// The live hub too. A signal cancels ctx, so its connections are closed
 	// ("going away") while the servers drain: a hijacked connection is not
 	// in-flight work net/http waits for.
@@ -198,6 +211,8 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	waitForRollForward(ctx, log, rolled, cfg.HTTP.ShutdownTimeout)
 	stopErase()
 	<-erased
+	stopDemo()
+	<-demoDone
 	// Connections still check their sessions in the database: closed before
 	// the pool.
 	stopMail()
@@ -213,6 +228,38 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	}
 	log.LogAttrs(ctx, slog.LevelInfo, "shutdown complete")
 	return nil
+}
+
+// mailSender delivers the emails, or drops them on a demo server.
+func mailSender(cfg config.Config) (service.MailSender, error) {
+	if cfg.Demo.On() {
+		return mail.Dropped{}, nil
+	}
+	return cfg.SMTP.Sender()
+}
+
+// prepareDemo puts the demo of a demo server to how it began, before anything
+// is served. A demo refuses the household of a normal server, and a normal
+// server the one of a demo: neither starts.
+func prepareDemo(ctx context.Context, app app, pool *pgxpool.Pool) error {
+	if app.demo == nil {
+		return service.CheckNoDemo(ctx, postgres.NewTransactor(pool), postgres.NewDemoRepository())
+	}
+	if err := app.demo.Start(ctx); err != nil {
+		return fmt.Errorf("start the demo: %w", err)
+	}
+	return nil
+}
+
+func setupPageKind(cfg config.DemoConfig) agentsetup.Kind {
+	switch {
+	case cfg.Public():
+		return agentsetup.PublicDemo
+	case cfg.On():
+		return agentsetup.Demo
+	default:
+		return agentsetup.Normal
+	}
 }
 
 // openPictures opens the picture storage and checks it. A folder that cannot be
@@ -291,6 +338,9 @@ type app struct {
 	passwords *service.Passwords
 	// hub holds the live connections; its Run must run beside the servers.
 	hub *events.Hub
+	// demo resets the household of a demo server; its Run must run beside the
+	// servers. Nil on a normal one.
+	demo *service.Demo
 }
 
 // runMail delivers the queued emails until ctx is cancelled, and returns once
@@ -501,15 +551,27 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		func(r store.AgentTokenRepository) store.AgentTokenRepository {
 			return cache.NewAgentTokenRepository(r)
 		})
+	demos := wire(c, store.DemoRepository(postgres.NewDemoRepository()),
+		func(r store.DemoRepository, l querylog.QueryLog) store.DemoRepository {
+			return querylog.NewDemoRepository(r, l)
+		},
+		func(r store.DemoRepository, g prometheus.Registerer) store.DemoRepository {
+			return querymetrics.NewDemoRepository(r, g)
+		},
+		func(r store.DemoRepository) store.DemoRepository { return cache.NewDemoRepository(r) })
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "repository chain wired", slog.Any(keyLayers, c.layers()))
 
 	tx := postgres.NewTransactor(pool, postgres.WithClock(now))
 	// The hub checks sessions through the account service, which publishes
 	// to the hub: the checker reaches the service once both exist.
 	var accounts *service.AccountService
+	maxConnections := cfg.Live.MaxConnectionsPerMember
+	if cfg.Demo.Public() { // all its visitors are the same one or two members
+		maxConnections = max(maxConnections, service.SharedMaxDevices)
+	}
 	hub, err := events.NewHub(events.Config{
 		Version:                 w.version,
-		MaxConnectionsPerMember: cfg.Live.MaxConnectionsPerMember,
+		MaxConnectionsPerMember: maxConnections,
 		PingInterval:            cfg.Live.PingInterval,
 		SessionCheckInterval:    cfg.Live.SessionCheckInterval,
 		CheckTicker:             w.liveChecks,
@@ -529,6 +591,8 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		EmailLimit:   cfg.SignIn.EmailLimit,
 		EmailWindow:  cfg.SignIn.EmailWindow,
 		NetworkLimit: cfg.SignIn.NetworkLimit,
+
+		SharedAccounts: cfg.Demo.Public(),
 	})
 	schedules := service.NewScheduleService(now, households, tx,
 		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now)).WithTasks(tasks, occurrences)
@@ -579,12 +643,24 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			CreationLimit: cfg.AgentTokens.CreationLimit,
 		})
 	setup := service.NewSetup(accounts, string(cfg.Setup.Code))
+	var demo *service.Demo
+	if cfg.Demo.On() {
+		if demo, err = service.NewDemo(ctx, service.DemoDeps{
+			Demo: demos, Members: members, Credentials: credentials, Places: places, Items: items, Tasks: tasks, Occurrences: occurrences,
+			Tx: tx, Passwords: passwords, Events: hub, Now: now,
+		}, service.DemoConfig{
+			Public: cfg.Demo.Public(), ResetInterval: cfg.Demo.ResetInterval,
+			OwnerEmail: string(cfg.Demo.OwnerEmail), MemberEmail: string(cfg.Demo.MemberEmail), Password: string(cfg.Demo.Password),
+		}); err != nil {
+			return app{}, err
+		}
+	}
 	var live handler.Live = hub
 	if w.wrapLive != nil {
 		live = w.wrapLive(live)
 	}
 	return app{
-		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
+		handler: handler.New(service.NewHealthService(health, w.version).WithDemo(demo), schedules, accounts, cookie).
 			WithLive(live).WithPlaces(placeService).WithItems(itemService).WithPictures(pictureService).WithTasks(taskService).WithMembers(memberService).
 			WithSetup(setup).WithMembership(membership).WithAgents(agents).WithHouseholds(householdService).
 			WithPasswordResets(resets).WithDevices(deviceService).WithOwnAccount(ownAccount),
@@ -597,6 +673,8 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			policy:   service.AgentPolicy{Agents: agents},
 			gate:     api.AgentTokenGate(agents),
 			devices:  api.NewDeviceCookie(cfg.Session.CookieSecure),
+
+			publicDemo: cfg.Demo.Public(),
 		},
 		clients: clientaddr.New(trusted),
 		sweeper: service.Sweeper{Accounts: accounts, Interval: cfg.Sweep.Interval},
@@ -609,6 +687,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		},
 		passwords: passwords,
 		hub:       hub,
+		demo:      demo,
 	}, nil
 }
 
@@ -624,6 +703,8 @@ type apiAuth struct {
 	gate func(http.Handler) http.Handler
 	// devices is the cookie that remembers a member's devices.
 	devices *api.DeviceCookie
+	// publicDemo refuses what a public demo does not offer.
+	publicDemo bool
 }
 
 // chain is the repository layer configuration every repository is wired

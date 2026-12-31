@@ -38,6 +38,9 @@ type PipelineConfig struct {
 	// Devices reads and writes the devices cookie of the operations that
 	// start a session; nil for none (nothing is remembered).
 	Devices *DeviceCookie
+	// PublicDemo refuses the operations the contract marks
+	// x-public-demo: refused (publicdemo.go).
+	PublicDemo bool
 }
 
 // Mount is what a generated package needs to register its operations in the
