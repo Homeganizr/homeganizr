@@ -21,10 +21,11 @@ You are now signed in and you see the Now screen. An invite link works once. It 
 1. Open the address of your household in a browser, for example `https://homeganizr.example`.
 2. Type your email and your password.
 3. Press "Press start".
+4. If you use [two-step sign-in](me.md), type the code from your authenticator app. If you do not have the app, press "Use a recovery code". You have 5 minutes.
 
 You stay signed in on a device for 30 days after you last used it. After 90 days you type your password again, even if you use the app each day.
 
-After several wrong passwords, the app asks you to wait. Your account is not locked.
+After several wrong passwords or codes, the app asks you to wait. Your account is not locked.
 
 ## Forgotten password
 
@@ -32,7 +33,7 @@ After several wrong passwords, the app asks you to wait. Your account is not loc
 2. Type your email and press "Send the link".
 3. Open the link in the email and choose a new password.
 
-The link works once, for 1 hour unless your server says otherwise. A new password signs you out on your other devices.
+The link works once, for 1 hour unless your server says otherwise. A new password signs you out on your other devices. If you use two-step sign-in, it stays on, and the app asks for a code after you choose the password.
 
 ## The phone app
 

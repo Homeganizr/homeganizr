@@ -26,6 +26,7 @@ func newRootCmd(version string, level *slog.LevelVar) *cobra.Command {
 	root.AddCommand(
 		newServeCmd(version, level),
 		newMigrateCmd(level),
+		newTwoStepOffCmd(level),
 		newVersionCmd(version),
 	)
 	return root

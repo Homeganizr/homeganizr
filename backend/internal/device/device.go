@@ -204,6 +204,9 @@ type Request struct {
 	// holds them (the most recent last). Nil when the cookie is absent or
 	// ignored.
 	Markers []string
+	// SecondStep is what its cookie of the second step of signing in holds, as
+	// it was sent: the browser's half of a proof, or "".
+	SecondStep string
 	// UserAgent is the User-Agent header, to be classified and dropped.
 	UserAgent string
 }

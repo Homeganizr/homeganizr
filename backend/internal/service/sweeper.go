@@ -14,18 +14,23 @@ const (
 	keySweptResets   = "swept_password_resets"
 	keySweptDevices  = "swept_devices"
 	keySweptChanges  = "swept_email_changes"
+	keySweptTwoStep  = "swept_two_step"
 )
 
 // SweepResult is what one sweep deleted.
 type SweepResult struct {
 	Sessions, PasswordResets, EmailChanges, Devices int64
+	// TwoStep counts the set-ups nobody finished and the sign-ins that waited
+	// for a code.
+	TwoStep int64
 }
 
 // sweepBatch is how many rows are deleted at once at most: fewer means that
 // none is left.
 const sweepBatch = 1000
 
-// Sweep deletes expired sessions, password reset links and changes of email, and the devices
+// Sweep deletes expired sessions, password reset links and changes of email,
+// what waited for a code of two-step sign-in, and the devices
 // unused for DeviceLifetime. Rows that another transaction holds are passed
 // over, so the sweep never waits; a later run deletes any that are left.
 func (s *AccountService) Sweep(ctx context.Context) (r SweepResult, err error) {
@@ -38,6 +43,13 @@ func (s *AccountService) Sweep(ctx context.Context) (r SweepResult, err error) {
 	}
 	if r.EmailChanges, err = s.sweepInBatches(ctx, now, s.EmailChanges.DeleteExpired); err != nil {
 		return SweepResult{}, err
+	}
+	for _, expired := range []func(context.Context, time.Time, int) (int64, error){s.TwoStep.DeleteExpiredSetups, s.TwoStep.DeleteExpiredSecondSteps} {
+		n, err := s.sweepInBatches(ctx, now, expired)
+		if err != nil {
+			return SweepResult{}, err
+		}
+		r.TwoStep += n
 	}
 	if r.Devices, err = s.sweepInBatches(ctx, now.Add(-DeviceLifetime), s.Devices.DeleteStale); err != nil {
 		return SweepResult{}, err
@@ -103,11 +115,11 @@ func (w Sweeper) sweepOnce(ctx context.Context) {
 		log.LogAttrs(ctx, slog.LevelError, "sweeping expired sessions failed", observability.Err(err))
 	default:
 		level := slog.LevelDebug
-		if r.Sessions+r.PasswordResets+r.EmailChanges+r.Devices > 0 {
+		if r.Sessions+r.PasswordResets+r.EmailChanges+r.TwoStep+r.Devices > 0 {
 			level = slog.LevelInfo
 		}
 		log.LogAttrs(ctx, level, "expired sessions swept",
 			slog.Int64(keySweptSessions, r.Sessions), slog.Int64(keySweptResets, r.PasswordResets),
-			slog.Int64(keySweptChanges, r.EmailChanges), slog.Int64(keySweptDevices, r.Devices))
+			slog.Int64(keySweptChanges, r.EmailChanges), slog.Int64(keySweptTwoStep, r.TwoStep), slog.Int64(keySweptDevices, r.Devices))
 	}
 }

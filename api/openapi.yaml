@@ -164,7 +164,10 @@ paths:
         last use. A wrong email and a wrong password get the same answer. After
         too many wrong tries for one email from one network address, from one
         network address whatever the emails, or for one email from all
-        addresses together, further tries are refused for a while. Like every
+        addresses together, further tries are refused for a while. When the
+        member has two-step sign-in on, a right password starts no session: the
+        answer is 202, with the proof that completeSignIn takes. No other
+        answer says that two-step sign-in is on. Like every
         operation that sets or clears the session cookie, it is refused when
         the browser says the request comes from another site or origin.
       tags: [session]
@@ -186,6 +189,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Me"
+        "202":
+          description: >-
+            The password is right, and the member has two-step sign-in on: a
+            code is needed (code second_step_needed). Nobody is signed in yet,
+            and an earlier session of this browser stays as it is.
+            completeSignIn starts the session.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SecondStepCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecondStep"
         "400":
           description: The request does not match the contract.
           content:
@@ -257,6 +273,89 @@ paths:
           description: >-
             The browser says the request comes from another site or origin
             (code cross_origin). Nothing is ended and the cookie is kept.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/session/second-step:
+    post:
+      operationId: completeSignIn
+      summary: Sign in, the second step
+      description: >-
+        Public. The second step of signing in for a member who has two-step
+        sign-in on. Takes the proof that signIn or resetPassword answered with
+        202, and a code: the 6 digits of the member's authenticator app, or
+        one of their recovery codes. It starts the session and sets the
+        session cookie. The proof works for this alone, for 5 minutes, once,
+        and only together with the cookie that came with it, so only in the
+        browser that did the first step. Each code works once. A wrong code is
+        counted like a wrong password at signIn (on a remembered device, on
+        that device), and the fifth one ends the proof. Refused when the
+        browser says the request comes from another site or origin.
+      tags: [session]
+      x-mcp: false
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteSignInRequest"
+      responses:
+        "200":
+          description: Signed in.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            The browser says the request comes from another site or origin
+            (code cross_origin). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: >-
+            The proof cannot be used (code second_step_over): it is unknown, too
+            old or used, five wrong codes were given, it belongs to another
+            browser, or the member's password or two-step sign-in changed. One
+            answer for every reason. The person starts again with their
+            password.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The code is wrong, too old or used already (code wrong_code). The
+            proof still works.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: >-
+            Too many wrong tries from this device or address (code
+            too_many_attempts), as at signIn; or too many wrong codes of the
+            member's authenticator app, from anywhere (code too_many_codes):
+            after 10 since the last right one, the next waits 15 minutes, then
+            30 and so on up to a day. A recovery code never waits for those.
+            The code was not looked at, and the proof still works. The
+            Retry-After header says how many seconds to wait.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -591,6 +690,285 @@ paths:
           $ref: "#/components/responses/TooManyRequestsOrAttempts"
         "503":
           $ref: "#/components/responses/AccountMailUnavailable"
+  # Two-step sign-in. Reserved for the app (x-mcp: false): it is part of how a
+  # person signs in. The secret is in one answer (startMyTwoStep) and the
+  # recovery codes in two (confirmMyTwoStep, replaceMyRecoveryCodes); nothing
+  # gives them again.
+  /api/v1/me/two-step:
+    get:
+      operationId: getMyTwoStep
+      summary: Whether the member's two-step sign-in is on
+      description: >-
+        Says whether the signed-in member has two-step sign-in on, and then
+        how many of their recovery codes are left. Never the secret or a code.
+      tags: [session]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The member's two-step sign-in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoStep"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+    post:
+      operationId: confirmMyTwoStep
+      x-public-demo: refused
+      x-same-origin: true
+      summary: Turn on two-step sign-in
+      description: >-
+        Turns two-step sign-in on for the signed-in member, once a code of
+        the authenticator app that took the key of startMyTwoStep proves that
+        the app has it. Until then nothing is on. The answer holds the
+        member's 10 recovery codes, which are never given again. Sessions and
+        agent tokens stay as they are. Every connection of the member receives
+        me.updated, every connection of the household members.changed. A wrong
+        code is counted like a wrong password of createAgentToken, on the
+        device.
+      tags: [session]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmMyTwoStepRequest"
+      responses:
+        "200":
+          description: Two-step sign-in is on. The recovery codes, once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecoveryCodes"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          description: >-
+            The browser says the request comes from another site or origin
+            (code cross_origin). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Two-step sign-in is on already (code two_step_on), or no key waits
+            to be confirmed: none was asked for, or it is more than 15 minutes
+            old (code two_step_setup_over). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The code is not one of the authenticator app now (code
+            wrong_code). Nothing is on, and the key still waits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsOrAttempts"
+  /api/v1/me/two-step/setup:
+    post:
+      operationId: startMyTwoStep
+      x-public-demo: refused
+      x-same-origin: true
+      summary: Start to set up two-step sign-in
+      description: >-
+        Asks for the member's password, and makes the key that their
+        authenticator app takes. Nothing is on until confirmMyTwoStep. The key
+        is in this answer and never in another; it waits 15 minutes, and a new
+        one takes its place. Wrong passwords are counted like those of
+        createAgentToken, on the device.
+      tags: [session]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartMyTwoStepRequest"
+      responses:
+        "200":
+          description: The key for the authenticator app.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoStepSetup"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          description: >-
+            The browser says the request comes from another site or origin
+            (code cross_origin). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Two-step sign-in is on already (code two_step_on). The password is
+            not looked at, and nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The password is not the member's (code wrong_password). Nothing is
+            changed, and the member stays signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsOrAttempts"
+  /api/v1/me/two-step/removal:
+    post:
+      operationId: turnOffMyTwoStep
+      x-public-demo: refused
+      x-same-origin: true
+      summary: Turn off two-step sign-in
+      description: >-
+        Turns two-step sign-in off for the signed-in member. Asks for their
+        password and a code: the 6 digits of their authenticator app, or one of
+        their recovery codes. The secret and the recovery codes are deleted.
+        Every connection of the member receives me.updated, every connection
+        of the household members.changed. A wrong password or code is counted
+        like a wrong password of createAgentToken, on the device.
+      tags: [session]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TwoStepProofRequest"
+      responses:
+        "204":
+          description: Two-step sign-in is off.
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          description: >-
+            The browser says the request comes from another site or origin
+            (code cross_origin). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Two-step sign-in is not on (code two_step_off). Nothing is
+            changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The password is not the member's (code wrong_password), or the code
+            is wrong, too old or used already (code wrong_code). Nothing is
+            changed, and the member stays signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsOrAttempts"
+  /api/v1/me/two-step/recovery-codes:
+    post:
+      operationId: replaceMyRecoveryCodes
+      x-public-demo: refused
+      x-same-origin: true
+      summary: Make new recovery codes
+      description: >-
+        Makes 10 new recovery codes for the signed-in member; every earlier
+        one stops working. Asks for their password and the 6 digits of their
+        authenticator app; a recovery code does not do here. The codes are
+        never given again. Every connection of the member receives me.updated.
+        A wrong password or code is counted like a wrong password of
+        createAgentToken, on the device.
+      tags: [session]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TwoStepProofRequest"
+      responses:
+        "200":
+          description: The new recovery codes, once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecoveryCodes"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          description: >-
+            The browser says the request comes from another site or origin
+            (code cross_origin). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Two-step sign-in is not on (code two_step_off). Nothing is
+            changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The password is not the member's (code wrong_password), or the code
+            is wrong, too old or used already (code wrong_code). Nothing is
+            changed, and the member stays signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsOrAttempts"
   /api/v1/me/email-change:
     get:
       operationId: getMyEmailChange
@@ -1946,6 +2324,81 @@ paths:
                 $ref: "#/components/schemas/Error"
         "503":
           $ref: "#/components/responses/TasksBusy"
+  /api/v1/members/{memberId}/two-step-removal:
+    parameters:
+      - $ref: "#/components/parameters/MemberId"
+    post:
+      operationId: turnOffMemberTwoStep
+      x-public-demo: refused
+      x-same-origin: true
+      summary: Turn off another member's two-step sign-in
+      description: >-
+        For a member who lost their authenticator app and their recovery
+        codes: turns their two-step sign-in off, so that their password alone
+        signs them in. Owner only, with the owner's own password, and never
+        for the owner themselves (turnOffMyTwoStep). The member's secret and
+        recovery codes are deleted; their sessions, devices and password stay
+        as they are. Nobody can turn it on for another member. Every
+        connection of the member receives me.updated, every connection of the
+        household members.changed. Wrong passwords are counted like those of
+        createAgentToken, on the device. At most 10 an hour in a household
+        (code too_many_requests).
+      tags: [members]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TurnOffMemberTwoStepRequest"
+      responses:
+        "204":
+          description: The member's two-step sign-in is off.
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          description: >-
+            Only the household's owner may do this (code
+            not_household_owner), or the browser says the request comes from
+            another site or origin (code cross_origin). Nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            There is no such member in the household (code member_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The member named is the owner themselves (code own_two_step), or
+            has no two-step sign-in on (code two_step_off). Nothing is
+            changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The password is not the owner's (code wrong_password). Nothing is
+            changed, and the owner stays signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsOrAttempts"
   /api/v1/invites:
     get:
       operationId: listInvites
@@ -2293,7 +2746,10 @@ paths:
         link and the new password. The token is passed only in the request
         body. On success the link is used up, the member's password changes,
         every session of that member ends (their other open windows receive
-        session.ended), and a new session is created for this browser. Agent
+        session.ended), and a new session is created for this browser. When
+        the member has two-step sign-in on, no session is created: the answer
+        is 202, as at signIn, and completeSignIn is the next step. The link
+        never turns two-step sign-in off. Agent
         tokens are left as they are. An unknown, used, replaced or expired
         link, and a link whose member has since been removed, all get the same
         answer. A valid session cookie prevents the reset and leaves the
@@ -2321,6 +2777,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Me"
+        "202":
+          description: >-
+            The password is changed, and the member has two-step sign-in on: a
+            code is needed (code second_step_needed). Nobody is signed in;
+            completeSignIn starts the session.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SecondStepCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecondStep"
         "400":
           description: The request does not match the contract (code invalid_request).
           content:
@@ -3613,7 +4081,7 @@ components:
         plain-HTTP development): HttpOnly, SameSite=Lax, path /, Secure, no
         Domain.
         An answer that starts a session (signIn, setUpHousehold,
-        acceptInvite, resetPassword, signOutOtherDevices) also sets a second cookie, the devices
+        acceptInvite, resetPassword, completeSignIn, signOutOtherDevices) also sets a second cookie, the devices
         cookie (__Host-homeganizr_devices; homeganizr_devices without Secure
         in development): HttpOnly, SameSite=Strict, path /, Secure, kept 90
         days, holding up to five markers of remembered devices. A new or
@@ -3624,6 +4092,14 @@ components:
         (about once an hour of use), which sends back the same value, with
         its 90 days counted from then, so that the browser never forgets a
         device the server still remembers.
+      schema:
+        type: string
+    SecondStepCookie:
+      description: >-
+        Sets the cookie that ties the proof of the first step to this browser
+        (__Host-homeganizr_second_step; homeganizr_second_step without Secure
+        in development): HttpOnly, SameSite=Strict, path /, Secure, no Domain,
+        kept 5 minutes. completeSignIn alone reads it. It signs nobody in.
       schema:
         type: string
     RetryAfter:
@@ -3972,10 +4448,12 @@ components:
     TooManyRequestsOrAttempts:
       description: >-
         Either too many requests in a short time (code too_many_requests; each
-        operation says what its limit counts), or too many wrong passwords from
-        this device (code too_many_attempts): the device's wrong tries are
+        operation says what its limit counts), or too many wrong passwords or
+        codes from this device (code too_many_attempts): the device's wrong tries are
         counted together with its wrong tries at sign-in, and after five in a
-        row it waits 1 minute, then 2, 4, 8 and at most 15. Nothing was
+        row it waits 1 minute, then 2, 4, 8 and at most 15. Where a code of
+        an authenticator app is asked for, too many wrong ones from anywhere
+        make the next wait too (code too_many_codes), as at completeSignIn. Nothing was
         created or sent, and the member stays signed in. The Retry-After
         header says how many seconds to wait.
       headers:
@@ -4109,8 +4587,9 @@ components:
       type: object
       description: >-
         Sent to every connection of one member when that member's own record
-        changed (their settings, their name, colour or email, or whether they
-        are the household's owner), the one that caused it included.
+        changed (their settings, their name, colour or email, their two-step
+        sign-in, or whether they are the household's owner), the one that
+        caused it included.
         Carries the member's resource as getMe returns it.
       additionalProperties: false
       required: [type, me]
@@ -4184,8 +4663,8 @@ components:
       description: >-
         Sent to every connection of the household when its members changed (a
         person joined with an invite, a member was removed or deleted their
-        account, one changed their name or colour, or another became the
-        owner), the one that caused it included. A signal only, carrying nothing: the browser reads
+        account, one changed their name or colour, turned two-step sign-in on
+        or off, or another became the owner), the one that caused it included. A signal only, carrying nothing: the browser reads
         the members again with listMembers.
       additionalProperties: false
       required: [type]
@@ -4667,6 +5146,121 @@ components:
           format: password
           minLength: 1
           maxLength: 256
+    SecondStep:
+      type: object
+      description: >-
+        What a right password gives a member who has two-step sign-in on: the
+        way to the second step (completeSignIn), and nothing else.
+      required: [code, message, proof, expires_at]
+      properties:
+        code:
+          type: string
+          enum: [second_step_needed]
+        message:
+          type: string
+          description: What to do next, in the request's language.
+        proof:
+          type: string
+          format: password
+          description: >-
+            Opaque, for completeSignIn alone. Works once, until expires_at,
+            and only with the cookie that came with it. Keep it in memory
+            only.
+        expires_at:
+          type: string
+          format: date-time
+          description: When the proof stops working, 5 minutes after it was made.
+    CompleteSignInRequest:
+      type: object
+      additionalProperties: false
+      required: [proof, code]
+      properties:
+        proof:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 256
+        code:
+          $ref: "#/components/schemas/TwoStepCode"
+    TwoStepCode:
+      type: string
+      format: password
+      description: >-
+        The 6 digits that the authenticator app shows now, or a recovery code
+        where the operation takes one. Spaces, hyphens and the case of letters
+        do not count.
+      minLength: 1
+      maxLength: 64
+    TwoStep:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+        recovery_codes_left:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: How many recovery codes still work. Absent while it is off.
+    StartMyTwoStepRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          $ref: "#/components/schemas/PasswordAgain"
+    TwoStepSetup:
+      type: object
+      required: [secret, uri, expires_at]
+      properties:
+        secret:
+          type: string
+          format: password
+          description: The key to type in an authenticator app, in base32.
+        uri:
+          type: string
+          format: password
+          description: >-
+            The otpauth:// address that holds the key, the issuer Homeganizr
+            and the member's email: what the QR code shows and what opens an
+            authenticator app.
+        expires_at:
+          type: string
+          format: date-time
+          description: Until when the key can be confirmed.
+    ConfirmMyTwoStepRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          $ref: "#/components/schemas/TwoStepCode"
+    RecoveryCodes:
+      type: object
+      required: [recovery_codes]
+      properties:
+        recovery_codes:
+          type: array
+          description: The recovery codes, each of which works once.
+          items:
+            type: string
+            format: password
+    TwoStepProofRequest:
+      type: object
+      additionalProperties: false
+      required: [password, code]
+      properties:
+        password:
+          $ref: "#/components/schemas/PasswordAgain"
+        code:
+          $ref: "#/components/schemas/TwoStepCode"
+    TurnOffMemberTwoStepRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          $ref: "#/components/schemas/PasswordAgain"
     UpdateMeRequest:
       type: object
       description: >-
@@ -5418,6 +6012,11 @@ components:
           description: >-
             True for the household's owner: the member who set it up, until
             they make another member the owner.
+        two_step_sign_in:
+          type: boolean
+          description: >-
+            Whether the member has two-step sign-in on. Given to the app only:
+            an agent's answer leaves it out.
     Members:
       type: array
       description: >-

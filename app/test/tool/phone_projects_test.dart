@@ -52,6 +52,12 @@ void main() {
     expect(manifest, contains('android:usesCleartextTraffic="false"'));
   });
 
+  test('only an address for codes is opened in another app', () {
+    final android = _android('kotlin/com/usehomeganizr/app/MainActivity.kt');
+    expect(android, contains('if (uri.scheme != "otpauth") return false'));
+    expect(_ios('Runner/AppDelegate.swift'), contains('address.scheme == "otpauth"'));
+  });
+
   test('after a restart of an Android phone, a notification whose time has passed is dropped, not shown', () {
     final manifest = _android('AndroidManifest.xml');
     expect(manifest, contains('android:name=".RemindersBootReceiver"'));

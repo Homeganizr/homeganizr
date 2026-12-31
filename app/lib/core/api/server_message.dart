@@ -60,6 +60,17 @@ final class TooOldAnswer extends NoAnswer {
   final String needed;
 }
 
+/// The password was right, and nobody is signed in yet: the member has two-step sign-in on, and a code is needed. The
+/// generated client takes only the answer that starts a session, so this one comes as a failure.
+///
+/// The [proof] is for `Session.completeSignIn` alone. Keep it in the state of the screen and nowhere else: it goes when
+/// the step is over.
+final class SecondStepNeeded extends RequestFailure {
+  SecondStepNeeded(super.sent, this.proof) : super._(type: DioExceptionType.badResponse, message: 'a code is needed');
+
+  final String proof;
+}
+
 /// The [RequestFailure] for what dio reports.
 Future<RequestFailure> requestFailure(DioException error) async {
   if (error is RequestFailure) return error;
@@ -70,6 +81,7 @@ Future<RequestFailure> requestFailure(DioException error) async {
   return switch (await _json(answer.data)) {
     {'code': 'app_too_old', 'minimum_app_version': final String needed} when status == 426 && isVersion(needed) =>
       TooOldAnswer(sent, needed),
+    {'code': 'second_step_needed', 'proof': final String proof} when status == 202 => SecondStepNeeded(sent, proof),
     {'message': final String text} && final body => ServerMessage(
       sent,
       text: text,

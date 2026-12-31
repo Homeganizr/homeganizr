@@ -156,8 +156,8 @@ const (
 )
 
 // A database migrated by an earlier release ends with the schema a new one
-// gets, its rows kept, and the app can use what is new in it. Going one step
-// back takes the changes of email away, the next the steps, and another gives each task the first of its
+// gets, its rows kept, and the app can use what is new in it. Going back takes
+// two-step sign-in, the demo and the changes of email away, then the steps, and another gives each task the first of its
 // places again.
 func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 	file := func(name string) *fstest.MapFile {
@@ -228,6 +228,7 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 				`INSERT INTO task_places (id, task_id, place_id, position, created_at) VALUES (gen_random_uuid(), '`+atRoom+`', '`+shelf+`', 0, now())`)
 			run(t, url, migrate.Down)
 			run(t, url, migrate.Down)
+			run(t, url, migrate.Down)
 			assert.Equal(t, []string{"t"}, rows(t, db, `SELECT CASE WHEN to_regclass('email_changes') IS NULL THEN 't' ELSE 'f' END`))
 			run(t, url, migrate.Down)
 			assert.Equal(t, []string{"gone"}, rows(t, db, `SELECT CASE WHEN to_regclass('task_steps') IS NULL AND to_regclass('step_ticks') IS NULL
@@ -247,12 +248,13 @@ func TestADatabaseOfAnEarlierReleaseUpgradesToTheSchemaOfANewOne(t *testing.T) {
 	}
 }
 
-// The latest release had every migration but the one for a demo server. An
-// upgrade keeps its members and how they sign in, its household is not a
-// demo's, and one step back is that release's schema again.
+// The latest release had neither the migration for a demo server nor the one
+// for two-step sign-in. An upgrade keeps its members and how they sign in,
+// nobody has two-step sign-in on, its household is not a demo's, and two steps
+// back is that release's schema again.
 func TestADatabaseOfTheLatestReleaseUpgrades(t *testing.T) {
 	files := fstest.MapFS{}
-	for _, name := range migrations[:len(migrations)-1] {
+	for _, name := range migrations[:len(migrations)-2] {
 		data, err := fs.ReadFile(db.Migrations, "migrations/"+name)
 		require.NoError(t, err)
 		files[name] = &fstest.MapFile{Data: data}
@@ -278,14 +280,16 @@ func TestADatabaseOfTheLatestReleaseUpgrades(t *testing.T) {
 	members := rows(t, conn, kept)
 	require.Len(t, members, 1)
 
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 1)
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 2)
 	assert.Equal(t, want, schemaOf(t, conn))
 	assert.Equal(t, members, rows(t, conn, kept))
 	app := open(t, testdb.AppURL(t, url))
+	assert.Equal(t, []string{"0"}, rows(t, app, `SELECT count(*) FROM two_step`), "nobody has it on")
 	refused(t, app, notADemo, "", eraseDemo)
 	refused(t, app, checkViolation, "household_demo_marker_is_final", `UPDATE household SET demo_seeded_at = now()`)
 	assert.Equal(t, members, rows(t, conn, kept))
 
+	run(t, url, migrate.Down)
 	run(t, url, migrate.Down)
 	assert.Equal(t, before, schemaOf(t, conn))
 	assert.Equal(t, members, rows(t, conn, kept))

@@ -19,7 +19,7 @@ import (
 // sharing is an account service that counts in limits and holds nothing else:
 // what a server process is to the counts.
 func sharing(limits store.LimitStore) *AccountService {
-	return NewAccountService(AccountDeps{Limits: limits, Now: time.Now}, AccountConfig{EmailLimit: 6, EmailWindow: 10 * time.Minute, NetworkLimit: 8})
+	return NewAccountService(AccountDeps{TwoStep: noTwoStep{}, Limits: limits, Now: time.Now}, AccountConfig{EmailLimit: 6, EmailWindow: 10 * time.Minute, NetworkLimit: 8})
 }
 
 // The scripts in Valkey and the counters in memory apply the same rules: the

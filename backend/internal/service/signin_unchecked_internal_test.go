@@ -151,6 +151,7 @@ func newUncheckedStack(t *testing.T, members map[string]bool) *uncheckedStack {
 	tx := &serialTx{}
 	u := &uncheckedStack{devices: devices, passwords: passwords, now: time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)}
 	u.s = NewAccountService(AccountDeps{
+		TwoStep:    noTwoStep{},
 		Households: signInHouseholds{}, Members: signInMembers{f: f}, Credentials: signInCredentials{f: f}, Sessions: signInSessions{f: f},
 		Devices: devices, Tx: tx, Passwords: passwords, Now: u.clock,
 	}, AccountConfig{EmailLimit: 10, EmailWindow: time.Hour, NetworkLimit: 100})

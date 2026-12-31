@@ -213,6 +213,9 @@ func (r *MemberRepository) Delete(ctx context.Context, id, actor uuid.UUID, at t
 		func() error { _, err := q.DeleteSessionsOfMember(ctx, id); return err },
 		func() error { return q.DeletePasswordResetsOfMember(ctx, id) },
 		func() error { _, err := q.DeleteEmailChange(ctx, id); return err },
+		// With the recovery codes and the sign-ins that wait for a code.
+		func() error { _, err := q.DeleteTwoStep(ctx, id); return err },
+		func() error { return q.DeleteTwoStepSetup(ctx, id) },
 		func() error {
 			return q.RevokeAgentTokensOfMember(ctx, gen.RevokeAgentTokensOfMemberParams{At: at, Actor: actor, MemberID: id})
 		},

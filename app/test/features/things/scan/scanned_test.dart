@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:homeganizr/features/things/label/label_code.dart';
+import 'package:homeganizr/features/things/label/label_address.dart';
 import 'package:homeganizr/features/things/scan/scanned.dart';
 
 const _id = '0198b000-0000-7000-8000-00000000abcd';

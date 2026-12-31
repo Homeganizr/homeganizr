@@ -2070,6 +2070,35 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get membersTwoStepKey => 'Désactiver la connexion en deux étapes';
+
+  @override
+  String membersTwoStepName({required String name}) {
+    return 'Désactiver la connexion en deux étapes de $name';
+  }
+
+  @override
+  String membersTwoStepTitle({required String name}) {
+    return 'Désactiver la connexion en deux étapes de $name ?';
+  }
+
+  @override
+  String membersTwoStepText({required String name}) {
+    return 'Désormais, le mot de passe de $name suffira pour se connecter. Sa session reste ouverte, et $name pourra la réactiver sur l\'écran Moi.';
+  }
+
+  @override
+  String get membersTwoStepPasswordHint => 'Pour que personne d\'autre ne puisse changer la façon dont un membre se connecte.';
+
+  @override
+  String get membersTwoStepKeepKey => 'La garder';
+
+  @override
+  String membersTwoStepDone({required String name}) {
+    return 'La connexion en deux étapes de $name est désactivée.';
+  }
+
+  @override
   String get agentsTitle => 'Agents';
 
   @override
@@ -3296,6 +3325,114 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get passwordFailed => 'Impossible d\'enregistrer. Réessaie dans un instant.';
+
+  @override
+  String get twoStepTitle => 'Connexion en deux étapes';
+
+  @override
+  String get twoStepOffText => 'Une fois activée, il faut ton mot de passe et un code d\'une application d\'authentification sur ton téléphone pour se connecter.';
+
+  @override
+  String get twoStepLoading => 'Chargement de la connexion en deux étapes…';
+
+  @override
+  String get twoStepLoadFailed => 'Impossible de charger ta connexion en deux étapes.';
+
+  @override
+  String get twoStepPasswordHint => 'Pour que personne d\'autre ne puisse changer ta façon de te connecter.';
+
+  @override
+  String get twoStepTurnOnKey => 'Activer';
+
+  @override
+  String get twoStepSetupTitle => 'Ajoute Homeganizr à ton application';
+
+  @override
+  String get twoStepSetupText => 'Scanne ce code avec ton application d\'authentification, ou saisis-y la clé. Saisis ensuite les 6 chiffres affichés par l\'application. Rien n\'est activé avant ta confirmation.';
+
+  @override
+  String get twoStepQrLabel => 'Code QR avec la clé pour ton application d\'authentification';
+
+  @override
+  String get twoStepKeyLabel => 'Clé';
+
+  @override
+  String get twoStepCopyFailed => 'La copie n\'a pas marché ici. Sélectionne le texte et copie-le toi-même.';
+
+  @override
+  String get twoStepOpenKey => 'Ouvrir dans une application d\'authentification';
+
+  @override
+  String get twoStepOpenFailed => 'Aucune application de cet appareil n\'a pu l\'ouvrir. Copie plutôt la clé dans ton application d\'authentification.';
+
+  @override
+  String get twoStepCodeLabel => 'Code de ton application d\'authentification';
+
+  @override
+  String get twoStepCodeHint => '6 chiffres. Chaque code ne sert qu\'une fois.';
+
+  @override
+  String get twoStepCodeNeeded => 'Saisis les 6 chiffres affichés par ton application d\'authentification.';
+
+  @override
+  String get twoStepRecoveryLabel => 'Code de récupération';
+
+  @override
+  String get twoStepRecoveryHint => 'L\'un des codes gardés lors de l\'activation. Chacun ne sert qu\'une fois.';
+
+  @override
+  String get twoStepRecoveryNeeded => 'Saisis l\'un de tes codes de récupération.';
+
+  @override
+  String get twoStepUseRecoveryKey => 'Utiliser un code de récupération';
+
+  @override
+  String get twoStepUseAppKey => 'Utiliser un code de l\'application';
+
+  @override
+  String get twoStepConfirmKey => 'Confirmer';
+
+  @override
+  String get twoStepCodesTitle => 'Tes codes de récupération';
+
+  @override
+  String get twoStepCodesText => 'Si tu perds ton application d\'authentification, l\'un de ces codes la remplace pour te connecter. Chacun ne sert qu\'une fois. Garde-les en lieu sûr : ils ne seront plus affichés.';
+
+  @override
+  String get twoStepOn => 'La connexion en deux étapes est activée.';
+
+  @override
+  String get twoStepOff => 'La connexion en deux étapes est désactivée.';
+
+  @override
+  String twoStepCodesLeft({required int count}) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count codes de récupération restants.',
+      many: '$count de codes de récupération restants.',
+      one: '$count code de récupération restant.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get twoStepNewCodesKey => 'Créer de nouveaux codes de récupération';
+
+  @override
+  String get twoStepNewCodesText => 'Tes anciens codes de récupération ne fonctionneront plus.';
+
+  @override
+  String get twoStepTurnOffKey => 'Désactiver';
+
+  @override
+  String get twoStepTurnOffText => 'Ensuite, ton mot de passe suffira pour te connecter.';
+
+  @override
+  String get twoStepSignInIntro => 'Ton mot de passe est bon. Saisis maintenant un code pour te connecter.';
+
+  @override
+  String get twoStepSignInSaved => 'Ton nouveau mot de passe est enregistré. Saisis maintenant un code pour te connecter.';
 
   @override
   String get deleteAccountTitle => 'Supprimer le compte';

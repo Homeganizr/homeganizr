@@ -149,6 +149,7 @@ func TestASignInWithTheRightPasswordIsCountedOnlyWhenRefused(t *testing.T) {
 			f := &signInMember{hash: hash}
 			c.set(f, cancel)
 			s := NewAccountService(AccountDeps{
+				TwoStep:    noTwoStep{},
 				Households: signInHouseholds{}, Members: signInMembers{f: f}, Credentials: signInCredentials{f: f}, Sessions: signInSessions{f: f},
 				Devices: &memDevices{}, Tx: direct{}, Passwords: passwords, Now: time.Now,
 			}, AccountConfig{EmailLimit: 10, EmailWindow: time.Hour})
@@ -181,7 +182,8 @@ func TestASignInWithTheRightPasswordIsCountedOnlyWhenRefused(t *testing.T) {
 func TestASignInThatCannotLookTheEmailUpCountsNothing(t *testing.T) {
 	down := errors.New("database down")
 	s := NewAccountService(AccountDeps{
-		Tx: txFunc(func(context.Context, func(context.Context) error) error { return down }), Now: time.Now,
+		TwoStep: noTwoStep{},
+		Tx:      txFunc(func(context.Context, func(context.Context) error) error { return down }), Now: time.Now,
 	}, AccountConfig{EmailLimit: 10, EmailWindow: time.Hour})
 	_, err := s.SignIn(t.Context(), "ada@example.com", "correct horse", Client{Address: "192.0.2.1"})
 	require.ErrorIs(t, err, down)
@@ -220,7 +222,7 @@ func TestIdentifyingASessionReadsOnce(t *testing.T) {
 		Session: store.Session{MemberID: member, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour)},
 		Member:  &store.SessionMember{Language: "fr", TimeFormat: "h12"},
 	}}
-	s := NewAccountService(AccountDeps{Sessions: sessions, Tx: direct{}, Now: func() time.Time { return now }}, AccountConfig{})
+	s := NewAccountService(AccountDeps{TwoStep: noTwoStep{}, Sessions: sessions, Tx: direct{}, Now: func() time.Time { return now }}, AccountConfig{})
 
 	id, renewed, err := s.identify(t.Context(), []byte("hash"), true)
 	require.NoError(t, err)

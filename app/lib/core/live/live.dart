@@ -57,7 +57,8 @@ void liveUpdates(Ref ref) {
       WSAgentTokensChanged() => LiveEvent.agentTokens,
       WSDevicesChanged() => LiveEvent.devices,
       WSEmailChangeChanged() => LiveEvent.emailChange,
-      WSHello() || WSMeUpdated() || WSSessionEnded() || WSMessageUnknown() => null,
+      WSMeUpdated() => LiveEvent.me,
+      WSHello() || WSSessionEnded() || WSMessageUnknown() => null,
     };
     if (event != null) queries.event(event);
     switch (message) {

@@ -69,10 +69,17 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 		return SignedIn{}, err
 	}
 	out, err := s.openSession(ctx, cred, nil, now)
-	// Refused as for a wrong password (the member was removed, or the
-	// password changed, since it was checked), the try stays counted. Any
-	// other failure says nothing against the password.
-	if !errors.Is(err, ErrInvalidCredentials) {
+	switch {
+	case errors.Is(err, ErrInvalidCredentials):
+		// Refused as for a wrong password (the member was removed, or the
+		// password changed, since it was checked): the try stays counted.
+	case out.SecondStep != nil, err != nil && s.needsCode(ctx, cred.MemberID):
+		// With two-step sign-in a right password is given back and no more:
+		// only the code starts the count again (CompleteSignIn), or each
+		// password would buy more guesses at the code.
+		try.giveBack(ctx, triesNetwork, triesAddress, triesPair, triesEmail)
+	default:
+		// Any other failure says nothing against the password.
 		try.right(ctx)
 	}
 	return out, err
@@ -111,7 +118,9 @@ func (s *AccountService) checkPassword(ctx context.Context, password string, cre
 // openSession starts a session for the member whose password was right, on
 // known when they signed in from a remembered device. ErrInvalidCredentials
 // when the password no longer opens one: since it was checked, the member was
-// removed, the password was changed, or the device was forgotten.
+// removed, the password was changed, or the device was forgotten. For a member
+// who has two-step sign-in on it starts none: it returns the way to the second
+// step.
 func (s *AccountService) openSession(ctx context.Context, cred store.Credential, known *store.Device, now time.Time) (SignedIn, error) {
 	token, tokenHash, err := newSessionToken()
 	if err != nil {
@@ -119,10 +128,12 @@ func (s *AccountService) openSession(ctx context.Context, cred store.Credential,
 	}
 	ctx = auth.With(ctx, auth.Identity{MemberID: cred.MemberID, SessionKey: tokenHash})
 	var (
-		me    Me
-		grant deviceGrant
+		me     Me
+		grant  deviceGrant
+		second *SecondStep
 	)
-	err = s.Tx.Do(ctx, func(ctx context.Context) error {
+	// The session is made here, or none is: this work is not held to it.
+	err = s.Tx.Do(auth.WithoutSessionGuard(ctx), func(ctx context.Context) error {
 		// The member's row is held to take turns with the member's other
 		// sign-ins, which count their devices (startSession), and before the
 		// credential, as a reset takes them. Holding the credential until
@@ -134,7 +145,14 @@ func (s *AccountService) openSession(ctx context.Context, cred store.Credential,
 		if err := s.Credentials.HoldVerifier(ctx, cred.MemberID, cred.PasswordHash); err != nil {
 			return err
 		}
-		var err error
+		on, err := s.hasTwoStep(ctx, cred.MemberID)
+		if err != nil {
+			return err
+		}
+		if on {
+			second, err = s.beginSecondStep(ctx, cred.MemberID, known, now)
+			return err
+		}
 		if grant, err = s.startSession(ctx, cred.MemberID, tokenHash, now, known); err != nil {
 			return err
 		}
@@ -146,6 +164,10 @@ func (s *AccountService) openSession(ctx context.Context, cred store.Credential,
 	}
 	if err != nil {
 		return SignedIn{}, err
+	}
+	if second != nil {
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "sign-in waits for a code", memberAttr(cred.MemberID))
+		return SignedIn{SecondStep: second}, nil
 	}
 	s.sessionStarted(ctx, cred.MemberID, grant)
 	attrs := []slog.Attr{slog.String(observability.KeyMemberID, cred.MemberID.String())}

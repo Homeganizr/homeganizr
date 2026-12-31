@@ -2070,6 +2070,35 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get membersTwoStepKey => 'Desactivar el inicio de sesión en dos pasos';
+
+  @override
+  String membersTwoStepName({required String name}) {
+    return 'Desactivar el inicio de sesión en dos pasos de $name';
+  }
+
+  @override
+  String membersTwoStepTitle({required String name}) {
+    return '¿Desactivar el inicio de sesión en dos pasos de $name?';
+  }
+
+  @override
+  String membersTwoStepText({required String name}) {
+    return 'A partir de ahora, bastará con la contraseña de $name para iniciar sesión. Su sesión sigue abierta, y $name podrá volver a activarlo en la pantalla Yo.';
+  }
+
+  @override
+  String get membersTwoStepPasswordHint => 'Para que nadie más pueda cambiar cómo inicia sesión un miembro.';
+
+  @override
+  String get membersTwoStepKeepKey => 'Mantenerlo';
+
+  @override
+  String membersTwoStepDone({required String name}) {
+    return 'El inicio de sesión en dos pasos de $name está desactivado.';
+  }
+
+  @override
   String get agentsTitle => 'Agentes';
 
   @override
@@ -3296,6 +3325,114 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get passwordFailed => 'No se pudo guardar. Inténtalo de nuevo en un momento.';
+
+  @override
+  String get twoStepTitle => 'Inicio de sesión en dos pasos';
+
+  @override
+  String get twoStepOffText => 'Cuando está activado, para iniciar sesión hacen falta tu contraseña y un código de una app de autenticación de tu teléfono.';
+
+  @override
+  String get twoStepLoading => 'Cargando el inicio de sesión en dos pasos…';
+
+  @override
+  String get twoStepLoadFailed => 'No se pudo cargar tu inicio de sesión en dos pasos.';
+
+  @override
+  String get twoStepPasswordHint => 'Para que nadie más pueda cambiar cómo inicias sesión.';
+
+  @override
+  String get twoStepTurnOnKey => 'Activar';
+
+  @override
+  String get twoStepSetupTitle => 'Añade Homeganizr a tu app';
+
+  @override
+  String get twoStepSetupText => 'Escanea este código con tu app de autenticación, o escribe la clave en ella. Después escribe los 6 dígitos que muestra la app. Nada se activa hasta que confirmes.';
+
+  @override
+  String get twoStepQrLabel => 'Código QR con la clave para tu app de autenticación';
+
+  @override
+  String get twoStepKeyLabel => 'Clave';
+
+  @override
+  String get twoStepCopyFailed => 'Aquí no funcionó la copia. Selecciona el texto y cópialo tú.';
+
+  @override
+  String get twoStepOpenKey => 'Abrir en una app de autenticación';
+
+  @override
+  String get twoStepOpenFailed => 'Ninguna app de este dispositivo pudo abrirlo. Copia la clave en tu app de autenticación.';
+
+  @override
+  String get twoStepCodeLabel => 'Código de tu app de autenticación';
+
+  @override
+  String get twoStepCodeHint => '6 dígitos. Cada código sirve una sola vez.';
+
+  @override
+  String get twoStepCodeNeeded => 'Escribe los 6 dígitos que muestra tu app de autenticación.';
+
+  @override
+  String get twoStepRecoveryLabel => 'Código de recuperación';
+
+  @override
+  String get twoStepRecoveryHint => 'Uno de los códigos que guardaste al activarlo. Cada uno sirve una sola vez.';
+
+  @override
+  String get twoStepRecoveryNeeded => 'Escribe uno de tus códigos de recuperación.';
+
+  @override
+  String get twoStepUseRecoveryKey => 'Usar un código de recuperación';
+
+  @override
+  String get twoStepUseAppKey => 'Usar un código de la app';
+
+  @override
+  String get twoStepConfirmKey => 'Confirmar';
+
+  @override
+  String get twoStepCodesTitle => 'Tus códigos de recuperación';
+
+  @override
+  String get twoStepCodesText => 'Si pierdes tu app de autenticación, uno de estos códigos la sustituye para iniciar sesión. Cada uno sirve una sola vez. Guárdalos en un lugar seguro: no se volverán a mostrar.';
+
+  @override
+  String get twoStepOn => 'El inicio de sesión en dos pasos está activado.';
+
+  @override
+  String get twoStepOff => 'El inicio de sesión en dos pasos está desactivado.';
+
+  @override
+  String twoStepCodesLeft({required int count}) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Quedan $count códigos de recuperación.',
+      many: 'Quedan $count de códigos de recuperación.',
+      one: 'Queda $count código de recuperación.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get twoStepNewCodesKey => 'Crear códigos de recuperación nuevos';
+
+  @override
+  String get twoStepNewCodesText => 'Tus códigos de recuperación anteriores dejarán de funcionar.';
+
+  @override
+  String get twoStepTurnOffKey => 'Desactivar';
+
+  @override
+  String get twoStepTurnOffText => 'Después, bastará con tu contraseña para iniciar sesión.';
+
+  @override
+  String get twoStepSignInIntro => 'Tu contraseña es correcta. Ahora escribe un código para iniciar sesión.';
+
+  @override
+  String get twoStepSignInSaved => 'Tu contraseña nueva está guardada. Ahora escribe un código para iniciar sesión.';
 
   @override
   String get deleteAccountTitle => 'Eliminar la cuenta';

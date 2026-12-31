@@ -1,27 +1,8 @@
-import type { Page } from "@playwright/test";
 import { password } from "../support/api";
-import { byId, fill, open, press, scrollTo, signIn } from "../support/app";
+import { byId, expectKeptNowhere, fill, open, press, scrollTo, signIn } from "../support/app";
 import { linkFromMail, uniqueEmail } from "../support/mail";
 import { setupCode } from "../support/server";
 import { computer, expect, phone, signedIn, sizes, test } from "../support/test";
-
-/** Everything that the browser keeps of the page: its address, all entries of its history, and its storage. */
-const kept = (page: Page) =>
-  page.evaluate(() => {
-    // TypeScript does not know this part of the browser yet.
-    const { navigation } = window as unknown as { navigation: { entries(): { url: string }[] } };
-    return JSON.stringify([
-      location.href,
-      navigation.entries().map(({ url }) => url),
-      history.state,
-      { ...localStorage },
-      { ...sessionStorage },
-    ]);
-  });
-
-async function expectKeptNowhere(page: Page, secret: string) {
-  expect((await kept(page)).includes(secret), "the secret is kept nowhere").toBe(false);
-}
 
 for (const viewport of sizes) {
   test.describe(`at ${viewport.width}px`, () => {

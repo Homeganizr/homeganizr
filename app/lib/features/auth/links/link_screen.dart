@@ -5,10 +5,12 @@ import 'package:go_router/go_router.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/routing/gates.dart';
 import '../../../core/server/server_health.dart';
+import '../../../core/server/server_origin.dart';
 import '../../../core/session/session.dart';
 import '../../../design/design.dart';
 import '../auth_layout.dart';
 import '../leave_at_once.dart';
+import '../second_step_screen.dart';
 import 'email_links.dart';
 import 'link_form.dart';
 import 'link_page.dart';
@@ -29,6 +31,21 @@ class _LinkScreenState extends ConsumerState<LinkScreen> {
   /// in: the answer says what happened.
   bool _working = false;
 
+  /// The second step, after a new password: the link that led to it, and its proof. The proof is in memory here alone.
+  ({String entry, String proof})? _step;
+
+  /// Why the second step of this link is over, in the server's words.
+  ({String entry, String words})? _over;
+
+  void _onSecondStep(String entry, String proof) {
+    if (mounted) setState(() => _step = (entry: entry, proof: proof));
+  }
+
+  void _onOver(String entry, String words) => setState(() {
+    _step = null;
+    _over = (entry: entry, words: words);
+  });
+
   void _onWorking(bool working) {
     if (mounted) setState(() => _working = working);
   }
@@ -37,16 +54,37 @@ class _LinkScreenState extends ConsumerState<LinkScreen> {
   Widget build(BuildContext context) {
     final page = widget.page;
     final links = ref.watch(emailLinksProvider);
+    // The proof is for the server that gave it.
+    ref.listen(serverOriginProvider, (_, _) => setState(() => _step = _over = null));
     final (known, signedIn) = ref.watch(sessionProvider.select((s) => (s is! SessionUnknown, s is SignedIn)));
     if (!known) return const SessionGate(member: false, child: SizedBox.shrink());
     return ListenableBuilder(
       listenable: links,
       builder: (context, _) {
         final entry = links.entryAt(page.path);
+        if (_step case (entry: final of, :final proof) when of == entry) {
+          // The step is done, or another tab signed in.
+          if (signedIn && !_working) return LeaveAtOnce((context) => openNow(GoRouter.of(context)));
+          return SecondStepScreen(
+            proof: proof,
+            compact: true,
+            intro: context.l10n.twoStepSignInSaved,
+            onBack: () => context.go('/signin'),
+            onOver: (words) => _onOver(of, words),
+            onWorking: _onWorking,
+          );
+        }
+        if (_over case (entry: final of, :final words) when of == entry && !signedIn) return _SignInAgain(words);
         if (links.holds(entry)) {
           if (signedIn && !_working) return _AlreadySignedIn(page);
           // "Back" to an earlier link opens a form of its own.
-          return LinkForm(page, key: ValueKey(entry), entry: entry!, onWorking: _onWorking);
+          return LinkForm(
+            page,
+            key: ValueKey(entry),
+            entry: entry!,
+            onWorking: _onWorking,
+            onSecondStep: (proof) => _onSecondStep(entry, proof),
+          );
         }
         // A member without a link: there is nothing to say.
         if (signedIn && page == LinkPage.join) return LeaveAtOnce((context) => openNow(GoRouter.of(context)));
@@ -69,6 +107,25 @@ class _AlreadySignedIn extends StatelessWidget {
     intro: page.alreadySignedIn(context.l10n),
     strongIntro: true,
     children: [const SizedBox(height: 24), _OpenAccount(page)],
+  );
+}
+
+/// The password is saved and the link used, and the time for the code has run out: the way on is the sign-in screen.
+class _SignInAgain extends StatelessWidget {
+  const _SignInAgain(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => AuthLayout(
+    id: 'step-over',
+    title: context.l10n.twoStepTitle,
+    intro: words,
+    strongIntro: true,
+    children: [
+      const SizedBox(height: 24),
+      _WayOn(id: 'way-out', label: context.l10n.screensJoinSignIn, url: '/signin', variant: ButtonVariant.primary),
+    ],
   );
 }
 

@@ -144,7 +144,7 @@ func (direct) Do(ctx context.Context, fn func(context.Context) error) error { re
 func (direct) DoSnapshot(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
 func policyWith(h *settingsHouseholds) AgentPolicy {
-	accounts := NewAccountService(AccountDeps{Households: h, Tx: direct{}}, AccountConfig{})
+	accounts := NewAccountService(AccountDeps{TwoStep: noTwoStep{}, Households: h, Tx: direct{}}, AccountConfig{})
 	return AgentPolicy{Agents: NewAgentService(accounts, nil, nil, AgentConfig{})}
 }
 

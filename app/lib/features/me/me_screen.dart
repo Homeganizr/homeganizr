@@ -20,6 +20,7 @@ import 'notifications_panel.dart';
 import 'password_panel.dart';
 import 'profile_panel.dart';
 import 'time_format_panel.dart';
+import 'two_step_panel.dart';
 
 /// Me: what belongs to the member alone, in numbered panels. It ends with who is signed in and "Sign out", which is the
 /// only such key on a phone.
@@ -94,6 +95,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
       ('profile', texts.profileTitle, (number) => ProfilePanel(number: number)),
       ('email', texts.emailTitle, (number) => EmailPanel(number: number)),
       ('password', texts.passwordTitle, (number) => PasswordPanel(number: number)),
+      ('two-step', texts.twoStepTitle, (number) => TwoStepPanel(number: number)),
       ('language', texts.languageTitle, (number) => LanguagePanel(number: number)),
       ('time-format', texts.timeFormatTitle, (number) => TimeFormatPanel(number: number)),
       if (reminders != null)

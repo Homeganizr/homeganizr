@@ -1,15 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:qr/qr.dart';
 
-import '../../../design/design.dart';
-
-/// The address of a place's own screen, which its label holds: the address of the server ([origin]) and the id of the
-/// place. Labels are on boxes for years: keep this address working.
-String labelAddress(String placeId, {required String origin}) => '$origin/things/$placeId';
+import '../theme.dart';
 
 /// The QR code of a text, made on the device: nothing is fetched, and nobody else sees the text.
-class LabelCode {
-  LabelCode(String text) : _code = QrImage(QrCode.fromData(data: text, errorCorrectLevel: QrErrorCorrectLevel.M));
+class QrSquares {
+  QrSquares(String text) : _code = QrImage(QrCode.fromData(data: text, errorCorrectLevel: QrErrorCorrectLevel.M));
 
   final QrImage _code;
 
@@ -29,11 +25,14 @@ class LabelCode {
   }
 }
 
-/// The code on the screen, dark on white in every theme.
-class LabelCodeView extends StatelessWidget {
-  const LabelCodeView(this.code, {super.key, required this.label});
+/// A QR code on the screen, dark on white in every theme, as wide as its place.
+class QrCodeView extends StatelessWidget {
+  const QrCodeView(this.code, {super.key, this.id = 'code', required this.label});
 
-  final LabelCode code;
+  final QrSquares code;
+
+  /// Its name for tests: `image.<id>`.
+  final String id;
 
   /// What a screen reader says.
   final String label;
@@ -41,17 +40,23 @@ class LabelCodeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    identifier: 'image.code',
+    identifier: 'image.$id',
     image: true,
     label: label,
-    child: AspectRatio(aspectRatio: 1, child: CustomPaint(painter: _CodePainter(code, context.colors.textOnLabel))),
+    child: AspectRatio(
+      aspectRatio: 1,
+      child: ColoredBox(
+        color: context.colors.surfaceLabel,
+        child: CustomPaint(painter: _CodePainter(code, context.colors.textOnLabel)),
+      ),
+    ),
   );
 }
 
 class _CodePainter extends CustomPainter {
   const _CodePainter(this.code, this.color);
 
-  final LabelCode code;
+  final QrSquares code;
   final Color color;
 
   @override

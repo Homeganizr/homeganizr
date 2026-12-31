@@ -29,7 +29,7 @@ void openNow(GoRouter router) {
 /// The one field of the page of a link. The password lives in the field until the request goes, and the token in
 /// [EmailLinks].
 class LinkForm extends ConsumerStatefulWidget {
-  const LinkForm(this.page, {super.key, required this.entry, required this.onWorking});
+  const LinkForm(this.page, {super.key, required this.entry, required this.onWorking, required this.onSecondStep});
 
   final LinkPage page;
 
@@ -38,6 +38,9 @@ class LinkForm extends ConsumerStatefulWidget {
 
   /// Told when a request starts and when it has ended.
   final ValueChanged<bool> onWorking;
+
+  /// The new password is saved, and the member has two-step sign-in on. Told with the proof for the second step.
+  final ValueChanged<String> onSecondStep;
 
   @override
   ConsumerState<LinkForm> createState() => _LinkFormState();
@@ -91,6 +94,7 @@ class _LinkFormState extends ConsumerState<LinkForm> {
     final page = _page;
     final entry = widget.entry;
     final onWorking = widget.onWorking;
+    final onSecondStep = widget.onSecondStep;
     final texts = context.l10n;
     // The form can be gone when the answer comes: everything is read now.
     final container = ProviderScope.containerOf(context, listen: false);
@@ -120,6 +124,11 @@ class _LinkFormState extends ConsumerState<LinkForm> {
       } else if (unusable) {
         links.forget(entry);
       }
+    } on SecondStepNeeded catch (step) {
+      if (mounted) TextInput.finishAutofillContext();
+      // First: without the link and without a step, the page would say that the link cannot be used.
+      onSecondStep(step.proof);
+      links.forget(entry);
     } on RequestFailure catch (failure) {
       if (!mounted) return;
       _password.clear();

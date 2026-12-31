@@ -68,14 +68,9 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 		return err
 	}
 
-	pool, err := postgres.NewPool(ctx, string(cfg.DatabaseURL), postgres.PoolConfig{
-		MaxConns:                 int32(cfg.Database.MaxConns), //nolint:gosec // validated positive, set by the operator
-		MaxConnLifetime:          cfg.Database.MaxConnLifetime,
-		StatementTimeout:         cfg.Database.StatementTimeout,
-		IdleInTransactionTimeout: cfg.Database.IdleInTransactionTimeout,
-	})
+	pool, err := openPool(ctx, cfg)
 	if err != nil {
-		return fmt.Errorf("database: %w", err)
+		return err
 	}
 	// Closed after the servers have drained (below), or here on a failed start.
 	poolOpen := true
@@ -84,13 +79,6 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 			postgres.ClosePool(ctx, pool)
 		}
 	}()
-	if err := postgres.CheckServerVersion(ctx, pool); err != nil {
-		return err
-	}
-	// serve refuses to run with a role that can change the schema.
-	if err := postgres.CheckApplicationRole(ctx, pool); err != nil {
-		return err
-	}
 
 	if !cfg.Session.CookieSecure {
 		// For plain-HTTP development only: the cookie then travels over
@@ -232,6 +220,29 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	}
 	log.LogAttrs(ctx, slog.LevelInfo, "shutdown complete")
 	return nil
+}
+
+// openPool connects to the database as the application role, and refuses a
+// PostgreSQL that is too old and a role that can change the schema.
+func openPool(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error) {
+	pool, err := postgres.NewPool(ctx, string(cfg.DatabaseURL), postgres.PoolConfig{
+		MaxConns:                 int32(cfg.Database.MaxConns), //nolint:gosec // validated positive, set by the operator
+		MaxConnLifetime:          cfg.Database.MaxConnLifetime,
+		StatementTimeout:         cfg.Database.StatementTimeout,
+		IdleInTransactionTimeout: cfg.Database.IdleInTransactionTimeout,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("database: %w", err)
+	}
+	if err := postgres.CheckServerVersion(ctx, pool); err != nil {
+		postgres.ClosePool(ctx, pool)
+		return nil, err
+	}
+	if err := postgres.CheckApplicationRole(ctx, pool); err != nil {
+		postgres.ClosePool(ctx, pool)
+		return nil, err
+	}
+	return pool, nil
 }
 
 // mailSender delivers the emails, or drops them on a demo server.
@@ -545,6 +556,14 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		func(r store.EmailChangeRepository) store.EmailChangeRepository {
 			return cache.NewEmailChangeRepository(r)
 		})
+	twoStep := wire(c, store.TwoStepRepository(postgres.NewTwoStepRepository()),
+		func(r store.TwoStepRepository, l querylog.QueryLog) store.TwoStepRepository {
+			return querylog.NewTwoStepRepository(r, l)
+		},
+		func(r store.TwoStepRepository, g prometheus.Registerer) store.TwoStepRepository {
+			return querymetrics.NewTwoStepRepository(r, g)
+		},
+		func(r store.TwoStepRepository) store.TwoStepRepository { return cache.NewTwoStepRepository(r) })
 	agentTokens := wire(c, store.AgentTokenRepository(postgres.NewAgentTokenRepository()),
 		func(r store.AgentTokenRepository, l querylog.QueryLog) store.AgentTokenRepository {
 			return querylog.NewAgentTokenRepository(r, l)
@@ -591,7 +610,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Sessions:  sessions,
 		Tx:        tx,
 		Passwords: passwords, Now: now, Events: hub,
-		PasswordResets: passwordResets, EmailChanges: emailChanges, Devices: devices, Places: places, Limits: w.limits,
+		PasswordResets: passwordResets, EmailChanges: emailChanges, TwoStep: twoStep, Devices: devices, Places: places, Limits: w.limits,
 	}, service.AccountConfig{
 		EmailLimit:   cfg.SignIn.EmailLimit,
 		EmailWindow:  cfg.SignIn.EmailWindow,
@@ -633,7 +652,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	}
 	taskService.Items, itemService.Tasks = itemService, taskService
 	householdService := &service.HouseholdService{Tasks: taskService, Members: members}
-	memberService := &service.MemberService{Members: members, Tx: tx}
+	memberService := &service.MemberService{Members: members, TwoStep: twoStep, Tx: tx}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
 	resetMail, inviteMail := service.NewMailQueue(ctx, w.mailSender), service.NewMailQueue(ctx, w.mailSender)
 	membership := service.NewMembershipService(accounts, inviteMail, w.publicOrigin, invites, tasks, hub, service.MembershipConfig{
@@ -675,7 +694,8 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		handler: handler.New(service.NewHealthService(health, w.version).WithDemo(demo), schedules, accounts, cookie).
 			WithLive(live).WithPlaces(placeService).WithItems(itemService).WithPictures(pictureService).WithTasks(taskService).WithMembers(memberService).
 			WithSetup(setup).WithMembership(membership).WithAgents(agents).WithHouseholds(householdService).
-			WithPasswordResets(resets).WithDevices(deviceService).WithOwnAccount(ownAccount),
+			WithPasswordResets(resets).WithDevices(deviceService).WithOwnAccount(ownAccount).
+			WithTwoStep(service.NewTwoStepService(accounts)),
 		setup: setup, resetMail: resetMail, inviteMail: inviteMail,
 		auth: apiAuth{
 			authenticator: service.Authenticator{Sessions: accounts, Tokens: agents},

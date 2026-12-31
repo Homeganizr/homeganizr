@@ -27,14 +27,14 @@ $ListedMemberCopyWith<ListedMember> get copyWith => _$ListedMemberCopyWithImpl<L
 @override
 bool operator ==(Object other) {
   final _this = this as ListedMember;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ListedMember&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.colour, _this.colour) || other.colour == _this.colour)&&(identical(other.owner, _this.owner) || other.owner == _this.owner)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ListedMember&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.colour, _this.colour) || other.colour == _this.colour)&&(identical(other.owner, _this.owner) || other.owner == _this.owner)&&(identical(other.twoStepSignIn, _this.twoStepSignIn) || other.twoStepSignIn == _this.twoStepSignIn)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as ListedMember;
-  return Object.hash(runtimeType,_this.id,_this.name,_this.colour,_this.owner,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.id,_this.name,_this.colour,_this.owner,_this.twoStepSignIn,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 
@@ -46,7 +46,7 @@ abstract mixin class $ListedMemberCopyWith<$Res>  {
   factory $ListedMemberCopyWith(ListedMember value, $Res Function(ListedMember) _then) = _$ListedMemberCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(required: true, disallowNullValue: true, fromJson: ListedMember._read_colour, toJson: ListedMember._write_colour) MemberColour colour,@JsonKey(required: true, disallowNullValue: true) bool owner,@JsonKey(readValue: ListedMember._extras, fromJson: ListedMember._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(required: true, disallowNullValue: true, fromJson: ListedMember._read_colour, toJson: ListedMember._write_colour) MemberColour colour,@JsonKey(required: true, disallowNullValue: true) bool owner,@JsonKey(name: "two_step_sign_in", disallowNullValue: true, includeIfNull: false) bool? twoStepSignIn,@JsonKey(readValue: ListedMember._extras, fromJson: ListedMember._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -63,13 +63,14 @@ class _$ListedMemberCopyWithImpl<$Res>
 
 /// Create a copy of ListedMember
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? colour = null,Object? owner = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? colour = null,Object? owner = null,Object? twoStepSignIn = freezed,Object? additionalProperties = null,}) {
   return _then(ListedMember(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,colour: null == colour ? _self.colour : colour // ignore: cast_nullable_to_non_nullable
 as MemberColour,owner: null == owner ? _self.owner : owner // ignore: cast_nullable_to_non_nullable
-as bool,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as bool,twoStepSignIn: freezed == twoStepSignIn ? _self.twoStepSignIn : twoStepSignIn // ignore: cast_nullable_to_non_nullable
+as bool?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }

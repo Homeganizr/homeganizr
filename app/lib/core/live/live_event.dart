@@ -16,4 +16,7 @@ enum LiveEvent {
 
   /// The member asked for a change of their email, cancelled it, or their email changed.
   emailChange,
+
+  /// The member's own record changed. The message brings the record to the session; this is for what stands beside it.
+  me,
 }

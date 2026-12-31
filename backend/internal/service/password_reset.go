@@ -284,7 +284,9 @@ func (s *PasswordResetService) message(job passwordResetDelivery, language strin
 // ErrPasswordResetLink; a password shorter than the rule,
 // ErrPasswordTooShort, with the link still usable. A request presenting an
 // active session gets ErrPasswordResetSignedIn and changes nothing. After the
-// commit, the member's other open windows are sent session.ended.
+// commit, the member's other open windows are sent session.ended. A member who
+// has two-step sign-in on keeps it: they get no session but the way to the
+// second step, as at signing in.
 func (s *PasswordResetService) Reset(ctx context.Context, token, password string, client Client) (SignedIn, error) {
 	if _, signedIn := auth.From(ctx); signedIn {
 		return SignedIn{}, ErrPasswordResetSignedIn
@@ -332,8 +334,9 @@ func (s *PasswordResetService) Reset(ctx context.Context, token, password string
 	}
 	now := a.now()
 	var (
-		me    Me
-		grant deviceGrant
+		me     Me
+		grant  deviceGrant
+		second *SecondStep
 	)
 	err = a.Tx.Do(ctx, func(ctx context.Context) error {
 		// The member's row first: a removal, a sign-in and another use of one
@@ -365,6 +368,19 @@ func (s *PasswordResetService) Reset(ctx context.Context, token, password string
 		if _, err := a.Sessions.DeleteAllOf(ctx, reset.MemberID); err != nil {
 			return err
 		}
+		// A set-up, or a sign-in that waits for a code, which someone with the
+		// old password began.
+		if err := a.TwoStep.DropWaiting(ctx, reset.MemberID); err != nil {
+			return err
+		}
+		on, err := a.hasTwoStep(ctx, reset.MemberID)
+		if err != nil {
+			return err
+		}
+		if on {
+			second, err = a.beginSecondStep(ctx, reset.MemberID, nil, now)
+			return err
+		}
 		// Every device of the member was forgotten with their sessions: the
 		// browser that used the link is remembered afresh.
 		if grant, err = a.startSession(ctx, reset.MemberID, sessionHash, now, nil); err != nil {
@@ -384,6 +400,9 @@ func (s *PasswordResetService) Reset(ctx context.Context, token, password string
 	// sign-in now rather than at their next check. The new session has no
 	// connection yet: this browser has not had its answer.
 	a.publish(ctx, events.ToMember(reset.MemberID), events.Message{Type: events.TypeSessionEnded})
+	if second != nil {
+		return SignedIn{SecondStep: second}, nil
+	}
 	a.sessionStarted(ctx, reset.MemberID, grant)
 	return SignedIn{Me: me, Token: sessionToken}, nil
 }

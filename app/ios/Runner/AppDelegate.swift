@@ -24,9 +24,18 @@ import workmanager_apple
     // The other side of `lib/design/base/secret_on_screen.dart`. The copy stays on this device.
     FlutterMethodChannel(name: "homeganizr/secret", binaryMessenger: engineBridge.applicationRegistrar.messenger())
       .setMethodCallHandler { call, answer in
-        guard call.method == "copy", let text = call.arguments as? String else { return answer(FlutterMethodNotImplemented) }
-        UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true])
-        answer(nil)
+        guard let text = call.arguments as? String else { return answer(FlutterMethodNotImplemented) }
+        switch call.method {
+        case "copy":
+          UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true])
+          answer(nil)
+        case "open":
+          // False when no app takes such an address. To try needs no entry in Info.plist: only to ask does.
+          guard let address = URL(string: text), address.scheme == "otpauth" else { return answer(false) }
+          UIApplication.shared.open(address) { opened in answer(opened) }
+        default:
+          answer(FlutterMethodNotImplemented)
+        }
       }
   }
 }

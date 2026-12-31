@@ -124,3 +124,7 @@ One table for the app's catalogues (`app/l10n/*.json`) and the backend ones
 | Me (screen) | Moi | Yo | the member's own screen: profile, email, password, language, time format, notifications, devices, agents. Same word as the "Mine" filter; texts name it as the other screens ("l'écran Moi", "la pantalla Yo") |
 | Profile / Colour (of a member) | Profil / Couleur | Perfil / Color | colour names: Magenta, Jaune, Vert citron (the colour, not the fruit "citron vert"), Violet, Bleu ciel; Magenta, Amarillo, Verde lima, Violeta, Azul cielo |
 | change of email that waits | changement d'adresse e-mail en attente | cambio de correo pendiente | "e-mail" alone can mean a message: French says "adresse e-mail" in sentences |
+| two-step sign-in | connexion en deux étapes | inicio de sesión en dos pasos | never "double authentification" / "verificación en dos pasos" |
+| authenticator app | application d'authentification | app de autenticación | the app on a phone that makes the codes |
+| recovery code | code de récupération | código de recuperación | one of the 10 that sign in without the authenticator app |
+| key (for an authenticator app) | clé | clave | what the QR code holds; a key of the keyboard or a button is never named in a text |

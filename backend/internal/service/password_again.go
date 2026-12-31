@@ -56,60 +56,87 @@ type confirmedPassword struct {
 
 // confirmPassword is ConfirmPassword, and says what the password was checked
 // against.
+//
+// For a member who has two-step sign-in on, a right password only takes its own
+// try back: their codes are counted on the device too, and only a right code
+// starts the count again.
 func (s *AccountService) confirmPassword(ctx context.Context, password string) (confirmedPassword, error) {
+	try, err := s.countOwnTry(ctx)
+	if err != nil {
+		return confirmedPassword{}, err
+	}
+	right, err := s.checkDevicePassword(ctx, try.dev.ID, password, try.cred)
+	if err == nil && !right {
+		return confirmedPassword{}, ErrWrongPassword
+	}
+	s.settleDevice(ctx, try.dev, try.counted, err == nil && !try.twoStep)
+	if err != nil {
+		return confirmedPassword{}, err
+	}
+	return confirmedPassword{credential: try.cred, deviceID: try.dev.ID}, nil
+}
+
+// ownTry is a try of the signed-in member at their own password or code,
+// counted on the device making the request before anything is checked.
+type ownTry struct {
+	dev     store.Device // with the count before the try
+	counted store.Tries
+	cred    store.Credential
+	twoStep bool // the member has two-step sign-in on
+}
+
+// countOwnTry counts such a try: a *TooManyError while the device waits. The
+// caller settles it (settleDevice), or leaves it counted when it was wrong.
+func (s *AccountService) countOwnTry(ctx context.Context) (ownTry, error) {
 	id, ok := auth.From(ctx)
 	if !ok || id.SessionKey == nil {
-		return confirmedPassword{}, errNotSignedIn
+		return ownTry{}, errNotSignedIn
 	}
 	now := s.now()
-	var (
-		dev     store.Device
-		cred    store.Credential
-		counted store.Tries
-	)
+	var try ownTry
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		if cred, err = s.Credentials.GetByMember(ctx, id.MemberID); err != nil {
+		if try.cred, err = s.Credentials.GetByMember(ctx, id.MemberID); err != nil {
+			return err
+		}
+		if try.twoStep, err = s.hasTwoStep(ctx, id.MemberID); err != nil {
 			return err
 		}
 		session, err := s.Sessions.Get(ctx, id.SessionKey)
 		if err != nil {
 			return err
 		}
-		if dev, err = s.Devices.GetForUpdate(ctx, id.MemberID, session.DeviceID); err != nil {
+		if try.dev, err = s.Devices.GetForUpdate(ctx, id.MemberID, session.DeviceID); err != nil {
 			return err
 		}
-		if counted, err = s.countDeviceTry(ctx, dev, now); err != nil {
+		if try.counted, err = s.countDeviceTry(ctx, try.dev, now); err != nil {
 			return err
 		}
-		return s.Devices.SaveTries(ctx, dev.ID, counted)
+		return s.Devices.SaveTries(ctx, try.dev.ID, try.counted)
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		// The member or their device was removed while this request was on its
 		// way, and the session with them.
-		return confirmedPassword{}, auth.ErrNotSignedIn
+		return ownTry{}, auth.ErrNotSignedIn
 	}
-	if err != nil {
-		return confirmedPassword{}, err
-	}
-
-	right, err := s.checkDevicePassword(ctx, dev.ID, password, cred)
-	if err == nil && !right {
-		return confirmedPassword{}, ErrWrongPassword
-	}
-	s.settleDevice(ctx, dev, counted, err == nil)
-	if err != nil {
-		return confirmedPassword{}, err
-	}
-	return confirmedPassword{credential: cred, deviceID: dev.ID}, nil
+	return try, err
 }
 
 // confirmAsAtSignIn checks the password of the member cred belongs to for a
 // request that has no session (OwnAccountService.ConfirmEmailChange): nil for
 // the right one, ErrWrongPassword for another. The try is counted as an
 // ordinary one at signing in with cred's email (SignIn), in the same counts and
-// with the same pauses, so it is no other place to guess a password.
+// with the same pauses, so it is no other place to guess a password. As there, a
+// right password of a member who has two-step sign-in on is only given back.
 func (s *AccountService) confirmAsAtSignIn(ctx context.Context, cred store.Credential, password string, client Client) error {
+	var twoStep bool
+	if err := s.Tx.Do(ctx, func(ctx context.Context) error {
+		var err error
+		twoStep, err = s.hasTwoStep(ctx, cred.MemberID)
+		return err
+	}); err != nil {
+		return err
+	}
 	try, err := s.countTry(ctx, LimitSignIn, s.signInLimits(client, cred.Email), s.now())
 	if err != nil {
 		return err
@@ -122,6 +149,10 @@ func (s *AccountService) confirmAsAtSignIn(ctx context.Context, cred store.Crede
 	}
 	if !right {
 		return ErrWrongPassword
+	}
+	if twoStep {
+		try.giveBack(ctx, triesNetwork, triesAddress, triesPair, triesEmail)
+		return nil
 	}
 	try.right(ctx)
 	return nil

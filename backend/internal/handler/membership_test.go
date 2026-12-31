@@ -54,6 +54,7 @@ func (fixedCookies) Clear() string             { return "s=" }
 func (fixedCookies) IssueFor(token string, _ time.Duration) string {
 	return "s=" + token
 }
+func (fixedCookies) IssueSecondStep(value string, _ time.Duration) string { return "2=" + value }
 
 func membershipHandler(s stubMembership) *handler.Handler {
 	return handler.New(nil, nil, nil, fixedCookies{}).WithMembership(s)

@@ -994,6 +994,30 @@ other = "En este hogar solo quedas tú, así que tu cuenta no se puede eliminar 
 ["error.already_owner.same"]
 other = "Este hogar ya es tuyo."
 
+["second_step.needed"]
+other = "Ahora escribe el código de tu aplicación de autenticación."
+
+["error.second_step_over.start_again"]
+other = "Este paso ha terminado. Vuelve a iniciar sesión con tu correo y tu contraseña."
+
+["error.wrong_code.again"]
+other = "Ese código no ha funcionado. Cada código sirve una sola vez: inténtalo de nuevo con otro."
+
+["error.too_many_codes.wait"]
+other = "Demasiados intentos con códigos de la app. Usa un código de recuperación o inténtalo más tarde. La espera puede durar hasta un día."
+
+["error.two_step_on.already"]
+other = "El inicio de sesión en dos pasos ya está activado."
+
+["error.two_step_off.already"]
+other = "El inicio de sesión en dos pasos ya está desactivado."
+
+["error.two_step_setup_over.start_again"]
+other = "Esta configuración ha caducado. Empieza de nuevo."
+
+["error.own_two_step.on_me"]
+other = "Tu propio inicio de sesión en dos pasos se desactiva en la pantalla Yo."
+
 ["mail.account_deleted.subject"]
 other = "Se eliminó tu cuenta de Homeganizr"
 

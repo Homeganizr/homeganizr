@@ -6,6 +6,8 @@ import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
 import 'models/accept_invite_request.dart' as models show AcceptInviteRequest;
 import 'models/change_my_password_request.dart' as models show ChangeMyPasswordRequest;
+import 'models/complete_sign_in_request.dart' as models show CompleteSignInRequest;
+import 'models/confirm_my_two_step_request.dart' as models show ConfirmMyTwoStepRequest;
 import 'models/delete_my_account_request.dart' as models show DeleteMyAccountRequest;
 import 'models/devices.dart' as models show Devices;
 import 'models/email_change.dart' as models show EmailChange;
@@ -14,9 +16,14 @@ import 'models/email_confirmation.dart' as models show EmailConfirmation;
 import 'models/me.dart' as models show Me;
 import 'models/password_reset_completion.dart' as models show PasswordResetCompletion;
 import 'models/password_reset_request.dart' as models show PasswordResetRequest;
+import 'models/recovery_codes.dart' as models show RecoveryCodes;
 import 'models/request_my_email_change_request.dart' as models show RequestMyEmailChangeRequest;
 import 'models/setup_request.dart' as models show SetupRequest;
 import 'models/sign_in_request.dart' as models show SignInRequest;
+import 'models/start_my_two_step_request.dart' as models show StartMyTwoStepRequest;
+import 'models/two_step.dart' as models show TwoStep;
+import 'models/two_step_proof_request.dart' as models show TwoStepProofRequest;
+import 'models/two_step_setup.dart' as models show TwoStepSetup;
 import 'models/update_me_request.dart' as models show UpdateMeRequest;
 import 'models/update_my_profile_request.dart' as models show UpdateMyProfileRequest;
 
@@ -83,7 +90,7 @@ class SessionClient {
 
   /// Sign in
   ///
-  /// Signs a member in with their email and password and sets the session cookie. The member stays signed in on that device for 30 days after its last use. A wrong email and a wrong password get the same answer. After too many wrong tries for one email from one network address, from one network address whatever the emails, or for one email from all addresses together, further tries are refused for a while. Like every operation that sets or clears the session cookie, it is refused when the browser says the request comes from another site or origin.
+  /// Signs a member in with their email and password and sets the session cookie. The member stays signed in on that device for 30 days after its last use. A wrong email and a wrong password get the same answer. After too many wrong tries for one email from one network address, from one network address whatever the emails, or for one email from all addresses together, further tries are refused for a while. When the member has two-step sign-in on, a right password starts no session: the answer is 202, with the proof that completeSignIn takes. No other answer says that two-step sign-in is on. Like every operation that sets or clears the session cookie, it is refused when the browser says the request comes from another site or origin.
   Future<models.Me> signIn({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -135,6 +142,40 @@ class SessionClient {
       validateStatus: (status) => status != null && (status == 204),
     );
     await _transport.request<dynamic>("/api/v1/session", options: _options, cancelToken: cancelToken);
+  }
+
+  /// Sign in, the second step
+  ///
+  /// Public. The second step of signing in for a member who has two-step sign-in on. Takes the proof that signIn or resetPassword answered with 202, and a code: the 6 digits of the member's authenticator app, or one of their recovery codes. It starts the session and sets the session cookie. The proof works for this alone, for 5 minutes, once, and only together with the cookie that came with it, so only in the browser that did the first step. Each code works once. A wrong code is counted like a wrong password at signIn (on a remembered device, on that device), and the fifth one ends the proof. Refused when the browser says the request comes from another site or origin.
+  Future<models.Me> completeSignIn({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.CompleteSignInRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/session/second-step",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.Me.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Open the live connection
@@ -389,6 +430,223 @@ class SessionClient {
     );
   }
 
+  /// Whether the member's two-step sign-in is on
+  ///
+  /// Says whether the signed-in member has two-step sign-in on, and then how many of their recovery codes are left. Never the secret or a code.
+  Future<models.TwoStep> getMyTwoStep({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/me/two-step",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.TwoStep.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Turn on two-step sign-in
+  ///
+  /// Turns two-step sign-in on for the signed-in member, once a code of the authenticator app that took the key of startMyTwoStep proves that the app has it. Until then nothing is on. The answer holds the member's 10 recovery codes, which are never given again. Sessions and agent tokens stay as they are. Every connection of the member receives me.updated, every connection of the household members.changed. A wrong code is counted like a wrong password of createAgentToken, on the device.
+  Future<models.RecoveryCodes> confirmMyTwoStep({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.ConfirmMyTwoStepRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/me/two-step",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.RecoveryCodes.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Start to set up two-step sign-in
+  ///
+  /// Asks for the member's password, and makes the key that their authenticator app takes. Nothing is on until confirmMyTwoStep. The key is in this answer and never in another; it waits 15 minutes, and a new one takes its place. Wrong passwords are counted like those of createAgentToken, on the device.
+  Future<models.TwoStepSetup> startMyTwoStep({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.StartMyTwoStepRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/me/two-step/setup",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.TwoStepSetup.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Turn off two-step sign-in
+  ///
+  /// Turns two-step sign-in off for the signed-in member. Asks for their password and a code: the 6 digits of their authenticator app, or one of their recovery codes. The secret and the recovery codes are deleted. Every connection of the member receives me.updated, every connection of the household members.changed. A wrong password or code is counted like a wrong password of createAgentToken, on the device.
+  Future<void> turnOffMyTwoStep({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.TwoStepProofRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/me/two-step/removal",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Make new recovery codes
+  ///
+  /// Makes 10 new recovery codes for the signed-in member; every earlier one stops working. Asks for their password and the 6 digits of their authenticator app; a recovery code does not do here. The codes are never given again. Every connection of the member receives me.updated. A wrong password or code is counted like a wrong password of createAgentToken, on the device.
+  Future<models.RecoveryCodes> replaceMyRecoveryCodes({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/"},
+      ],
+      "openapi.security": [
+        {"sessionCookie": []},
+      ],
+      "openapi.securitySchemes": {
+        "sessionCookie": {
+          "type": "apiKey",
+          "name": "__Host-homeganizr_session",
+          "in": "cookie",
+          "description": "The session cookie set by setUpHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting. The app on a phone or a tablet has no browser to keep the cookie: it keeps the same cookie itself and sends it in the Cookie header, with neither Origin nor Sec-Fetch-Site.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.TwoStepProofRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/me/two-step/recovery-codes",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.RecoveryCodes.fromJson(response.data as Map<String, Object?>);
+  }
+
   /// Get the member's waiting change of email
   ///
   /// Returns the change of email the signed-in member asked for and that waits for its link to be opened, if there is one. One whose link ran out is no longer waiting. Nobody sees another member's.
@@ -607,7 +865,7 @@ class SessionClient {
 
   /// Choose a new password with a reset link
   ///
-  /// Public. Opening the reset link only renders the new-password screen; the person explicitly submits this POST with the opaque token from the link and the new password. The token is passed only in the request body. On success the link is used up, the member's password changes, every session of that member ends (their other open windows receive session.ended), and a new session is created for this browser. Agent tokens are left as they are. An unknown, used, replaced or expired link, and a link whose member has since been removed, all get the same answer. A valid session cookie prevents the reset and leaves the session and the link untouched: sign out and reopen the link. Browser requests from another site or origin are refused before anything is changed. Attempts are limited per network address, per IPv6 network block and per link. The sign-in pause for wrong passwords is neither counted nor cleared by this request.
+  /// Public. Opening the reset link only renders the new-password screen; the person explicitly submits this POST with the opaque token from the link and the new password. The token is passed only in the request body. On success the link is used up, the member's password changes, every session of that member ends (their other open windows receive session.ended), and a new session is created for this browser. When the member has two-step sign-in on, no session is created: the answer is 202, as at signIn, and completeSignIn is the next step. The link never turns two-step sign-in off. Agent tokens are left as they are. An unknown, used, replaced or expired link, and a link whose member has since been removed, all get the same answer. A valid session cookie prevents the reset and leaves the session and the link untouched: sign out and reopen the link. Browser requests from another site or origin are refused before anything is changed. Attempts are limited per network address, per IPv6 network block and per link. The sign-in pause for wrong passwords is neither counted nor cleared by this request.
   Future<models.Me> resetPassword({
     Map<String, Object?> extra = const {
       "openapi.servers": [

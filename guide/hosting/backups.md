@@ -20,7 +20,7 @@ Before the household exists, this command fails. That is normal. A dump without 
 
 The service `backup` shows as unhealthy in `docker compose ps` after a failed nightly run. A `backup now` run does not change this state.
 
-A dump holds everything, including the hashes of passwords (scrambled forms of them). Keep it secret and copy it to another computer.
+A dump holds everything, including the hashes of passwords (scrambled forms of them) and the keys of two-step sign-in as they are. Whoever has the keys can make the codes. Keep it secret and copy it to another computer.
 
 ## Restore
 

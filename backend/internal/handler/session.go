@@ -17,6 +17,9 @@ import (
 // Accounts is what the handler needs from the account service.
 type Accounts interface {
 	SignIn(ctx context.Context, email, password string, client service.Client) (service.SignedIn, error)
+	// CompleteSignIn is the second step of a member who has two-step sign-in
+	// on.
+	CompleteSignIn(ctx context.Context, proof, code string, client service.Client) (service.SignedIn, error)
 	SignOut(ctx context.Context) error
 	Me(ctx context.Context) (service.Me, error)
 	// UpdatePreferences changes the member's language and time format; ""
@@ -31,6 +34,9 @@ type SessionCookies interface {
 	// IssueFor is Issue for a session that lasts remaining from now.
 	IssueFor(token string, remaining time.Duration) string
 	Clear() string
+	// IssueSecondStep is the cookie that ties the second step of signing in to
+	// this browser.
+	IssueSecondStep(value string, remaining time.Duration) string
 }
 
 // Error codes of the account operations (see the contract).
@@ -109,6 +115,9 @@ func (h *Handler) SignIn(ctx context.Context, req gen.SignInRequestObject) (gen.
 	signedIn, err := h.accounts.SignIn(ctx, body.Email, body.Password, clientFrom(ctx))
 	var tooMany *service.TooManyError
 	switch {
+	case err == nil && signedIn.SecondStep != nil:
+		body, cookie := h.secondStep(ctx, signedIn.SecondStep)
+		return gen.SignIn202JSONResponse{Body: body, Headers: gen.SignIn202ResponseHeaders{SetCookie: &cookie}}, nil
 	case err == nil:
 		cookie := h.cookies.Issue(signedIn.Token)
 		return gen.SignIn200JSONResponse{Body: meToAPI(signedIn.Me), Headers: gen.SignIn200ResponseHeaders{SetCookie: &cookie}}, nil
@@ -200,13 +209,16 @@ func wrongPassword() refusal {
 // tooManyAttempts is the answer to a request that asked for the password
 // again, when it is refused for a while: the device waits after too many wrong
 // passwords (code too_many_attempts, as at sign-in) or the member writes too
-// fast (code too_many_requests). Both carry Retry-After.
+// fast (code too_many_requests). The codes of the member's authenticator app wait on
+// their own (code too_many_codes). All carry Retry-After.
 func tooManyAttempts(ctx context.Context, e *service.TooManyError) gen.TooManyRequestsOrAttemptsJSONResponse {
 	r := refusal{status: http.StatusTooManyRequests, code: codeTooManyRequests, id: i18n.ErrorTooManyRequests}
 	switch e.Limit {
 	case service.LimitSignIn:
 		r = refusal{status: http.StatusTooManyRequests, code: codeTooManyAttempts, id: i18n.ErrorTooManyAttempts}
-	case service.LimitPasswordChange, service.LimitEmailChange, service.LimitOwnerChange:
+	case service.LimitTwoStepCodes:
+		r = refusal{status: http.StatusTooManyRequests, code: codeTooManyCodes, id: i18n.ErrorTooManyCodes}
+	case service.LimitPasswordChange, service.LimitEmailChange, service.LimitOwnerChange, service.LimitTwoStepRemoval:
 		r.id = i18n.ErrorTooManyAccountChanges
 	}
 	return gen.TooManyRequestsOrAttemptsJSONResponse{

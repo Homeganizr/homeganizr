@@ -992,6 +992,30 @@ other = "Il ne reste que toi dans ce foyer, ton compte ne peut donc pas être su
 ["error.already_owner.same"]
 other = "Tu es déjà propriétaire de ce foyer."
 
+["second_step.needed"]
+other = "Saisis maintenant le code de ton application d'authentification."
+
+["error.second_step_over.start_again"]
+other = "Cette étape est terminée. Reconnecte-toi avec ton e-mail et ton mot de passe."
+
+["error.wrong_code.again"]
+other = "Ce code n'a pas fonctionné. Chaque code ne sert qu'une fois : réessaie avec un nouveau code."
+
+["error.too_many_codes.wait"]
+other = "Trop d'essais avec des codes de l'application. Utilise un code de récupération, ou réessaie plus tard. L'attente peut durer jusqu'à un jour."
+
+["error.two_step_on.already"]
+other = "La connexion en deux étapes est déjà activée."
+
+["error.two_step_off.already"]
+other = "La connexion en deux étapes est déjà désactivée."
+
+["error.two_step_setup_over.start_again"]
+other = "Cette configuration a expiré. Recommence-la."
+
+["error.own_two_step.on_me"]
+other = "Tu désactives ta propre connexion en deux étapes sur l'écran Moi."
+
 ["mail.account_deleted.subject"]
 other = "Ton compte Homeganizr a été supprimé"
 

@@ -12,7 +12,6 @@ import 'package:pdf/src/pdf/format/dict.dart' show PdfDict; // ignore: implement
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../../design/design.dart';
-import 'label_code.dart';
 
 const _mm = PdfPageFormat.mm;
 const _padding = 3.3 * _mm;
@@ -27,7 +26,7 @@ const _wordsWidth = labelWidth - 2 * _padding;
 /// have, or a word longer than the label is wide, Flutter draws it instead, as it does on the screen, and the file
 /// holds that drawing. A character that shows as a box on the screen is a box on the label too.
 Future<Uint8List> labelPdf({
-  required LabelCode code,
+  required QrSquares code,
   required String name,
   required String path,
   required ArcadeType type,
@@ -92,7 +91,7 @@ Future<Uint8List> labelPdf({
 
 Future<ByteData> _font(String file) => rootBundle.load('assets/fonts/$file.ttf');
 
-void _drawCode(PdfGraphics canvas, PdfPoint size, LabelCode code, PdfColor ink) {
+void _drawCode(PdfGraphics canvas, PdfPoint size, QrSquares code, PdfColor ink) {
   final module = size.x / code.size;
   canvas.setFillColor(ink);
   for (final at in code.dark) {

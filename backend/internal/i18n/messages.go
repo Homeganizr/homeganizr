@@ -407,6 +407,16 @@ const (
 	ErrorLastMember        MessageID = "error.last_member.alone"
 	ErrorAlreadyOwner      MessageID = "error.already_owner.same"
 
+	// Two-step sign-in.
+	SecondStepNeeded      MessageID = "second_step.needed"
+	ErrorSecondStepOver   MessageID = "error.second_step_over.start_again"
+	ErrorWrongCode        MessageID = "error.wrong_code.again"
+	ErrorTooManyCodes     MessageID = "error.too_many_codes.wait"
+	ErrorTwoStepOn        MessageID = "error.two_step_on.already"
+	ErrorTwoStepOff       MessageID = "error.two_step_off.already"
+	ErrorTwoStepSetupOver MessageID = "error.two_step_setup_over.start_again"
+	ErrorOwnTwoStep       MessageID = "error.own_two_step.on_me"
+
 	MailAccountDeletedSubject MessageID = "mail.account_deleted.subject"
 	MailAccountDeletedBody    MessageID = "mail.account_deleted.body"
 	MailHandedOverSubject     MessageID = "mail.handed_over.subject"
