@@ -209,7 +209,7 @@ func TestRemovingAMemberThroughTheRepository(t *testing.T) {
 		}
 		return members.Delete(ctx, kim, owner, at)
 	}))
-	assert.Equal(t, 1, count(t, t.Context(), d.owner, `SELECT count(*) FROM credentials WHERE member_id = $1 AND retired_at = $2`, kim, at))
+	assert.Zero(t, count(t, t.Context(), d.owner, `SELECT count(*) FROM credentials WHERE member_id = $1`, kim))
 	assert.Zero(t, count(t, t.Context(), d.owner, `SELECT count(*) FROM sessions WHERE token_hash = $1`, kimHash))
 	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		got, err := NewTaskRepository().Get(ctx, assigned.ID)

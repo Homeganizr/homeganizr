@@ -78,14 +78,14 @@ func migrated(t *testing.T) (ownerDB, appDB *sql.DB) {
 	return ownerDB, appDB
 }
 
-// What a member deletes is only marked: the application role cannot delete the
-// rows, nor change the schema that holds them to that.
+// What a member deletes is only marked, and a removed member's row stays: the
+// application role cannot delete the rows, nor change the schema that holds them to that.
 func TestTheApplicationRoleCannotDeleteWhatIsKeptNorChangeTheSchema(t *testing.T) {
 	_, app := migrated(t)
-	for _, table := range []string{"household", "members", "credentials", "agent_tokens", "places", "items", "tasks", "task_items", "task_places", "task_steps"} {
+	for _, table := range []string{"household", "members", "places", "items", "tasks", "task_items", "task_places", "task_steps"} {
 		refused(t, app, insufficientPrivilege, "", "DELETE FROM "+table)
 	}
-	for _, table := range []string{"devices", "sessions", "password_resets", "invites", "occurrences", "pictures", "picture_erasures", "step_ticks"} {
+	for _, table := range []string{"devices", "sessions", "password_resets", "invites", "credentials", "agent_tokens", "occurrences", "pictures", "picture_erasures", "step_ticks"} {
 		exec(t, app, "DELETE FROM "+table)
 	}
 	refused(t, app, insufficientPrivilege, "", "UPDATE pictures SET width = 1")

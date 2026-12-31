@@ -600,14 +600,14 @@ func TestRevokingRacesTheRemovalOfItsMember(t *testing.T) {
 	tx, err := s.owner.Begin(ctx)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(ctx) }()
-	// The removal holds Kim's row before it revokes their tokens.
+	// The removal holds Kim's row before it deletes their tokens.
 	_, err = tx.Exec(ctx, `SELECT 1 FROM members WHERE id = $1 FOR UPDATE`, kimMe.Member.Id)
 	require.NoError(t, err)
 	go func() { answer <- kim.revoke(t, tok.Token.Id) }()
 	s.waitForALockWait(t, 1)
-	_, err = tx.Exec(ctx, `UPDATE agent_tokens SET revoked_at = $1, revoked_by = (SELECT id FROM members WHERE owner) WHERE member_id = $2`, s.clock.Now(), kimMe.Member.Id)
+	_, err = tx.Exec(ctx, `DELETE FROM agent_tokens WHERE member_id = $1`, kimMe.Member.Id)
 	require.NoError(t, err, "no deadlock")
-	_, err = tx.Exec(ctx, `UPDATE members SET deleted_at = $1, deleted_by = (SELECT id FROM members WHERE owner) WHERE id = $2`, s.clock.Now(), kimMe.Member.Id)
+	_, err = tx.Exec(ctx, `UPDATE members SET deleted_at = $1, deleted_by = (SELECT id FROM members WHERE owner), name = '' WHERE id = $2`, s.clock.Now(), kimMe.Member.Id)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit(ctx))
 	select {

@@ -1,5 +1,5 @@
--- Remembered devices. A removed device is kept, marked: every query here
--- leaves it out.
+-- Remembered devices. A removed device is kept, marked, as long as its member:
+-- every query here leaves it out, but the one that erases a removed member's.
 --
 -- Lock order of whatever ends devices or sessions: the member's row, then
 -- their devices by id, then their sessions.
@@ -12,7 +12,7 @@
 SELECT d.id, d.member_id, d.marker_hash, d.browser, d.system, d.last_used_at,
        d.failures, d.level, d.blocked_until, d.last_failure_at, d.counting_since
 FROM devices d
-JOIN credentials c ON c.member_id = d.member_id AND c.retired_at IS NULL
+JOIN credentials c ON c.member_id = d.member_id
 WHERE c.email = @email AND d.marker_hash = ANY(sqlc.arg(marker_hashes)::bytea[])
     AND d.removed_at IS NULL AND d.last_used_at > @after
 ORDER BY d.last_used_at DESC, d.id
@@ -105,6 +105,18 @@ WITH held AS MATERIALIZED (
 UPDATE devices AS d SET removed_at = @at::timestamptz, removed_by = @actor::uuid, marker_hash = NULL
 FROM held
 WHERE d.id = held.id AND d.id IS DISTINCT FROM sqlc.narg(keep)::uuid;
+
+-- name: DeleteDevicesOfMember :exec
+-- For a member who is removed: every device of theirs, those they removed
+-- before too, with the sessions and the sign-ins that wait on them. They are
+-- taken in id order.
+WITH held AS MATERIALIZED (
+    SELECT h.id FROM devices h
+    WHERE h.member_id = $1
+    ORDER BY h.id
+    FOR UPDATE
+)
+DELETE FROM devices USING held WHERE devices.id = held.id;
 
 -- name: TouchDevice :exec
 UPDATE devices SET last_used_at = $2 WHERE id = $1 AND removed_at IS NULL;

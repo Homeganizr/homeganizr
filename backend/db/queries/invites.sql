@@ -1,5 +1,5 @@
--- Invites. A withdrawn invite is kept, marked: every query here leaves it
--- out. A used one is deleted.
+-- Invites. A withdrawn invite is kept, marked, until a member is removed: every
+-- other query here leaves it out. A used one is deleted.
 
 -- name: CreateInvite :one
 INSERT INTO invites (id, token_hash, email, name, created_at, sent_at, expires_at)
@@ -64,6 +64,13 @@ RETURNING (NOT held.delivery_failed)::boolean AS marked;
 -- name: WithdrawInvite :execrows
 UPDATE invites SET deleted_at = @at::timestamptz, deleted_by = @actor::uuid
 WHERE id = @id AND deleted_at IS NULL;
+
+-- name: DeleteInvitesOfMember :exec
+-- For a member who is removed, before their credential goes: the invite that
+-- waits at their address, and every withdrawn one. They can have changed their
+-- email after they joined, so nothing says which of those was theirs.
+DELETE FROM invites
+WHERE deleted_at IS NOT NULL OR email = (SELECT c.email FROM credentials AS c WHERE c.member_id = $1);
 
 -- name: UseInvite :one
 -- Deletes the invite the link with this hash belongs to, and gives the end of

@@ -120,9 +120,12 @@ type MemberRepository interface {
 	// check that has to hold until the member is deleted. ErrNotFound for the
 	// owner, as Delete.
 	HoldToRemove(ctx context.Context, id uuid.UUID) error
-	// Delete retires the member and their credentials, ends their sessions
-	// and tokens, and leaves their tasks to nobody. The occurrences they acted
-	// on name nobody. It first holds the rows of the tasks given to them, then
+	// Delete removes the member and erases what says who they were: their name,
+	// how they sign in, their devices, sessions, links and agent tokens, the
+	// invite that waits at their address, every withdrawn one, and a change of
+	// email to their address that another member asked for. Their row
+	// stays, emptied, for what refers to it. Their tasks are left to nobody, and
+	// the occurrences they acted on name nobody. It first holds the rows of the tasks given to them, then
 	// the member's row: the caller holds the tasks lock (TaskRepository.Lock)
 	// before, so the locks follow the one order every change to tasks follows. It never deletes the owner (the database
 	// refuses it too). The actor is the owner, or the member themselves. It

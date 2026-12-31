@@ -487,7 +487,7 @@ func TestARightPasswordThatDoesNotSignInIsSettled(t *testing.T) {
 		sam.learn(rec)
 		hooks.afterSaveTries = func() {
 			_, err := s.owner.Exec(context.WithoutCancel(t.Context()),
-				`UPDATE members SET deleted_at = now(), deleted_by = (SELECT id FROM members WHERE owner) WHERE NOT owner`)
+				`UPDATE members SET deleted_at = now(), deleted_by = (SELECT id FROM members WHERE owner), name = '' WHERE NOT owner`)
 			assert.NoError(t, err)
 		}
 		rec = s.signInAs(t, sam.copyOf(), home, "sam@example.com", testPassword)

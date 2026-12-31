@@ -72,16 +72,12 @@ WHERE t.member_id = @member_id AND t.id = @id
 FOR UPDATE OF t;
 
 -- name: RevokeAgentToken :execrows
--- Those of a removed member are revoked already (RevokeAgentTokensOfMember).
 UPDATE agent_tokens SET revoked_at = @at::timestamptz, revoked_by = @member_id::uuid
 WHERE member_id = @member_id AND id = @id AND revoked_at IS NULL;
 
--- name: RevokeAgentTokensOfMember :exec
--- For a member who is removed, by @actor: every token of theirs is revoked,
--- and none names them as the one who revoked it.
-UPDATE agent_tokens SET revoked_at = coalesce(revoked_at, @at::timestamptz),
-    revoked_by = CASE WHEN revoked_at IS NULL THEN @actor::uuid END
-WHERE member_id = @member_id;
+-- name: DeleteAgentTokensOfMember :exec
+-- For a member who is removed. Any other token is kept, revoked or run out.
+DELETE FROM agent_tokens WHERE member_id = $1;
 
 -- name: TouchAgentToken :exec
 -- Records that the token was used at @at, unless that was recorded less than

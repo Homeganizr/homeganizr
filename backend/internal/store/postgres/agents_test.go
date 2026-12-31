@@ -334,18 +334,17 @@ func TestAgentTokenTableRules(t *testing.T) {
 	_, err = d.owner.Exec(ctx, `UPDATE agent_tokens SET revoked_by = $2 WHERE id = $1`, tok.ID, third)
 	assert.Equal(t, "23514", pgCode(err), "who revoked it: the same trigger")
 
-	// Removing the member ends their tokens. The ones they had revoked name
-	// nobody any more.
+	// Removing the member erases their tokens, those they had revoked too, and
+	// leaves the others.
 	second := d.addMember(t, "Kim", "lime")
-	kims := d.addToken(t, second, tokenHash("kim"), at)
+	d.addToken(t, second, tokenHash("kim"), at)
 	byKim := d.addToken(t, second, tokenHash("revoked by kim"), at)
 	require.NoError(t, d.in(t, func(ctx context.Context) error {
 		_, err := NewAgentTokenRepository().Revoke(ctx, second, byKim.ID, at.Add(time.Minute))
 		require.NoError(t, err)
 		return NewMemberRepository().Delete(ctx, second, member, at.Add(time.Hour))
 	}))
-	assert.Equal(t, 1, count(t, ctx, d.owner, `SELECT count(*) FROM agent_tokens WHERE id = $1 AND revoked_at = $2 AND revoked_by = $3`, kims.ID, at.Add(time.Hour), member))
-	assert.Equal(t, 1, count(t, ctx, d.owner, `SELECT count(*) FROM agent_tokens WHERE id = $1 AND revoked_by IS NULL AND revoked_at = $2`, byKim.ID, at.Add(time.Minute)))
+	assert.Zero(t, count(t, ctx, d.owner, `SELECT count(*) FROM agent_tokens WHERE member_id = $1`, second))
 	assert.Equal(t, 1, count(t, ctx, d.owner, `SELECT count(*) FROM agent_tokens WHERE id = $1 AND revoked_by = $2`, tok.ID, member))
 }
 

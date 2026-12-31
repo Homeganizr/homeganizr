@@ -28,10 +28,9 @@ type AgentToken struct {
 type Credential struct {
 	MemberID     uuid.UUID
 	Email        string
-	PasswordHash *string
+	PasswordHash string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
-	RetiredAt    *time.Time
 }
 
 type Device struct {

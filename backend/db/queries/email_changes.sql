@@ -22,6 +22,13 @@ RETURNING member_id, email, expires_at;
 -- name: DeleteEmailChange :execrows
 DELETE FROM email_changes WHERE member_id = $1;
 
+-- name: DeleteEmailChangesOfMember :exec
+-- For a member who is removed, before their credential goes: their own change,
+-- and one to their address that another member asked for, whose link could not
+-- work while the address was taken.
+DELETE FROM email_changes
+WHERE email_changes.member_id = $1 OR email = (SELECT c.email FROM credentials AS c WHERE c.member_id = $1);
+
 -- name: DeleteExpiredEmailChanges :execrows
 -- At most @most changes that have run out. It passes over those another
 -- transaction holds, so it never waits.

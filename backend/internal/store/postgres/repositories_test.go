@@ -156,7 +156,7 @@ func TestASessionIsReadWithItsCurrentMember(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "h24", read().Member.TimeFormat)
 
-	_, err = d.owner.Exec(t.Context(), `UPDATE members SET deleted_at = now(), deleted_by = id WHERE id = $1`, member)
+	_, err = d.owner.Exec(t.Context(), `UPDATE members SET deleted_at = now(), deleted_by = id, name = '' WHERE id = $1`, member)
 	require.NoError(t, err)
 	got = read()
 	assert.Equal(t, member, got.MemberID, "the session is still read, to be ended when it is over")

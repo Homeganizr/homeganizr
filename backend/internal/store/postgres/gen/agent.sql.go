@@ -80,6 +80,16 @@ func (q *Queries) CreateAgentToken(ctx context.Context, arg CreateAgentTokenPara
 	return err
 }
 
+const deleteAgentTokensOfMember = `-- name: DeleteAgentTokensOfMember :exec
+DELETE FROM agent_tokens WHERE member_id = $1
+`
+
+// For a member who is removed. Any other token is kept, revoked or run out.
+func (q *Queries) DeleteAgentTokensOfMember(ctx context.Context, memberID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAgentTokensOfMember, memberID)
+	return err
+}
+
 const getAgentSettings = `-- name: GetAgentSettings :one
 
 SELECT agent_access_enabled, agent_disabled_tools, agent_settings_version FROM household
@@ -258,32 +268,12 @@ type RevokeAgentTokenParams struct {
 	ID       uuid.UUID
 }
 
-// Those of a removed member are revoked already (RevokeAgentTokensOfMember).
 func (q *Queries) RevokeAgentToken(ctx context.Context, arg RevokeAgentTokenParams) (int64, error) {
 	result, err := q.db.Exec(ctx, revokeAgentToken, arg.At, arg.MemberID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const revokeAgentTokensOfMember = `-- name: RevokeAgentTokensOfMember :exec
-UPDATE agent_tokens SET revoked_at = coalesce(revoked_at, $1::timestamptz),
-    revoked_by = CASE WHEN revoked_at IS NULL THEN $2::uuid END
-WHERE member_id = $3
-`
-
-type RevokeAgentTokensOfMemberParams struct {
-	At       time.Time
-	Actor    uuid.UUID
-	MemberID uuid.UUID
-}
-
-// For a member who is removed, by @actor: every token of theirs is revoked,
-// and none names them as the one who revoked it.
-func (q *Queries) RevokeAgentTokensOfMember(ctx context.Context, arg RevokeAgentTokensOfMemberParams) error {
-	_, err := q.db.Exec(ctx, revokeAgentTokensOfMember, arg.At, arg.Actor, arg.MemberID)
-	return err
 }
 
 const touchAgentToken = `-- name: TouchAgentToken :exec
