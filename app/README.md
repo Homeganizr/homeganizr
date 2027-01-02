@@ -344,7 +344,7 @@ Each control needs an `id`. The widget puts its kind before it, and the browser 
 | `section.<id>` | A part of a screen, under its own heading |
 | `toggle.reminders.tasks`, `.daily` and `.things`, `select.reminders.hour`, `choice.reminders.whose`, `note.reminders` | The notifications on the Me screen of a phone: the three switches, the hour, whose tasks, and the note when the system does not allow them |
 | `note.demo`, `note.demo.<what>`, `button.demo-fill` | On a demo: the line on every screen, the note in the place of what a public demo refuses (`note.demo.password`), and the key that fills in the sign-in |
-| `note.server-too-old.<what>` | The note in the place of what the server is too old for (`two-step`, `connect`, `connections`, `delete-account`, `agents.setup`, `token.setup`) |
+| `note.server-too-old.<what>` | The note in the place of what the server is too old for (`two-step`, `connect`, `connections`, `delete-account`, `token.setup`) |
 | `heading.<id>` (`heading.page` is the title of the screen), `note.<id>`, `loading.<id>` | A heading, the place of a note, a loading line |
 
 In Playwright: `page.locator('[flt-semantics-identifier="button.save"]')`. In a widget test: `find.bySemanticsIdentifier('button.save')`.
@@ -661,7 +661,7 @@ Answer<TaskList> build() => query(rereadOn: {LiveEvent.tasks, LiveEvent.places})
 
 ### An app that is too old
 
-A server can work with newer apps only. `TooOld` (`core/server/app_version.dart`) learns it in two ways: `minimumVersionProvider` reads the server's health (`serverHealthProvider`, asked at the start and after each change of server), and any request can be answered 426 with the code `app_too_old`. It is held in memory only. It ends when the server changes or the app starts again.
+A server can work with newer apps only. `TooOld` (`core/server/app_version.dart`) learns it in two ways: `minimumVersionProvider` reads the server's health (`serverHealthProvider`, asked at the start, after each change of server and when the live connection names another version), and any request can be answered 426 with the code `app_too_old`. It is held in memory only. It ends when the server changes or the app starts again.
 
 While it lasts:
 
@@ -689,7 +689,7 @@ In a test, answer `GET /api/v1/health` with `healthOf(null, version: '0.0.9')` (
 
 ### A demo
 
-A server can be a demo: its household is made up, it sends no email, and at a regular time everything goes back to how it began. `core/server/server_health.dart` reads the server's health, once for this and for the version, and asks again when that time has passed and after a session that ended by itself. A failure is silent: without an answer the app is that of a normal server.
+A server can be a demo: its household is made up, it sends no email, and at a regular time everything goes back to how it began. `core/server/server_health.dart` reads the server's health, once for this and for the version, and asks again when that time has passed, after a session that ended by itself, and when the live connection names another version. A failure is silent: without an answer the app is that of a normal server.
 
 - `demoProvider` is null on a normal server. Where a text promises an email, show in a demo a text that promises none.
 - `isPublicDemoProvider` is true when many people share the one account. The server then refuses the operations marked `x-public-demo: refused` in the contract. In the place of the form or the key of such an operation, show a `DemoNote`. The app may not know that the server is a demo, so the place must also show the server's words for the refusal `not_in_public_demo`, and no general line.
