@@ -409,6 +409,14 @@ void main() {
       });
     }
 
+    // The first release answers without the oldest app it works with, so its answer is no `Health`.
+    phoneTest('the first release of the server stops the app too', (core) async {
+      core.server.handlers[_health] = (_) => json(200, {'status': 'ok', 'version': '0.0.1'});
+      await openApp(core, '/now', me: member());
+      expect(find.textContaining('The server is version 0.0.1.'), findsOneWidget);
+      await expectBlocked(core, title: _serverTitle);
+    });
+
     phoneTest('an app that is too old for it says that instead', (core) async {
       core.server.handlers[_health] = _healthOf('1.0.1', version: '0.0.6');
       await openApp(core, '/now', me: member());
@@ -464,24 +472,26 @@ void main() {
       expect(find.text(_serverTitle), findsNothing);
     });
 
-    phoneTest('"Change the server" leads to the address and back, and to a server that works', (core) async {
-      core.server.handlers[_health] = _server('0.0.6');
-      final router = await openApp(core, '/now');
-      await tap(core, 'button.server-too-old.server');
-      expect(find.text('Your server'), findsOneWidget);
-      await tap(core, 'link.back');
-      expect(find.text(_serverTitle), findsOneWidget);
+    for (final (who, me) in [('a member', member()), ('a visitor', null)]) {
+      phoneTest('"Change the server" leads $who to the address and back, and to a server that works', (core) async {
+        core.server.handlers[_health] = _server('0.0.6');
+        final router = await openApp(core, '/now', me: me);
+        await tap(core, 'button.server-too-old.server');
+        expect(find.text('Your server'), findsOneWidget);
+        await tap(core, 'link.back');
+        expect(find.text(_serverTitle), findsOneWidget);
 
-      await tap(core, 'button.server-too-old.server');
-      core.server.handlers[_me] = (_) => notSignedIn();
-      core.server.handlers[_health] = _server('0.0.9');
-      await type(core, 'new.example');
-      await tap(core, 'button.server');
-      await core.wait();
-      expect(record.origin, 'https://new.example');
-      expect(addressOf(router), '/signin');
-      expect(find.text(_serverTitle), findsNothing);
-    });
+        await tap(core, 'button.server-too-old.server');
+        core.server.handlers[_me] = (_) => notSignedIn();
+        core.server.handlers[_health] = _server('0.0.9');
+        await type(core, 'new.example');
+        await tap(core, 'button.server');
+        await core.wait();
+        expect(record.origin, 'https://new.example');
+        expect(addressOf(router), '/signin');
+        expect(find.text(_serverTitle), findsNothing);
+      });
+    }
 
     webTest('in a browser there is no other server to go to', (core) async {
       core.server.handlers[_health] = _server('0.0.6');

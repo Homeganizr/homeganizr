@@ -41,7 +41,10 @@ Dio dio(Ref ref) {
         refusal == null ? handler.next(options) : handler.reject(refusal);
       },
       onResponse: (response, handler) {
-        if (ref.mounted) ref.read(serverClockProvider).hear(response.headers.value('date'));
+        if (ref.mounted) {
+          ref.read(serverClockProvider).hear(response.headers.value('date'));
+          _hearVersion(ref, response);
+        }
         handler.next(response);
       },
       onError: (error, handler) async => handler.next(await _failed(ref, error)),
@@ -71,6 +74,15 @@ RequestFailure? _refuseToSend(Ref ref, RequestOptions options) {
 }
 
 const _healthPath = '/api/v1/health';
+
+/// Reads the server's version in the raw answer about its health: the oldest servers answer without a field that the
+/// contract now requires, so their answer is no `Health`.
+void _hearVersion(Ref ref, Response<Object?> response) {
+  if (response.requestOptions.path != _healthPath) return;
+  if (response.data case {'version': final String version}) {
+    ref.read(serverTooOldProvider.notifier).answered(response.requestOptions.baseUrl, version);
+  }
+}
 
 Future<RequestFailure> _failed(Ref ref, DioException error) async {
   final failure = await requestFailure(error);

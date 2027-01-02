@@ -72,10 +72,7 @@ class ServerHealth extends _$ServerHealth {
     // The app went to another server meanwhile.
     if (!ref.mounted || !identical(_asking, asking)) return;
     _asking = null;
-    if (answer != null) {
-      state = answer;
-      ref.read(serverTooOldProvider.notifier).answered(answer.version);
-    }
+    if (answer != null) state = answer;
     _plan();
     _askIfOther();
   }

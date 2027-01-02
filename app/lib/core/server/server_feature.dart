@@ -49,8 +49,8 @@ String? _releaseBefore(String? version, String needed) {
 /// `ServerTooOldScreen` (shell/too_old.dart), and the client asks for the server's health and for nothing else
 /// (core/api/api.dart).
 ///
-/// [ServerHealth] puts each answer here. It is not derived from it: the session asks this before it sends, and the health
-/// listens to the session.
+/// The client puts the version of each answer about the health here (core/api/api.dart). It is not derived from
+/// [ServerHealth]: the session asks this before it sends, and the health listens to the session.
 @Riverpod(keepAlive: true)
 class ServerTooOld extends _$ServerTooOld {
   @override
@@ -59,8 +59,12 @@ class ServerTooOld extends _$ServerTooOld {
     return null;
   }
 
-  /// The server has said that it is of [version].
-  void answered(String version) => state = tooOldServerVersion(version);
+  /// The server at [origin] has said that it is of [version]. What a server said that the member has left meanwhile
+  /// changes nothing.
+  void answered(String origin, String version) {
+    if (origin != (ref.read(serverOriginProvider) ?? '')) return;
+    state = tooOldServerVersion(version);
+  }
 }
 
 /// Whether the server has [feature]. Where it has not, show a `ServerTooOldNote` (shell/server_too_old_note.dart) in the

@@ -12,8 +12,8 @@ part of 'server_feature.dart';
 /// `ServerTooOldScreen` (shell/too_old.dart), and the client asks for the server's health and for nothing else
 /// (core/api/api.dart).
 ///
-/// [ServerHealth] puts each answer here. It is not derived from it: the session asks this before it sends, and the health
-/// listens to the session.
+/// The client puts the version of each answer about the health here (core/api/api.dart). It is not derived from
+/// [ServerHealth]: the session asks this before it sends, and the health listens to the session.
 
 @ProviderFor(ServerTooOld)
 final serverTooOldProvider = ServerTooOldProvider._();
@@ -22,16 +22,16 @@ final serverTooOldProvider = ServerTooOldProvider._();
 /// `ServerTooOldScreen` (shell/too_old.dart), and the client asks for the server's health and for nothing else
 /// (core/api/api.dart).
 ///
-/// [ServerHealth] puts each answer here. It is not derived from it: the session asks this before it sends, and the health
-/// listens to the session.
+/// The client puts the version of each answer about the health here (core/api/api.dart). It is not derived from
+/// [ServerHealth]: the session asks this before it sends, and the health listens to the session.
 final class ServerTooOldProvider
     extends $NotifierProvider<ServerTooOld, String?> {
   /// Not null while the server is older than the app works with: its version. The app then shows nothing but
   /// `ServerTooOldScreen` (shell/too_old.dart), and the client asks for the server's health and for nothing else
   /// (core/api/api.dart).
   ///
-  /// [ServerHealth] puts each answer here. It is not derived from it: the session asks this before it sends, and the health
-  /// listens to the session.
+  /// The client puts the version of each answer about the health here (core/api/api.dart). It is not derived from
+  /// [ServerHealth]: the session asks this before it sends, and the health listens to the session.
   ServerTooOldProvider._()
     : super(
         from: null,
@@ -59,14 +59,14 @@ final class ServerTooOldProvider
   }
 }
 
-String _$serverTooOldHash() => r'158791eb8d9aad8632ef27c958e74aa162e46fc5';
+String _$serverTooOldHash() => r'100c3ebc833ac8694a797f4f51fdc5547ca8bf52';
 
 /// Not null while the server is older than the app works with: its version. The app then shows nothing but
 /// `ServerTooOldScreen` (shell/too_old.dart), and the client asks for the server's health and for nothing else
 /// (core/api/api.dart).
 ///
-/// [ServerHealth] puts each answer here. It is not derived from it: the session asks this before it sends, and the health
-/// listens to the session.
+/// The client puts the version of each answer about the health here (core/api/api.dart). It is not derived from
+/// [ServerHealth]: the session asks this before it sends, and the health listens to the session.
 
 abstract class _$ServerTooOld extends $Notifier<String?> {
   String? build();
