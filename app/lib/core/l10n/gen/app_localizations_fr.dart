@@ -1514,6 +1514,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get newVersionRefresh => 'Actualiser';
 
   @override
+  String get appUpdateText => 'Une mise à jour de l\'appli est disponible.';
+
+  @override
+  String get appUpdateDismiss => 'Pas maintenant';
+
+  @override
   String get tooOldTitle => 'Cette appli est trop ancienne pour le serveur';
 
   @override

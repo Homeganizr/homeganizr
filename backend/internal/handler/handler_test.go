@@ -28,6 +28,7 @@ func TestGetHealthOK(t *testing.T) {
 	assert.Equal(t, gen.Ok, ok.Status)
 	assert.Equal(t, "9.9.9", ok.Version)
 	assert.Equal(t, appversion.Minimum, ok.MinimumAppVersion)
+	assert.Equal(t, new(appversion.Recommended), ok.RecommendedAppVersion)
 }
 
 func TestGetHealthUnavailable(t *testing.T) {

@@ -50,9 +50,33 @@ func TestTheMinimumIsAVersion(t *testing.T) {
 	assert.True(t, TooOld("0.0.0"))
 }
 
+func TestEachMinimumHasItsReason(t *testing.T) {
+	require.NotEmpty(t, minimums)
+	assert.Equal(t, Minimum, minimums[len(minimums)-1].version, "the last row of minimums must be the current Minimum: add a row with its reason and who decided it")
+	for i, row := range minimums {
+		_, ok := parse(row.version)
+		assert.True(t, ok, row.version)
+		assert.NotEmpty(t, row.reason, row.version)
+		assert.NotEmpty(t, row.decided, row.version)
+		if i > 0 {
+			assert.True(t, older(minimums[i-1].version, row.version), "%s comes after %s", row.version, minimums[i-1].version)
+		}
+	}
+}
+
 // An app built from this checkout must not be refused by the server built
-// from it.
-func TestTheAppOfThisRepositoryIsNotTooOld(t *testing.T) {
+// from it, and that server must not recommend an app that does not exist yet.
+func TestTheVersionsAreInOrder(t *testing.T) {
+	app := versionOfTheApp(t)
+	_, ok := parse(Recommended)
+	require.True(t, ok)
+	assert.False(t, TooOld(app), "app/pubspec.yaml has version %s, lower than the minimum %s the server works with: raise it there too", app, Minimum)
+	assert.False(t, older(Recommended, Minimum), "the recommended version %s is lower than the minimum %s", Recommended, Minimum)
+	assert.False(t, older(app, Recommended), "the recommended version %s is higher than %s, the version in app/pubspec.yaml", Recommended, app)
+}
+
+func versionOfTheApp(t *testing.T) string {
+	t.Helper()
 	pubspec, err := os.ReadFile("../../../app/pubspec.yaml")
 	require.NoError(t, err)
 	// The build number after "+" is not part of the version.
@@ -61,5 +85,5 @@ func TestTheAppOfThisRepositoryIsNotTooOld(t *testing.T) {
 	version := string(found[1])
 	_, ok := parse(version)
 	require.True(t, ok, "the version %q of app/pubspec.yaml is not three numbers", version)
-	assert.False(t, TooOld(version), "app/pubspec.yaml has version %s, lower than the minimum %s the server works with: raise it there too", version, Minimum)
+	return version
 }

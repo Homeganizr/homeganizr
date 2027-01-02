@@ -4563,6 +4563,14 @@ components:
             change of server, and compares it with its own version number by
             number. Every other operation refuses an older app with 426.
           example: 0.0.1
+        recommended_app_version:
+          type: string
+          description: >-
+            The version of the app this server recommends (MAJOR.MINOR.PATCH),
+            never lower than minimum_app_version. An older app keeps working,
+            and the app on a phone or a tablet says that an update is
+            available. Absent when the server recommends none.
+          example: 0.0.2
         demo:
           $ref: "#/components/schemas/Demo"
     Demo:

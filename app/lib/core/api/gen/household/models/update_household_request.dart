@@ -6,7 +6,7 @@ part 'update_household_request.freezed.dart';
 part 'update_household_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const UpdateHouseholdRequest({
   /// The household's new IANA time zone name.
   @JsonKey(name: "time_zone", required: true, disallowNullValue: true) required final String timeZone,

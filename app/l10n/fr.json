@@ -498,6 +498,10 @@
     "text": "Une nouvelle version est prête.",
     "refresh": "Actualiser"
   },
+  "appUpdate": {
+    "text": "Une mise à jour de l'appli est disponible.",
+    "dismiss": "Pas maintenant"
+  },
   "tooOld": {
     "title": "Cette appli est trop ancienne pour le serveur",
     "versions": "Cette appli est en version {{own}}. Le serveur demande la version {{needed}} ou une version plus récente.",

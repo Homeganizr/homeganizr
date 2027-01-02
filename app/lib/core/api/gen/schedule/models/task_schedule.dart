@@ -157,7 +157,7 @@ final class TaskScheduleUnknown with _$TaskScheduleUnknown implements TaskSchedu
 
 /// Done once.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const OneOffSchedule({
   /// On a chosen day, at the latest by a deadline, or whenever (no date).
   @JsonKey(name: "when", required: true, disallowNullValue: true) required final OneOffWhen when2,
@@ -179,7 +179,7 @@ class const OneOffSchedule({
 
 /// An after-completion schedule to preview or save. Give exactly one of firstDue and lastDone. lastDone applies only to a new task; its first due date is one interval after that earlier household day.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const AfterCompletionInput({
   /// The N of "every N".
   @JsonKey(required: true, fromJson: AfterCompletionInput._read_every, toJson: AfterCompletionInput._write_every)
@@ -223,7 +223,7 @@ class const AfterCompletionInput({
 
 /// Fixed to the calendar: the dates of the rule, counted from the date "from", until the optional end date (inclusive). Completing, missing or discarding an occurrence never moves the next one. "from" may be in the past: it only selects the cycle (which weeks, which months). The first occurrence is the first date of the rule on or after both "from" and the day the task is created, and there must be one on or before the end date.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const CalendarSchedule({
   /// The date the rule counts from.
   @JsonKey(required: true, disallowNullValue: true) required final String from,
@@ -251,7 +251,7 @@ class const CalendarSchedule({
 
 /// Repeats a set time after the day it was last done (or discarded), first due on firstDue, until the optional end date (inclusive).
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const AfterCompletionSchedule({
   /// The N of "every N".
   @JsonKey(required: true, fromJson: AfterCompletionSchedule._read_every, toJson: AfterCompletionSchedule._write_every)

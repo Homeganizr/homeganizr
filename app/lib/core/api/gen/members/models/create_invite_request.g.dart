@@ -9,7 +9,6 @@ part of 'create_invite_request.dart';
 CreateInviteRequest _$CreateInviteRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['password', 'name', 'email'],
     requiredKeys: const ['password', 'name', 'email'],
     disallowNullValues: const ['name', 'email'],
   );

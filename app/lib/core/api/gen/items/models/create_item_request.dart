@@ -9,7 +9,7 @@ part 'create_item_request.freezed.dart';
 part 'create_item_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const CreateItemRequest({
   /// The place it is kept in, from the list of places; Home is one.
   @JsonKey(name: "place_id", required: true, disallowNullValue: true) required final String placeId,

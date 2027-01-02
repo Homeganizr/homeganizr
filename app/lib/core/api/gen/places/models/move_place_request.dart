@@ -6,7 +6,7 @@ part 'move_place_request.freezed.dart';
 part 'move_place_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const MovePlaceRequest({
   /// The place to move it into, from the list of places; Home to make it a room.
   @JsonKey(name: "parent_id", required: true, disallowNullValue: true) required final String parentId,

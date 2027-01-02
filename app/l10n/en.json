@@ -474,6 +474,10 @@
     "text": "A new version is ready.",
     "refresh": "Refresh"
   },
+  "appUpdate": {
+    "text": "An update of the app is available.",
+    "dismiss": "Not now"
+  },
   "tooOld": {
     "title": "This app is too old for the server",
     "versions": "This app is version {{own}}. The server needs version {{needed}} or newer.",

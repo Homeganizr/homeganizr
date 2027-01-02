@@ -6,7 +6,7 @@ part 'sign_in_request.freezed.dart';
 part 'sign_in_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const SignInRequest({
   @JsonKey(required: true, disallowNullValue: true) required final String email,
 

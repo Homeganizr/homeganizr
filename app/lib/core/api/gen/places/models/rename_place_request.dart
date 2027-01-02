@@ -8,7 +8,7 @@ part 'rename_place_request.freezed.dart';
 part 'rename_place_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const RenamePlaceRequest({
   /// The place's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the zero-width joiner and non-joiner emoji and some scripts need are allowed between two visible characters, never two in a row, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique among the places inside the same place, ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken there is refused with 409 and code place_name_taken. Places in different parts of the tree may share a name.
   @JsonKey(required: true, fromJson: RenamePlaceRequest._read_name, toJson: RenamePlaceRequest._write_name)

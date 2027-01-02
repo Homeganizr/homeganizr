@@ -11,6 +11,7 @@ import 'menu.dart';
 import 'notes/new_version_slot.dart';
 import 'notes/picture_slot.dart';
 import 'notes/sign_out_slot.dart';
+import 'notes/update_slot.dart';
 import 'shell_part.dart';
 import 'system_back.dart';
 
@@ -129,7 +130,14 @@ class _ShellPageState extends State<ShellPage> {
                 ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [const DemoBanner(), const NewVersionSlot(), const SignOutSlot(), const PictureSlot(), content],
+            children: [
+              const DemoBanner(),
+              const NewVersionSlot(),
+              const UpdateSlot(),
+              const SignOutSlot(),
+              const PictureSlot(),
+              content,
+            ],
           ),
         ),
       ),

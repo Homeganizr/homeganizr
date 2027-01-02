@@ -9,7 +9,6 @@ part of 'task_step_input.dart';
 TaskStepInput _$TaskStepInputFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['id', 'text'],
     requiredKeys: const ['text'],
     disallowNullValues: const ['id'],
   );

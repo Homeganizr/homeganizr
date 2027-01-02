@@ -20,13 +20,17 @@ class const Health({
   @JsonKey(name: "minimum_app_version", required: true, disallowNullValue: true)
   required final String minimumAppVersion,
 
+  /// The version of the app this server recommends (MAJOR.MINOR.PATCH), never lower than minimum_app_version. An older app keeps working, and the app on a phone or a tablet says that an update is available. Absent when the server recommends none.
+  @JsonKey(name: "recommended_app_version", disallowNullValue: true, includeIfNull: false)
+  final String? recommendedAppVersion,
+
   /// This server is a demo (absent when it is not). Its household is made up, no email is sent, and everything goes back to how it began at resets_at.
   @JsonKey(disallowNullValue: true, includeIfNull: false) final Demo? demo,
 
   @JsonKey(readValue: Health._extras, fromJson: Health._readExtras, includeToJson: false)
   final Map<String, Object?> additionalProperties = const {},
 }) with _$Health {
-  static const _knownKeys = <String>{"status", "version", "minimum_app_version", "demo"};
+  static const _knownKeys = <String>{"status", "version", "minimum_app_version", "recommended_app_version", "demo"};
 
   factory Health.fromJson(Map<String, Object?> json) => _$HealthFromJson(json);
 

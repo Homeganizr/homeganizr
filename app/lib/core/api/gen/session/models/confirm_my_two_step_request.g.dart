@@ -9,7 +9,7 @@ part of 'confirm_my_two_step_request.dart';
 ConfirmMyTwoStepRequest _$ConfirmMyTwoStepRequestFromJson(
   Map<String, dynamic> json,
 ) {
-  $checkKeys(json, allowedKeys: const ['code'], requiredKeys: const ['code']);
+  $checkKeys(json, requiredKeys: const ['code']);
   return ConfirmMyTwoStepRequest(
     code: ConfirmMyTwoStepRequest._read_code(json['code']),
   );

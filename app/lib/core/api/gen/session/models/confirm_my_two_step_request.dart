@@ -8,7 +8,7 @@ part 'confirm_my_two_step_request.freezed.dart';
 part 'confirm_my_two_step_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const ConfirmMyTwoStepRequest({
   /// The 6 digits that the authenticator app shows now, or a recovery code where the operation takes one. Spaces, hyphens and the case of letters do not count.
   @JsonKey(required: true, fromJson: ConfirmMyTwoStepRequest._read_code, toJson: ConfirmMyTwoStepRequest._write_code)

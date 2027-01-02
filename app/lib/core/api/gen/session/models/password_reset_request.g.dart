@@ -9,7 +9,6 @@ part of 'password_reset_request.dart';
 PasswordResetRequest _$PasswordResetRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['email'],
     requiredKeys: const ['email'],
     disallowNullValues: const ['email'],
   );

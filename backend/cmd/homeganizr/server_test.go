@@ -310,7 +310,7 @@ func TestMCPWorksThroughTheFullStack(t *testing.T) {
 	call, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
 	require.NoError(t, err)
 	assert.False(t, call.IsError)
-	assert.Equal(t, map[string]any{"status": "ok", "version": "t", "minimum_app_version": appversion.Minimum}, call.StructuredContent)
+	assert.Equal(t, map[string]any{"status": "ok", "version": "t", "minimum_app_version": appversion.Minimum, "recommended_app_version": appversion.Recommended}, call.StructuredContent)
 }
 
 // One /mcp request carries one call: a JSON-RPC batch is refused through the

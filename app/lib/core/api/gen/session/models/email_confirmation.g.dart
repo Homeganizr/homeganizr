@@ -9,7 +9,6 @@ part of 'email_confirmation.dart';
 EmailConfirmation _$EmailConfirmationFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['token', 'password'],
     requiredKeys: const ['token', 'password'],
     disallowNullValues: const ['token'],
   );

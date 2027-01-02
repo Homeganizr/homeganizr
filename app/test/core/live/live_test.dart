@@ -75,6 +75,24 @@ void main() {
       expect((core.server.count(_places), core.server.count(_me)), (2, 2));
     });
 
+    coreTest('counts with a field that this build does not know, and so does a later message', (core) async {
+      core.server.handlers[_places] = (_) => json(200, <Object>[]);
+      await core.open(me: member());
+      core.show(householdPlacesProvider);
+      await core.wait();
+      core.socket.say('hello', {'version': 'dev', 'news': 1});
+      await core.wait();
+      expect((core.server.count(_places), core.server.count(_me)), (2, 2));
+      // Without its hello, the try would have failed by now.
+      await core.wait(LiveConnection.helloWithin + second);
+      expect(core.sockets, hasLength(1));
+      core.socket.say('places.changed', {
+        'news': {'x': 1},
+      });
+      await core.wait();
+      expect(core.server.count(_places), 3);
+    });
+
     coreTest('starts a read on its way again, because that read can be older than the change', (core) async {
       final held = Held();
       core.server.handlers[_places] = held.call;

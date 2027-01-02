@@ -9,11 +9,7 @@ part of 'delete_my_account_request.dart';
 DeleteMyAccountRequest _$DeleteMyAccountRequestFromJson(
   Map<String, dynamic> json,
 ) {
-  $checkKeys(
-    json,
-    allowedKeys: const ['password'],
-    requiredKeys: const ['password'],
-  );
+  $checkKeys(json, requiredKeys: const ['password']);
   return DeleteMyAccountRequest(
     password: DeleteMyAccountRequest._read_password(json['password']),
   );

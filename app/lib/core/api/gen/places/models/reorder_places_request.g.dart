@@ -9,7 +9,6 @@ part of 'reorder_places_request.dart';
 ReorderPlacesRequest _$ReorderPlacesRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['place_ids'],
     requiredKeys: const ['place_ids'],
     disallowNullValues: const ['place_ids'],
   );

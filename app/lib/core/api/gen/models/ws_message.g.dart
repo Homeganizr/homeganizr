@@ -9,7 +9,6 @@ part of 'ws_message.dart';
 WSHello _$WSHelloFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['version'],
     requiredKeys: const ['version'],
     disallowNullValues: const ['version'],
   );
@@ -23,7 +22,6 @@ Map<String, dynamic> _$WSHelloToJson(WSHello instance) => <String, dynamic>{
 WSMeUpdated _$WSMeUpdatedFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['me'],
     requiredKeys: const ['me'],
     disallowNullValues: const ['me'],
   );
@@ -33,94 +31,73 @@ WSMeUpdated _$WSMeUpdatedFromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$WSMeUpdatedToJson(WSMeUpdated instance) =>
     <String, dynamic>{'me': instance.me.toJson()};
 
-WSSessionEnded _$WSSessionEndedFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const []);
-  return WSSessionEnded();
-}
+WSSessionEnded _$WSSessionEndedFromJson(Map<String, dynamic> json) =>
+    WSSessionEnded();
 
 Map<String, dynamic> _$WSSessionEndedToJson(WSSessionEnded instance) =>
     <String, dynamic>{};
 
-WSPlacesChanged _$WSPlacesChangedFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const []);
-  return WSPlacesChanged();
-}
+WSPlacesChanged _$WSPlacesChangedFromJson(Map<String, dynamic> json) =>
+    WSPlacesChanged();
 
 Map<String, dynamic> _$WSPlacesChangedToJson(WSPlacesChanged instance) =>
     <String, dynamic>{};
 
-WSItemsChanged _$WSItemsChangedFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const []);
-  return WSItemsChanged();
-}
+WSItemsChanged _$WSItemsChangedFromJson(Map<String, dynamic> json) =>
+    WSItemsChanged();
 
 Map<String, dynamic> _$WSItemsChangedToJson(WSItemsChanged instance) =>
     <String, dynamic>{};
 
-WSTasksChanged _$WSTasksChangedFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const []);
-  return WSTasksChanged();
-}
+WSTasksChanged _$WSTasksChangedFromJson(Map<String, dynamic> json) =>
+    WSTasksChanged();
 
 Map<String, dynamic> _$WSTasksChangedToJson(WSTasksChanged instance) =>
     <String, dynamic>{};
 
-WSMembersChanged _$WSMembersChangedFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const []);
-  return WSMembersChanged();
-}
+WSMembersChanged _$WSMembersChangedFromJson(Map<String, dynamic> json) =>
+    WSMembersChanged();
 
 Map<String, dynamic> _$WSMembersChangedToJson(WSMembersChanged instance) =>
     <String, dynamic>{};
 
-WSInvitesChanged _$WSInvitesChangedFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const []);
-  return WSInvitesChanged();
-}
+WSInvitesChanged _$WSInvitesChangedFromJson(Map<String, dynamic> json) =>
+    WSInvitesChanged();
 
 Map<String, dynamic> _$WSInvitesChangedToJson(WSInvitesChanged instance) =>
     <String, dynamic>{};
 
-WSHouseholdChanged _$WSHouseholdChangedFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const []);
-  return WSHouseholdChanged();
-}
+WSHouseholdChanged _$WSHouseholdChangedFromJson(Map<String, dynamic> json) =>
+    WSHouseholdChanged();
 
 Map<String, dynamic> _$WSHouseholdChangedToJson(WSHouseholdChanged instance) =>
     <String, dynamic>{};
 
 WSAgentSettingsChanged _$WSAgentSettingsChangedFromJson(
   Map<String, dynamic> json,
-) {
-  $checkKeys(json, allowedKeys: const []);
-  return WSAgentSettingsChanged();
-}
+) => WSAgentSettingsChanged();
 
 Map<String, dynamic> _$WSAgentSettingsChangedToJson(
   WSAgentSettingsChanged instance,
 ) => <String, dynamic>{};
 
-WSAgentTokensChanged _$WSAgentTokensChangedFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const []);
-  return WSAgentTokensChanged();
-}
+WSAgentTokensChanged _$WSAgentTokensChangedFromJson(
+  Map<String, dynamic> json,
+) => WSAgentTokensChanged();
 
 Map<String, dynamic> _$WSAgentTokensChangedToJson(
   WSAgentTokensChanged instance,
 ) => <String, dynamic>{};
 
-WSDevicesChanged _$WSDevicesChangedFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const []);
-  return WSDevicesChanged();
-}
+WSDevicesChanged _$WSDevicesChangedFromJson(Map<String, dynamic> json) =>
+    WSDevicesChanged();
 
 Map<String, dynamic> _$WSDevicesChangedToJson(WSDevicesChanged instance) =>
     <String, dynamic>{};
 
-WSEmailChangeChanged _$WSEmailChangeChangedFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const []);
-  return WSEmailChangeChanged();
-}
+WSEmailChangeChanged _$WSEmailChangeChangedFromJson(
+  Map<String, dynamic> json,
+) => WSEmailChangeChanged();
 
 Map<String, dynamic> _$WSEmailChangeChangedToJson(
   WSEmailChangeChanged instance,

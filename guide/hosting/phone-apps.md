@@ -25,3 +25,5 @@ The app connects only to an `https` address. A certificate from a public authori
 ## Oldest app that the server accepts
 
 Each server release states the oldest app version it works with. Server version `0.0.10` and later need app `0.0.10` or later. There is no setting for this. An older app shows "This app is too old for the server". See [New versions](../using/updates.md).
+
+Each server release can also recommend an app version. An app that is older, but not too old, keeps working and shows the note "An update of the app is available." There is no setting for this either.

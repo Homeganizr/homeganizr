@@ -11,7 +11,6 @@ RequestMyEmailChangeRequest _$RequestMyEmailChangeRequestFromJson(
 ) {
   $checkKeys(
     json,
-    allowedKeys: const ['password', 'email'],
     requiredKeys: const ['password', 'email'],
     disallowNullValues: const ['email'],
   );

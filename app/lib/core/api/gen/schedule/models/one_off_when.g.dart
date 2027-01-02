@@ -9,7 +9,6 @@ part of 'one_off_when.dart';
 OneOffOnDay _$OneOffOnDayFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['date'],
     requiredKeys: const ['date'],
     disallowNullValues: const ['date'],
   );
@@ -22,7 +21,6 @@ Map<String, dynamic> _$OneOffOnDayToJson(OneOffOnDay instance) =>
 OneOffByDeadline _$OneOffByDeadlineFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['date'],
     requiredKeys: const ['date'],
     disallowNullValues: const ['date'],
   );
@@ -32,10 +30,8 @@ OneOffByDeadline _$OneOffByDeadlineFromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$OneOffByDeadlineToJson(OneOffByDeadline instance) =>
     <String, dynamic>{'date': instance.date};
 
-OneOffNoDate _$OneOffNoDateFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const []);
-  return OneOffNoDate();
-}
+OneOffNoDate _$OneOffNoDateFromJson(Map<String, dynamic> json) =>
+    OneOffNoDate();
 
 Map<String, dynamic> _$OneOffNoDateToJson(OneOffNoDate instance) =>
     <String, dynamic>{};

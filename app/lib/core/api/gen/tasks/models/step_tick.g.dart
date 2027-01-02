@@ -9,7 +9,6 @@ part of 'step_tick.dart';
 StepTick _$StepTickFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['ticked'],
     requiredKeys: const ['ticked'],
     disallowNullValues: const ['ticked'],
   );

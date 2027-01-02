@@ -11,7 +11,6 @@ ChangeMyPasswordRequest _$ChangeMyPasswordRequestFromJson(
 ) {
   $checkKeys(
     json,
-    allowedKeys: const ['password', 'new_password'],
     requiredKeys: const ['password', 'new_password'],
     disallowNullValues: const ['new_password'],
   );

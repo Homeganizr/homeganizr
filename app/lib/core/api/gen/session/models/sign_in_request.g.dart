@@ -9,7 +9,6 @@ part of 'sign_in_request.dart';
 SignInRequest _$SignInRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['email', 'password'],
     requiredKeys: const ['email', 'password'],
     disallowNullValues: const ['email', 'password'],
   );

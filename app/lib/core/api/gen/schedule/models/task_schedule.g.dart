@@ -9,7 +9,6 @@ part of 'task_schedule.dart';
 OneOffSchedule _$OneOffScheduleFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['when'],
     requiredKeys: const ['when'],
     disallowNullValues: const ['when'],
   );
@@ -24,7 +23,6 @@ Map<String, dynamic> _$OneOffScheduleToJson(OneOffSchedule instance) =>
 AfterCompletionInput _$AfterCompletionInputFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['every', 'unit', 'firstDue', 'lastDone', 'end'],
     requiredKeys: const ['every', 'unit'],
     disallowNullValues: const ['unit', 'firstDue', 'lastDone', 'end'],
   );
@@ -50,7 +48,6 @@ Map<String, dynamic> _$AfterCompletionInputToJson(
 CalendarSchedule _$CalendarScheduleFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['from', 'end', 'rule'],
     requiredKeys: const ['from', 'rule'],
     disallowNullValues: const ['from', 'end', 'rule'],
   );
@@ -73,7 +70,6 @@ AfterCompletionSchedule _$AfterCompletionScheduleFromJson(
 ) {
   $checkKeys(
     json,
-    allowedKeys: const ['every', 'unit', 'firstDue', 'end'],
     requiredKeys: const ['every', 'unit', 'firstDue'],
     disallowNullValues: const ['unit', 'firstDue', 'end'],
   );

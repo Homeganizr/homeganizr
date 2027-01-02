@@ -11,7 +11,6 @@ ChangeHouseholdOwnerRequest _$ChangeHouseholdOwnerRequestFromJson(
 ) {
   $checkKeys(
     json,
-    allowedKeys: const ['member_id', 'password'],
     requiredKeys: const ['member_id', 'password'],
     disallowNullValues: const ['member_id'],
   );

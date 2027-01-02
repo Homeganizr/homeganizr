@@ -6,7 +6,7 @@ part 'password_reset_completion.freezed.dart';
 part 'password_reset_completion.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const PasswordResetCompletion({
   /// Opaque single-use token from the reset link.
   @JsonKey(required: true, disallowNullValue: true) required final String token,

@@ -8,7 +8,7 @@ part 'complete_sign_in_request.freezed.dart';
 part 'complete_sign_in_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const CompleteSignInRequest({
   @JsonKey(required: true, disallowNullValue: true) required final String proof,
 

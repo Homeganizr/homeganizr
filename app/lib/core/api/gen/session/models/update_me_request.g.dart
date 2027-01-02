@@ -7,11 +7,7 @@ part of 'update_me_request.dart';
 // **************************************************************************
 
 UpdateMeRequest _$UpdateMeRequestFromJson(Map<String, dynamic> json) {
-  $checkKeys(
-    json,
-    allowedKeys: const ['language', 'time_format'],
-    disallowNullValues: const ['language', 'time_format'],
-  );
+  $checkKeys(json, disallowNullValues: const ['language', 'time_format']);
   return UpdateMeRequest(
     language: UpdateMeRequest._read_language(json['language']),
     timeFormat: UpdateMeRequest._read_timeFormat(json['time_format']),

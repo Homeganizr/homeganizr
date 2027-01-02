@@ -11,7 +11,6 @@ UpdateHouseholdRequest _$UpdateHouseholdRequestFromJson(
 ) {
   $checkKeys(
     json,
-    allowedKeys: const ['time_zone'],
     requiredKeys: const ['time_zone'],
     disallowNullValues: const ['time_zone'],
   );

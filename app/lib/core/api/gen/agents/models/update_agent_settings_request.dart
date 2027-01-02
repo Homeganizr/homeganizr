@@ -8,7 +8,7 @@ part 'update_agent_settings_request.freezed.dart';
 part 'update_agent_settings_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const UpdateAgentSettingsRequest({
   /// Switch agent access as a whole on or off.
   @JsonKey(disallowNullValue: true, includeIfNull: false) final bool? enabled,

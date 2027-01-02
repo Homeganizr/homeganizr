@@ -9,14 +9,6 @@ part of 'create_item_request.dart';
 CreateItemRequest _$CreateItemRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const [
-      'place_id',
-      'name',
-      'notes',
-      'quantity',
-      'minimum',
-      'expires_on',
-    ],
     requiredKeys: const ['place_id', 'name'],
     disallowNullValues: const ['place_id', 'quantity', 'minimum', 'expires_on'],
   );

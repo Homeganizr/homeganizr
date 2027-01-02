@@ -9,7 +9,7 @@ part 'task_step_input.g.dart';
 
 /// One step of a task, as a member sets it.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const TaskStepInput({
   /// When editing, the id of the step of the task that this is (from getTask): it keeps its tick, also with a new text or place in the list. Leave it out for a new step. An id that is not, or is no longer, one of the task's steps makes a new step, and so does one sent a second time.
   @JsonKey(disallowNullValue: true, includeIfNull: false) final String? id,
