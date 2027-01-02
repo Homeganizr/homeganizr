@@ -54,6 +54,10 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# Asked from $work, where the comparison runs: a shim of mise finds no version there, and ends as a broken contract does.
+(cd "$work" && oasdiff --version) > /dev/null 2>&1 ||
+  fail "the tool oasdiff is not available here, so nothing was compared. Run: mise run lint:contract"
+
 # The copy of a contract that is compared: standard input, with the made-up operation as the first path.
 with_live_messages() {
   awk '
