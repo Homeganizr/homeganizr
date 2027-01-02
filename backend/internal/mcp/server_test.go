@@ -107,11 +107,11 @@ func TestListAndCallHealth(t *testing.T) {
 	call, err := f.session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
 	require.NoError(t, err)
 	assert.False(t, call.IsError)
-	assert.Equal(t, map[string]any{"status": "ok", "version": "9.9.9", "minimum_app_version": appversion.Minimum}, call.StructuredContent)
+	assert.Equal(t, map[string]any{"status": "ok", "version": "9.9.9", "minimum_app_version": appversion.Minimum, "recommended_app_version": appversion.Recommended}, call.StructuredContent)
 	require.Len(t, call.Content, 1)
 	text, ok := call.Content[0].(*sdk.TextContent)
 	require.True(t, ok)
-	assert.JSONEq(t, `{"status":"ok","version":"9.9.9","minimum_app_version":"`+appversion.Minimum+`"}`, text.Text)
+	assert.JSONEq(t, `{"status":"ok","version":"9.9.9","minimum_app_version":"`+appversion.Minimum+`","recommended_app_version":"`+appversion.Recommended+`"}`, text.Text)
 
 	assert.Equal(t, 1.0, count(t, f, "get_health", "ok"))
 }

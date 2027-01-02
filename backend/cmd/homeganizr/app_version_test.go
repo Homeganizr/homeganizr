@@ -162,7 +162,7 @@ func TestWhatNeverChecksTheAppVersion(t *testing.T) {
 
 	rec := s.call(t, http.MethodGet, healthRoute, "", api.HeaderAppVersion, tooOldVersion)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"status":"ok","version":"t","minimum_app_version":"`+appversion.Minimum+`"}`, rec.Body.String())
+	assert.JSONEq(t, `{"status":"ok","version":"t","minimum_app_version":"`+appversion.Minimum+`","recommended_app_version":"`+appversion.Recommended+`"}`, rec.Body.String())
 
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/tasks", "", api.HeaderAppVersion, tooOldVersion).Code, "the web app")
 
