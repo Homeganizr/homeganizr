@@ -9,6 +9,7 @@ import '../api/api.dart';
 import '../api/gen/homeganizr_api.dart';
 import '../device/server_clock.dart';
 import '../session/session.dart';
+import 'server_feature.dart';
 import 'server_origin.dart';
 
 part 'server_health.g.dart';
@@ -19,7 +20,8 @@ part 'server_health.g.dart';
 /// It is asked once at the start and once after each change of server. A demo is asked again when the time has passed at
 /// which it puts everything back, and after a session that ended by itself, which such a reset does too. When a later
 /// question fails, the last answer stays. Every server is also asked again when the live connection names another
-/// version than the last answer: it was upgraded meanwhile.
+/// version than the last answer: it was upgraded meanwhile. A server that is too old for the app has no live connection,
+/// so it is asked again when the app comes to the front, and with [askAgain].
 @Riverpod(keepAlive: true)
 class ServerHealth extends _$ServerHealth {
   /// How long after the time of its reset a demo is asked for the next one, so that it has put everything back.
@@ -75,6 +77,9 @@ class ServerHealth extends _$ServerHealth {
     _askIfOther();
   }
 
+  /// "Try again", on the screen for a server that is too old. It ends when the question is answered or has failed.
+  Future<void> askAgain() => _ask();
+
   /// The live connection calls this with the version that each `hello` names.
   void heard(String version) {
     _heard = version;
@@ -92,6 +97,10 @@ class ServerHealth extends _$ServerHealth {
 
   void _askIfDue() {
     if (!ref.mounted) return;
+    if (ref.read(serverTooOldProvider) != null) {
+      unawaited(_ask());
+      return;
+    }
     final demo = state?.demo;
     if (demo == null) return;
     _left(demo) > Duration.zero ? _plan() : unawaited(_ask());

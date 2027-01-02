@@ -6,12 +6,16 @@ import '../core/device/window.dart';
 import '../core/l10n/l10n.dart';
 import '../core/routing/gates.dart';
 import '../core/server/app_version.dart';
+import '../core/server/server_feature.dart';
+import '../core/server/server_health.dart';
 import '../core/server/server_origin.dart';
 import '../design/design.dart';
 import 'stop_screen.dart';
 
-/// Puts [TooOldScreen] in the place of [child], which is the whole app, while the app is too old for its server. Nothing
-/// of the app stays below it: no screen, no dialog, and no way back to one. The address in a browser stays as it is.
+/// Puts [TooOldScreen] in the place of [child], which is the whole app, while the app is too old for its server, and
+/// [ServerTooOldScreen] while the server is too old for the app. When both are so, the first wins: the newer app may work
+/// with this server. Nothing of the app stays below either: no screen, no dialog, and no way back to one. The address in
+/// a browser stays as it is.
 ///
 /// On a phone, "Change the server" opens the app again at the screen for the address, and at no other: as soon as the
 /// address of the app is another one, this screen is back, or the new server has ended it.
@@ -74,7 +78,11 @@ class _TooOldGateState extends ConsumerState<TooOldGate> {
   @override
   Widget build(BuildContext context) {
     final tooOld = ref.watch(tooOldProvider);
-    return tooOld == null || _changing ? widget.child : TooOldScreen(tooOld, onChangeServer: _change);
+    final server = ref.watch(serverTooOldProvider);
+    if (_changing || (tooOld == null && server == null)) return widget.child;
+    return tooOld != null
+        ? TooOldScreen(tooOld, onChangeServer: _change)
+        : ServerTooOldScreen(server!, onChangeServer: _change);
   }
 }
 
@@ -124,6 +132,56 @@ class _TooOldScreenState extends ConsumerState<TooOldScreen> {
           )
         else
           ArcadeButton(id: 'too-old.server', label: texts.serverChange, onPressed: widget.onChangeServer),
+      ],
+    );
+  }
+}
+
+/// Says that the server is too old for this app, and who can upgrade it. The app carries on by itself when the server
+/// answers with a newer version: [ServerHealth] asks when the app comes to the front, and "Try again" asks at once.
+class ServerTooOldScreen extends ConsumerStatefulWidget {
+  const ServerTooOldScreen(this.version, {super.key, required this.onChangeServer});
+
+  /// The server's version.
+  final String version;
+  final VoidCallback onChangeServer;
+
+  @override
+  ConsumerState<ServerTooOldScreen> createState() => _ServerTooOldScreenState();
+}
+
+class _ServerTooOldScreenState extends ConsumerState<ServerTooOldScreen> {
+  bool _asking = false;
+
+  Future<void> _tryAgain() async {
+    if (_asking) return;
+    setState(() => _asking = true);
+    await ref.read(serverHealthProvider.notifier).askAgain();
+    if (mounted) setState(() => _asking = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = context.l10n;
+    final canReload = ref.watch(browserPageProvider).canReload;
+    final origin = ref.watch(serverOriginProvider);
+    return StopScreen(
+      title: texts.serverTooOldTitle,
+      words: [
+        texts.serverTooOldVersions(server: widget.version, needed: oldestServer),
+        texts.serverTooOldUpgrade,
+        if (!canReload && origin != null) texts.serverCurrent(host: Uri.parse(origin).authority),
+      ],
+      keys: [
+        ArcadeButton(
+          id: 'server-too-old.retry',
+          label: texts.sessionRetry,
+          variant: ButtonVariant.primary,
+          busy: _asking,
+          onPressed: _tryAgain,
+        ),
+        if (!canReload)
+          ArcadeButton(id: 'server-too-old.server', label: texts.serverChange, onPressed: widget.onChangeServer),
       ],
     );
   }

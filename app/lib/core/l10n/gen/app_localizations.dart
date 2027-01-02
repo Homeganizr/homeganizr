@@ -2507,6 +2507,24 @@ abstract class AppLocalizations {
   /// **'This needs a newer version of the server. The person who runs it can upgrade it.'**
   String get serverTooOldNote;
 
+  /// serverTooOld.title
+  ///
+  /// In en, this message translates to:
+  /// **'This server is too old for the app'**
+  String get serverTooOldTitle;
+
+  /// serverTooOld.versions
+  ///
+  /// In en, this message translates to:
+  /// **'The server is version {server}. This app works with version {needed} or newer.'**
+  String serverTooOldVersions({required String server, required String needed});
+
+  /// serverTooOld.upgrade
+  ///
+  /// In en, this message translates to:
+  /// **'The person who runs the server can upgrade it.'**
+  String get serverTooOldUpgrade;
+
   /// tooOld.title
   ///
   /// In en, this message translates to:

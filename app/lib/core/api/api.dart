@@ -8,6 +8,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../device/server_clock.dart';
 import '../l10n/language.dart';
 import '../server/app_version.dart';
+import '../server/server_feature.dart';
 import '../server/server_origin.dart';
 import '../server/server_record.dart';
 import '../session/session_epoch.dart';
@@ -40,7 +41,10 @@ Dio dio(Ref ref) {
         refusal == null ? handler.next(options) : handler.reject(refusal);
       },
       onResponse: (response, handler) {
-        if (ref.mounted) ref.read(serverClockProvider).hear(response.headers.value('date'));
+        if (ref.mounted) {
+          ref.read(serverClockProvider).hear(response.headers.value('date'));
+          _hearVersion(ref, response);
+        }
         handler.next(response);
       },
       onError: (error, handler) async => handler.next(await _failed(ref, error)),
@@ -61,9 +65,24 @@ void _sign(Ref ref, RequestOptions options) {
   if (ref.read(appVersionProvider) case final version?) options.headers[appVersionHeader] = version;
 }
 
-/// Not null when nothing may leave: the server would refuse every request of an app that is too old.
-RequestFailure? _refuseToSend(Ref ref, RequestOptions options) =>
-    ref.read(tooOldProvider) == null ? null : NoAnswer(options, DioExceptionType.cancel);
+/// Not null when the request may not leave. Nothing does from an app that is too old: the server would refuse it. To a
+/// server that is too old, only the question about its health does, which tells when it has been upgraded.
+RequestFailure? _refuseToSend(Ref ref, RequestOptions options) {
+  final blocked =
+      ref.read(tooOldProvider) != null || (options.path != _healthPath && ref.read(serverTooOldProvider) != null);
+  return blocked ? NoAnswer(options, DioExceptionType.cancel) : null;
+}
+
+const _healthPath = '/api/v1/health';
+
+/// Reads the server's version in the raw answer about its health: the oldest servers answer without a field that the
+/// contract now requires, so their answer is no `Health`.
+void _hearVersion(Ref ref, Response<Object?> response) {
+  if (response.requestOptions.path != _healthPath) return;
+  if (response.data case {'version': final String version}) {
+    ref.read(serverTooOldProvider.notifier).answered(response.requestOptions.baseUrl, version);
+  }
+}
 
 Future<RequestFailure> _failed(Ref ref, DioException error) async {
   final failure = await requestFailure(error);

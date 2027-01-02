@@ -23,6 +23,7 @@ const _health = 'GET /api/v1/health';
 const _me = 'GET /api/v1/me';
 const _own = '1.0.0';
 const _title = 'This app is too old for the server';
+const _serverTitle = 'This server is too old for the app';
 
 /// A page in a browser that counts its reloads.
 class _Page extends BrowserPage {
@@ -39,8 +40,11 @@ class _Page extends BrowserPage {
 Handler _tooOld([String needed = '1.2.0']) =>
     (_) => json(426, {'code': 'app_too_old', 'message': 'Server words.', 'minimum_app_version': needed});
 
-Handler _healthOf(String minimum) =>
-    (_) => json(200, {'status': 'ok', 'version': 'dev', 'minimum_app_version': minimum});
+Handler _healthOf(String minimum, {String version = 'dev'}) =>
+    (_) => json(200, {'status': 'ok', 'version': version, 'minimum_app_version': minimum});
+
+/// A server of the release [version] that works with this app.
+Handler _server(String version) => _healthOf('0.0.1', version: version);
 
 void main() {
   setUpAll(loadFonts);
@@ -90,9 +94,11 @@ void main() {
   void go(Core core, List<AppLifecycleState> states) =>
       states.forEach(core.tester.binding.handleAppLifecycleStateChanged);
 
-  /// The block is there, alone, and stays silent whatever happens.
-  Future<void> expectBlocked(Core core) async {
-    expect(find.text(_title), findsOneWidget);
+  /// The block is there, alone, and stays silent whatever happens. Behind the screen for an old server, only the
+  /// question about its health goes out.
+  Future<void> expectBlocked(Core core, {String title = _title}) async {
+    final mayAsk = {if (title == _serverTitle) _health};
+    expect(find.text(title), findsOneWidget);
     expect(find.byType(Navigator), findsNothing);
     expect(byId('link.nav.now'), findsNothing);
     expect(isFocused(core.tester, 'heading.page'), isTrue);
@@ -113,11 +119,11 @@ void main() {
     ]) {
       expect(await core.failureOf(send()), isA<NoAnswer>().having((e) => e.isCancelled, 'isCancelled', isTrue));
     }
-    expect(core.server.requests.skip(asked), isEmpty);
+    expect(core.server.requests.skip(asked).where((request) => !mayAsk.contains(request)), isEmpty);
     expect(core.sockets, hasLength(sockets));
     unawaited(core.session.chooseLanguage('en'));
     await core.wait();
-    expect(find.text(_title), findsOneWidget);
+    expect(find.text(title), findsOneWidget);
   }
 
   Future<void> tap(Core core, String id) async {
@@ -371,4 +377,129 @@ void main() {
       });
     }
   }
+
+  group('a server that is too old', () {
+    for (final (who, me) in [('a member', member()), ('a visitor', null)]) {
+      phoneTest('stops the app of $who, who reads both versions', (core) async {
+        core.server.handlers[_health] = _server('v0.0.6');
+        core.server.handlers[_me] = (_) => me == null ? notSignedIn() : json(200, me);
+        await openApp(core, '/now');
+        expect(find.text('The server is version 0.0.6. This app works with version 0.0.7 or newer.'), findsOneWidget);
+        expect(find.text('The person who runs the server can upgrade it.'), findsOneWidget);
+        expect(find.text('Server: home.example.test.'), findsOneWidget);
+        expectWordsApart(core.tester);
+        await expectBlocked(core, title: _serverTitle);
+      });
+    }
+
+    for (final (name, answer) in <(String, Handler)>[
+      ('is the oldest that works', _server('0.0.7')),
+      ('is a later release', _server('v0.0.9')),
+      ('is a development build', _server('dev')),
+      ('is a pre-release', _server('0.0.6-rc.1')),
+      ('does not answer', Held().call),
+      ('fails', (_) => json(503, null)),
+    ]) {
+      phoneTest('a server that $name stops nothing', (core) async {
+        core.server.handlers[_health] = answer;
+        await openApp(core, '/now', me: member());
+        await core.wait(const Duration(seconds: 70));
+        expect(find.text(_serverTitle), findsNothing);
+        expect(core.state, isA<SignedIn>());
+      });
+    }
+
+    // The first release answers without the oldest app it works with, so its answer is no `Health`.
+    phoneTest('the first release of the server stops the app too', (core) async {
+      core.server.handlers[_health] = (_) => json(200, {'status': 'ok', 'version': '0.0.1'});
+      await openApp(core, '/now', me: member());
+      expect(find.textContaining('The server is version 0.0.1.'), findsOneWidget);
+      await expectBlocked(core, title: _serverTitle);
+    });
+
+    phoneTest('an app that is too old for it says that instead', (core) async {
+      core.server.handlers[_health] = _healthOf('1.0.1', version: '0.0.6');
+      await openApp(core, '/now', me: member());
+      expect(find.text(_serverTitle), findsNothing);
+      await expectBlocked(core);
+    });
+
+    Future<void> back(Core core) async {
+      go(core, [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
+      go(core, [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      await core.wait();
+    }
+
+    for (final (name, ask) in <(String, Future<void> Function(Core))>[
+      ('"Try again"', (core) => tap(core, 'button.server-too-old.retry')),
+      ('coming back to the app', back),
+    ]) {
+      phoneTest('after an upgrade, $name carries on with the same session and screen', (core) async {
+        core.server.handlers[listPlaces] = (_) => json(200, house);
+        core.server.handlers[_health] = _server('0.0.6');
+        final router = await openApp(core, '/things', me: member());
+        await ask(core);
+        expect(find.text(_serverTitle), findsOneWidget);
+        expect(core.sockets.where((socket) => !socket.closed), isEmpty);
+
+        core.server.handlers[_health] = _server('0.0.7');
+        await ask(core);
+        await core.wait();
+        expect(find.text(_serverTitle), findsNothing);
+        expect(core.state, isA<SignedIn>());
+        expect(addressOf(router), '/things');
+        expect(byId('heading.page'), findsOneWidget);
+        expect(core.sockets.where((socket) => !socket.closed), hasLength(1));
+        expect(record.carriedTo(Uri.parse(homeOrigin)).header, contains('a1'));
+      });
+    }
+
+    phoneTest('after an upgrade, a question about the session that was held back is asked', (core) async {
+      final me = Held();
+      core.server.handlers[_me] = me.call;
+      core.server.handlers[_health] = _server('0.0.6');
+      await openApp(core, '/now');
+      // The app would go on to ask whether the server is set up, and may not.
+      me.answer(notSignedIn());
+      await core.wait();
+      expect(core.state, isA<SessionUnknown>());
+
+      core.server.handlers[_health] = _server('0.0.7');
+      core.server.handlers[_me] = (_) => json(200, member());
+      await tap(core, 'button.server-too-old.retry');
+      await core.wait();
+      expect(core.state, isA<SignedIn>());
+      expect(find.text(_serverTitle), findsNothing);
+    });
+
+    for (final (who, me) in [('a member', member()), ('a visitor', null)]) {
+      phoneTest('"Change the server" leads $who to the address and back, and to a server that works', (core) async {
+        core.server.handlers[_health] = _server('0.0.6');
+        final router = await openApp(core, '/now', me: me);
+        await tap(core, 'button.server-too-old.server');
+        expect(find.text('Your server'), findsOneWidget);
+        await tap(core, 'link.back');
+        expect(find.text(_serverTitle), findsOneWidget);
+
+        await tap(core, 'button.server-too-old.server');
+        core.server.handlers[_me] = (_) => notSignedIn();
+        core.server.handlers[_health] = _server('0.0.9');
+        await type(core, 'new.example');
+        await tap(core, 'button.server');
+        await core.wait();
+        expect(record.origin, 'https://new.example');
+        expect(addressOf(router), '/signin');
+        expect(find.text(_serverTitle), findsNothing);
+      });
+    }
+
+    webTest('in a browser there is no other server to go to', (core) async {
+      core.server.handlers[_health] = _server('0.0.6');
+      await openApp(core, '/now', me: member());
+      expect(byId('button.server-too-old.retry'), findsOneWidget);
+      expect(byId('button.server-too-old.server'), findsNothing);
+      expect(find.textContaining('Server:'), findsNothing);
+      await expectBlocked(core, title: _serverTitle);
+    });
+  });
 }

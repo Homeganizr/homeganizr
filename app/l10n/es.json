@@ -503,7 +503,10 @@
     "dismiss": "Ahora no"
   },
   "serverTooOld": {
-    "note": "Esto necesita una versión más reciente del servidor. La persona que lo administra puede actualizarlo."
+    "note": "Esto necesita una versión más reciente del servidor. La persona que lo administra puede actualizarlo.",
+    "title": "Este servidor es demasiado antiguo para la app",
+    "versions": "El servidor tiene la versión {{server}}. Esta app funciona con la versión {{needed}} o una más reciente.",
+    "upgrade": "La persona que administra el servidor puede actualizarlo."
   },
   "tooOld": {
     "title": "Esta app es demasiado antigua para el servidor",

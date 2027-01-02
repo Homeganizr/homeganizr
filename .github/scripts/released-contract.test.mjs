@@ -2,7 +2,7 @@
 // They run the real oasdiff, which mise brings. Run: mise run test:scripts
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -338,6 +338,21 @@ test("a contract that cannot be read fails, and is not taken for one without cha
   writeFileSync(outside, "{type: object}");
   repo.write(changed(["note: {type: string}", `note: {$ref: "${outside}"}`]));
   refuses(repo.check(), "could not compare");
+});
+
+test("a missing or unusable oasdiff is said to be that, and not a broken contract", (t) => {
+  const repo = repository(t);
+  const check = (PATH) => spawnSync("sh", [SCRIPT], { cwd: repo.dir, env: { ...env, PATH }, encoding: "utf8" });
+  const without = process.env.PATH.split(path.delimiter).filter((dir) => !existsSync(path.join(dir, "oasdiff")));
+  // A shim of mise that finds no version for the folder exits with 1, as oasdiff does for a broken contract.
+  const shims = path.join(repo.dir, "shims");
+  mkdirSync(shims);
+  writeFileSync(path.join(shims, "oasdiff"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  for (const PATH of [without.join(path.delimiter), [shims, ...without].join(path.delimiter)]) {
+    const result = check(PATH);
+    refuses(result, "oasdiff is not available", "mise run lint:contract");
+    assert.ok(!result.stderr.includes("break"), result.stderr);
+  }
 });
 
 test("the ci workflow runs the check on a whole clone", () => {

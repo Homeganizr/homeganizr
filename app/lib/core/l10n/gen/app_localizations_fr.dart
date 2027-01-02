@@ -1523,6 +1523,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get serverTooOldNote => 'Pour cela, il faut une version plus récente du serveur. La personne qui le gère peut le mettre à jour.';
 
   @override
+  String get serverTooOldTitle => 'Ce serveur est trop ancien pour l\'appli';
+
+  @override
+  String serverTooOldVersions({required String server, required String needed}) {
+    return 'Le serveur est en version $server. Cette appli fonctionne avec la version $needed ou une plus récente.';
+  }
+
+  @override
+  String get serverTooOldUpgrade => 'La personne qui gère le serveur peut le mettre à jour.';
+
+  @override
   String get tooOldTitle => 'Cette appli est trop ancienne pour le serveur';
 
   @override
