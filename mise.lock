@@ -183,6 +183,11 @@ version = "2.9.0"
 backend = "go:github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen"
 specifiers = ["2.9.0"]
 
+[[tools."go:github.com/oasdiff/oasdiff"]]
+version = "1.47.0"
+backend = "go:github.com/oasdiff/oasdiff"
+specifiers = ["1.47.0"]
+
 [[tools."go:golang.org/x/vuln/cmd/govulncheck"]]
 version = "1.11.0"
 backend = "go:golang.org/x/vuln/cmd/govulncheck"
