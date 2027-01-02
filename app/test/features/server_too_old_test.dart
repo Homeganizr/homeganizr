@@ -192,9 +192,9 @@ void main() {
   });
 
   screenTest('the notes go when the server is upgraded, without a restart', (core) async {
-    serve(core, '0.0.9');
+    serve(core, '0.0.8');
     await openApp(core, '/me', me: me(owner: false));
-    expectOld(core);
+    expectOld(core, {..._firstNotes, ..._notes});
     serve(core, '0.0.10');
     core.socket.drop();
     await core.wait(const Duration(seconds: 1));
@@ -203,6 +203,7 @@ void main() {
     await core.wait();
     await core.wait();
     expectNew(core);
+    expect(core.server.count(_emailChange), 1);
     expect(core.server.count(_twoStep), 1);
     expect(core.server.count(_connections), 1);
   });

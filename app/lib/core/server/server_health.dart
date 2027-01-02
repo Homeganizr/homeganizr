@@ -86,8 +86,9 @@ class ServerHealth extends _$ServerHealth {
 
   /// "Try again", on the screen for a server that is too old. It ends when the question is answered or has failed, also
   /// when that question was on its way already. A connection can die without a word, so a question without an answer is
-  /// given up after as long as a sign-out, and the next press asks a new one.
+  /// given up after as long as a sign-out. When that one was older than the press, a new one is then asked.
   Future<void> askAgain() async {
+    final isOlder = _asking != null;
     final question = _ask();
     final asking = _asking;
     final timer = Timer(Session.patience, () => asking?.cancel());
@@ -96,6 +97,7 @@ class ServerHealth extends _$ServerHealth {
     } finally {
       timer.cancel();
     }
+    if (isOlder && asking!.isCancelled && ref.mounted) await askAgain();
   }
 
   /// The live connection calls this with the version that each `hello` names.

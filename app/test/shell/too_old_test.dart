@@ -520,7 +520,7 @@ void main() {
       expect(find.text(_serverTitle), findsOneWidget);
     });
 
-    phoneTest('"Try again" gives up a question without an answer, and the next press asks a new one', (core) async {
+    phoneTest('"Try again" gives up a question that died on its way, and asks a new one by itself', (core) async {
       core.server.handlers[_health] = _server('0.0.6');
       await openApp(core, '/now', me: member());
       core.server.handlers[_health] = Held().call;
@@ -528,8 +528,20 @@ void main() {
       await tap(core, 'button.server-too-old.retry');
       await core.wait(Session.patience - const Duration(seconds: 1));
       expect(isBusy(core, 'server-too-old.retry'), isTrue);
+      core.server.handlers[_health] = _server('0.0.7');
       await core.wait(const Duration(seconds: 1));
+      expect(find.text(_serverTitle), findsNothing);
+    });
+
+    phoneTest('"Try again" gives up its own question without an answer, and can then be pressed again', (core) async {
+      core.server.handlers[_health] = _server('0.0.6');
+      await openApp(core, '/now', me: member());
+      core.server.handlers[_health] = Held().call;
+      final asked = core.server.count(_health);
+      await tap(core, 'button.server-too-old.retry');
+      await core.wait(Session.patience);
       expect(isBusy(core, 'server-too-old.retry'), isFalse);
+      expect(core.server.count(_health), asked + 1);
       core.server.handlers[_health] = _server('0.0.7');
       await tap(core, 'button.server-too-old.retry');
       expect(find.text(_serverTitle), findsNothing);
