@@ -38,4 +38,14 @@ void main() {
     await core.open();
     expect(core.container.read(_field), 'new');
   });
+
+  coreTest('what a server says that the member has left counts neither for the new one nor against it', (core) async {
+    core.show(serverTooOldProvider);
+    final tooOld = core.container.read(serverTooOldProvider.notifier)..answered('https://left.example', '0.0.6');
+    expect(core.container.read(serverTooOldProvider), isNull);
+    tooOld.answered(homeOrigin, '0.0.6');
+    expect(core.container.read(serverTooOldProvider), '0.0.6');
+    tooOld.answered('https://left.example', '0.0.9');
+    expect(core.container.read(serverTooOldProvider), '0.0.6');
+  });
 }

@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/form/form_problem.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_feature.dart';
 import '../../core/server/server_health.dart';
 import '../../design/design.dart';
 import '../../shell/demo_note.dart';
 import '../../shell/password.dart';
 import '../../shell/password_again.dart';
 import '../../shell/password_controller.dart';
+import '../../shell/server_too_old_note.dart';
 import '../../shell/shell.dart';
 import 'me_writes.dart';
 import 'panel_key.dart';
@@ -91,6 +93,14 @@ class _PasswordPanelState extends ConsumerState<PasswordPanel> {
         number: widget.number,
         title: texts.passwordTitle,
         child: const DemoNote('password'),
+      );
+    }
+    if (!ref.watch(serverHasProvider(ServerFeature.changePassword))) {
+      return Panel(
+        id: 'password',
+        number: widget.number,
+        title: texts.passwordTitle,
+        child: const ServerTooOldNote('password'),
       );
     }
     return Panel(

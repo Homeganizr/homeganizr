@@ -111,8 +111,11 @@ void liveUpdates(Ref ref) {
   ref.listen(tooOldProvider, (_, _) => follow(ref.read(sessionProvider)));
   ref.listen(serverTooOldProvider, (before, now) {
     follow(ref.read(sessionProvider));
-    // The server was upgraded. A question about the session that was held back is asked now.
-    if (before != null && now == null && ref.read(sessionProvider) is SessionUnknown) unawaited(session.refresh());
+    if (before == null || now != null) return;
+    // The server was upgraded. What was held back is asked now: the question about the session, and every read. The
+    // first connection would leave out a read that got nothing, as one that the server has refused.
+    if (ref.read(sessionProvider) is SessionUnknown) unawaited(session.refresh());
+    queries.connected(first: false);
   });
   final time = ref.read(deviceTimeProvider);
   final stops = ref.read(stopsInBackgroundProvider);

@@ -8,6 +8,7 @@ import 'package:homeganizr/core/routing/router.dart';
 import 'package:homeganizr/core/server/server_record.dart';
 import 'package:homeganizr/core/session/session.dart';
 
+import '../../features/demo.dart' show health, healthOf;
 import '../../features/support.dart' show addressOf, openApp;
 import '../../features/tasks/entries.dart' hide member;
 import '../../features/things/items/entries.dart' as items;
@@ -124,6 +125,7 @@ void main() {
     // The refresh in the background finds something new and the notification comes, while the app sleeps.
     core.sleep(const Duration(minutes: 30));
     core.server.handlers[_low] = (_) => json(200, items.low([items.located('Bulbs'), items.located('Soap')]));
+    core.server.handlers[health] = (_) => json(200, healthOf(null));
     final refresh = BackgroundRefresh(
       core.container,
       _device,

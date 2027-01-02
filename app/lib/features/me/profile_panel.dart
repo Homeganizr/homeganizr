@@ -11,8 +11,10 @@ import '../../core/household/member_color.dart';
 import '../../core/household/members.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_feature.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
+import '../../shell/server_too_old_note.dart';
 import '../../shell/shell.dart';
 import 'me_writes.dart';
 import 'panel_key.dart';
@@ -31,12 +33,19 @@ class ProfilePanel extends ConsumerStatefulWidget {
 
 class _ProfilePanelState extends ConsumerState<ProfilePanel> {
   final _place = FocusPlace.placeNode('profile');
-  late final _name = TextEditingController(text: ref.read(meProvider)?.member.name);
+  late final TextEditingController _name;
   final _problem = FormProblem(_Field.values);
   final _saving = OnceGuard();
 
   /// The colour that was pressed and is not saved yet.
   MemberColor? _colour;
+
+  /// Not at the first use: with an older server there is none before [dispose], which may not read a provider.
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: ref.read(meProvider)?.member.name);
+  }
 
   @override
   void dispose() {
@@ -90,6 +99,14 @@ class _ProfilePanelState extends ConsumerState<ProfilePanel> {
     ref.listen<Me?>(meProvider, _onMe);
     final member = ref.watch(meProvider)?.member;
     if (member == null) return const SizedBox.shrink();
+    if (!ref.watch(serverHasProvider(ServerFeature.changeProfile))) {
+      return Panel(
+        id: 'profile',
+        number: widget.number,
+        title: texts.profileTitle,
+        child: const ServerTooOldNote('profile'),
+      );
+    }
     final taken = {
       for (final other in ref.watch(householdMembersProvider).data ?? const <ListedMember>[])
         if (other.id != member.id) other.colour.mark,

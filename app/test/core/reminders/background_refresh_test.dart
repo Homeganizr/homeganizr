@@ -6,6 +6,7 @@ import 'package:homeganizr/core/reminders/reminder.dart';
 import 'package:homeganizr/core/reminders/reminder_choices.dart';
 import 'package:homeganizr/core/reminders/reminder_note.dart';
 
+import '../../features/demo.dart' show health, healthOf;
 import '../../features/tasks/entries.dart' hide member;
 import '../support.dart';
 import 'support.dart';
@@ -46,6 +47,7 @@ void main() {
             opens: '/now',
           ),
         );
+        core.server.handlers[health] = (_) => json(200, healthOf(null));
         core.server.handlers[_me] = (_) => json(200, member());
         core.server.handlers[_now] = (_) => json(200, now(dueToday: [entry('Bins', time: '20:00')]));
         core.server.handlers['GET /api/v1/upcoming'] = (_) => json(200, upcoming(const {}));
@@ -61,7 +63,7 @@ void main() {
   refreshTest('reads once and plans again', (core, refresh) async {
     await refresh();
     expect(device.titles, ['Bins']);
-    expect(core.server.requests, [_me, _now, 'GET /api/v1/upcoming']);
+    expect(core.server.requests, [health, _me, _now, 'GET /api/v1/upcoming']);
   });
 
   refreshTest('without an answer, what was planned stays', (core, refresh) async {
@@ -70,6 +72,39 @@ void main() {
     expect(device.titles, ['Old']);
     core.server.handlers[_me] = (_) => json(503, {'code': 'unavailable', 'message': 'Later.'});
     await refresh();
+    expect(device.titles, ['Old']);
+  });
+
+  for (final (name, answer) in [
+    ('0.0.6', healthOf(null, version: '0.0.6')),
+    // Its answer is no `Health`: the field about the app is missing.
+    ('0.0.1', {'status': 'ok', 'version': '0.0.1'}),
+  ]) {
+    refreshTest('a server of version $name is too old: it is asked nothing else, and what was planned stays', (
+      core,
+      refresh,
+    ) async {
+      core.server.handlers[health] = (_) => json(200, answer);
+      await refresh();
+      expect(core.server.requests, [health]);
+      expect(device.titles, ['Old']);
+      // After the upgrade, the next refresh plans again.
+      core.server.handlers[health] = (_) => json(200, healthOf(null, version: '0.0.7'));
+      await refresh();
+      expect(device.titles, ['Bins']);
+    });
+  }
+
+  refreshTest('a server that does not tell its version counts as new enough', (core, refresh) async {
+    core.server.handlers[health] = (_) => json(503, null);
+    await refresh();
+    expect(device.titles, ['Bins']);
+  });
+
+  refreshTest('a server that cannot be reached is asked once', (core, refresh) async {
+    core.server.handlers.remove(health);
+    await refresh();
+    expect(core.server.requests, [health]);
     expect(device.titles, ['Old']);
   });
 

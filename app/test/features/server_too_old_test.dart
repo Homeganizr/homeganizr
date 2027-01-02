@@ -12,10 +12,15 @@ import 'two_step_entries.dart' show twoStep;
 
 const _twoStep = 'GET /api/v1/me/two-step';
 const _connections = 'GET /api/v1/agent-connections';
+const _emailChange = 'GET /api/v1/me/email-change';
 const _tokens = 'GET /api/v1/agent-tokens';
 const _words = 'This needs a newer version of the server. The person who runs it can upgrade it.';
 
-/// The notes on Me, by the name of what is missing, with something that stands in the same place on a newer server.
+/// The notes on Me for a server before 0.0.9, as in [_notes].
+const _firstNotes = {'profile': 'field.profile.name', 'email': 'field.email.new', 'password': 'field.password.current'};
+
+/// The notes on Me for a server before 0.0.10, by the name of what is missing, with something that stands in the same
+/// place on a newer server.
 const _notes = {
   'two-step': 'button.two-step.on',
   'connect': 'field.agents.address',
@@ -33,14 +38,15 @@ void main() {
     health: (_) => json(200, healthOf(null, version: version)),
     _twoStep: (_) => json(200, twoStep()),
     _connections: (_) => json(200, [sent.connection('Claude')]),
+    _emailChange: (_) => json(200, <String, Object?>{}),
     _tokens: (_) => json(200, <Object?>[]),
     'GET /api/v1/agent-settings': (_) => json(200, sent.limits()),
     'GET /api/v1/members': (_) => json(200, [sam, noor, listed('kim', 'Kim', twoStep: true)]),
     'GET /api/v1/invites': (_) => json(200, <Object?>[]),
   });
 
-  void expectOld(Core core) {
-    for (final MapEntry(key: what, value: control) in _notes.entries) {
+  void expectOld(Core core, [Map<String, String> notes = _notes]) {
+    for (final MapEntry(key: what, value: control) in notes.entries) {
       expect(
         find.descendant(of: _note(what), matching: find.text(_words)),
         findsOneWidget,
@@ -53,7 +59,7 @@ void main() {
 
   void expectNew(Core core) {
     expect(find.text(_words), findsNothing);
-    for (final control in _notes.values) {
+    for (final control in [..._firstNotes.values, ..._notes.values]) {
       expect(byId(control), findsOneWidget, reason: control);
     }
     expect(byId('button.agents.setup.copy'), findsOneWidget);
@@ -75,6 +81,44 @@ void main() {
       expectWordsApart(core.tester);
     });
   }
+
+  for (final version in ['0.0.7', 'v0.0.8']) {
+    for (final size in [phone, computer]) {
+      screenTest(
+        'a server of version $version also lacks the profile, email and password, at ${size.width}',
+        size: size,
+        (core) async {
+          serve(core, version);
+          await openApp(core, '/me', me: me(owner: false));
+          expectOld(core, {..._firstNotes, ..._notes});
+          expect(byId('button.profile.save'), findsNothing);
+          expect(byId('button.email.send'), findsNothing);
+          expect(byId('button.password.save'), findsNothing);
+          // The address itself is known from the member.
+          expect(
+            find.descendant(of: byId('section.email'), matching: find.textContaining('You sign in with')),
+            findsOneWidget,
+          );
+          for (final event in ['me.updated', 'email_change.changed']) {
+            core.socket.say(event, {if (event == 'me.updated') 'me': me(owner: false, version: 2)});
+          }
+          await core.wait();
+          expect(core.server.requests, isNot(contains(_emailChange)));
+          expectWordsApart(core.tester);
+        },
+      );
+    }
+  }
+
+  screenTest('a server of version 0.0.9 has the profile, email and password', (core) async {
+    serve(core, '0.0.9');
+    await openApp(core, '/me', me: me(owner: false));
+    for (final MapEntry(key: what, value: control) in _firstNotes.entries) {
+      expect(_note(what), findsNothing, reason: what);
+      expect(byId(control), findsOneWidget, reason: control);
+    }
+    expect(core.server.count(_emailChange), greaterThan(0));
+  });
 
   screenTest('the owner reads it too, and not that they must hand the household over first', (core) async {
     serve(core, '0.0.9');
@@ -166,9 +210,9 @@ void main() {
   for (final language in ['en', 'fr', 'es']) {
     for (final width in [320.0, 1280.0]) {
       screenTest('the notes stand apart at $width in $language', size: Size(width, 6000), (core) async {
-        serve(core, '0.0.9');
+        serve(core, '0.0.8');
         await openApp(core, '/me', me: me(language: language));
-        for (final what in _notes.keys) {
+        for (final what in [..._firstNotes.keys, ..._notes.keys]) {
           expect(_note(what), findsOneWidget, reason: what);
         }
         expectWordsApart(core.tester, within: find.byType(PageScroll));
