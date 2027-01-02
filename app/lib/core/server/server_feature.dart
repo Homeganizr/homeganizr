@@ -10,6 +10,15 @@ part 'server_feature.g.dart';
 /// What a server can lack because it is older than this app, with the first release that has it. This is the only list
 /// of it: a screen that needs a newer server adds its feature here, with the release that will bring it.
 enum ServerFeature {
+  /// The panel "Profile": the member's own name and colour.
+  changeProfile('0.0.9'),
+
+  /// The change of the member's own email, and the one that waits for its link.
+  changeEmail('0.0.9'),
+
+  /// The panel "Password".
+  changePassword('0.0.9'),
+
   /// The panel "Two-step sign-in".
   twoStep('0.0.10'),
 

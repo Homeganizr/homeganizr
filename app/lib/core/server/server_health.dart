@@ -36,6 +36,9 @@ class ServerHealth extends _$ServerHealth {
   Timer? _next;
   CancelToken? _asking;
 
+  /// Ends when the question on its way is answered or has failed.
+  Future<void>? _question;
+
   /// The version of the last `hello`, until it is compared with the answer.
   String? _heard;
 
@@ -44,6 +47,7 @@ class ServerHealth extends _$ServerHealth {
     final origin = ref.watch(serverOriginProvider);
     _next = null;
     _asking = null;
+    _question = null;
     _heard = null;
     if (origin == null) return null;
     ref.listen(sessionProvider, (before, now) {
@@ -60,8 +64,10 @@ class ServerHealth extends _$ServerHealth {
     return null;
   }
 
-  Future<void> _ask() async {
-    if (!ref.mounted || _asking != null) return;
+  /// Asks, or waits with the question that is on its way: there is one at a time.
+  Future<void> _ask() => ref.mounted ? _question ??= _send() : Future.value();
+
+  Future<void> _send() async {
     final asking = _asking = CancelToken();
     Health? answer;
     try {
@@ -72,13 +78,27 @@ class ServerHealth extends _$ServerHealth {
     // The app went to another server meanwhile.
     if (!ref.mounted || !identical(_asking, asking)) return;
     _asking = null;
+    _question = null;
     if (answer != null) state = answer;
     _plan();
     _askIfOther();
   }
 
-  /// "Try again", on the screen for a server that is too old. It ends when the question is answered or has failed.
-  Future<void> askAgain() => _ask();
+  /// "Try again", on the screen for a server that is too old. It ends when the question is answered or has failed, also
+  /// when that question was on its way already. A connection can die without a word, so a question without an answer is
+  /// given up after as long as a sign-out. When that one was older than the press, a new one is then asked.
+  Future<void> askAgain() async {
+    final isOlder = _asking != null;
+    final question = _ask();
+    final asking = _asking;
+    final timer = Timer(Session.patience, () => asking?.cancel());
+    try {
+      await question;
+    } finally {
+      timer.cancel();
+    }
+    if (isOlder && asking!.isCancelled && ref.mounted) await askAgain();
+  }
 
   /// The live connection calls this with the version that each `hello` names.
   void heard(String version) {

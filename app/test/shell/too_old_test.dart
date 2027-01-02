@@ -7,15 +7,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/api/api.dart';
 import 'package:homeganizr/core/api/server_message.dart';
 import 'package:homeganizr/core/device/window.dart';
+import 'package:homeganizr/core/household/members.dart';
 import 'package:homeganizr/core/query/query_hub.dart';
 import 'package:homeganizr/core/server/app_version.dart';
 import 'package:homeganizr/core/server/server_check.dart';
+import 'package:homeganizr/core/server/server_feature.dart';
+import 'package:homeganizr/core/server/server_health.dart';
 import 'package:homeganizr/core/server/server_origin.dart';
 import 'package:homeganizr/core/server/server_record.dart';
 import 'package:homeganizr/core/session/session.dart';
 import 'package:homeganizr/design/design.dart';
 
 import '../core/server/fake_vault.dart';
+import '../features/house/members_entries.dart' show noor, sam;
+import '../features/me/form_steps.dart' show isBusy;
 import '../features/support.dart';
 import '../features/things/places/entries.dart' show house, listPlaces;
 
@@ -471,6 +476,92 @@ void main() {
       expect(core.state, isA<SignedIn>());
       expect(find.text(_serverTitle), findsNothing);
     });
+
+    phoneTest('after an upgrade, a read that was held back is asked again by itself', (core) async {
+      const members = 'GET /api/v1/members';
+      core.server.handlers[members] = (_) => json(200, [sam, noor]);
+      // The server says who is signed in only after it has said that it is too old, so the read never left.
+      final me = Held();
+      core.server.handlers[_me] = me.call;
+      core.server.handlers[_health] = _server('0.0.6');
+      final read = core.show(householdMembersProvider);
+      await openApp(core, '/now');
+      me.answer(json(200, member()));
+      await core.wait();
+      expect(core.state, isA<SignedIn>());
+      expect(core.server.count(members), 0);
+      expect(read.read().failure, isA<NoAnswer>());
+
+      core.server.handlers[_me] = (_) => json(200, member());
+      core.server.handlers[_health] = _server('0.0.7');
+      await tap(core, 'button.server-too-old.retry');
+      await core.wait();
+      // The live connection has not said anything yet.
+      expect(read.read().data, hasLength(2));
+      core.socket.hello('0.0.7');
+      await core.wait();
+      expect(read.read().data, hasLength(2));
+      expect(read.read().failure, isNull);
+    });
+
+    phoneTest('"Try again" is busy until the question that was on its way has its answer', (core) async {
+      core.server.handlers[_health] = _server('0.0.6');
+      await openApp(core, '/now', me: member());
+      final held = Held();
+      core.server.handlers[_health] = held.call;
+      await back(core);
+      expect(held.waiting, 1);
+      await tap(core, 'button.server-too-old.retry');
+      expect(isBusy(core, 'server-too-old.retry'), isTrue);
+      expect(held.waiting, 1);
+      held.answer(await _server('0.0.6')(RequestOptions()));
+      await core.wait();
+      expect(isBusy(core, 'server-too-old.retry'), isFalse);
+      expect(find.text(_serverTitle), findsOneWidget);
+    });
+
+    phoneTest('"Try again" gives up a question that died on its way, and asks a new one by itself', (core) async {
+      core.server.handlers[_health] = _server('0.0.6');
+      await openApp(core, '/now', me: member());
+      core.server.handlers[_health] = Held().call;
+      await back(core);
+      await tap(core, 'button.server-too-old.retry');
+      await core.wait(Session.patience - const Duration(seconds: 1));
+      expect(isBusy(core, 'server-too-old.retry'), isTrue);
+      core.server.handlers[_health] = _server('0.0.7');
+      await core.wait(const Duration(seconds: 1));
+      expect(find.text(_serverTitle), findsNothing);
+    });
+
+    phoneTest('"Try again" gives up its own question without an answer, and can then be pressed again', (core) async {
+      core.server.handlers[_health] = _server('0.0.6');
+      await openApp(core, '/now', me: member());
+      core.server.handlers[_health] = Held().call;
+      final asked = core.server.count(_health);
+      await tap(core, 'button.server-too-old.retry');
+      await core.wait(Session.patience);
+      expect(isBusy(core, 'server-too-old.retry'), isFalse);
+      expect(core.server.count(_health), asked + 1);
+      core.server.handlers[_health] = _server('0.0.7');
+      await tap(core, 'button.server-too-old.retry');
+      expect(find.text(_serverTitle), findsNothing);
+    });
+
+    for (final (name, before, after) in [('too old', '0.0.6', '0.0.9'), ('new enough', '0.0.9', '0.0.6')]) {
+      phoneTest('a late answer of a server that is $name changes nothing once the member has left it', (core) async {
+        final late = Held();
+        core.server.handlers[_health] = late.call;
+        await openApp(core, '/now');
+        core.server.handlers[_health] = _server(after);
+        record.moveTo('https://new.example');
+        await core.wait();
+        late.answer(await _server(before)(RequestOptions()));
+        await core.wait();
+        expect(core.container.read(serverTooOldProvider), after == '0.0.6' ? after : null);
+        expect(core.container.read(serverHealthProvider)?.version, after);
+        expect(find.text(_serverTitle), after == '0.0.6' ? findsOneWidget : findsNothing);
+      });
+    }
 
     for (final (who, me) in [('a member', member()), ('a visitor', null)]) {
       phoneTest('"Change the server" leads $who to the address and back, and to a server that works', (core) async {

@@ -65,7 +65,7 @@ final class ServerHealthProvider
   }
 }
 
-String _$serverHealthHash() => r'474414cba122eb2be376efa7f7e9ac13afd0572d';
+String _$serverHealthHash() => r'9e1858e85707118d99d2290c73de40a0b42aa078';
 
 /// What the server says about itself: which versions of the app it works with, and whether it is a demo. Null until it
 /// has answered, and when it does not.

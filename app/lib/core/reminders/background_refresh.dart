@@ -1,12 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api.dart';
+import '../api/gen/homeganizr_api.dart';
 import '../api/server_message.dart';
 import '../device/device.dart';
 import '../format/format.dart';
 import '../household/household_clock.dart';
 import '../l10n/l10n.dart';
 import '../l10n/language.dart';
+import '../server/server_feature.dart';
 import '../server/server_origin.dart';
 import 'reminder.dart';
 import 'reminder_choices.dart';
@@ -69,6 +71,20 @@ class BackgroundRefresh {
     if (_planned != null && await keptNow() != _planned) await _takeBack();
   }
 
+  /// The refresh starts with nothing in memory, so it asks for the server's health first, as the app does at its start.
+  /// A server that is too old for the app gets no other question, and what was planned stays.
+  Future<bool> _serverIsTooOld(HomeganizrApi api) async {
+    try {
+      await api.system.getHealth();
+    } on NoAnswer {
+      rethrow;
+    } on Object {
+      // The version was read all the same, if there is one: see `ServerTooOld`. Without one, the server counts as new
+      // enough, as everywhere.
+    }
+    return _container.read(serverTooOldProvider) != null;
+  }
+
   /// Null when nothing is to be planned: everything is taken back then, or stays because the server gave no answer.
   Future<ReminderPlan?> _plan(KeptReminders kept) async {
     final origin = _container.read(serverOriginProvider);
@@ -77,6 +93,7 @@ class BackgroundRefresh {
     final choices = kept.choices;
     final api = _container.read(apiProvider);
     try {
+      if (await _serverIsTooOld(api)) return null;
       final me = await api.session.getMe();
       if (!kept.belongsTo(server: origin, member: me.member.id)) {
         await _schedule.clear(forget: true);

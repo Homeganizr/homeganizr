@@ -22,7 +22,7 @@ You see this note on a phone or a tablet only. Your app is newer than the server
 
 You do not need to do anything in the app. Ask the person who runs the server to [upgrade it](../hosting/upgrading.md). The note goes away after the upgrade.
 
-You can see this note under "Two-step sign-in", "Delete account" and "Agents" on "Me". On "House", the owner does not see "Make owner" next to a member until the server is upgraded. You can still make and use tokens for agents.
+You can see this note under "Two-step sign-in", "Delete account" and "Agents" on "Me". On a server older than version `0.0.9`, you can see it under "Profile", "Email" and "Password" too. On "House", the owner does not see "Make owner" next to a member until the server is upgraded. You can still make and use tokens for agents.
 
 ## "This server is too old for the app"
 

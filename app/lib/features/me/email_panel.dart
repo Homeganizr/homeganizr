@@ -8,6 +8,7 @@ import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/form/form_problem.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_feature.dart';
 import '../../core/server/server_health.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
@@ -15,6 +16,7 @@ import '../../shell/demo_note.dart';
 import '../../shell/list_read.dart';
 import '../../shell/password_again.dart';
 import '../../shell/password_controller.dart';
+import '../../shell/server_too_old_note.dart';
 import '../../shell/shell.dart';
 import 'email_change_query.dart';
 import 'me_writes.dart';
@@ -109,14 +111,32 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
     final texts = context.l10n;
     final type = context.type;
     final email = ref.watch(meProvider.select((me) => me?.member.email));
-    final change = ref.watch(myEmailChangeProvider);
     final isDemo = ref.watch(demoProvider) != null;
     final isPublic = ref.watch(isPublicDemoProvider);
+    TextSpan strong(List<InlineSpan> children) => TextSpan(style: type.bodyStrong, children: children);
+    final current = ArcadeText.rich(
+      TextSpan(children: richText(texts.emailCurrent(email: email ?? ''), {'b': strong})),
+      style: type.body,
+    );
+    if (!ref.watch(serverHasProvider(ServerFeature.changeEmail))) {
+      return Panel(
+        id: 'email',
+        number: widget.number,
+        title: texts.emailTitle,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: ArcadeSpace.s4,
+          children: [current, const ServerTooOldNote('email')],
+        ),
+      );
+    }
+    // To watch the change is to ask for it.
+    final change = ref.watch(myEmailChangeProvider);
     // The note is about the change that was there.
     ref.listen(myEmailChangeProvider.select((answer) => answer.data?.waiting?.email), (_, _) {
       if (_notCancelled != null) setState(() => _notCancelled = null);
     });
-    TextSpan strong(List<InlineSpan> children) => TextSpan(style: type.bodyStrong, children: children);
     return Panel(
       id: 'email',
       number: widget.number,
@@ -129,10 +149,7 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ArcadeText.rich(
-                TextSpan(children: richText(texts.emailCurrent(email: email ?? ''), {'b': strong})),
-                style: type.body,
-              ),
+              current,
               ListRead(
                 id: 'email-change',
                 answer: change,
