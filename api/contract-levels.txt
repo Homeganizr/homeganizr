@@ -1,5 +1,6 @@
 api-path-removed-with-deprecation ERR
 api-removed-with-deprecation ERR
+optional-response-header-removed ERR
 request-parameter-removed-with-deprecation ERR
 request-property-removed ERR
 request-property-removed-with-deprecation ERR
@@ -23,7 +24,5 @@ response-property-type-specialized ERR
 response-required-property-added ERR
 response-required-property-removed-with-deprecation ERR
 response-success-status-added ERR
-response-body-one-of-added INFO
 response-mediatype-enum-value-added INFO
 response-property-enum-value-added INFO
-response-property-one-of-added INFO

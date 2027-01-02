@@ -10,10 +10,13 @@
 #   ERR   a success status that the app was not built with is an error to it;
 #   ERR   a field that an answer always has from now on (also: that is never null from now on) is missing from the answers
 #         of a released server, and the app refuses such an answer;
-#   ERR   a field removed from a request (a released app still sends it) or from an answer, and any change of a type;
+#   ERR   a field removed from a request (a released app still sends it) or from an answer, a header removed from an
+#         answer, and any change of a type;
 #   ERR   a change that takes a kind of answer or of live message away, or tells the kinds apart in another way;
 #   ERR   a removal after a deprecation: installed apps do not read deprecations;
-#   INFO  a new enum value or a new kind in an answer: the app keeps values it does not know.
+#   INFO  a new enum value in an answer: the app keeps values it does not know.
+# The app also keeps a new kind in an answer that already had kinds (a oneOf with a discriminator). oasdiff gives that
+# the same rule as one shape that becomes a oneOf, which breaks the app, so known_kinds below tells them apart.
 # A new optional field on a closed shape (additionalProperties: false) stays what it is to oasdiff, an error: installed
 # apps refuse a field they do not know there.
 #
@@ -81,10 +84,41 @@ fi
 # From $work, so that the messages name short files and no configuration file of oasdiff in the repository is read.
 # --flatten-allof: a field that moves between the parts of an allOf is no change.
 # External references are refused: a contract is one file, and a pull request from outside must not make this read others.
+compare() {
+  command=$1
+  shift
+  (cd "$work" && oasdiff "$command" --allow-external-refs=false --flatten-allof --format singleline --color never \
+    "$@" released.yaml changed.yaml) > "$work/report" 2>&1
+}
+
+# Of a list of all changes, the lines that add a kind to an answer that had kinds before: in the same place, a name was
+# added to a discriminator that the release has.
+known_kinds() {
+  awk '
+    { place = $0; sub(/^.* in API /, "", place); operation = place; sub(/ added `.*$/, "", operation) }
+    /\[response-(property|body)-discriminator-mapping-added\]/ {
+      sub(/^.* mapping keys to the /, "", place)
+      sub(/^response discriminator /, "response body ", place)
+      sub(/ \[[a-z-]*\]\..*$/, "", place)
+      had_kinds[operation " " place] = 1
+    }
+    /\[response-(property|body)-one-of-added\]/ {
+      sub(/^[^`]*`[^`]*` to the /, "", place)
+      sub(/ `oneOf` list/, "", place)
+      sub(/ \[[a-z-]*\]\..*$/, "", place)
+      line[++lines] = $0
+      where[lines] = operation " " place
+    }
+    END { for (i = 1; i <= lines; i++) if (where[i] in had_kinds) print line[i] }
+  '
+}
+
 status=0
-(cd "$work" && oasdiff breaking --allow-external-refs=false --flatten-allof --fail-on WARN --format singleline \
-  --color never --severity-levels levels --err-ignore accepted --warn-ignore accepted released.yaml changed.yaml) \
-  > "$work/report" 2>&1 || status=$?
+compare changelog || status=$?
+if [ "$status" -eq 0 ]; then
+  known_kinds < "$work/report" | cat "$work/accepted" - > "$work/ignored"
+  compare breaking --fail-on WARN --severity-levels levels --err-ignore ignored --warn-ignore ignored || status=$?
+fi
 
 case $status in
   0) echo "released-contract: $contract breaks nothing that release $tag has ($(grep -c . "$work/accepted" || true) accepted)." ;;

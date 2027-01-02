@@ -26,6 +26,12 @@ paths:
         "200":
           description: ok
           content: {application/json: {schema: {$ref: "#/components/schemas/Thing"}}}
+    patch:
+      responses:
+        "200":
+          description: ok
+          headers: {Retry-After: {schema: {type: integer}}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/Detail"}}}
     post:
       requestBody:
         required: true
@@ -50,6 +56,12 @@ components:
         colour: {type: string, enum: [red, blue]}
         closed: {$ref: "#/components/schemas/Closed"}
         kind: {$ref: "#/components/schemas/Kind"}
+        one: {$ref: "#/components/schemas/Round"}
+        list: {type: array, items: {$ref: "#/components/schemas/Round"}}
+    Detail:
+      allOf:
+        - {$ref: "#/components/schemas/Thing"}
+        - {type: object, properties: {more: {type: string}}}
     Closed:
       type: object
       additionalProperties: false
@@ -161,6 +173,8 @@ function refuses(result, ...words) {
   for (const word of words) assert.ok(result.stderr.includes(word), `${word} in: ${result.stderr}`);
 }
 
+const ROUND = '{$ref: "#/components/schemas/Round"}';
+const A_UNION = '{oneOf: [{$ref: "#/components/schemas/Round"}, {$ref: "#/components/schemas/Flat"}], discriminator: {propertyName: kind, mapping: {round: "#/components/schemas/Round", flat: "#/components/schemas/Flat"}}}';
 const ITEMS_MESSAGE = [
   ['        - {$ref: "#/components/schemas/WSTasksChanged"}\n', '        - {$ref: "#/components/schemas/WSTasksChanged"}\n        - {$ref: "#/components/schemas/WSItemsChanged"}\n'],
   ['          tasks.changed: "#/components/schemas/WSTasksChanged"\n', '          tasks.changed: "#/components/schemas/WSTasksChanged"\n          items.changed: "#/components/schemas/WSItemsChanged"\n'],
@@ -181,6 +195,11 @@ const BREAKS = [
   ["a field of an answer changes its type", "response-property-type-changed", ["size: {type: integer}", "size: {type: string}"]],
   ["a field of an answer gets a narrower type", "response-property-type-specialized", ["weight: {type: number}", "weight: {type: integer}"]],
   ["a field is added to a closed shape of an answer", "response-optional-property-added", ["        a: {type: string}\n", "        a: {type: string}\n        b: {type: string}\n"]],
+  ["a field of an answer becomes one of several kinds", "response-property-one-of-added", [`one: ${ROUND}`, `one: ${A_UNION}`]],
+  ["the entries of a list become one of several kinds", "response-property-one-of-added", [`items: ${ROUND}`, `items: ${A_UNION}`]],
+  ["an answer becomes one of several kinds", "response-body-wrapped-in-one-of-original-preserved", ['schema: {$ref: "#/components/schemas/Detail"}', 'schema: {oneOf: [{$ref: "#/components/schemas/Detail"}, {$ref: "#/components/schemas/Flat"}]}']],
+  ["a field of a part of an answer is removed", "response-optional-property-removed", ["properties: {more: {type: string}}", "properties: {}"]],
+  ["a header of an answer is removed", "optional-response-header-removed", ["          headers: {Retry-After: {schema: {type: integer}}}\n", ""]],
   ["a kind of answer gets another name", "response-property-discriminator-mapping-deleted", ['          square: "#/', '          box: "#/'], ["enum: [square]", "enum: [box]"]],
   ["a required field is added to a request", "new-required-request-property", ["required: [name]", "required: [name, fresh]"], ["        count: {type: integer}\n", "        count: {type: integer}\n        fresh: {type: string}\n"]],
   ["an optional field of a request becomes required", "request-property-became-required", ["required: [name]", "required: [name, count]"]],
@@ -211,6 +230,7 @@ const HARMLESS = [
   ["an optional field is added to an open shape of an answer", ["        note: {type: string}\n", "        note: {type: string}\n        fresh: {type: string}\n"]],
   ["an enum value is added to an answer", ["enum: [red, blue]", "enum: [red, blue, green]"]],
   ["a kind is added to an answer", ['        - {$ref: "#/components/schemas/Square"}\n', '        - {$ref: "#/components/schemas/Square"}\n        - {$ref: "#/components/schemas/Flat"}\n'], ['          square: "#/components/schemas/Square"\n', '          square: "#/components/schemas/Square"\n          flat: "#/components/schemas/Flat"\n']],
+  ["a field moves between the parts of an answer", ["properties: {more: {type: string}}", "properties: {}"], ["        note: {type: string}\n", "        note: {type: string}\n        more: {type: string}\n"]],
   ["a new error answer", ['        "201": {description: made}\n', '        "201": {description: made}\n        "409": {description: taken}\n']],
   ["an optional field is added to a request", ["        count: {type: integer}\n", "        count: {type: integer}\n        fresh: {type: string}\n"]],
   ["a live message is added", ...ITEMS_MESSAGE],
@@ -223,6 +243,15 @@ for (const [name, ...replacements] of HARMLESS) {
     passes(repo.check());
   });
 }
+
+test("a new kind in one place does not hide a field that becomes one of several kinds", (t) => {
+  const repo = repository(t);
+  const kind = HARMLESS.find(([name]) => name === "a kind is added to an answer").slice(1);
+  repo.write(changed(...kind, [`one: ${ROUND}`, `one: ${A_UNION}`]));
+  const result = repo.check();
+  refuses(result, "to the `one` response property");
+  assert.ok(!result.stderr.includes("to the `kind` response property"), result.stderr);
+});
 
 const LATER = changed(['        "204": {description: nothing to do}\n', '        "204": {description: nothing to do}\n        "202": {description: later}\n']);
 const ACCEPT_LATER = "- POST /things added the success response with the status `202`. Reason: no other way. Decided by: the owner, 2027-01-31.\n";
