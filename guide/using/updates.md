@@ -16,6 +16,14 @@ You see this note on a phone or a tablet only. The server recommends a newer app
 
 Press "Not now" to put the note away on this device. It comes back when the server recommends a later version.
 
+## "This needs a newer version of the server."
+
+You see this note on a phone or a tablet only. Your app is newer than the server. A part of the screen needs something that the server does not have yet, so this note stands in its place. Everything else works as usual.
+
+You do not need to do anything in the app. Ask the person who runs the server to [upgrade it](../hosting/upgrading.md). The note goes away after the upgrade.
+
+You can see this note under "Two-step sign-in", "Delete account" and "Agents" on "Me". On "House", the owner does not see "Make owner" next to a member until the server is upgraded. You can still make and use tokens for agents.
+
 ## "This app is too old for the server"
 
 The server needs a newer app. The screen shows your version and the version that the server needs. You stay signed in.

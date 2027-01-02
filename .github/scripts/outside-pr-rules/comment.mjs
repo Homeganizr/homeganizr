@@ -173,7 +173,7 @@ const GROUP_TEXT = {
   agent: "files that steer the agents of the team",
   deps: "dependency files",
   script: "scripts",
-  tooling: "tool and container files",
+  tooling: "tool, container and contract check files",
   generated: "generated files",
   generated_contract: "generated files that changed with the contract",
 };

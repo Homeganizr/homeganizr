@@ -8,6 +8,7 @@ import '../../core/form/form_problem.dart';
 import '../../core/household/members.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_feature.dart';
 import '../../core/server/server_health.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
@@ -15,6 +16,7 @@ import '../../shell/demo_note.dart';
 import '../../shell/list_read.dart';
 import '../../shell/password_again.dart';
 import '../../shell/password_controller.dart';
+import '../../shell/server_too_old_note.dart';
 import '../../shell/shell.dart';
 import 'me_writes.dart';
 
@@ -50,6 +52,8 @@ class _DeleteAccountPanelState extends ConsumerState<DeleteAccountPanel> {
         node: _place,
         child: ref.watch(isPublicDemoProvider)
             ? const DemoNote('delete-account')
+            : !ref.watch(serverHasProvider(ServerFeature.deleteAccount))
+            ? const ServerTooOldNote('delete-account')
             : isOwner
             ? ListRead(
                 id: 'delete-account',

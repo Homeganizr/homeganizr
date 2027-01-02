@@ -18,7 +18,8 @@ part 'server_health.g.dart';
 ///
 /// It is asked once at the start and once after each change of server. A demo is asked again when the time has passed at
 /// which it puts everything back, and after a session that ended by itself, which such a reset does too. When a later
-/// question fails, the last answer stays.
+/// question fails, the last answer stays. Every server is also asked again when the live connection names another
+/// version than the last answer: it was upgraded meanwhile.
 @Riverpod(keepAlive: true)
 class ServerHealth extends _$ServerHealth {
   /// How long after the time of its reset a demo is asked for the next one, so that it has put everything back.
@@ -33,11 +34,15 @@ class ServerHealth extends _$ServerHealth {
   Timer? _next;
   CancelToken? _asking;
 
+  /// The version of the last `hello`, until it is compared with the answer.
+  String? _heard;
+
   @override
   Health? build() {
     final origin = ref.watch(serverOriginProvider);
     _next = null;
     _asking = null;
+    _heard = null;
     if (origin == null) return null;
     ref.listen(sessionProvider, (before, now) {
       if (before is SignedIn && now is SignedOut && !now.onPurpose) unawaited(_ask());
@@ -67,6 +72,22 @@ class ServerHealth extends _$ServerHealth {
     _asking = null;
     if (answer != null) state = answer;
     _plan();
+    _askIfOther();
+  }
+
+  /// The live connection calls this with the version that each `hello` names.
+  void heard(String version) {
+    _heard = version;
+    _askIfOther();
+  }
+
+  /// One `hello` leads to one question at most, also when the answer names yet another version. While a question is on
+  /// its way, its answer is waited for: it can be older than the `hello`.
+  void _askIfOther() {
+    final heard = _heard;
+    if (heard == null || _asking != null) return;
+    _heard = null;
+    if (heard != state?.version) unawaited(_ask());
   }
 
   void _askIfDue() {

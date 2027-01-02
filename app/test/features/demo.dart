@@ -10,9 +10,9 @@ const demoPassword = 'come on in';
 final resetsAt = DateTime(2099, 12, 31, 3);
 
 /// The health of a server as it writes it, a demo when [kind] is `store` or `public`.
-Map<String, Object?> healthOf(String? kind, {DateTime? resets}) => Health.fromJson({
+Map<String, Object?> healthOf(String? kind, {DateTime? resets, String version = 'dev'}) => Health.fromJson({
   'status': 'ok',
-  'version': 'v1.0.0',
+  'version': version,
   'minimum_app_version': '0.0.1',
   if (kind != null)
     'demo': {

@@ -6,17 +6,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/device/window.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/server/server_feature.dart';
 import '../../core/server/server_origin.dart';
 import '../../design/design.dart';
+import '../../shell/server_too_old_note.dart';
 
 /// The address, on the server, of the page that tells an agent how to connect. It is the server's `agentsetup.Path`.
 const agentSetupPath = '/mcp-setup.md';
 
-/// A line about that page, the key that copies its link and, in a browser, a link that opens it.
+/// A line about that page, the key that copies its link and, in a browser, a link that opens it. On a server that is too
+/// old to have the page, a note says so instead.
 class AgentSetupHint extends ConsumerStatefulWidget {
   const AgentSetupHint({super.key, required this.id});
 
-  /// Its name for tests: `button.<id>.copy`, `note.<id>.copy` and `link.<id>.open`.
+  /// Its name for tests: `button.<id>.copy`, `note.<id>.copy`, `link.<id>.open` and `note.server-too-old.<id>`.
   final String id;
 
   @override
@@ -40,6 +43,7 @@ class _AgentSetupHintState extends ConsumerState<AgentSetupHint> {
 
   @override
   Widget build(BuildContext context) {
+    if (!ref.watch(serverHasProvider(ServerFeature.agentSetupPage))) return ServerTooOldNote(widget.id);
     final texts = context.l10n;
     final page = ref.watch(browserPageProvider);
     final link = '${ref.watch(serverOriginProvider)}$agentSetupPath';

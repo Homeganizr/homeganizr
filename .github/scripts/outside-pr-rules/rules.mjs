@@ -354,6 +354,8 @@ export function protectedGroup(path) {
   if (MISE_FILE_RE.test(base) || /(^|\/)\.mise\//.test(p) || /(^|\/)\.config\/mise\//.test(p)) return "tooling";
   if (p === ".tool-versions" || p === "mise/config.toml" || p === ".gitmodules" || base === ".gitattributes") return "tooling";
   if (p === "compose.yaml" || p.startsWith("ops/") || /^dockerfile/.test(base)) return "tooling";
+  // What the contract check lets pass: only the owner accepts a break.
+  if (p === "api/accepted-breaks.md" || p === "api/contract-levels.txt") return "tooling";
   if (isGeneratedFile(p)) return "generated";
   return null;
 }

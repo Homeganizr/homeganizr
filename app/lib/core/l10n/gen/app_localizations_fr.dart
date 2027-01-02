@@ -1520,6 +1520,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get appUpdateDismiss => 'Pas maintenant';
 
   @override
+  String get serverTooOldNote => 'Pour cela, il faut une version plus récente du serveur. La personne qui le gère peut le mettre à jour.';
+
+  @override
   String get tooOldTitle => 'Cette appli est trop ancienne pour le serveur';
 
   @override

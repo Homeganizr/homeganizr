@@ -564,6 +564,8 @@ test("protected paths", () => {
     ["compose.yaml", "tooling"],
     ["ops/postgres/roles.sql", "tooling"],
     ["backend/Dockerfile.dev", "tooling"],
+    ["api/accepted-breaks.md", "tooling"],
+    ["api/contract-levels.txt", "tooling"],
     ["backend/internal/store/postgres/gen/db.go", "generated"],
     ["backend/internal/api/x_gen.go", "generated"],
     ["app/lib/core/api/gen/homeganizr_api.dart", "generated"],

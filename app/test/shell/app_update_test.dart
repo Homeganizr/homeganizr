@@ -23,10 +23,8 @@ class _Page extends BrowserPage {
 }
 
 /// The server recommends [version], or nothing.
-void _recommend(Core core, String? version, {String minimum = '0.0.1'}) => core.server.handlers[_health] = (_) => json(
-  200,
-  {'status': 'ok', 'version': 'v9.9.9', 'minimum_app_version': minimum, 'recommended_app_version': ?version},
-);
+void _recommend(Core core, String? version, {String minimum = '0.0.1'}) => core.server.handlers[_health] = (_) =>
+    json(200, {'status': 'ok', 'version': 'dev', 'minimum_app_version': minimum, 'recommended_app_version': ?version});
 
 void main() {
   setUpAll(loadFonts);
