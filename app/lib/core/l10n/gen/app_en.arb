@@ -2000,6 +2000,10 @@
   "@appUpdateDismiss": {
     "description": "appUpdate.dismiss"
   },
+  "serverTooOldNote": "This needs a newer version of the server. The person who runs it can upgrade it.",
+  "@serverTooOldNote": {
+    "description": "serverTooOld.note"
+  },
   "tooOldTitle": "This app is too old for the server",
   "@tooOldTitle": {
     "description": "tooOld.title"

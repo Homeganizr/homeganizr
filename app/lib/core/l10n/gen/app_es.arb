@@ -401,6 +401,7 @@
   "newVersionRefresh": "Actualizar",
   "appUpdateText": "Hay disponible una actualización de la app.",
   "appUpdateDismiss": "Ahora no",
+  "serverTooOldNote": "Esto necesita una versión más reciente del servidor. La persona que lo administra puede actualizarlo.",
   "tooOldTitle": "Esta app es demasiado antigua para el servidor",
   "tooOldVersions": "La versión de esta app es la {own}. El servidor necesita la versión {needed} o una más reciente.",
   "tooOldRefresh": "Actualiza la página para cargar la nueva versión.",

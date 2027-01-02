@@ -120,6 +120,62 @@ void main() {
     expect(core.server.count(health), 1);
   });
 
+  group('the version that the live connection names', () {
+    void say(Core core, String version) =>
+        core.server.handlers[health] = (_) => json(200, healthOf(null, version: version));
+    String? versionOf(Core core) => core.container.read(serverHealthProvider)?.version;
+
+    coreTest('asks nothing when it is the known one, and once when it is another', (core) async {
+      say(core, '0.0.9');
+      await start(core, signedIn: true);
+      core.socket.hello('0.0.9');
+      await core.wait();
+      expect(core.server.count(health), 1);
+      say(core, '0.0.10');
+      core.socket.hello('0.0.10');
+      await core.wait();
+      expect(core.server.count(health), 2);
+      expect(versionOf(core), '0.0.10');
+      core.socket.hello('0.0.10');
+      await core.wait();
+      expect(core.server.count(health), 2);
+    });
+
+    coreTest('leads to one question only, when the answer does not agree', (core) async {
+      say(core, '0.0.9');
+      await start(core, signedIn: true);
+      core.socket.hello('0.0.10');
+      await core.wait(const Duration(hours: 1));
+      expect(core.server.count(health), 2);
+      expect(versionOf(core), '0.0.9');
+    });
+
+    coreTest('keeps the last answer when the question fails', (core) async {
+      say(core, '0.0.9');
+      await start(core, signedIn: true);
+      core.server.handlers[health] = (_) => json(503, null);
+      core.socket.hello('0.0.10');
+      await core.wait();
+      expect(core.server.count(health), 2);
+      expect(versionOf(core), '0.0.9');
+    });
+
+    coreTest('waits for a question on its way, whose answer can be older', (core) async {
+      final held = Held();
+      core.server.handlers[health] = held.call;
+      await start(core, signedIn: true);
+      core.socket.hello('0.0.10');
+      await core.wait();
+      expect(held.waiting, 1);
+      held.answer(json(200, healthOf(null, version: '0.0.9')));
+      await core.wait();
+      expect(held.waiting, 1);
+      held.answer(json(200, healthOf(null, version: '0.0.10')));
+      await core.wait();
+      expect((held.waiting, versionOf(core)), (0, '0.0.10'));
+    });
+  });
+
   late ServerRecord record;
   coreTest('another server is asked for itself, and a late answer of the one before changes nothing', (core) async {
     final late = Held();

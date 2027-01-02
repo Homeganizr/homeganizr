@@ -14,6 +14,7 @@ import '../../core/l10n/l10n.dart';
 import '../../core/query/confirm_write.dart';
 import '../../core/query/query.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_feature.dart';
 import '../../core/server/server_health.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
@@ -242,6 +243,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     final owner = me?.owner ?? false;
     final isPublic = ref.watch(isPublicDemoProvider);
     final canChange = owner && !isPublic;
+    final canMakeOwner = canChange && ref.watch(serverHasProvider(ServerFeature.makeOwner));
     final members = ref.watch(householdMembersProvider);
     // To watch the invites is to ask for them.
     final invites = owner ? ref.watch(waitingInvitesProvider) : const Answer<List<Invite>>();
@@ -286,7 +288,8 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
               framed: true,
               builder: (context, list) => RowList(
                 children: [
-                  for (final member in list) _memberRow(member, isMe: member.id == me?.id, canChange: canChange),
+                  for (final member in list)
+                    _memberRow(member, isMe: member.id == me?.id, canChange: canChange, canMakeOwner: canMakeOwner),
                   for (final invite in invites.data ?? const <Invite>[])
                     _InviteRow(
                       invite,
@@ -322,7 +325,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     );
   }
 
-  Widget _memberRow(ListedMember member, {required bool isMe, required bool canChange}) {
+  Widget _memberRow(ListedMember member, {required bool isMe, required bool canChange, required bool canMakeOwner}) {
     final texts = context.l10n;
     final hasTwoStep = member.twoStepSignIn ?? false;
     return ArcadeRow(
@@ -337,17 +340,18 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
       ],
       keys: [
         if (canChange && !isMe) ...[
-          Builder(
-            builder: (row) => ArcadeButton(
-              id: 'member.make-owner.${member.id}',
-              label: texts.membersMakeOwnerKey,
-              semanticLabel: texts.membersMakeOwnerName(name: member.name),
-              variant: ButtonVariant.secondary,
-              size: ButtonSize.sm,
-              focusNode: _node(member.id, _Key.makeOwner),
-              onPressed: () => unawaited(_makeOwner(row, member)),
+          if (canMakeOwner)
+            Builder(
+              builder: (row) => ArcadeButton(
+                id: 'member.make-owner.${member.id}',
+                label: texts.membersMakeOwnerKey,
+                semanticLabel: texts.membersMakeOwnerName(name: member.name),
+                variant: ButtonVariant.secondary,
+                size: ButtonSize.sm,
+                focusNode: _node(member.id, _Key.makeOwner),
+                onPressed: () => unawaited(_makeOwner(row, member)),
+              ),
             ),
-          ),
           Builder(
             builder: (row) => ArcadeButton(
               id: 'member.remove.${member.id}',

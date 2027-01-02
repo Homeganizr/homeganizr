@@ -2501,6 +2501,12 @@ abstract class AppLocalizations {
   /// **'Not now'**
   String get appUpdateDismiss;
 
+  /// serverTooOld.note
+  ///
+  /// In en, this message translates to:
+  /// **'This needs a newer version of the server. The person who runs it can upgrade it.'**
+  String get serverTooOldNote;
+
   /// tooOld.title
   ///
   /// In en, this message translates to:

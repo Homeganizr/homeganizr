@@ -7,6 +7,7 @@ import '../../core/api/gen/homeganizr_api.dart' show TwoStep, TwoStepSetup;
 import '../../core/form/form_problem.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
+import '../../core/server/server_feature.dart';
 import '../../core/server/server_health.dart';
 import '../../design/design.dart';
 import '../../shell/code_field.dart';
@@ -14,6 +15,7 @@ import '../../shell/demo_note.dart';
 import '../../shell/list_read.dart';
 import '../../shell/password_again.dart';
 import '../../shell/password_controller.dart';
+import '../../shell/server_too_old_note.dart';
 import '../../shell/shell.dart';
 import 'two_step_query.dart';
 import 'two_step_secrets.dart';
@@ -252,6 +254,9 @@ class _TwoStepPanelState extends ConsumerState<TwoStepPanel> {
     final title = texts.twoStepTitle;
     if (ref.watch(isPublicDemoProvider)) {
       return Panel(id: 'two-step', number: widget.number, title: title, child: const DemoNote('two-step'));
+    }
+    if (!ref.watch(serverHasProvider(ServerFeature.twoStep))) {
+      return Panel(id: 'two-step', number: widget.number, title: title, child: const ServerTooOldNote('two-step'));
     }
     final state = ref.watch(myTwoStepProvider);
     ref.listen<bool?>(myTwoStepProvider.select((answer) => answer.data?.enabled), _onChange);

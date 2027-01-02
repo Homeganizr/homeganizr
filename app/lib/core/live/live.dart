@@ -10,6 +10,7 @@ import '../device/window.dart';
 import '../l10n/language.dart';
 import '../query/query_hub.dart';
 import '../server/app_version.dart';
+import '../server/server_health.dart';
 import '../server/server_origin.dart';
 import '../session/session.dart';
 import 'live_connection.dart';
@@ -78,6 +79,7 @@ void liveUpdates(Ref ref) {
         );
       case WSHello(:final version):
         ref.read(newVersionProvider.notifier).heard(version);
+        ref.read(serverHealthProvider.notifier).heard(version);
       default:
     }
   }

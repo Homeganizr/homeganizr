@@ -4,9 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/household/agent_limits.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/server/server_feature.dart';
 import '../../core/server/server_health.dart';
 import '../../design/design.dart';
 import '../../shell/demo_note.dart';
+import '../../shell/server_too_old_note.dart';
 import 'agent_connections.dart';
 import 'agent_setup_hint.dart';
 import 'agent_tokens.dart';
@@ -56,6 +58,9 @@ class AgentsPanel extends ConsumerWidget {
               // A public demo lets nobody connect, so it invites nobody.
               if (isPublic)
                 const DemoNote('connect')
+              // One note for both: without the first there is no page about it either.
+              else if (!ref.watch(serverHasProvider(ServerFeature.connectAssistant)))
+                const ServerTooOldNote('connect')
               else ...[
                 const ConnectAssistant(),
                 const AgentSetupHint(id: 'agents.setup'),

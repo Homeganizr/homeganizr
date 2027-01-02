@@ -8,9 +8,11 @@ import '../../core/household/day_label.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/confirm_write.dart';
 import '../../core/query/query.dart';
+import '../../core/server/server_feature.dart';
 import '../../design/design.dart';
 import '../../shell/agent_section.dart';
 import '../../shell/list_read.dart';
+import '../../shell/server_too_old_note.dart';
 import 'agent_connections_query.dart';
 import 'connection_writes.dart';
 import 'row_end_keys.dart';
@@ -65,6 +67,14 @@ class _AgentConnectionsSectionState extends ConsumerState<AgentConnectionsSectio
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
+    if (!ref.watch(serverHasProvider(ServerFeature.connectAssistant))) {
+      return AgentSection(
+        id: 'agent-connections',
+        title: texts.agentsConnectionsTitle,
+        place: _keys.place,
+        children: const [ServerTooOldNote('connections')],
+      );
+    }
     ref.listen(agentConnectionListProvider, (before, _) => _keys.changed(_ids(before)));
     return AgentSection(
       id: 'agent-connections',

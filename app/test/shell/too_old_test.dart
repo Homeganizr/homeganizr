@@ -40,7 +40,7 @@ Handler _tooOld([String needed = '1.2.0']) =>
     (_) => json(426, {'code': 'app_too_old', 'message': 'Server words.', 'minimum_app_version': needed});
 
 Handler _healthOf(String minimum) =>
-    (_) => json(200, {'status': 'ok', 'version': 'v9.9.9', 'minimum_app_version': minimum});
+    (_) => json(200, {'status': 'ok', 'version': 'dev', 'minimum_app_version': minimum});
 
 void main() {
   setUpAll(loadFonts);
@@ -162,12 +162,13 @@ void main() {
       await expectBlocked(core);
     });
 
-    for (final (name, answer) in <(String, Handler)>[
-      ('fails', (_) => json(503, null)),
-      ('is no health', (_) => json(200, {'status': 'ok'})),
-      ('never comes', Held().call),
-      ('asks for this very version', _healthOf(_own)),
-      ('asks for an older version', _healthOf('0.9.12')),
+    // The live connection names a version, so the app asks once more when it knows none.
+    for (final (name, answer, questions) in <(String, Handler, int)>[
+      ('fails', (_) => json(503, null), 2),
+      ('is no health', (_) => json(200, {'status': 'ok'}), 2),
+      ('never comes', Held().call, 1),
+      ('asks for this very version', _healthOf(_own), 1),
+      ('asks for an older version', _healthOf('0.9.12'), 1),
     ]) {
       phoneTest('an answer that $name stops nothing', (core) async {
         core.server.handlers[_health] = answer;
@@ -175,7 +176,7 @@ void main() {
         await core.wait(const Duration(seconds: 70));
         expect(find.text(_title), findsNothing);
         expect(core.state, isA<SignedIn>());
-        expect(core.server.count(_health), 1);
+        expect(core.server.count(_health), questions);
         for (final request in core.server.sent) {
           expect(request.headers[appVersionHeader], _own);
         }

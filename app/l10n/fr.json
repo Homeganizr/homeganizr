@@ -502,6 +502,9 @@
     "text": "Une mise à jour de l'appli est disponible.",
     "dismiss": "Pas maintenant"
   },
+  "serverTooOld": {
+    "note": "Il faut une version plus récente du serveur. La personne qui s'en occupe peut le mettre à jour."
+  },
   "tooOld": {
     "title": "Cette appli est trop ancienne pour le serveur",
     "versions": "Cette appli est en version {{own}}. Le serveur demande la version {{needed}} ou une version plus récente.",

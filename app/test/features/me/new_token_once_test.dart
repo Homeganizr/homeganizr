@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/l10n/l10n.dart';
+import 'package:homeganizr/core/server/server_feature.dart';
 import 'package:homeganizr/core/server/server_origin.dart';
 import 'package:homeganizr/design/design.dart';
 import 'package:homeganizr/features/me/new_token_once.dart';
@@ -41,7 +42,7 @@ void main() {
     addTearDown(heading.dispose);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [serverOriginProvider.overrideWithValue(homeOrigin)],
+        overrides: [serverOriginProvider.overrideWithValue(homeOrigin), serverHasProvider.overrideWith((_, _) => true)],
         child: MaterialApp(
           theme: arcadeTheme(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
