@@ -4,6 +4,7 @@ node = "26.15.1"
 flutter = "3.50.4"
 "go:github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen" = "2.9.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
+"go:github.com/oasdiff/oasdiff" = "1.47.0"
 "aqua:sqlc-dev/sqlc" = "1.32.0"
 "aqua:pressly/goose" = "3.30.2"
 "aqua:gitleaks/gitleaks" = "8.30.1"
@@ -191,9 +192,10 @@ run = [
 ]
 
 [tasks.lint]
-description = "Lint the migrations, the backend, the browser tests and the Flutter app (lint:migrations, lint:go, lint:e2e, then app:lint; the first failure stops the run)"
+description = "Lint the migrations, the backend, the browser tests and the Flutter app (lint:migrations, lint:contract, lint:go, lint:e2e, then app:lint; the first failure stops the run)"
 run = [
   { task = "lint:migrations" },
+  { task = "lint:contract" },
   { task = "lint:go" },
   { task = "lint:e2e" },
   { task = "app:lint" },
@@ -202,6 +204,10 @@ run = [
 [tasks."lint:migrations"]
 description = "Fail if a migration that a release has was changed, renamed or removed. Reads the release tags: git fetch --tags brings them"
 run = "sh .github/scripts/released-migrations.sh"
+
+[tasks."lint:contract"]
+description = "Fail if api/openapi.yaml has a change that breaks the apps or the servers of the newest release. Reads the release tags: git fetch --tags brings them"
+run = "sh .github/scripts/released-contract.sh"
 
 [tasks."lint:go"]
 description = "Lint the backend"
