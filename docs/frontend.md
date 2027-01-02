@@ -128,8 +128,26 @@ What members see is in [[product#Live updates]]; the server's side is in [[archi
 
 - **The app's version.** On a phone or a tablet it is read from the installed app (`package_info_plus`). The web app uses the release it was built for. A web build that is not a plain release (a development build) sends no version and is never blocked.
 - **Sending it.** Every request carries the header `Homeganizr-App-Version`; the live connection carries `app_version` ([[live-updates#The app's version on the connection]]).
-- **Learning the minimum.** `GET /api/v1/health` states `minimum_app_version`, before sign-in and before the first run. The app compares at its start, and any answer 426 `app_too_old` leads to the same state.
+- **Learning the minimum.** `GET /api/v1/health` states `minimum_app_version`, before sign-in and before the first run. The app compares at its start and each time it asks for the health answer again ([[#A server older than the app]]), and any answer 426 `app_too_old` leads to the same state.
 - **The block** is held in memory and replaces the router, so no screen stays behind it. While it stands the client refuses to send anything, and the live connection is not retried. A 426 never ends the session.
+
+## An update that is only recommended
+
+What members see is in [[product#Live updates]].
+
+- `GET /api/v1/health` may state `recommended_app_version`. The app reads it with the health answer: at its start, after a change of server, and again when the live `hello` names another version, so an open app learns a new value right after its server is upgraded.
+- `UpdateSlot` (`app/lib/shell/`), beside the slot of a new web version, shows the note on phones and tablets only, after sign-in, when the installed app is older. It never shows in a browser or when the field is missing, and the block of an app too old wins over it.
+- "Not now" is kept on the device under `homeganizr.update.dismissed`, per recommended version and not per server; a higher version shows the note again.
+
+## A server older than the app
+
+- **One list.** `ServerFeature` (`app/lib/core/server/server_feature.dart`) names each part of the app that a server may lack, with the first server release that has it. Today all five are `0.0.10`: two-step sign-in, deleting the account, "Make owner", connecting an assistant, and the page of connection instructions.
+- **Asking.** `serverHasProvider(feature)` compares with the `version` of the health answer. It is false only when the server states a plain release number that is lower. A development build, a pre-release, and a server that has not answered yet count as new enough, so a panel can send one request to an old server before it switches.
+- **Showing.** A panel shows `ServerTooOldNote` in place of its content and sends no request. A single key is hidden without a note ("Make owner"). In the Agents panel one note covers the address and the link to the instructions; tokens stay usable.
+- **Sending.** A new field on a request that older servers know goes through `ref.ifServerHas(feature, value)`, which leaves it out for a server that would refuse it. Nothing uses it yet.
+- **After an upgrade.** When the live `hello` names another version than the one the app knows, the app asks for the health answer again, once per `hello`, so the notes go away without a restart.
+- **The oldest server.** The constant `oldestServer`, beside the list, names the oldest server the app can read at all, with its reason: `0.0.7`, since an older server sends a task without `places` and `steps`. Raise it only when the app comes to require something from every answer that older servers do not send. The client fills `ServerTooOld` from the raw health answer, so that the very first releases, whose health answer has fewer fields, are recognised too. Below the constant one screen replaces the router, as for an app too old, and only the health request is sent. The app asks health again when it comes back to the front and on "Try again", and carries on once the server is new enough. "Change the server" (phones and tablets) does not sign out at the old server, since nothing else may be sent. An app too old for its server wins when both apply. Above the constant the app is never blocked because its server is old.
+- **Known gap.** The name, email and password panels call operations that first appeared in server `0.0.9` and are not in the list yet, so on a `0.0.7` or `0.0.8` server they fail to load or save and do not show the note.
 
 ## Crash recovery
 

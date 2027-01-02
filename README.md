@@ -27,7 +27,7 @@ mise run dev
 |---|---|
 | `mise run generate` | Regenerates API types, MCP tools, typed SQL, repository wrappers, the app's API client, texts and providers, and the other generated files. |
 | `mise run test` | Runs the backend tests through gotestsum (one line per package, failures grouped at the end), then the Flutter app's tests, then the tests of the CI scripts. |
-| `mise run lint`, `mise run build` | Checks the Go backend, the browser tests and the Flutter app; builds the Flutter app, then the server with the app inside. |
+| `mise run lint`, `mise run build` | Checks the Go backend, the browser tests and the Flutter app, that no released migration changed, and that the contract breaks no released app; builds the Flutter app, then the server with the app inside. |
 | `mise run check-generated` | Fails if generated code is out of step with its sources. |
 | `mise run secrets` | Scans the working tree and history reachable from `HEAD`. The hook enabled by setup scans staged changes. |
 | `mise run e2e:install`, `mise run e2e` | Installs the test browser inside the project, then runs the browser tests against the release build inside the real server, with a real database (needs Docker). Run `e2e:install` again after each `setup`. |
