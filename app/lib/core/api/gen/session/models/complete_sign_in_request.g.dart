@@ -11,7 +11,6 @@ CompleteSignInRequest _$CompleteSignInRequestFromJson(
 ) {
   $checkKeys(
     json,
-    allowedKeys: const ['proof', 'code'],
     requiredKeys: const ['proof', 'code'],
     disallowNullValues: const ['proof'],
   );

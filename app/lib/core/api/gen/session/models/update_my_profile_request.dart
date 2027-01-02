@@ -9,7 +9,7 @@ part 'update_my_profile_request.g.dart';
 
 /// What to change; at least one. What is left out keeps its value.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const UpdateMyProfileRequest({
   /// The member's name, by the rule of the setup: surrounding spaces are removed; 1 to 80 characters, with at least one visible one, and no control character, line separator or paragraph separator anywhere. Otherwise refused with 422 and code invalid_name. At most 200 characters as sent.
   @JsonKey(disallowNullValue: true, includeIfNull: false) final String? name,

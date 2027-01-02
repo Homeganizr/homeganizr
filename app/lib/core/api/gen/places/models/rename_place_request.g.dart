@@ -7,7 +7,7 @@ part of 'rename_place_request.dart';
 // **************************************************************************
 
 RenamePlaceRequest _$RenamePlaceRequestFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, allowedKeys: const ['name'], requiredKeys: const ['name']);
+  $checkKeys(json, requiredKeys: const ['name']);
   return RenamePlaceRequest(name: RenamePlaceRequest._read_name(json['name']));
 }
 

@@ -11,7 +11,6 @@ UpdateAgentSettingsRequest _$UpdateAgentSettingsRequestFromJson(
 ) {
   $checkKeys(
     json,
-    allowedKeys: const ['enabled', 'switch_off', 'switch_on'],
     disallowNullValues: const ['enabled', 'switch_off', 'switch_on'],
   );
   return UpdateAgentSettingsRequest(

@@ -7,11 +7,7 @@ part of 'two_step_proof_request.dart';
 // **************************************************************************
 
 TwoStepProofRequest _$TwoStepProofRequestFromJson(Map<String, dynamic> json) {
-  $checkKeys(
-    json,
-    allowedKeys: const ['password', 'code'],
-    requiredKeys: const ['password', 'code'],
-  );
+  $checkKeys(json, requiredKeys: const ['password', 'code']);
   return TwoStepProofRequest(
     password: TwoStepProofRequest._read_password(json['password']),
     code: TwoStepProofRequest._read_code(json['code']),

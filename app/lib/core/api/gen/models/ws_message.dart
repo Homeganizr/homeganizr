@@ -143,7 +143,7 @@ final class WSMessageUnknown with _$WSMessageUnknown implements WSMessage {
 
 /// Sent to the connection that just opened, as its first message. Carries the server's version, so the app can tell whether a new version is out.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSHello({
   /// The server's version.
   @JsonKey(required: true, disallowNullValue: true) required final String version,
@@ -165,7 +165,7 @@ class const WSHello({
 
 /// Sent to every connection of one member when that member's own record changed (their settings, their name, colour or email, their two-step sign-in, or whether they are the household's owner), the one that caused it included. Carries the member's resource as getMe returns it.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSMeUpdated({@JsonKey(required: true, disallowNullValue: true) required final Me me})
     with _$WSMeUpdated
     implements WSMessage {
@@ -186,7 +186,7 @@ class const WSMeUpdated({@JsonKey(required: true, disallowNullValue: true) requi
 
 /// Sent to the connections of one session when it was signed out or ran out. Carries nothing; the server then closes the connection.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSSessionEnded() with _$WSSessionEnded implements WSMessage {
   factory WSSessionEnded.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("type") || json["type"] != "session.ended") {
@@ -205,7 +205,7 @@ class const WSSessionEnded() with _$WSSessionEnded implements WSMessage {
 
 /// Sent to every connection of the household when its places changed (one was added, renamed, moved, put in another order or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads the places again with listPlaces, so the tree it shows always follows the last change. A task's room can change with it, so Now, Upcoming, the list of tasks and an open task are read again too. An item's path can change, and the items of a deleted place move up, so the items and search results on screen are read again as well.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSPlacesChanged() with _$WSPlacesChanged implements WSMessage {
   factory WSPlacesChanged.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("type") || json["type"] != "places.changed") {
@@ -224,7 +224,7 @@ class const WSPlacesChanged() with _$WSPlacesChanged implements WSMessage {
 
 /// Sent to every connection of the household when its items changed (one was added, edited, counted, moved or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads again the items, the open item, the search results and the open task, whose items it shows. Deleting an item takes it off the tasks that name it and sends only this message. Deleting a place moves items too, and sends only places.changed.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSItemsChanged() with _$WSItemsChanged implements WSMessage {
   factory WSItemsChanged.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("type") || json["type"] != "items.changed") {
@@ -243,7 +243,7 @@ class const WSItemsChanged() with _$WSItemsChanged implements WSMessage {
 
 /// Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, the list of tasks, an open task, and an open item, which lists the tasks that name it. Pausing, resuming and deleting a task send it too.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSTasksChanged() with _$WSTasksChanged implements WSMessage {
   factory WSTasksChanged.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("type") || json["type"] != "tasks.changed") {
@@ -262,7 +262,7 @@ class const WSTasksChanged() with _$WSTasksChanged implements WSMessage {
 
 /// Sent to every connection of the household when its members changed (a person joined with an invite, a member was removed or deleted their account, one changed their name or colour, turned two-step sign-in on or off, or another became the owner), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSMembersChanged() with _$WSMembersChanged implements WSMessage {
   factory WSMembersChanged.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("type") || json["type"] != "members.changed") {
@@ -281,7 +281,7 @@ class const WSMembersChanged() with _$WSMembersChanged implements WSMessage {
 
 /// Sent to every connection of the household's owner when the waiting invites changed (one was added, sent again, withdrawn or used to join), and when the household gets another owner. A signal only, carrying nothing: the browser reads the invites again with listInvites.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSInvitesChanged() with _$WSInvitesChanged implements WSMessage {
   factory WSInvitesChanged.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("type") || json["type"] != "invites.changed") {
@@ -300,7 +300,7 @@ class const WSInvitesChanged() with _$WSInvitesChanged implements WSMessage {
 
 /// Sent to every connection of the household when its time zone changed, the one that caused it included. A signal only, carrying nothing: the browser reads the household again with getMe. A tasks.changed message follows it, so that Now, Upcoming and All tasks read their lists again in the new zone.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSHouseholdChanged() with _$WSHouseholdChanged implements WSMessage {
   factory WSHouseholdChanged.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("type") || json["type"] != "household.changed") {
@@ -319,7 +319,7 @@ class const WSHouseholdChanged() with _$WSHouseholdChanged implements WSMessage 
 
 /// Sent to every connection of the household when its limits on agents changed (agent access switched on or off, a tool switched on or off), the one that caused it included. A signal only, carrying nothing: the browser reads them again with getAgentSettings.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSAgentSettingsChanged() with _$WSAgentSettingsChanged implements WSMessage {
   factory WSAgentSettingsChanged.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("type") || json["type"] != "agent_settings.changed") {
@@ -338,7 +338,7 @@ class const WSAgentSettingsChanged() with _$WSAgentSettingsChanged implements WS
 
 /// Sent to every connection of one member when their access tokens changed (one was created or revoked) or an assistant's connection did (one was approved, or ended), the one that caused it included. A signal only, carrying nothing: the browser reads them again with listAgentTokens and listAgentConnections.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSAgentTokensChanged() with _$WSAgentTokensChanged implements WSMessage {
   factory WSAgentTokensChanged.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("type") || json["type"] != "agent_tokens.changed") {
@@ -357,7 +357,7 @@ class const WSAgentTokensChanged() with _$WSAgentTokensChanged implements WSMess
 
 /// Sent to every connection of one member when their devices changed (one signed in, signed out, was removed or was forgotten), the one that caused it included. A signal only, carrying nothing: the browser reads them again with listDevices.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSDevicesChanged() with _$WSDevicesChanged implements WSMessage {
   factory WSDevicesChanged.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("type") || json["type"] != "devices.changed") {
@@ -376,7 +376,7 @@ class const WSDevicesChanged() with _$WSDevicesChanged implements WSMessage {
 
 /// Sent to every connection of one member when their waiting change of email changed (asked for, cancelled or confirmed), the one that caused it included. A new password ends the change too, but also every connection of the member, which then reads everything again. A signal only, carrying nothing: the browser reads it again with getMyEmailChange.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WSEmailChangeChanged() with _$WSEmailChangeChanged implements WSMessage {
   factory WSEmailChangeChanged.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("type") || json["type"] != "email_change.changed") {

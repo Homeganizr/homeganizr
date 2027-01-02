@@ -10,7 +10,7 @@ part 'update_me_request.g.dart';
 
 /// The settings to change; at least one. A setting left out keeps its value.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const UpdateMeRequest({
   /// A language the app is translated into.
   @JsonKey(

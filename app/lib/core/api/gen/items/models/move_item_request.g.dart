@@ -9,7 +9,6 @@ part of 'move_item_request.dart';
 MoveItemRequest _$MoveItemRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['place_id'],
     requiredKeys: const ['place_id'],
     disallowNullValues: const ['place_id'],
   );

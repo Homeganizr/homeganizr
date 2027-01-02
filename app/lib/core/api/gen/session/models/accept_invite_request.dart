@@ -6,7 +6,7 @@ part 'accept_invite_request.freezed.dart';
 part 'accept_invite_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const AcceptInviteRequest({
   /// Opaque single-use token from the invite link.
   @JsonKey(required: true, disallowNullValue: true) required final String token,

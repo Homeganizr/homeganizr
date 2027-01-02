@@ -9,11 +9,7 @@ part of 'start_my_two_step_request.dart';
 StartMyTwoStepRequest _$StartMyTwoStepRequestFromJson(
   Map<String, dynamic> json,
 ) {
-  $checkKeys(
-    json,
-    allowedKeys: const ['password'],
-    requiredKeys: const ['password'],
-  );
+  $checkKeys(json, requiredKeys: const ['password']);
   return StartMyTwoStepRequest(
     password: StartMyTwoStepRequest._read_password(json['password']),
   );

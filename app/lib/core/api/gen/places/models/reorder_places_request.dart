@@ -6,7 +6,7 @@ part 'reorder_places_request.freezed.dart';
 part 'reorder_places_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const ReorderPlacesRequest({
   /// The id of every place directly inside the place, once each, in the wanted order.
   @JsonKey(name: "place_ids", required: true, disallowNullValue: true) required final List<String> placeIds,

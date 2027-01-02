@@ -9,11 +9,7 @@ part of 'turn_off_member_two_step_request.dart';
 TurnOffMemberTwoStepRequest _$TurnOffMemberTwoStepRequestFromJson(
   Map<String, dynamic> json,
 ) {
-  $checkKeys(
-    json,
-    allowedKeys: const ['password'],
-    requiredKeys: const ['password'],
-  );
+  $checkKeys(json, requiredKeys: const ['password']);
   return TurnOffMemberTwoStepRequest(
     password: TurnOffMemberTwoStepRequest._read_password(json['password']),
   );

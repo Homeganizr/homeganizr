@@ -8,7 +8,7 @@ part 'email_confirmation.freezed.dart';
 part 'email_confirmation.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const EmailConfirmation({
   /// Opaque single-use token from the confirmation link.
   @JsonKey(required: true, disallowNullValue: true) required final String token,

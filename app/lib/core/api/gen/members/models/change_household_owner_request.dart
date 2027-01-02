@@ -8,7 +8,7 @@ part 'change_household_owner_request.freezed.dart';
 part 'change_household_owner_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const ChangeHouseholdOwnerRequest({
   /// The member who becomes the owner.
   @JsonKey(name: "member_id", required: true, disallowNullValue: true) required final String memberId,

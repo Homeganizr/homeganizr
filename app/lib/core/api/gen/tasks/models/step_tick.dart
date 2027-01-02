@@ -6,7 +6,7 @@ part 'step_tick.freezed.dart';
 part 'step_tick.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const StepTick({
   /// True to tick the step, false to take the tick away.
   @JsonKey(required: true, disallowNullValue: true) required final bool ticked,

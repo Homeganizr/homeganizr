@@ -9,7 +9,6 @@ part of 'accept_invite_request.dart';
 AcceptInviteRequest _$AcceptInviteRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['token', 'password'],
     requiredKeys: const ['token', 'password'],
     disallowNullValues: const ['token', 'password'],
   );

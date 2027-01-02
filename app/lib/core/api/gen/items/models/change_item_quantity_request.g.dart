@@ -11,7 +11,6 @@ ChangeItemQuantityRequest _$ChangeItemQuantityRequestFromJson(
 ) {
   $checkKeys(
     json,
-    allowedKeys: const ['delta'],
     requiredKeys: const ['delta'],
     disallowNullValues: const ['delta'],
   );

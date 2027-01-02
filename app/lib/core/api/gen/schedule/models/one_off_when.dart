@@ -59,7 +59,7 @@ final class OneOffWhenUnknown with _$OneOffWhenUnknown implements OneOffWhen {
 
 /// Done on this day.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const OneOffOnDay({@JsonKey(required: true, disallowNullValue: true) required final String date})
     with _$OneOffOnDay
     implements OneOffWhen {
@@ -80,7 +80,7 @@ class const OneOffOnDay({@JsonKey(required: true, disallowNullValue: true) requi
 
 /// Done at any time up to this day.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const OneOffByDeadline({@JsonKey(required: true, disallowNullValue: true) required final String date})
     with _$OneOffByDeadline
     implements OneOffWhen {
@@ -101,7 +101,7 @@ class const OneOffByDeadline({@JsonKey(required: true, disallowNullValue: true) 
 
 /// Done whenever; it has no date.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const OneOffNoDate() with _$OneOffNoDate implements OneOffWhen {
   factory OneOffNoDate.fromJson(Map<String, Object?> json) {
     if (!json.containsKey("mode") || json["mode"] != "noDate") {

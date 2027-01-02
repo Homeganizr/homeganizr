@@ -6,7 +6,7 @@ part 'password_reset_request.freezed.dart';
 part 'password_reset_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const PasswordResetRequest({
   /// The email the member signs in with, in any spelling (see SetupRequest's email): the link goes to the stored address. Only its shape is checked; the answer never says whether it belongs to a member.
   @JsonKey(required: true, disallowNullValue: true) required final String email,

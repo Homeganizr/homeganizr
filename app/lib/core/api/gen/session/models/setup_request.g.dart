@@ -9,14 +9,6 @@ part of 'setup_request.dart';
 SetupRequest _$SetupRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const [
-      'code',
-      'name',
-      'email',
-      'password',
-      'time_zone',
-      'language',
-    ],
     requiredKeys: const [
       'code',
       'name',

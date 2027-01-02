@@ -11,7 +11,6 @@ CreateAgentTokenRequest _$CreateAgentTokenRequestFromJson(
 ) {
   $checkKeys(
     json,
-    allowedKeys: const ['password', 'name', 'access', 'tools', 'lifetime_days'],
     requiredKeys: const ['password', 'name', 'access'],
     disallowNullValues: const ['access', 'tools', 'lifetime_days'],
   );

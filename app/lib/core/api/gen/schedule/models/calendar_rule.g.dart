@@ -9,7 +9,6 @@ part of 'calendar_rule.dart';
 IntervalRule _$IntervalRuleFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['every', 'unit'],
     requiredKeys: const ['every', 'unit'],
     disallowNullValues: const ['unit'],
   );
@@ -28,7 +27,6 @@ Map<String, dynamic> _$IntervalRuleToJson(IntervalRule instance) =>
 WeekdaysRule _$WeekdaysRuleFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['every', 'weekdays'],
     requiredKeys: const ['every', 'weekdays'],
     disallowNullValues: const ['weekdays'],
   );
@@ -47,7 +45,6 @@ Map<String, dynamic> _$WeekdaysRuleToJson(WeekdaysRule instance) =>
 DayOfMonthRule _$DayOfMonthRuleFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['every', 'day'],
     requiredKeys: const ['every', 'day'],
     disallowNullValues: const ['day'],
   );
@@ -66,7 +63,6 @@ Map<String, dynamic> _$DayOfMonthRuleToJson(DayOfMonthRule instance) =>
 NthWeekdayRule _$NthWeekdayRuleFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['every', 'ordinal', 'weekday'],
     requiredKeys: const ['every', 'ordinal', 'weekday'],
     disallowNullValues: const ['ordinal', 'weekday'],
   );

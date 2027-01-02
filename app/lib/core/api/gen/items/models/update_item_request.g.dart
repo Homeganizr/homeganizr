@@ -9,16 +9,6 @@ part of 'update_item_request.dart';
 UpdateItemRequest _$UpdateItemRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const [
-      'name',
-      'notes',
-      'quantity',
-      'minimum',
-      'expires_on',
-      'no_quantity',
-      'no_minimum',
-      'no_expiry',
-    ],
     disallowNullValues: const [
       'quantity',
       'minimum',

@@ -9,11 +9,7 @@ part of 'update_my_profile_request.dart';
 UpdateMyProfileRequest _$UpdateMyProfileRequestFromJson(
   Map<String, dynamic> json,
 ) {
-  $checkKeys(
-    json,
-    allowedKeys: const ['name', 'colour'],
-    disallowNullValues: const ['name', 'colour'],
-  );
+  $checkKeys(json, disallowNullValues: const ['name', 'colour']);
   return UpdateMyProfileRequest(
     name: json['name'] as String?,
     colour: UpdateMyProfileRequest._read_colour(json['colour']),

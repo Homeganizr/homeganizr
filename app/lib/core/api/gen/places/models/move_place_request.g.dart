@@ -9,7 +9,6 @@ part of 'move_place_request.dart';
 MovePlaceRequest _$MovePlaceRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['parent_id'],
     requiredKeys: const ['parent_id'],
     disallowNullValues: const ['parent_id'],
   );

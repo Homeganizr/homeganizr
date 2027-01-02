@@ -8,7 +8,7 @@ part 'create_place_request.freezed.dart';
 part 'create_place_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const CreatePlaceRequest({
   /// The place to add it to, from the list of places; Home to add a room.
   @JsonKey(name: "parent_id", required: true, disallowNullValue: true) required final String parentId,

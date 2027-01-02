@@ -82,6 +82,7 @@ final now = await ref.watch(apiProvider).now.getNow();
 - **No secrets in a text.** The generated types have no `toString` of their own (`build.yaml`), because a request can hold a password. Path parameters are encoded by the client: give them as they are.
 - **Failures** are a `RequestFailure` (`server_message.dart`): `ServerMessage` for a refusal, with `text` already in the person's language, `status`, `code` and `field`; `UnexpectedAnswer` for an answer without the contract's error shape; `NoAnswer` for a lost connection. None of them holds a body. Do not log a request or an answer.
 - **Unknown values.** An enum of the contract is a sealed class. A value that this build does not know is an `…Unknown`, so a `switch` needs a case for it. Compare with the constants: `member.language == Language.fr`.
+- **Unknown fields** are ignored in every answer and every live message, also in a shape that the contract closes with `additionalProperties: false`. `swagger_parser` has no setting for this and writes code that refuses them, so `tool/tolerant_client.dart` changes that in its output, as a step of `mise run app:generate`. What the app sends stays the same.
 - **Dates** (`2026-12-05`) are strings. They are calendar days: a `DateTime` in the device's time zone could show the day before.
 - **Absent and null.** A field left out of a request object is not sent.
 - **Clashes.** The contract has a `TimeOfDay`, as Material has: use `hide` or a prefix. The contract's `Error` is `Error2`; `ServerMessage` replaces it in the app.
@@ -667,6 +668,10 @@ While it lasts:
 - The session and its cookies stay. The refusal is a `TooOldAnswer`, a kind of cancelled `NoAnswer`: a screen has nothing to do for it, and a language that waits for its save goes on waiting.
 
 A test sets the version with `appVersionProvider.overrideWithValue('1.0.0')`. Without it a test has no version, as a development build in a browser has none.
+
+### An update is available
+
+The server's health can also recommend a version (`recommended_app_version`). `appUpdateProvider` (`core/server/app_update.dart`) holds it while this app is older, and `UpdateSlot` (`shell/notes/update_slot.dart`) says it on every screen of a member. Nothing is blocked. "Not now" keeps the version on the device (`homeganizr.update.dismissed`), and the note comes back only for a higher one. In a browser it is always null: the server brings the web app with it.
 
 ### A demo
 

@@ -88,7 +88,7 @@ final class CalendarRuleUnknown with _$CalendarRuleUnknown implements CalendarRu
 
 /// Every N days, weeks, months or years from the start date.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const IntervalRule({
   /// The N of "every N".
   @JsonKey(required: true, fromJson: IntervalRule._read_every, toJson: IntervalRule._write_every)
@@ -118,7 +118,7 @@ class const IntervalRule({
 
 /// The chosen weekdays, every N weeks. Weeks run Monday to Sunday; the week holding the start date is the first.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const WeekdaysRule({
   /// The N of "every N".
   @JsonKey(required: true, fromJson: WeekdaysRule._read_every, toJson: WeekdaysRule._write_every)
@@ -154,7 +154,7 @@ class const WeekdaysRule({
 
 /// A day of the month, every N months; the last day of a month that is shorter. The month of the start date is the first.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const DayOfMonthRule({
   /// The N of "every N".
   @JsonKey(required: true, fromJson: DayOfMonthRule._read_every, toJson: DayOfMonthRule._write_every)
@@ -189,7 +189,7 @@ class const DayOfMonthRule({
 
 /// The first to fourth, or last, given weekday of the month, every N months. The month of the start date is the first.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const NthWeekdayRule({
   /// The N of "every N".
   @JsonKey(required: true, fromJson: NthWeekdayRule._read_every, toJson: NthWeekdayRule._write_every)

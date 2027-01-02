@@ -9,7 +9,6 @@ part of 'create_place_request.dart';
 CreatePlaceRequest _$CreatePlaceRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const ['parent_id', 'name'],
     requiredKeys: const ['parent_id', 'name'],
     disallowNullValues: const ['parent_id'],
   );

@@ -14,7 +14,7 @@ part 'task_input.g.dart';
 
 /// A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy, place_ids, steps and item_ids left out are, when creating, the default of the schedule's kind, no place, no steps and no items; an edit that leaves them out keeps the stored policy, the task's places, its steps and its items. An empty place_ids takes the task away from its places, an empty steps removes its steps, and an empty item_ids removes its items.
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const TaskInput({
   /// The task's title. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the title is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character. Two exceptions, which emoji and some scripts need: a zero-width joiner or non-joiner between two visible characters (never two in a row), and one U+FE0E or U+FE0F right after a visible character. Otherwise it is refused with 422 and code invalid_title, the message telling which rule. The title is stored and returned as cleaned. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.
   @JsonKey(required: true, fromJson: TaskInput._read_title, toJson: TaskInput._write_title)

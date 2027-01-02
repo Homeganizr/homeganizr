@@ -9,17 +9,6 @@ part of 'task_input.dart';
 TaskInput _$TaskInputFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    allowedKeys: const [
-      'title',
-      'notes',
-      'schedule',
-      'time_of_day',
-      'miss_policy',
-      'assignee_id',
-      'place_ids',
-      'steps',
-      'item_ids',
-    ],
     requiredKeys: const ['title', 'schedule'],
     disallowNullValues: const [
       'schedule',

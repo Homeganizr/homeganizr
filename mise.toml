@@ -262,6 +262,7 @@ description = "Generate the Flutter app's Dart code: the API client from api/ope
 dir = "app"
 run = [
   "dart run swagger_parser",
+  "dart run tool/tolerant_client.dart",
   "dart run tool/l10n.dart",
   "flutter gen-l10n",
   "dart run build_runner build",

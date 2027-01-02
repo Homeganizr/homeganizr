@@ -8,7 +8,7 @@ part 'setup_request.freezed.dart';
 part 'setup_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const SetupRequest({
   /// The server's setup code. Surrounding spaces are ignored; so are case, spaces and hyphens when the server made the code.
   @JsonKey(required: true, disallowNullValue: true) required final String code,

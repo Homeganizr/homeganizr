@@ -11,7 +11,6 @@ PasswordResetCompletion _$PasswordResetCompletionFromJson(
 ) {
   $checkKeys(
     json,
-    allowedKeys: const ['token', 'password'],
     requiredKeys: const ['token', 'password'],
     disallowNullValues: const ['token', 'password'],
   );

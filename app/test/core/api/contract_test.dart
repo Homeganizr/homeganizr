@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/api/gen/homeganizr_api.dart';
 import 'package:homeganizr/core/api/live_message.dart';
 
+import '../../features/tasks/entries.dart' as sent;
+
 const _me = {
   'version': 3,
   'member': {
@@ -71,6 +73,71 @@ void main() {
       expect(readLiveMessage(frame), isNull, reason: frame);
     }
     expect(readLiveMessage([1, 2]), isNull);
+  });
+
+  group('a field that this build does not know is ignored', () {
+    const news = {
+      'news': {
+        'x': [1],
+      },
+    };
+
+    test('in every live message', () {
+      final union = contract.substring(contract.indexOf('\n    WSMessage:'), contract.indexOf('\n    WSHello:'));
+      final types = RegExp(r'^          ([\w.]+): "#', multiLine: true).allMatches(union).map((m) => m[1]!).toList();
+      expect(types, hasLength(greaterThan(10)));
+      for (final type in types) {
+        final known = {'type': type, if (type == 'hello') 'version': '1.0.0', if (type == 'me.updated') 'me': _me};
+        final message = readLiveMessage(jsonEncode({...known, ...news}));
+        expect(message, allOf(isNotNull, isNot(isA<WSMessageUnknown>())), reason: type);
+        expect(jsonDecode(jsonEncode(message)), known, reason: type);
+      }
+    });
+
+    for (final (name, schedule) in <(String, Map<String, Object?>)>[
+      (
+        'calendar',
+        {
+          'kind': 'calendar',
+          'from': '2026-12-05',
+          'rule': {
+            'pattern': 'weekdays',
+            'every': 1,
+            'weekdays': ['monday'],
+            ...news,
+          },
+        },
+      ),
+      (
+        'one-off',
+        {
+          'kind': 'oneOff',
+          'when': {'mode': 'deadline', 'date': '2026-12-05', ...news},
+        },
+      ),
+    ]) {
+      test('in the $name schedule of a task, and in what the schedule holds', () {
+        final task = Task.fromJson({
+          ...sent.task('Water the plants', schedule: {...schedule, ...news}),
+          ...news,
+        });
+        expect(task.title, 'Water the plants');
+        // The app would otherwise send it back with the next change of the task.
+        expect(jsonEncode(task.schedule), isNot(contains('news')));
+        expect(jsonDecode(jsonEncode(task.schedule)), containsPair('kind', schedule['kind']));
+      });
+    }
+
+    test('in every other shape', () {
+      expect(generated, contains('disallowUnrecognizedKeys: false'));
+      expect(generated, isNot(contains('disallowUnrecognizedKeys: true')));
+      final readers = [
+        for (final file in Directory('lib/core/api/gen').listSync(recursive: true).whereType<File>())
+          if (file.path.endsWith('.g.dart')) file.readAsStringSync(),
+      ].join('\n');
+      expect(readers, contains('requiredKeys:'));
+      expect(readers, isNot(contains('allowedKeys:')));
+    });
   });
 
   test('an unknown enum value is kept, not refused', () {

@@ -6,7 +6,7 @@ part 'change_item_quantity_request.freezed.dart';
 part 'change_item_quantity_request.g.dart';
 
 @Freezed(fromJson: false, toJson: false)
-@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: true)
+@JsonSerializable(explicitToJson: true, includeIfNull: true, disallowUnrecognizedKeys: false)
 class const ChangeItemQuantityRequest({
   /// What to add to the quantity; negative to take away. Not 0.
   @JsonKey(
