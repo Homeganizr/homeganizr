@@ -1992,6 +1992,14 @@
   "@newVersionRefresh": {
     "description": "newVersion.refresh"
   },
+  "appUpdateText": "An update of the app is available.",
+  "@appUpdateText": {
+    "description": "appUpdate.text"
+  },
+  "appUpdateDismiss": "Not now",
+  "@appUpdateDismiss": {
+    "description": "appUpdate.dismiss"
+  },
   "tooOldTitle": "This app is too old for the server",
   "@tooOldTitle": {
     "description": "tooOld.title"

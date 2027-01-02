@@ -2489,6 +2489,18 @@ abstract class AppLocalizations {
   /// **'Refresh'**
   String get newVersionRefresh;
 
+  /// appUpdate.text
+  ///
+  /// In en, this message translates to:
+  /// **'An update of the app is available.'**
+  String get appUpdateText;
+
+  /// appUpdate.dismiss
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get appUpdateDismiss;
+
   /// tooOld.title
   ///
   /// In en, this message translates to:

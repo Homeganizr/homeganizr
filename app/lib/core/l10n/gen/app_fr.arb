@@ -399,6 +399,8 @@
   "taskCardDiscardLabel": "Écarter : {title}",
   "newVersionText": "Une nouvelle version est prête.",
   "newVersionRefresh": "Actualiser",
+  "appUpdateText": "Une mise à jour de l'appli est disponible.",
+  "appUpdateDismiss": "Pas maintenant",
   "tooOldTitle": "Cette appli est trop ancienne pour le serveur",
   "tooOldVersions": "Cette appli est en version {own}. Le serveur demande la version {needed} ou une version plus récente.",
   "tooOldRefresh": "Actualise la page pour charger la nouvelle version.",
