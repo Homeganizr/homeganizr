@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../l10n/l10n.dart';
 import '../server/app_version.dart';
+import '../server/server_feature.dart';
 import '../server/server_origin.dart';
 import '../session/session.dart';
 import 'placeholder.dart';
@@ -58,11 +59,12 @@ String? redirectIfMember(BuildContext context, GoRouterState state) => switch (_
 };
 
 /// For the screen that asks for the address of the server. A member who is signed in has no business there, unless the
-/// app is too old for the server: then it is the one way out.
-String? redirectIfSettled(BuildContext context, GoRouterState state) =>
-    ProviderScope.containerOf(context, listen: false).read(tooOldProvider) == null
-    ? redirectIfMember(context, state)
-    : null;
+/// app is too old for the server, or the server for the app: then it is the one way out.
+String? redirectIfSettled(BuildContext context, GoRouterState state) {
+  final providers = ProviderScope.containerOf(context, listen: false);
+  final stopped = providers.read(tooOldProvider) != null || providers.read(serverTooOldProvider) != null;
+  return stopped ? null : redirectIfMember(context, state);
+}
 
 /// Shows [child] once the app knows who is signed in, or that nobody is. Nothing of a screen is built before, so no
 /// screen reads anything too early.

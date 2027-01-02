@@ -2004,6 +2004,26 @@
   "@serverTooOldNote": {
     "description": "serverTooOld.note"
   },
+  "serverTooOldTitle": "This server is too old for the app",
+  "@serverTooOldTitle": {
+    "description": "serverTooOld.title"
+  },
+  "serverTooOldVersions": "The server is version {server}. This app works with version {needed} or newer.",
+  "@serverTooOldVersions": {
+    "description": "serverTooOld.versions",
+    "placeholders": {
+      "server": {
+        "type": "String"
+      },
+      "needed": {
+        "type": "String"
+      }
+    }
+  },
+  "serverTooOldUpgrade": "The person who runs the server can upgrade it.",
+  "@serverTooOldUpgrade": {
+    "description": "serverTooOld.upgrade"
+  },
   "tooOldTitle": "This app is too old for the server",
   "@tooOldTitle": {
     "description": "tooOld.title"

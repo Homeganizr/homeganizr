@@ -3,6 +3,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'app_version.dart';
 import 'server_health.dart';
+import 'server_origin.dart';
 
 part 'server_feature.g.dart';
 
@@ -30,6 +31,38 @@ enum ServerFeature {
   final String since;
 }
 
+/// The oldest server this app works with, without "v". A server before 0.0.7 sends a task without `places` and `steps`,
+/// which the app requires, so it can read no task. Raise it only when the app cannot read an older server at all: what
+/// one part of the app lacks is a [ServerFeature].
+const oldestServer = '0.0.7';
+
+/// The server's version, such as "0.0.6", when [version] names a release older than [oldestServer]. Null otherwise, and
+/// for no answer, "dev" and "1.2.3-rc.1".
+String? tooOldServerVersion(String? version) => _releaseBefore(version, oldestServer);
+
+String? _releaseBefore(String? version, String needed) {
+  final release = version == null ? null : versionOfRelease(version);
+  return release != null && isOlder(release, needed) ? release : null;
+}
+
+/// Not null while the server is older than the app works with: its version. The app then shows nothing but
+/// `ServerTooOldScreen` (shell/too_old.dart), and the client asks for the server's health and for nothing else
+/// (core/api/api.dart).
+///
+/// [ServerHealth] puts each answer here. It is not derived from it: the session asks this before it sends, and the health
+/// listens to the session.
+@Riverpod(keepAlive: true)
+class ServerTooOld extends _$ServerTooOld {
+  @override
+  String? build() {
+    ref.watch(serverOriginProvider);
+    return null;
+  }
+
+  /// The server has said that it is of [version].
+  void answered(String version) => state = tooOldServerVersion(version);
+}
+
 /// Whether the server has [feature]. Where it has not, show a `ServerTooOldNote` (shell/server_too_old_note.dart) in the
 /// place of the content, or hide a single key, and send no request for it.
 ///
@@ -38,8 +71,7 @@ enum ServerFeature {
 @riverpod
 bool serverHas(Ref ref, ServerFeature feature) {
   final version = ref.watch(serverHealthProvider.select((health) => health?.version));
-  final release = version == null ? null : versionOfRelease(version);
-  return release == null || !isOlder(release, feature.since);
+  return _releaseBefore(version, feature.since) == null;
 }
 
 extension ForNewerServer on Ref {

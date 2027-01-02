@@ -24,6 +24,12 @@ You do not need to do anything in the app. Ask the person who runs the server to
 
 You can see this note under "Two-step sign-in", "Delete account" and "Agents" on "Me". On "House", the owner does not see "Make owner" next to a member until the server is upgraded. You can still make and use tokens for agents.
 
+## "This server is too old for the app"
+
+The server is so old that the app cannot read its answers. The screen shows the version of the server and the oldest version that the app works with. You stay signed in.
+
+Ask the person who runs the server to [upgrade it](../hosting/upgrading.md). After the upgrade, press "Try again", or leave the app and come back to it. On a phone or a tablet, if you typed the address of the wrong server, press "Change the server".
+
 ## "This app is too old for the server"
 
 The server needs a newer app. The screen shows your version and the version that the server needs. You stay signed in.

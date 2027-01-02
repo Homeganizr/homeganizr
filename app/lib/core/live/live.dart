@@ -10,6 +10,7 @@ import '../device/window.dart';
 import '../l10n/language.dart';
 import '../query/query_hub.dart';
 import '../server/app_version.dart';
+import '../server/server_feature.dart';
 import '../server/server_health.dart';
 import '../server/server_origin.dart';
 import '../session/session.dart';
@@ -84,7 +85,7 @@ void liveUpdates(Ref ref) {
     }
   }
 
-  bool isTooOld() => ref.read(tooOldProvider) != null;
+  bool isTooOld() => ref.read(tooOldProvider) != null || ref.read(serverTooOldProvider) != null;
 
   void follow(SessionState state) {
     final epoch = state is SignedIn && !isTooOld() ? state.epoch : null;
@@ -108,6 +109,11 @@ void liveUpdates(Ref ref) {
   ref.listen(currentLanguageProvider, (_, _) => queries.languageChanged());
   ref.listen(sessionProvider, (_, state) => follow(state), fireImmediately: true);
   ref.listen(tooOldProvider, (_, _) => follow(ref.read(sessionProvider)));
+  ref.listen(serverTooOldProvider, (before, now) {
+    follow(ref.read(sessionProvider));
+    // The server was upgraded. A question about the session that was held back is asked now.
+    if (before != null && now == null && ref.read(sessionProvider) is SessionUnknown) unawaited(session.refresh());
+  });
   final time = ref.read(deviceTimeProvider);
   final stops = ref.read(stopsInBackgroundProvider);
   final window = AppLifecycleListener(

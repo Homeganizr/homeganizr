@@ -684,6 +684,7 @@ The app on a phone can be newer than its server. The app is never blocked for th
 - While it is false, show a `ServerTooOldNote` in the place of the content, hide a single key, and do not watch the query, so that no request goes.
 - A field that a released request did not have goes through `ref.ifServerHas(feature, value)`: an older server refuses a request with a field that it does not know.
 - When the live connection names another version than the health, the health is asked again. So the notes go by themselves after an upgrade.
+- `oldestServer`, beside `ServerFeature`, is the oldest server the app works with at all: below it the app cannot read tasks. While `serverTooOldProvider` is not null, `ServerTooOldScreen` (`shell/too_old.dart`) stands in the place of the app, and the client sends the health request and nothing else. No live connection runs then, so the health is asked again when the app comes to the front and with "Try again". "An app that is too old" wins over it.
 
 In a test, answer `GET /api/v1/health` with `healthOf(null, version: '0.0.9')` (`test/features/demo.dart`).
 

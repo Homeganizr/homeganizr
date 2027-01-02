@@ -14,7 +14,8 @@ part of 'server_health.dart';
 /// It is asked once at the start and once after each change of server. A demo is asked again when the time has passed at
 /// which it puts everything back, and after a session that ended by itself, which such a reset does too. When a later
 /// question fails, the last answer stays. Every server is also asked again when the live connection names another
-/// version than the last answer: it was upgraded meanwhile.
+/// version than the last answer: it was upgraded meanwhile. A server that is too old for the app has no live connection,
+/// so it is asked again when the app comes to the front, and with [askAgain].
 
 @ProviderFor(ServerHealth)
 final serverHealthProvider = ServerHealthProvider._();
@@ -25,7 +26,8 @@ final serverHealthProvider = ServerHealthProvider._();
 /// It is asked once at the start and once after each change of server. A demo is asked again when the time has passed at
 /// which it puts everything back, and after a session that ended by itself, which such a reset does too. When a later
 /// question fails, the last answer stays. Every server is also asked again when the live connection names another
-/// version than the last answer: it was upgraded meanwhile.
+/// version than the last answer: it was upgraded meanwhile. A server that is too old for the app has no live connection,
+/// so it is asked again when the app comes to the front, and with [askAgain].
 final class ServerHealthProvider
     extends $NotifierProvider<ServerHealth, Health?> {
   /// What the server says about itself: which versions of the app it works with, and whether it is a demo. Null until it
@@ -34,7 +36,8 @@ final class ServerHealthProvider
   /// It is asked once at the start and once after each change of server. A demo is asked again when the time has passed at
   /// which it puts everything back, and after a session that ended by itself, which such a reset does too. When a later
   /// question fails, the last answer stays. Every server is also asked again when the live connection names another
-  /// version than the last answer: it was upgraded meanwhile.
+  /// version than the last answer: it was upgraded meanwhile. A server that is too old for the app has no live connection,
+  /// so it is asked again when the app comes to the front, and with [askAgain].
   ServerHealthProvider._()
     : super(
         from: null,
@@ -62,7 +65,7 @@ final class ServerHealthProvider
   }
 }
 
-String _$serverHealthHash() => r'58659c4008a379fedcfee86aa97ab4314e55c248';
+String _$serverHealthHash() => r'4c93602e66d6f1a729d9cd759e1e021bcdf860b9';
 
 /// What the server says about itself: which versions of the app it works with, and whether it is a demo. Null until it
 /// has answered, and when it does not.
@@ -70,7 +73,8 @@ String _$serverHealthHash() => r'58659c4008a379fedcfee86aa97ab4314e55c248';
 /// It is asked once at the start and once after each change of server. A demo is asked again when the time has passed at
 /// which it puts everything back, and after a session that ended by itself, which such a reset does too. When a later
 /// question fails, the last answer stays. Every server is also asked again when the live connection names another
-/// version than the last answer: it was upgraded meanwhile.
+/// version than the last answer: it was upgraded meanwhile. A server that is too old for the app has no live connection,
+/// so it is asked again when the app comes to the front, and with [askAgain].
 
 abstract class _$ServerHealth extends $Notifier<Health?> {
   Health? build();

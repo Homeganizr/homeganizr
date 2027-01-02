@@ -8,6 +8,84 @@ part of 'server_feature.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
+/// Not null while the server is older than the app works with: its version. The app then shows nothing but
+/// `ServerTooOldScreen` (shell/too_old.dart), and the client asks for the server's health and for nothing else
+/// (core/api/api.dart).
+///
+/// [ServerHealth] puts each answer here. It is not derived from it: the session asks this before it sends, and the health
+/// listens to the session.
+
+@ProviderFor(ServerTooOld)
+final serverTooOldProvider = ServerTooOldProvider._();
+
+/// Not null while the server is older than the app works with: its version. The app then shows nothing but
+/// `ServerTooOldScreen` (shell/too_old.dart), and the client asks for the server's health and for nothing else
+/// (core/api/api.dart).
+///
+/// [ServerHealth] puts each answer here. It is not derived from it: the session asks this before it sends, and the health
+/// listens to the session.
+final class ServerTooOldProvider
+    extends $NotifierProvider<ServerTooOld, String?> {
+  /// Not null while the server is older than the app works with: its version. The app then shows nothing but
+  /// `ServerTooOldScreen` (shell/too_old.dart), and the client asks for the server's health and for nothing else
+  /// (core/api/api.dart).
+  ///
+  /// [ServerHealth] puts each answer here. It is not derived from it: the session asks this before it sends, and the health
+  /// listens to the session.
+  ServerTooOldProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'serverTooOldProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$serverTooOldHash();
+
+  @$internal
+  @override
+  ServerTooOld create() => ServerTooOld();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(String? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<String?>(value),
+    );
+  }
+}
+
+String _$serverTooOldHash() => r'158791eb8d9aad8632ef27c958e74aa162e46fc5';
+
+/// Not null while the server is older than the app works with: its version. The app then shows nothing but
+/// `ServerTooOldScreen` (shell/too_old.dart), and the client asks for the server's health and for nothing else
+/// (core/api/api.dart).
+///
+/// [ServerHealth] puts each answer here. It is not derived from it: the session asks this before it sends, and the health
+/// listens to the session.
+
+abstract class _$ServerTooOld extends $Notifier<String?> {
+  String? build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<String?, String?>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<String?, String?>,
+              String?,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
 /// Whether the server has [feature]. Where it has not, show a `ServerTooOldNote` (shell/server_too_old_note.dart) in the
 /// place of the content, or hide a single key, and send no request for it.
 ///
@@ -81,7 +159,7 @@ final class ServerHasProvider extends $FunctionalProvider<bool, bool, bool>
   }
 }
 
-String _$serverHasHash() => r'1adfae5267e4556863c5f82eb9122e944e85c812';
+String _$serverHasHash() => r'b0ca27812463dc4c8ffe41f1994d45e760fb0552';
 
 /// Whether the server has [feature]. Where it has not, show a `ServerTooOldNote` (shell/server_too_old_note.dart) in the
 /// place of the content, or hide a single key, and send no request for it.
