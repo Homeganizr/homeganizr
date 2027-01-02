@@ -1,3 +1,5 @@
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/device/window.dart';
@@ -83,6 +85,33 @@ void main() {
     _recommend(core, '1.0.11');
     await restart(core);
     expect(_note, findsOneWidget);
+  });
+
+  updateTest('a screen reader finds it in its place and is not interrupted by it', (core) async {
+    _recommend(core, '1.0.10');
+    await openApp(core, '/house', me: member());
+    final read = <String>[];
+    void visit(SemanticsNode node) {
+      final data = node.getSemanticsData();
+      expect(data.flagsCollection.isLiveRegion, isFalse);
+      read.add(data.label);
+      for (final child in node.debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder)) {
+        visit(child);
+      }
+    }
+
+    visit(core.tester.getSemantics(byId('note.update')));
+    expect(read.where((label) => label.isNotEmpty), [_words, 'Not now']);
+  });
+
+  updateTest('"Not now" works with the keyboard, and the focus is not lost', (core) async {
+    _recommend(core, '1.0.10');
+    await openApp(core, '/house', me: member());
+    await tabTo(core.tester, 'button.update.dismiss');
+    await core.tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await core.wait();
+    expect(_note, findsNothing);
+    expect(isFocused(core.tester, 'heading.page'), isTrue);
   });
 
   updateTest('what the device kept and nobody can read hides nothing', (core) async {

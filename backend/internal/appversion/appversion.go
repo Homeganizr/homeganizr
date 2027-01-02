@@ -35,7 +35,9 @@ var minimums = []struct{ version, reason, decided string }{
 //
 // Raise it, in the same change, when the API stops working with the apps
 // already installed: an operation, a field or a value they need is removed or
-// changes its meaning. Set it to the first version that works with the new
+// changes its meaning. Apps up to 0.0.10 also refuse a new field in a live
+// message and in any other answer the contract closes with
+// additionalProperties: false; later ones ignore it. Set it to the first version that works with the new
 // API. The version in app/pubspec.yaml must not be lower (a test checks it),
 // nor the next release tag: that server would refuse the web app built into
 // it (the image build checks it). An operation that was removed answers 404 to
